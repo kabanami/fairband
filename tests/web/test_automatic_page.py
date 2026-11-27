@@ -5,12 +5,14 @@ each saved as it is made by ``PUT /api/schedule``. ``automatic.js``'s block runs
 settings.js's wiring and the page's script order are read from the files, as
 ``tests/web/test_agents_page.py`` reads the Agents section's."""
 
+import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
-from support.page import NODE, STATIC, classed, elements, node, text
+from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
 from support.web import _static_file
 
 from fairband.schedule.values import read_schedule_file
@@ -19,6 +21,7 @@ from fairband.web.schedule_api import form_json
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 AUTOMATIC = STATIC / "automatic.js"
+DRIVER = Path(__file__).parent / "automatic.mjs"
 REFUSED = "price_seconds: must be a whole number from 5 to 300"
 BROKEN = "schedule.json could not be read: the defaults apply."
 
@@ -277,6 +280,131 @@ def test_a_change_is_saved_as_it_is_made_with_its_one_name() -> None:
     )
     assert "var changes = {};" in save
     assert script.count("P.api.put(") == 1
+
+
+# ------------------------------------------------------------------------- the block, driven
+
+
+def _drive(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The trace of ``tests/web/automatic.mjs`` on ``steps``, one entry a step."""
+    assert NODE is not None
+    done = subprocess.run(
+        [NODE, str(DRIVER), str(BUNDLE), str(STATIC / "app.js"), str(AUTOMATIC)],
+        input=json.dumps(steps),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    trace: list[dict[str, Any]] = json.loads(done.stdout)
+    return trace
+
+
+def _form(seconds: int, automatic: bool = True) -> dict[str, Any]:
+    """The form as the server answers it with the file holding ``automatic`` and ``seconds``."""
+    switch, number = FORM["fields"]
+    return FORM | {"fields": [switch | {"value": automatic}, number | {"value": seconds}]}
+
+
+def _loaded(seconds: int) -> list[dict[str, Any]]:
+    """The view opens and the form lands with ``seconds``."""
+    return [{"do": "load"}, {"do": "answer", "status": 200, "body": _form(seconds)}]
+
+
+def _put(name: str, value: Any) -> list[Any]:
+    return ["PUT", "/api/schedule", {"changes": {name: value}}]
+
+
+def _seconds(entry: dict[str, Any]) -> dict[str, Any]:
+    return dict(entry["rows"]["price_seconds"])
+
+
+REFUSAL = {"do": "answer", "status": 400, "body": {"detail": REFUSED}}
+LOST = {"do": "fail", "message": "Failed to fetch"}
+NOT_SAVED = "Not saved: Failed to fetch."
+
+
+@pytest.mark.parametrize("failure", [REFUSAL, LOST], ids=["refused", "network"])
+def test_a_failed_save_that_a_later_save_overtook_never_shows(failure: dict[str, Any]) -> None:
+    """Refused, then taken: the field at 30, 4 typed and Reset pressed with no Enter, as the
+    press first leaves the field, which saves the 4, then saves the default. The 4 fails after the
+    10 was made, and the 10 is taken: at the end the field shows 10, the server's, with no
+    sentence and no mark, since the failed save was not the field's last."""
+    trace = _drive(
+        _loaded(30)
+        + [
+            {"do": "type", "name": "price_seconds", "text": "4"},
+            {"do": "leave", "name": "price_seconds"},
+            {"do": "reset", "name": "price_seconds"},
+            failure,
+            {"do": "answer", "status": 200, "body": _form(10)},
+        ]
+    )
+    load, landed, typed, left, reset, failed, taken = trace
+    assert load["fetched"] == [["GET", "/api/schedule", None]]
+    assert _seconds(landed) == {"shows": "30", "invalid": None, "error": None, "reset": True}
+    assert typed["fetched"] == [] and _seconds(typed)["shows"] == "4"
+    assert left["fetched"] == [_put("price_seconds", 4)]
+    # Reset's save waits for the 4's answer; its value shows meanwhile.
+    assert (reset["fetched"], reset["inFlight"]) == ([], 1)
+    assert reset["focused"] == "automatic-price_seconds"
+    assert _seconds(reset) == {"shows": "10", "invalid": None, "error": None, "reset": False}
+    assert failed["fetched"] == [_put("price_seconds", 10)]
+    assert _seconds(failed) == {"shows": "10", "invalid": None, "error": None, "reset": False}
+    assert _seconds(taken) == {"shows": "10", "invalid": None, "error": None, "reset": False}
+    assert (taken["inFlight"], taken["asks"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("failure", "sentence"), [(REFUSAL, REFUSED), (LOST, NOT_SAVED)], ids=["refused", "network"]
+)
+def test_a_failed_last_save_shows_its_sentence_over_the_server_s_value(
+    failure: dict[str, Any], sentence: str
+) -> None:
+    """Taken, then refused: the field at 10, 30 saved with Enter, then 4. The 30 is taken, then
+    the 4 fails: the field shows what the server holds, 30, marked, with the sentence under it."""
+    trace = _drive(
+        _loaded(10)
+        + [
+            {"do": "type", "name": "price_seconds", "text": "30"},
+            {"do": "enter", "name": "price_seconds"},
+            {"do": "type", "name": "price_seconds", "text": "4"},
+            {"do": "enter", "name": "price_seconds"},
+            {"do": "answer", "status": 200, "body": _form(30)},
+            failure,
+        ]
+    )
+    first, second, taken, failed = trace[3], trace[5], trace[6], trace[7]
+    assert first["fetched"] == [_put("price_seconds", 30)]
+    assert (second["fetched"], _seconds(second)["shows"]) == ([], "4")
+    assert taken["fetched"] == [_put("price_seconds", 4)]
+    assert (_seconds(taken)["shows"], _seconds(taken)["error"], taken["asks"]) == ("4", None, 1)
+    assert _seconds(failed) == {"shows": "30", "invalid": "true", "error": sentence, "reset": True}
+    assert (failed["inFlight"], failed["asks"]) == (0, 1)
+
+
+def test_a_tick_saves_its_one_name_and_a_taken_save_asks_for_the_prices() -> None:
+    """The box saves as it is ticked, the value shown at once; taken, the form is the answer and
+    the prices are asked for, so the header follows the switch now."""
+    trace = _drive(
+        _loaded(10)
+        + [
+            {"do": "tick", "name": "automatic", "checked": False},
+            {"do": "answer", "status": 200, "body": _form(10, automatic=False)},
+        ]
+    )
+    ticked, taken = trace[2], trace[3]
+    assert ticked["fetched"] == [_put("automatic", False)]
+    assert ticked["rows"]["automatic"]["shows"] is False and ticked["asks"] == 0
+    assert taken["rows"]["automatic"] == {
+        "shows": False,
+        "invalid": None,
+        "error": None,
+        "reset": True,
+    }
+    assert taken["asks"] == 1
 
 
 def test_reset_saves_the_field_s_default() -> None:

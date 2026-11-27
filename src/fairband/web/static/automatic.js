@@ -71,7 +71,9 @@
      not at the next ask. Refused, the server's "<name>: <rule>" stands under the field, or
      "Not saved: <the server's sentence>." where it names none, as the valuation settings say it
      (FairbandPage.refusal), and a save that fails on the network is "Not saved: <the error>.";
-     either way the field shows again what the server holds. */
+     either way the field shows again what the server holds. A failure is said only while its
+     save is the field's newest: one that a later save of the field overtook never shows, since
+     the field shows the later save's answer. */
   function save(held, field, value, redraw) {
     var changes = {};
     var mine = { value: value };
@@ -86,13 +88,15 @@
         latest++; /* a load begun before the save would answer with the old form */
         held.form = r.body;
         if (P.prices) P.prices.ask();
-      } else {
+      } else if (held.pending[field.name] === mine) {
         var detail = P.refusalDetail(r);
         held.error[field.name] = detail.indexOf(field.name + ': ') === 0 ? detail
           : P.refusal('Not saved', r);
       }
     }, function (err) {
-      held.error[field.name] = 'Not saved: ' + err.message + '.';
+      if (held.pending[field.name] === mine) {
+        held.error[field.name] = 'Not saved: ' + err.message + '.';
+      }
     }).then(function () {
       if (held.pending[field.name] === mine) delete held.pending[field.name];
       redraw();
