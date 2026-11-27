@@ -10,6 +10,7 @@ from fairband.store.observations import (
     ObservationRow,
     answer_observations,
     insert_observations,
+    newest_response_id,
     observations_for,
 )
 from fairband.store.vendor import record_response
@@ -102,6 +103,32 @@ def test_answer_observations_reads_one_answer(conn: sqlite3.Connection) -> None:
     ]
     assert old < new
     assert answer_observations(conn, "AAPL", "split") == []
+
+
+def test_newest_response_id_reads_one_field_with_no_period(
+    conn: sqlite3.Connection, new_response: Callable[[], int]
+) -> None:
+    """The greatest response id among a company's rows of one dataset and one field with no
+    period: a newer response's row of another field or with a period does not count, and a
+    company with no such row has none."""
+    older, newer, other = new_response(), new_response(), new_response()
+
+    def quote(response_id: int, period: date | None, field: str) -> ObservationRow:
+        return replace(_obs(response_id, period, field, "48"), dataset="quote")
+
+    insert_observations(
+        conn,
+        [
+            quote(newer, None, "price"),
+            quote(older, None, "price"),
+            quote(other, None, "market_cap"),
+            quote(other, Q1, "price"),
+        ],
+    )
+    assert newest_response_id(conn, "AAPL", "quote", "price") == newer
+    assert newest_response_id(conn, "AAPL", "quote", "market_cap") == other
+    assert newest_response_id(conn, "MSFT", "quote", "price") is None
+    assert newest_response_id(conn, "AAPL", "estimate-quarter", "price") is None
 
 
 def test_insert_observations_is_one_transaction(

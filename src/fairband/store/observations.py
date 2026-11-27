@@ -5,6 +5,8 @@ score), citing the response it came from; ``value`` is decimal text. ``observati
 for each period and field, the row from the newest response (by response id, then row id).
 ``answer_observations`` reads one response whole: the newest that holds a row of the dataset for
 the symbol, so a period the vendor dropped or moved in a newer answer leaves no row behind.
+``newest_response_id`` names the newest response that holds one field with no period, a quote's
+price say, without reading its rows.
 """
 
 import sqlite3
@@ -89,6 +91,22 @@ def answer_observations(
         (symbol, dataset, symbol, dataset),
     )
     return _loaded(rows)
+
+
+def newest_response_id(
+    conn: sqlite3.Connection, symbol: str, dataset: str, field: str
+) -> int | None:
+    """The greatest response id among ``symbol``'s rows of ``dataset`` and ``field`` with no
+    period: the newest answer that holds the field; ``None`` without one. One company at a time,
+    on the lookup index: a reader of many companies asks for each, which costs far less than one
+    query grouped over every company's rows."""
+    row = conn.execute(
+        "SELECT MAX(response_id) FROM observations"
+        " WHERE symbol = ? AND dataset = ? AND period IS NULL AND field = ?",
+        (symbol, dataset, field),
+    ).fetchone()
+    found: int | None = row[0]
+    return found
 
 
 def _loaded(rows: Iterable[sqlite3.Row]) -> list[ObservationRow]:

@@ -7,10 +7,10 @@ refresh. The fixtures are in ``conftest.py``, the names they share in ``support.
 import json
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from html.parser import HTMLParser
 from importlib import resources
@@ -33,6 +33,7 @@ from support.engine_companies import (
     start_up_inputs,
     universe_deciles,
 )
+from support.live_prices import Clock, Stub, Values, live_prices
 from support.web import (
     CALIBRATION,
     CREATED,
@@ -55,6 +56,7 @@ from fairband.engine.review import Review
 from fairband.engine.route import value_company
 from fairband.engine.types import Designation, Flag, ValuationResult, result_to_json
 from fairband.policy import Policy
+from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.reports.charts import (
     BAND_TITLE,
@@ -65,16 +67,20 @@ from fairband.reports.charts import (
     row_name,
 )
 from fairband.reports.tables import financial_tables, quarters_table
+from fairband.schedule.prices import Quote
 from fairband.store.companies import insert_companies
 from fairband.store.db import applied_versions, connect, migrate
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import set_moat
+from fairband.store.observations import insert_observations
 from fairband.store.overrides import insert_override
 from fairband.store.refreshes import create_refresh, finish_refresh
 from fairband.store.reviews import insert_review
 from fairband.store.snapshots import insert_snapshot, latest_snapshot
+from fairband.store.vendor import record_response
+from fairband.vendors.normalize_fmp import quote_observations
 from fairband.web.app import create_app
-from fairband.web.rows import COLUMNS, EXTRA_KEYS, ROW_KEYS
+from fairband.web.rows import COLUMNS, EXTRA_KEYS, ROW_KEYS, live_row
 
 # The design system's ScreenRow keys.
 DESIGN_ROW_KEYS = [
@@ -121,6 +127,7 @@ EXTRA_COLUMNS = [
     "peForward",
     "high52w",
     "low52w",
+    "dayChange",
     "change1y",
     "change3y",
     "change5y",
@@ -245,6 +252,7 @@ def test_screen_rows_and_default_sort(
         "peForward": im["multiples"]["pe_forward"],
         "high52w": facts["high_52w"],
         "low52w": facts["low_52w"],
+        "dayChange": None,  # no quote stored: tests/web/test_day_change.py
         "change1y": facts["change_1y"],
         "change3y": None,
         "change5y": None,
@@ -252,7 +260,10 @@ def test_screen_rows_and_default_sort(
         "flags": [f.word for f in valued.flags],
         "refusal": None,
         "priceToValue": 150.0 / valued.value,  # $150 on the value $127.68: 1.175
-        "designation": "above",  # above 1.15 × the value, below 1.50
+        "designation": "above",  # above 1.10 × the value, below 1.35
+        # the edges the word was read on, its Wide class's (spec 2026-11-27 automatic refresh,
+        # 4.2): 1 − its margin of safety, the fair band, the trim multiple
+        "edges": [0.8, 0.9, 1.1, 1.35],
         "agentStance": None,
         "priceDate": "2026-10-30",
         "dataDate": "2026-10-30",
@@ -306,8 +317,9 @@ def test_screen_sort_nulls_last(client: TestClient) -> None:
     assert _tickers(client, "?sort=ticker&dir=desc") == ["HGCO", "AAPL", "AAL"]
     assert _tickers(client, "?sort=marketCap") == ["AAL", "HGCO", "AAPL"]  # ascending by default
     # every row key sorts but the coverage mark's record, the warning mark's two fields, the
-    # held review's early expiry and the classifier's phase, which no column draws
-    fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase"}
+    # held review's early expiry, the classifier's phase and the edges the word was read on,
+    # which no column draws
+    fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase", "edges"}
     assert set(_screen(client)["rows"][0]) == {*ROW_KEYS, *fields}
     for key in ROW_KEYS:
         for direction in ("asc", "desc"):
@@ -369,6 +381,171 @@ def test_screen_envelope_has_today(client: TestClient) -> None:
     """The screen names the engine's day, on which a validity window is judged, never the
     browser's."""
     assert _screen(client)["today"] == NOW.date().isoformat() == "2026-11-01"
+
+
+# AAPL's record's price, and a live price that crosses its band (spec 2026-11-27 automatic
+# refresh, 4.2): $100 on its $127.68 value is 0.78, under its Wide buy level, where $150 is above.
+RECORD_PRICE = 150.0
+LIVE_PRICE = 100.0
+LIVE_DAY = date(2026, 11, 25)  # the session the live quote is read in (``support.live_prices``)
+PAYLOAD_READ = "SELECT payload FROM vendor_responses WHERE id = "
+
+
+@pytest.fixture
+def live_stub() -> Stub:
+    """FMP's answer to a live read: AAPL at the live price, $2 down on the day."""
+    return Stub([{"symbol": "AAPL", "price": LIVE_PRICE, "change": -2.0}])
+
+
+@pytest.fixture
+def live_client(
+    tmp_path: Path, db_path: Path, policy: Policy, moat_file: MoatTable, live_stub: Stub
+) -> Iterator[TestClient]:
+    """A client of the app over the test database whose live prices hold AAPL's live quote, read
+    once inside the session of 25 November 2026."""
+    live = live_prices(live_stub, ["AAPL", "AAL", "HGCO"], Clock(), Values())
+    live.read()
+    assert dict(live.held().quotes) == {"AAPL": Quote(LIVE_PRICE, -2.0)}
+    app = create_app(
+        _settings(tmp_path, db_path),
+        policy,
+        lambda: connect(db_path),
+        clock=lambda: NOW,
+        moat=moat_file,
+        live=live,
+    )
+    with TestClient(app, base_url=HOST) as made:
+        yield made
+
+
+def _row(body: dict[str, Any], symbol: str) -> dict[str, Any]:
+    """The company's row of a screen read."""
+    found: dict[str, Any] = next(row for row in body["rows"] if row["ticker"] == symbol)
+    return found
+
+
+def _store_quote(db_path: Path, symbol: str, price: float, change: float) -> None:
+    """A quote of the company stored as a refresh stores it, its answer and its observations."""
+    payload = [{"symbol": symbol, "price": price, "change": change}]
+    with closing(connect(db_path)) as conn:
+        found = record_response(
+            conn, "fmp", "quote", {"symbol": symbol}, symbol, 200, json.dumps(payload), None, NOW
+        )
+        insert_observations(conn, quote_observations(payload, symbol, found, NOW, NOW))
+
+
+def test_the_screen_answers_records_without_the_parameter(live_client: TestClient) -> None:
+    """A read without ``live=1`` answers the record, as today, whatever the server holds: the
+    agents' tools send none (spec 4.2, who reads records)."""
+    aapl = _row(_screen(live_client), "AAPL")
+    assert aapl["price"] == RECORD_PRICE
+    assert (aapl["priceDate"], aapl["designation"]) == ("2026-10-30", "above")
+    assert _row(_screen(live_client, "?live=0"), "AAPL") == aapl
+
+
+def test_live_1_answers_the_five_figures_at_the_live_price(
+    live_client: TestClient, live_stub: Stub
+) -> None:
+    """The row the server holds a live quote for answers the five figures and the price's date
+    at it, by ``live_row``'s arithmetic on its record; the others answer their records. No read
+    with ``live=1`` asks FMP: the stub's one call is the fixture's read."""
+    record = _screen(live_client)
+    live = _screen(live_client, "?live=1")
+    row = _row(live, "AAPL")
+    assert row["price"] == LIVE_PRICE and row["priceDate"] == "2026-11-25"
+    assert row["priceToValue"] == pytest.approx(LIVE_PRICE / row["fairValue"])
+    assert row["dayChange"] == pytest.approx(-2.0 / 102.0 * 100)
+    assert (_row(record, "AAPL")["designation"], row["designation"]) == ("above", "well-below")
+    assert row == live_row(_row(record, "AAPL"), Quote(LIVE_PRICE, -2.0), LIVE_DAY)
+    for symbol in ("AAL", "HGCO"):
+        assert _row(live, symbol) == _row(record, symbol), symbol
+    assert len(live_stub.asked) == 1
+
+
+def test_the_server_sorts_by_the_day_s_change_with_the_empty_ones_last(
+    live_client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """AAPL down on its live quote, HGCO up on its stored quote at its record's price, AAL with
+    no quote stored: AAL last in either direction."""
+    hgco = results["HGCO"].price
+    assert hgco is not None
+    _store_quote(db_path, "HGCO", hgco, 1.0)
+    for direction in ("asc", "desc"):
+        rows = _screen(live_client, f"?live=1&sort=dayChange&dir={direction}")["rows"]
+        days = [r["dayChange"] for r in rows]
+        present = sorted((d for d in days if d is not None), reverse=direction == "desc")
+        assert days == present + [None] * days.count(None)
+    assert _tickers(live_client, "?live=1&sort=dayChange&dir=asc") == ["AAPL", "HGCO", "AAL"]
+    assert _tickers(live_client, "?live=1&sort=dayChange&dir=desc") == ["HGCO", "AAPL", "AAL"]
+
+
+def test_the_statistics_count_the_live_band(live_client: TestClient) -> None:
+    """AAPL is alone in the mega cap band: above its value at its record's $150 and below it at
+    the live $100, with ``live=1`` and not without, in the Statistics view's read and in the
+    groups the Methodology page reads."""
+    value = _row(_screen(live_client), "AAPL")["fairValue"]
+    for route in ("/api/statistics?by=cap", "/api/groups?by=cap"):
+        record = {g["name"]: g for g in live_client.get(route).json()["groups"]}
+        live = {g["name"]: g for g in live_client.get(f"{route}&live=1").json()["groups"]}
+        assert record["mega"]["shareBelowValue"] == 0.0, route
+        assert live["mega"]["shareBelowValue"] == 1.0, route
+        assert live["mega"]["medianPriceToValue"] == pytest.approx(LIVE_PRICE / value), route
+        assert live["mid"] == record["mid"], route  # AAL and HGCO hold no live price
+
+
+def test_a_row_s_day_change_is_its_stored_quote_s_at_its_price(
+    client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 4.6 point 4: with no live price a row's day's change is the one its company's newest
+    stored quote carries, where that quote's price is the row's; HGCO's stored quote is at
+    another price, so its change is none, and AAL has no quote stored."""
+    _store_quote(db_path, "AAPL", RECORD_PRICE, 1.5)
+    _store_quote(db_path, "HGCO", RECORD_PRICE + 1.0, 1.0)
+    rows = {row["ticker"]: row for row in _screen(client)["rows"]}
+    assert rows["AAPL"]["dayChange"] == pytest.approx(1.5 / 148.5 * 100)
+    assert results["HGCO"].price != RECORD_PRICE + 1.0
+    assert (rows["HGCO"]["dayChange"], rows["AAL"]["dayChange"]) == (None, None)
+
+
+def test_a_screen_read_between_two_refreshes_reads_no_stored_quote(
+    tmp_path: Path, db_path: Path, policy: Policy, moat_file: MoatTable
+) -> None:
+    """The newest stored quotes are kept with the latest refresh that ended, so a Screen read
+    between two refreshes reads no payload; while a refresh runs, which stores quotes, a read
+    reads them each time, and the first read after it ends reads them again."""
+    statements: list[str] = []
+
+    def traced() -> sqlite3.Connection:
+        conn = connect(db_path)
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    app = create_app(
+        _settings(tmp_path, db_path), policy, traced, clock=lambda: NOW, moat=moat_file
+    )
+
+    def read(client: TestClient) -> tuple[Any, int]:
+        """AAPL's day's change, and the payloads the read read."""
+        statements.clear()
+        found = _row(_screen(client), "AAPL")["dayChange"]
+        return found, len([s for s in statements if s.startswith(PAYLOAD_READ)])
+
+    with TestClient(app, base_url=HOST) as client:
+        _store_quote(db_path, "AAPL", RECORD_PRICE, 1.5)
+        first, second = 1.5 / 148.5 * 100, 3.0 / 147.0 * 100
+        assert read(client) == (pytest.approx(first), 1)
+        assert read(client) == (pytest.approx(first), 0)
+        with closing(connect(db_path)) as conn:
+            refresh_id = create_refresh(
+                conn, "price", None, policy.version, METHOD_VERSION, NOW, EMPTY_SETTINGS_HASH
+            )
+        _store_quote(db_path, "AAPL", RECORD_PRICE, 3.0)
+        assert read(client) == (pytest.approx(second), 1)
+        assert read(client) == (pytest.approx(second), 1)
+        with closing(connect(db_path)) as conn:
+            finish_refresh(conn, refresh_id, "done", NOW)
+        assert read(client) == (pytest.approx(second), 1)
+        assert read(client) == (pytest.approx(second), 0)
 
 
 @pytest.mark.parametrize(
@@ -501,7 +678,7 @@ def test_screen_placeholder_row_not_yet_valued(
 ) -> None:
     _universe(db_path, policy, ("NEWC", "New Co", 3_000_000_000, True))
     [row] = _screen(client)["rows"]
-    fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase"}
+    fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase", "edges"}
     assert set(row) == {*DESIGN_ROW_KEYS, *EXTRA_COLUMNS, *fields}
     assert {key: value for key, value in row.items() if value is not None} == {
         "ticker": "NEWC",

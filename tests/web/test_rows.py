@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -30,8 +31,9 @@ from support.engine_companies import (
     universe_deciles,
     young_growth_inputs,
 )
-from support.web import HEADER, HOST, NOW, TODAY, _settings
+from support.web import HEADER, HOST, NOW, TODAY, _settings, universe_row
 
+from fairband.engine.designation import designation_for
 from fairband.engine.flags import flag_count
 from fairband.engine.levels import moat_of, standing_for, validity_state
 from fairband.engine.overrides import Override
@@ -41,6 +43,7 @@ from fairband.engine.secondary import Part, secondary_value
 from fairband.engine.types import PHASE_NUMBER, Flag, Phase, ValuationResult
 from fairband.policy import Moat, Policy
 from fairband.policy.settings import apply_overlay
+from fairband.schedule.prices import Quote
 from fairband.store.db import connect
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import moat_row
@@ -63,7 +66,15 @@ from fairband.store.snapshots import (
     snapshot_row,
 )
 from fairband.web.app import create_app
-from fairband.web.rows import NO_AGENT_FIELDS, agent_fields, screen_row, shown_phase, sort_rows
+from fairband.web.rows import (
+    NO_AGENT_FIELDS,
+    agent_fields,
+    live_row,
+    placeholder_row,
+    screen_row,
+    shown_phase,
+    sort_rows,
+)
 
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
 PUBLISHED = datetime(2026, 11, 1, 8, 0, tzinfo=UTC)
@@ -840,19 +851,22 @@ def test_agent_fields_read_the_policy_and_the_price_they_are_given(
     own moat class; without a positive price the band and levels stand with no price ÷ value or
     word. ``screen_row`` writes them over the snapshot's and keeps the mechanical value, no
     ``levels`` key of its own; a row with no agent's record reads the snapshot's value the same
-    way (``NO_AGENT_FIELDS``)."""
+    way (``NO_AGENT_FIELDS``). The levels carry the edges the word is read on, the policy's for
+    the record's class, which a price does not move (spec 2026-11-27 automatic refresh, 4.2)."""
     _, value = _review(db_path, policy, results)
     snapshot, review = _newest(db_path, "AAPL"), _current_review(db_path, "AAPL")
     moat = moat_of(review.result)
     assert moat is not None
     changed = apply_overlay(policy, {"trim_multiple": 1.2, "fair_band": [0.95, 1.05]})
     fields = agent_fields(snapshot, review, None, None, {}, TODAY, changed, None)
-    assert fields["levels"] == _in_force(value, moat, 150.0, changed)
+    edges = {"edges": list(changed.edges_for(moat))}
+    assert fields["levels"] == _in_force(value, moat, 150.0, changed) | edges
     assert fields["levels"]["trimLevel"] == pytest.approx(value * 1.2)
     row = screen_row(
         snapshot, None, TODAY, 0.6667, [], fields, mark_min=3, policy=changed, moat=None
     )
-    assert _levels(row) == fields["levels"] and row["mechanical"] == snapshot.value
+    assert _levels(row) | {"edges": row["edges"]} == fields["levels"]
+    assert row["mechanical"] == snapshot.value
     assert "levels" not in row
     for price in (None, 0.0):
         unpriced = agent_fields(
@@ -958,7 +972,8 @@ def test_a_record_with_no_class_in_its_result_reads_the_tables_or_its_stored_lev
     unclassed = replace(review, result=replace(review.result, intermediates=bare))
     changed = apply_overlay(policy, {"trim_multiple": 1.2})
     on_table = agent_fields(snapshot, unclassed, None, None, {}, TODAY, changed, "Narrow")
-    assert on_table["levels"] == _in_force(value, "Narrow", 150.0, changed)
+    edges = {"edges": list(changed.edges_for("Narrow"))}
+    assert on_table["levels"] == _in_force(value, "Narrow", 150.0, changed) | edges
     stored = agent_fields(snapshot, unclassed, None, None, {}, TODAY, changed, None)["levels"]
     assert (stored["buyLevel"], stored["fairLow"], stored["fairHigh"], stored["trimLevel"]) == (
         review.buy_level,
@@ -969,6 +984,262 @@ def test_a_record_with_no_class_in_its_result_reads_the_tables_or_its_stored_lev
     assert stored["priceToValue"] == 150.0 / value
     assert review.fair_low is not None and review.fair_high is not None
     assert review.fair_low <= 150.0 <= review.fair_high and stored["designation"] == "near"
+
+
+def _word_on_edges(row: dict[str, Any]) -> str:
+    """The word the row's price has against its value on the row's own edges, by the engine's
+    comparison: the word the page reads at a live price."""
+    return designation_for(row["price"], row["fairValue"], tuple(row["edges"]))[1]
+
+
+def test_a_row_carries_the_edges_its_word_was_read_on(db_path: Path, policy: Policy) -> None:
+    """Spec 2026-11-27 automatic refresh, 4.2: a row carries the four edges its word was read on,
+    so a price that moves is read against them, never against the levels in dollars. A
+    mechanical row's are the policy's edges for its snapshot's class, on the policy in force."""
+    snapshot = _newest(db_path, "AAPL")
+    moat = moat_of(snapshot.result)
+    assert moat is not None
+    row = screen_row(
+        snapshot, None, TODAY, 0.6667, [], NO_AGENT_FIELDS, mark_min=3, policy=policy, moat=None
+    )
+    assert row["edges"] == list(policy.edges_for(moat))
+    assert _word_on_edges(row) == row["designation"] == "above"
+    changed = apply_overlay(policy, {"fair_band": [0.95, 1.05]})
+    row = screen_row(
+        snapshot, None, TODAY, 0.6667, [], NO_AGENT_FIELDS, mark_min=3, policy=changed, moat=None
+    )
+    assert row["edges"] == [0.8, 0.95, 1.05, 1.35] == list(changed.edges_for(moat))
+    assert _word_on_edges(row) == row["designation"]
+
+
+def test_a_row_a_review_fills_carries_the_review_s_edges(
+    db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """A review that fills the row reads its word on its own class's edges: here Narrow, where
+    the snapshot's class is Wide, so the row's edges are Narrow's."""
+    _, value = _review(db_path, policy, results)
+    snapshot, review = _newest(db_path, "AAPL"), _current_review(db_path, "AAPL")
+    assert moat_of(snapshot.result) == "Wide"
+    im = review.result.intermediates | {"moat": "Narrow"}
+    narrow = replace(review, result=replace(review.result, intermediates=im))
+    fields = agent_fields(snapshot, narrow, None, None, {}, TODAY, policy, None)
+    row = screen_row(
+        snapshot, None, TODAY, 0.6667, [], fields, mark_min=3, policy=policy, moat=None
+    )
+    assert row["edges"] == list(policy.edges_for("Narrow")) != list(policy.edges_for("Wide"))
+    assert row["fairValue"] == value
+    assert _word_on_edges(row) == row["designation"]
+
+
+def test_a_row_a_secondary_valuation_fills_carries_its_table_class_s_edges(
+    client: TestClient, policy: Policy, secondaries: dict[str, int]
+) -> None:
+    """On AAL's refused row the secondary valuation fills Reviewed and reads its word on the
+    class of the company's row of the moat table, None: the row's edges are that class's."""
+    aal = _rows(client)["AAL"]
+    assert aal["reviewed"] is not None and aal["moat"] == "None"
+    assert aal["edges"] == list(policy.edges_for("None"))
+    assert _word_on_edges(aal) == aal["designation"] == "below"
+
+
+def test_a_record_with_no_class_carries_its_stored_levels_over_its_value(
+    db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """A record no class is known for reads its word on its stored levels over its value
+    (``stored_standing``): those four ratios are its edges."""
+    _, value = _review(db_path, policy, results)
+    snapshot, review = _newest(db_path, "AAPL"), _current_review(db_path, "AAPL")
+    bare = {k: v for k, v in review.result.intermediates.items() if k != "moat"}
+    unclassed = replace(review, result=replace(review.result, intermediates=bare))
+    fields = agent_fields(snapshot, unclassed, None, None, {}, TODAY, policy, None)
+    row = screen_row(
+        snapshot, None, TODAY, 0.6667, [], fields, mark_min=3, policy=policy, moat=None
+    )
+    buy, low, high, trim = review.buy_level, review.fair_low, review.fair_high, review.trim_level
+    assert buy is not None and low is not None and high is not None and trim is not None
+    assert row["edges"] == [buy / value, low / value, high / value, trim / value]
+    assert _word_on_edges(row) == row["designation"] == "near"
+
+
+def test_a_row_with_no_word_and_a_placeholder_carry_no_edges(db_path: Path, policy: Policy) -> None:
+    """A refused row with nothing to fill it has no value and so no word and no edges; a
+    company not yet valued has no row of its own to read one on."""
+    refused_row = screen_row(
+        _newest(db_path, "AAL"),
+        None,
+        TODAY,
+        0.6667,
+        [],
+        NO_AGENT_FIELDS,
+        mark_min=3,
+        policy=policy,
+        moat="None",
+    )
+    assert refused_row["designation"] is None
+    assert refused_row["edges"] is None
+    company = universe_row("NEWC", 1, "New Co", Decimal(3_000_000_000))
+    assert placeholder_row(company, [], None)["edges"] is None
+
+
+def test_a_price_on_a_written_edge_reads_the_server_s_band(db_path: Path, policy: Policy) -> None:
+    """203.2 ÷ 254 is one step of a double under 0.8, so a Wide row valued at $254.00 and priced
+    at its buy level in dollars, $203.20, reads Well below: the word comes from the edges, not
+    from the dollar levels, and the row's edges give it."""
+    snapshot = _newest(db_path, "AAPL")
+    assert moat_of(snapshot.result) == "Wide"
+    on_edge = replace(snapshot, value=254.0, price=203.2)
+    row = screen_row(
+        on_edge, None, TODAY, 0.6667, [], NO_AGENT_FIELDS, mark_min=3, policy=policy, moat=None
+    )
+    assert row["buyLevel"] == row["price"] == 203.2
+    assert row["edges"][0] == 0.8
+    assert row["designation"] == designation_for(203.2, 254.0, tuple(row["edges"]))[1]
+    assert row["designation"] == "well-below"
+
+
+# A valued row as the screen answers it, before a live price (spec 2026-11-27 automatic refresh,
+# 4.2): $48 on its $60 value at 0.8, Below on its Wide edges, and the day a live quote is read on.
+ROW = {
+    "ticker": "ACME",
+    "price": 48.0,
+    "priceDate": "2026-11-24",
+    "dayChange": 0.5,
+    "fairValue": 60.0,
+    "priceToValue": 0.8,
+    "designation": "below",
+    "edges": [0.8, 0.9, 1.1, 1.35],
+    "peReported": 24.0,
+    "peForward": 12.0,
+    "marketCap": 9e9,
+}
+DAY = date(2026, 11, 25)
+# The figures a live price moves.
+LIVE_KEYS = (
+    "price",
+    "priceDate",
+    "dayChange",
+    "priceToValue",
+    "designation",
+    "peReported",
+    "peForward",
+)
+
+
+def test_a_live_price_moves_five_figures_and_the_date() -> None:
+    """At $45, $3 down on the day: the price, the day's change over the previous close of $48,
+    price ÷ value and its word on the row's edges, and the two P/Es by 45 ÷ 48; the price's date
+    becomes the session's day, and every other figure stays the record's."""
+    row = live_row(dict(ROW), Quote(45.0, -3.0), date(2026, 11, 25))
+    assert row["price"] == 45.0 and row["priceDate"] == "2026-11-25"
+    assert row["dayChange"] == pytest.approx(-6.25)
+    assert row["priceToValue"] == pytest.approx(0.75) and row["designation"] == "well-below"
+    assert row["peReported"] == pytest.approx(22.5) and row["peForward"] == pytest.approx(11.25)
+    assert row["marketCap"] == 9e9
+    assert {k: v for k, v in row.items() if k not in LIVE_KEYS} == {
+        k: v for k, v in ROW.items() if k not in LIVE_KEYS
+    }
+
+
+def test_a_refused_row_takes_the_price_and_keeps_its_nothing() -> None:
+    row = live_row(
+        {
+            **ROW,
+            "fairValue": None,
+            "priceToValue": None,
+            "designation": None,
+            "edges": None,
+            "peReported": None,
+            "peForward": None,
+        },
+        Quote(45.0, -3.0),
+        DAY,
+    )
+    assert row["price"] == 45.0
+    assert (row["priceToValue"], row["designation"], row["peReported"]) == (None, None, None)
+    assert row["peForward"] is None
+
+
+def test_a_change_equal_to_the_price_gives_no_day_s_change() -> None:
+    """A previous close of zero: no day's change, and nothing divides by zero (Review Focus 2)."""
+    assert live_row(dict(ROW), Quote(45.0, 45.0), DAY)["dayChange"] is None
+
+
+def test_a_row_with_no_price_stays_as_it_is() -> None:
+    """A row with no price has no price to move its figures from, and a placeholder has none."""
+    assert live_row({**ROW, "price": None}, Quote(45.0, -3.0), DAY)["price"] is None
+    unpriced = {**ROW, "price": None}
+    assert live_row(unpriced, Quote(45.0, -3.0), DAY) == unpriced
+    company = universe_row("NEWC", 1, "New Co", Decimal(3_000_000_000))
+    placeholder = placeholder_row(company, [], None)
+    assert live_row(placeholder, Quote(45.0, -3.0), DAY) == placeholder
+
+
+def test_a_row_s_day_change_is_its_stored_quote_s_at_the_row_s_price(
+    db_path: Path, policy: Policy
+) -> None:
+    """Spec 4.6 point 4: with no live price the row's day's change is the one the company's
+    newest stored quote carries, where that quote's price is the row's, as the company page's
+    head reads it; else none, and none where the quote has no previous close above zero."""
+    snapshot = _newest(db_path, "AAPL")
+    assert snapshot.price == 150.0
+
+    def day(quote: Quote | None) -> Any:
+        return screen_row(
+            snapshot,
+            None,
+            TODAY,
+            0.6667,
+            [],
+            NO_AGENT_FIELDS,
+            mark_min=3,
+            policy=policy,
+            moat=None,
+            quote=quote,
+        )["dayChange"]
+
+    assert day(Quote(150.0, 1.5)) == pytest.approx(1.5 / 148.5 * 100)
+    assert day(Quote(151.0, 1.5)) is None  # another price's change
+    assert day(Quote(150.0, 150.0)) is None
+    assert day(None) is None
+    row = screen_row(
+        snapshot, None, TODAY, 0.6667, [], NO_AGENT_FIELDS, mark_min=3, policy=policy, moat=None
+    )
+    assert row["dayChange"] is None
+
+
+@pytest.mark.parametrize("price", [0.0, -1.0])
+def test_a_quote_at_zero_or_less_leaves_the_row_as_it_is(price: float) -> None:
+    """Review Focus 2: a quote with no price above zero keeps the record's price and figures."""
+    assert live_row(dict(ROW), Quote(price, 0.5), DAY) == ROW
+
+
+def test_a_live_row_reads_the_word_the_server_reads_at_that_price(
+    db_path: Path, policy: Policy
+) -> None:
+    """The row at a live price reads the word the engine gives that price on the record: AAPL's
+    snapshot at $150 reads Above, and at $100 its live row reads what its record would read at
+    $100, Well below."""
+    snapshot = _newest(db_path, "AAPL")
+    row = screen_row(
+        snapshot, None, TODAY, 0.6667, [], NO_AGENT_FIELDS, mark_min=3, policy=policy, moat=None
+    )
+    at_100 = screen_row(
+        replace(snapshot, price=100.0),
+        None,
+        TODAY,
+        0.6667,
+        [],
+        NO_AGENT_FIELDS,
+        mark_min=3,
+        policy=policy,
+        moat=None,
+    )
+    live = live_row(row, Quote(100.0, -2.0), DAY)
+    assert (row["designation"], live["designation"]) == ("above", "well-below")
+    assert (live["priceToValue"], live["designation"]) == (
+        at_100["priceToValue"],
+        at_100["designation"],
+    )
 
 
 def test_a_row_in_another_currency_reads_its_levels_on_the_dollar_value(
@@ -1158,7 +1429,9 @@ def test_the_rows_read_the_agents_records_in_a_fixed_number_of_queries(
 ) -> None:
     """The reviews, the secondary valuations, the reports and the snapshots they rest on are read
     in one query each for all the rows: covering three companies on older snapshots costs the
-    screen what covering one does. The secondary stands in on AAL's refused row alone."""
+    screen what covering one does. The secondary stands in on AAL's refused row alone. A first
+    read keeps the newest stored quotes, which no read between two refreshes reads again
+    (``tests/web/test_app.py``), so the two reads counted are alike."""
     first = {symbol: _latest(db_path, symbol) for symbol in results}
     for result in results.values():
         _snapshot(db_path, replace(result, price=140.0))  # a price refresh: each record is older
@@ -1182,6 +1455,7 @@ def test_the_rows_read_the_agents_records_in_a_fixed_number_of_queries(
         found = _rows(client)
         return len(statements), found
 
+    read()
     cover("AAL")
     one, rows = read()
     assert rows["AAL"]["reviewed"] is not None and rows["AAL"]["covered"] is not None

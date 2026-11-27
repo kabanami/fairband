@@ -48,6 +48,17 @@ in the order of its flags (``warning_words``), never a review's, and ``marked``,
 mechanical value carries the mark: a value, no ``reviewed`` value and the policy's
 ``warning_mark_min`` warnings or more (``is_marked``). ``flags`` and ``flagCount`` stay, for the
 agents' ``screen`` tool.
+
+Every row also has ``edges`` (spec 2026-11-27 automatic refresh, 4.2), the four edges its word was
+read on, the filling record's as its levels are (``record_edges``): the policy's for the record's
+class, or its stored levels over its value where no class is known; ``None`` where the row has
+no value to read a word on. No column draws it and nothing sorts by it, so it is no row key. A
+price that moves is read against these edges, never against the levels in dollars: a level over
+its value misses a written edge by one step of a double for about four values in ten. And
+``dayChange``, a row key: the day's change in percent of the company's newest stored quote where
+that quote's price is the row's (4.6 point 4; ``web.day_change``), ``None`` otherwise.
+``live_row`` gives a row at a live quote: the price, the day's change, price ÷ value and its word,
+P/E and forward P/E, and the price's date the session's day, computed and stored nowhere.
 """
 
 import json
@@ -65,6 +76,7 @@ from fairband.engine.types import PHASE_NUMBER, Levels, Phase, money_of, result_
 from fairband.policy import Moat, Policy
 from fairband.refresh.run import UNCLASSIFIED, Progress
 from fairband.reports.refs import same_snapshot_rows
+from fairband.schedule.prices import Quote, day_change
 from fairband.store.companies import CompanyRow
 from fairband.store.refreshes import RefreshRow
 from fairband.store.reports import ReportRow
@@ -109,6 +121,7 @@ EXTRA_KEYS = (
     "peForward",
     "high52w",
     "low52w",
+    "dayChange",
     "change1y",
     "change3y",
     "change5y",
@@ -209,6 +222,25 @@ def record_standing(
     return stored_standing(value, price, record)
 
 
+def record_edges(
+    value: float | None,
+    moat: Moat | None,
+    policy: Policy,
+    record: SnapshotRow | ReviewRow | SecondaryRow,
+) -> tuple[float, float, float, float] | None:
+    """The four edges on which ``record_standing`` reads the word of ``record``, whose value is
+    ``value`` (spec 2026-11-27 automatic refresh, 4.2): the edges of the class ``moat`` on
+    ``policy`` (``Policy.edges_for``), or with no class the record's stored levels over its value
+    (``stored_standing``). ``None`` where ``record_standing`` gives nothing: no value above zero,
+    or neither a class nor four stored levels."""
+    if value is None or value <= 0:
+        return None
+    if moat is not None:
+        return policy.edges_for(moat)
+    stored = stored_standing(value, None, record)
+    return None if stored is None else _over(stored.levels, value)
+
+
 def stored_standing(
     value: float | None, price: float | None, record: SnapshotRow | ReviewRow | SecondaryRow
 ) -> Standing | None:
@@ -224,9 +256,18 @@ def stored_standing(
     levels = Levels(buy=buy, fair_low=low, fair_high=high, trim=trim)
     if price is None or price <= 0:
         return Standing(levels, None, None)
-    edges = (buy / value, low / value, high / value, trim / value)
-    ratio, word = designation_for(price, value, edges)
+    ratio, word = designation_for(price, value, _over(levels, value))
     return Standing(levels, ratio, word)
+
+
+def _over(levels: Levels, value: float) -> tuple[float, float, float, float]:
+    """The four levels over ``value``: the edges a record with no class reads its word on."""
+    return (
+        levels.buy / value,
+        levels.fair_low / value,
+        levels.fair_high / value,
+        levels.trim / value,
+    )
 
 
 def result_json(snapshot: SnapshotRow, policy: Policy) -> dict[str, Any]:
@@ -414,17 +455,19 @@ def _record_levels(
     policy: Policy,
 ) -> dict[str, Any]:
     """The row's ``LEVEL_KEYS`` from ``record``, whose value is ``value``, at ``price``
-    (``record_standing``); where that gives nothing (no value above zero, or neither a class nor
-    stored levels), the record's stored levels with no price ÷ value and no word."""
+    (``record_standing``), and ``edges``, the four edges its word is read on (``record_edges``)
+    as a list; where that gives nothing (no value above zero, or neither a class nor stored
+    levels), the record's stored levels with no price ÷ value, no word and no edges."""
     found = record_standing(value, moat, price, policy, record)
     if found is None:
         figures = (record.fair_low, record.fair_high, record.buy_level, record.trim_level)
-        return dict(zip(LEVEL_KEYS, (value, *figures, None, None), strict=True))
+        return dict(zip(LEVEL_KEYS, (value, *figures, None, None), strict=True)) | {"edges": None}
     levels = found.levels
     figures = (levels.fair_low, levels.fair_high, levels.buy, levels.trim)
+    edges = record_edges(value, moat, policy, record)
     return dict(
         zip(LEVEL_KEYS, (value, *figures, found.price_to_value, found.designation), strict=True)
-    )
+    ) | {"edges": None if edges is None else list(edges)}
 
 
 def counts_on(
@@ -469,6 +512,7 @@ def screen_row(
     mark_min: int,
     policy: Policy,
     moat: Moat | None,
+    quote: Quote | None = None,
 ) -> dict[str, Any]:
     """The snapshot as a screen row; the name, sector, industry, cap band and market cap come
     from ``company``, ``None`` without one. ``freshness`` is the validity state on ``today``, aging
@@ -492,6 +536,11 @@ def screen_row(
     a company whose class is None reads "None" with or without a value (the founder, 2026-11-26).
     ``targetMargin`` is the peers' target and ``impliedMargin`` the margin the price
     needs, a growth row's; a row refused for its target margin has the latter alone.
+    ``edges`` are the four edges the row's word was read on (``record_edges``), the filling
+    record's where ``agents`` holds levels, and ``dayChange`` the day's change in percent of
+    ``quote``, the company's newest stored quote (``day_change.record_quotes``), where its price
+    is the row's, as the company page's head reads it; else ``None`` (spec 2026-11-27 automatic
+    refresh, 4.2 and 4.6 point 4).
 
     Every money column is in US dollars, as the value and the price are (spec 2026-11-10 7.4):
     on a row in another currency the EPV, the cross-check's value a share and the year-10 revenue,
@@ -546,6 +595,7 @@ def screen_row(
         "peForward": multiples.get("pe_forward"),
         "high52w": facts.get("high_52w"),
         "low52w": facts.get("low_52w"),
+        "dayChange": _record_day_change(snapshot.price, quote),
         "change1y": facts.get("change_1y"),
         "change3y": facts.get("change_3y"),
         "change5y": facts.get("change_5y"),
@@ -554,6 +604,7 @@ def screen_row(
         "refusal": snapshot.refusal,
         "priceToValue": own["priceToValue"],
         "designation": own["designation"],
+        "edges": own["edges"],
         "agentStance": agents["agentStance"],
         "priceDate": _iso(snapshot.price_date),
         "dataDate": snapshot.data_date.isoformat(),
@@ -584,6 +635,15 @@ def screen_row(
         row["freshness"] = "expired" if row["expiredEarly"] else held["state"]
         row["validUntil"] = held["validUntil"]
     return row
+
+
+def _record_day_change(price: float | None, quote: Quote | None) -> float | None:
+    """The day's change in percent ``quote`` carries, where its price is ``price``, the row's, so
+    the change is that price's (the company page's own rule, ``company.js``); ``None`` otherwise,
+    and where the quote has no previous close above zero (``schedule.prices.day_change``)."""
+    if quote is None or price is None or quote.price != price:
+        return None
+    return day_change(quote.price, quote.change)
 
 
 def _growth_route_value(snapshot: SnapshotRow, rate: float) -> float | None:
@@ -648,8 +708,44 @@ def placeholder_row(
         "marked": False,
         "expiredEarly": False,
         "mechanicalPhase": None,
+        "edges": None,
     }
     return row
+
+
+def live_row(row: dict[str, Any], quote: Quote, day: date) -> dict[str, Any]:
+    """``row`` at the live ``quote`` of the session's ``day`` (spec 2026-11-27 automatic refresh,
+    4.2), computed and not stored: ``price`` the quote's, ``priceDate`` the day as ISO text and
+    ``dayChange`` the quote's (``schedule.prices.day_change``); where the row has ``edges`` and a
+    ``fairValue`` above zero, ``priceToValue`` the price over that value and ``designation`` its
+    word on those edges, by the engine's comparison (``designation_for``), never against the
+    levels in dollars; and ``peReported`` and ``peForward`` each moved by the new price over the
+    row's, as a price refresh moves them, where it is a number (a refusal has none, so a refused
+    row keeps its nothing). Every other figure stays the record's. A row with no price above
+    zero, a placeholder's, and a quote with none are returned as they are, so nothing divides by
+    zero. The page computes the same figures from a price answer by the same arithmetic."""
+    old = row["price"]
+    if old is None or old <= 0 or quote.price <= 0:
+        return row
+    price = quote.price
+    moved = price / old
+    live: dict[str, Any] = {
+        "price": price,
+        "priceDate": day.isoformat(),
+        "dayChange": day_change(price, quote.change),
+        "peReported": _moved(row["peReported"], moved),
+        "peForward": _moved(row["peForward"], moved),
+    }
+    value, edges = row["fairValue"], row["edges"]
+    if edges is not None and value is not None and value > 0:
+        live["priceToValue"], live["designation"] = designation_for(price, value, tuple(edges))
+    return row | live
+
+
+def _moved(figure: float | None, by: float) -> float | None:
+    """A multiple of the price moved with it, × ``by``, the new price over the old; ``None`` as it
+    is."""
+    return None if figure is None else figure * by
 
 
 def sort_rows(

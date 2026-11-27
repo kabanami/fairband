@@ -49,7 +49,17 @@ and the agents' fields (``rows.agent_fields``) from the companies' current revie
 secondary valuations and latest published reports and the snapshots those rest on, with the moat
 table's classes (``store.moat.moat_classes``), which every row shows as its moat class and the
 levels of a record with no class of its own are read on: five reads at most for all the rows,
-whatever their number, the fields computed for the companies that have a row.
+whatever their number, the fields computed for the companies that have a row. Each row's day's
+change is its company's newest stored quote's (``day_change.record_quotes``; spec 2026-11-27
+automatic refresh, 4.6 point 4), which the app keeps with the latest refresh, once that refresh
+has ended: only a run stores a quote, so a read between two refreshes reads no stored answer,
+and while a refresh runs every read reads them.
+
+A read of the Screen, the Statistics view or the groups that carries ``live=1`` answers each row
+the ``LivePrices`` holds a quote for at that quote (``rows.live_row``; 4.2): the price, the day's
+change, price ÷ value and its word, P/E and forward P/E, and the session's day as the price's
+date, before the sort and the grouping. It takes what is held and never asks FMP. A read without
+the parameter answers the records, and the agents' tools send none.
 
 Each request that reads a policy value reads the effective policy, the file's values with the
 user's settings over them, so a changed setting shows at the next request: the aging fraction of
@@ -104,7 +114,7 @@ import logging
 import os
 import re
 import sqlite3
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager, closing
 from datetime import date, datetime
 from importlib import resources
@@ -131,7 +141,7 @@ from fairband.refresh.inputs_statements import brief_for
 from fairband.refresh.passthrough import Passthrough
 from fairband.refresh.run import KINDS
 from fairband.refresh.worker import RefreshWorker
-from fairband.schedule.prices import NOTHING, Held, LivePrices
+from fairband.schedule.prices import NOTHING, Held, LivePrices, Quote
 from fairband.schedule.values import read_schedule_file
 from fairband.store.companies import CompanyRow, latest_companies, latest_company
 from fairband.store.launches import fail_opening
@@ -160,6 +170,7 @@ from fairband.store.watchlists import memberships
 from fairband.vendors.logos import LogoError, Logos
 from fairband.web.agents_api import add_agent_routes
 from fairband.web.company_api import add_company_page_routes
+from fairband.web.day_change import record_quotes
 from fairband.web.filings_api import add_filing_routes
 from fairband.web.guidance_api import add_guidance_routes
 from fairband.web.history_api import add_history_routes
@@ -180,6 +191,7 @@ from fairband.web.rows import (
     agent_fields,
     company_json,
     group_rows,
+    live_row,
     placeholder_row,
     progress_json,
     recent_json,
@@ -275,8 +287,9 @@ def create_app(
     read at. ``moat`` is the moat table the moat class's write loads in its revalue and returns
     a company to, and whose class the detail names beside the row: the packaged file when
     ``None``; ``serve`` passes the one its refreshes load, so the two read one version. ``live``
-    holds the live prices that ``/api/prices`` answers and reads (``schedule.prices``); without
-    it the read answers no live prices."""
+    holds the live prices that ``/api/prices`` answers and reads (``schedule.prices``), and that a
+    read of the rows with ``live=1`` lays on them; without it the read answers no live prices and
+    the rows answer their records."""
     taxed = load_tax_table() if tax is None else tax
     table = load_moat_table() if moat is None else moat
     logos = Logos(settings.data_dir / "logos", fetch_logo or _no_fetch, clock)
@@ -324,10 +337,39 @@ def create_app(
         """The effective policy: the file's values with the user's settings over them."""
         return effective(conn, policy)
 
-    def screen_rows(today: date) -> tuple[list[dict[str, Any]], RefreshRow | None, Policy]:
+    # The newest stored quote of each company (``day_change.record_quotes``) with the id of the
+    # latest refresh, one that had ended, when they were read: only a run stores a quote, so they
+    # stand until another run starts.
+    kept_quotes: tuple[int, dict[str, Quote]] | None = None
+
+    def stored_quotes(
+        conn: sqlite3.Connection, refresh: RefreshRow | None, symbols: Sequence[str]
+    ) -> dict[str, Quote]:
+        """The newest stored quote of each of ``symbols``, read again only where ``refresh``, the
+        latest, is not the ended refresh they were kept with: a Screen read between two refreshes
+        reads no payload. While a refresh runs, which stores quotes, every read reads them."""
+        nonlocal kept_quotes
+        kept = kept_quotes
+        if refresh is not None and kept is not None and kept[0] == refresh.id:
+            return kept[1]
+        found = record_quotes(conn, symbols)
+        if refresh is not None and refresh.status != "running":
+            kept_quotes = (refresh.id, found)
+        return found
+
+    def live_quotes(asked: bool) -> Held:
+        """The live prices the server holds where the read asked for them (``live=1``), else
+        none. Never a read of FMP (``LivePrices.held``)."""
+        return live.held() if asked and live is not None else NOTHING
+
+    def screen_rows(
+        today: date, held: Held = NOTHING
+    ) -> tuple[list[dict[str, Any]], RefreshRow | None, Policy]:
         """A row per admitted company of the latest universe (see the module docstring), in
-        symbol order, its freshness and its report's window judged on ``today``; the latest
-        refresh's record; and the effective policy the rows were read under."""
+        symbol order, its freshness and its report's window judged on ``today``, its day's change
+        its newest stored quote's (``stored_quotes``), and each row whose company ``held`` holds a
+        live quote for at that quote (``rows.live_row``); the latest refresh's record; and the
+        effective policy the rows were read under."""
         with closing(conn_factory()) as conn:
             read_under = current(conn)
             admitted = latest_companies(conn)
@@ -338,6 +380,7 @@ def create_app(
             reviews, secondaries = latest_reviews(conn), latest_secondaries(conn)
             reports = latest_reports(conn)
             shown = [c.symbol for c in admitted] if listed else list(snapshots)
+            quotes = stored_quotes(conn, refresh, [s for s in shown if s in snapshots])
             records = {
                 symbol: (reviews.get(symbol), secondaries.get(symbol), reports.get(symbol))
                 for symbol in shown
@@ -375,6 +418,7 @@ def create_app(
                 mark_min=mark_min,
                 policy=read_under,
                 moat=classes.get(snapshot.symbol),
+                quote=quotes.get(snapshot.symbol),
             )
 
         def row(company: CompanyRow) -> dict[str, Any]:
@@ -388,19 +432,29 @@ def create_app(
             rows = [row(company) for company in admitted]
         else:
             rows = [valued(s, None) for s in snapshots.values()]
+        day = held.day
+        if day is not None:
+            rows = [
+                live_row(r, held.quotes[r["ticker"]], day) if r["ticker"] in held.quotes else r
+                for r in rows
+            ]
         return rows, refresh, read_under
 
     @app.get("/api/screen")
     def screen(
-        sort: str = "ticker", direction: Annotated[str, Query(alias="dir")] = "asc"
+        sort: str = "ticker",
+        direction: Annotated[str, Query(alias="dir")] = "asc",
+        live: bool = False,
     ) -> dict[str, Any]:
-        """The screen's rows, ordered by ``sort``; rows without a value for it come last."""
+        """The screen's rows, ordered by ``sort``; rows without a value for it come last. With
+        ``live=1`` each row the server holds a live price for is at that price, before the sort
+        (spec 2026-11-27 automatic refresh, 4.2)."""
         if sort not in ROW_KEYS:
             raise HTTPException(400, f"unknown sort column: {sort}")
         if direction not in ("asc", "desc"):
             raise HTTPException(400, f"dir must be asc or desc, not {direction}")
         today = clock().date()
-        rows, refresh, read_under = screen_rows(today)
+        rows, refresh, read_under = screen_rows(today, live_quotes(live))
         return {
             "rows": sort_rows(rows, sort, direction == "desc", read_under.stance_words),
             "columns": list(COLUMNS),
@@ -409,22 +463,24 @@ def create_app(
         }
 
     @app.get("/api/groups")
-    def groups(by: str) -> dict[str, Any]:
+    def groups(by: str, live: bool = False) -> dict[str, Any]:
         """The screen's rows grouped by sector, industry, phase or cap band (``group_rows``), on
-        the classifier's phase and the engine's value: the Methodology page counts it by phase."""
+        the classifier's phase and the engine's value: the Methodology page counts it by phase.
+        With ``live=1`` at the live prices the server holds, as ``/api/screen``."""
         if by not in GROUP_BY:
             raise HTTPException(400, f"by must be sector, industry, phase or cap, not {by}")
-        rows, _, read_under = screen_rows(clock().date())
+        rows, _, read_under = screen_rows(clock().date(), live_quotes(live))
         return {"by": by, "groups": group_rows(rows, by, read_under.fair_band[0])}
 
     @app.get("/api/statistics")
-    def statistics(by: str) -> dict[str, Any]:
+    def statistics(by: str, live: bool = False) -> dict[str, Any]:
         """The Statistics view's read (spec 2026-11-23 refresh experience, 4.5): the screen's rows
         grouped by sector, industry, phase or cap band on the figures the Screen shows, each group
-        with the Screen's filter that leaves it (``statistics_rows``)."""
+        with the Screen's filter that leaves it (``statistics_rows``). With ``live=1`` at the live
+        prices the server holds, as ``/api/screen``."""
         if by not in GROUP_BY:
             raise HTTPException(400, f"by must be sector, industry, phase or cap, not {by}")
-        rows, _, read_under = screen_rows(clock().date())
+        rows, _, read_under = screen_rows(clock().date(), live_quotes(live))
         return {"by": by, "groups": statistics_rows(rows, by, read_under.fair_band[0])}
 
     @app.get("/api/companies/{symbol}")
