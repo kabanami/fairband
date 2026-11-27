@@ -419,7 +419,7 @@ def test_the_set_and_the_return() -> None:
     assert sent["fetched"] == [["PUT", "/api/companies/BF.B/moat", {"class": "Wide"}]]
     assert sent["box"]["set"] is True  # the write is out
     assert (taken["box"], taken["afters"], taken["focused"]) == (None, 1, 1)
-    assert [f[:2] for f in taken["fetched"]] == [["GET", "/api/screen?sort=ticker&dir=asc"]]
+    assert [f[:2] for f in taken["fetched"]] == [["GET", "/api/screen?sort=ticker&dir=asc&live=1"]]
     reopened, _, with_reason, taken = trace[5:9]
     assert reopened["box"]["whose"] == "Your class since 19 Nov 2026. Before: Narrow."
     assert reopened["box"]["reason"] == REASON
@@ -483,7 +483,7 @@ def test_a_write_reads_the_drawer_s_company_again() -> None:
     assert (refused["fetched"], refused["afters"]) == ([], 0)
     taken, _, landed = trace[8:11]
     assert [f[:2] for f in taken["fetched"]] == [
-        ["GET", "/api/screen?sort=ticker&dir=asc"],
+        ["GET", "/api/screen?sort=ticker&dir=asc&live=1"],
         ["GET", detail],
         ["GET", overview],
     ]
@@ -491,14 +491,16 @@ def test_a_write_reads_the_drawer_s_company_again() -> None:
     assert landed["drawer"] == {"symbol": SYMBOL, "loading": False, "buy": "$157.20"}
     returned = trace[13]
     assert [f[:2] for f in returned["fetched"]] == [
-        ["GET", "/api/screen?sort=ticker&dir=asc"],
+        ["GET", "/api/screen?sort=ticker&dir=asc&live=1"],
         ["GET", detail],
         ["GET", overview],
     ]
     # the drawer turned to another company: a write on BF.B leaves it
     elsewhere = trace[19]
     assert elsewhere["drawer"]["symbol"] == answers.SYMBOL
-    assert [f[:2] for f in elsewhere["fetched"]] == [["GET", "/api/screen?sort=ticker&dir=asc"]]
+    assert [f[:2] for f in elsewhere["fetched"]] == [
+        ["GET", "/api/screen?sort=ticker&dir=asc&live=1"]
+    ]
     assert elsewhere["afters"] == 3
 
 

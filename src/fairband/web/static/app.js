@@ -30,6 +30,8 @@
   var h = React.createElement;
   var F = Fairband;
   var COLUMNS_KEY = 'fairband.columns';
+  /* The mark that the saved columns have had the Day column, '1' (loadColumns). */
+  var DAY_KEY = 'fairband.columns.day';
 
   /* The columns that draw a row key under another name sort by that key; the agent's stance
      names its own, which the server orders by the words (spec 2026-11-06 Tier 2, 18.1). */
@@ -101,12 +103,27 @@
      the next rows of that part to land are marked (load, loadList). */
   var marking = { screen: false, list: false };
 
+  /* The columns the table draws as the page loads: the reader's saved list (normalise), else the
+     bundle's defaults. A list saved before the Day column existed gains it once (withDay). */
   function loadColumns() {
     try {
       var saved = JSON.parse(window.localStorage.getItem(COLUMNS_KEY));
-      if (Array.isArray(saved)) return normalise(saved);
+      if (Array.isArray(saved)) return withDay(normalise(saved));
     } catch (e) { /* no storage, or not a list: the default */ }
     return F.DEFAULT_COLUMNS.slice();
+  }
+
+  /* A saved list of `columns` with the Day column (spec 2026-11-27 automatic refresh, 4.6 point
+     4): a list the page has not marked (DAY_KEY) gains it right after Price, where it lacks it,
+     and is kept with the mark (keepColumns), so the column comes once and, hidden later, stays
+     hidden. A marked list is the reader's as it stands. */
+  function withDay(columns) {
+    if (window.localStorage.getItem(DAY_KEY) === '1') return columns;
+    var at = columns.indexOf('price') + 1;
+    var shown = columns.indexOf('dayChange') !== -1 ? columns
+      : columns.slice(0, at).concat(['dayChange'], columns.slice(at));
+    keepColumns(shown);
+    return shown;
   }
 
   /* A saved list's order is the table's. A list saved before the order mattered, or by an older
@@ -124,12 +141,21 @@
     return kept;
   }
 
+  /* The reader's choice in the table's chooser: drawn at once and kept (keepColumns). */
   function setColumns(columns) {
     state.columns = columns;
+    keepColumns(columns);
+    render();
+  }
+
+  /* The table's `columns` kept in the browser's local storage with the mark that they have had
+     the Day column, so a list the reader chose, the Day column hidden in it or not, is never
+     given it again (withDay). */
+  function keepColumns(columns) {
     try {
       window.localStorage.setItem(COLUMNS_KEY, JSON.stringify(columns));
+      window.localStorage.setItem(DAY_KEY, '1');
     } catch (e) { /* no storage: the choice lasts until the page reloads */ }
-    render();
   }
 
   /* The view the table draws, whose FIND, filters and sort the table's controls write: the
@@ -264,7 +290,10 @@
      Tier 2, 18.5), and reloadDrawer, which reads whichever company the drawer shows again when a
      run ends; onList, which turns the one table to the watchlist page's list as that view shows and
      back to the screen as the Screen shows, and selectList, by which the page's head names the list
-     it draws (spec 2026-11-22 7.1). messages.js adds messages, the owner's messages as the page
+     it draws (spec 2026-11-22 7.1). prices.js lays each answer of /api/prices on the rows the
+     page holds through applyPrices and adds prices, the last answer's state and the next ask, and
+     calls onPrices after each answer, which controls.js sets (spec 2026-11-27 automatic refresh,
+     4.2). messages.js adds messages, the owner's messages as the page
      keeps them; controls.js adds show, onShow, section, inboxTab, running and countInbox,
      inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox, and
      agents.js adds agents, the Settings view's Agents section; a view
@@ -298,9 +327,13 @@
      in a currency (money), a logo's ground (logoGround), the screen's narrowing (narrow), the
      industries its menu lists (industriesOf), the filters it keeps (listedFilters), a list's
      rows (listRows) and the marks of a run's end (marks) are here for the tests, which read them
-     in node (tests/web/page.mjs and tests/web/moat.mjs). */
+     in node (tests/web/page.mjs and tests/web/moat.mjs); so are a row at a live quote (priced),
+     its band word on its edges (band) and the order of a table sorted by a column that follows
+     the price (liveOrder), the server's arithmetic and order (spec 2026-11-27 automatic refresh,
+     4.2 and 4.6 point 8; tests/web/test_prices_page.py). */
   window.FairbandPage = {
     reload: load, marks: marks, MARK_MS: MARK_MS, baseline: baseline,
+    band: band, priced: priced, liveOrder: liveOrder, applyPrices: applyPrices,
     api: api, refusal: refusal, refusalDetail: refusalDetail, getJson: getJson,
     localIso: localIso, following: following,
     PHASE_NUMBER: PHASE_NUMBER, OPEN_STATES: OPEN_STATES,
@@ -411,10 +444,12 @@
   }
 
   /* The screen's address in `sort`'s order: a column that draws a row key under another name
-     asks by that key (SORT_KEYS). */
+     asks by that key (SORT_KEYS). It asks for the figures at the live price where the server
+     holds one (live=1), so a page that loads opens on them and the server's sort by a column
+     that follows the price is right (spec 2026-11-27 automatic refresh, 4.2). */
   function screenPath(sort) {
     var key = SORT_KEYS[sort.column] || sort.column;
-    return '/api/screen?sort=' + encodeURIComponent(key) + '&dir=' + sort.direction;
+    return '/api/screen?sort=' + encodeURIComponent(key) + '&dir=' + sort.direction + '&live=1';
   }
 
   /* Whether two sorts are the same order: the same column the same way. */
@@ -601,6 +636,138 @@
     if (event.key === 'Escape' && state.drawer && !mount.hidden &&
         !document.querySelector('.fb-menu')) close();
   });
+
+  /* ------------------------------------------------------- the live prices */
+
+  /* The columns whose figures follow the price (spec 2026-11-27 automatic refresh, 4.6 point 8):
+     where a table is sorted by one of them, a price update puts its rows in their new order
+     itself (liveOrder), since the server sorted them at the prices of their read. */
+  var LIVE_COLUMNS = ['price', 'dayChange', 'designation', 'peReported', 'peForward'];
+
+  /* The band word of price ÷ value `ratio` on a row's four `edges` (spec 2026-11-27 automatic
+     refresh, 4.2 and 4.6 point 9): the engine's own comparison (engine/designation.py,
+     designation_for), each edge the start of the band above it but the fair band's high end,
+     which is Near's own. The page compares with the edges, never with the levels in dollars, a
+     level over its value missing a written edge by a step of a double for some values. */
+  function band(ratio, edges) {
+    if (ratio < edges[0]) return 'well-below';
+    if (ratio < edges[1]) return 'below';
+    if (ratio <= edges[2]) return 'near';
+    if (ratio < edges[3]) return 'above';
+    return 'well-above';
+  }
+
+  /* `row` at the live `quote`, [price, change], of the session's `day`, 'YYYY-MM-DD' (spec
+     2026-11-27 automatic refresh, 4.2 "What the page computes"): the server's live row
+     (web/rows.py, live_row) figure for figure, so the page and a read with live=1 never differ.
+     The price is the quote's, its date the day, and the day's change the quote's (changeOfDay);
+     where the row has its edges and a value above zero, price ÷ value is the price over that
+     value and the word its band (band); P/E and forward P/E each move by the new price over the
+     row's, as a price refresh moves them, where the row has them, so a refused row keeps its
+     nothing. Every other figure stays the record's. A row with no price above zero, a
+     placeholder's, and a quote with none come back as they are, so nothing divides by zero.
+     Pure: the row changed is a copy. */
+  function priced(row, quote, day) {
+    var old = row.price;
+    var price = quote[0];
+    if (typeof old !== 'number' || old <= 0 || !(price > 0)) return row;
+    var moved = price / old;
+    var live = {
+      price: price, priceDate: day, dayChange: changeOfDay(price, quote[1]),
+      peReported: movedBy(row.peReported, moved), peForward: movedBy(row.peForward, moved)
+    };
+    var value = row.fairValue;
+    if (row.edges != null && value != null && value > 0) {
+      live.priceToValue = price / value;
+      live.designation = band(live.priceToValue, row.edges);
+    }
+    return Object.assign({}, row, live);
+  }
+
+  /* The day's change in percent, as the server writes it (schedule/prices.py, day_change):
+     `change` over the previous close, `price` less `change`; null where that close is zero or
+     less. */
+  function changeOfDay(price, change) {
+    var previous = price - change;
+    return previous > 0 ? change / previous * 100 : null;
+  }
+
+  /* A multiple of the price moved with it, × `by`, the new price over the old; null for none. */
+  function movedBy(figure, by) { return figure == null ? null : figure * by; }
+
+  /* `rows` in the server's order for `sort` where its column follows the price (LIVE_COLUMNS;
+     spec 2026-11-27 automatic refresh, 4.6 point 8), by the figure the server sorts the column by
+     (SORT_KEYS: Price vs value by price ÷ value), on the rule of web/rows.py's sort_rows over
+     rows read by ticker: a row with no figure last in either direction, and equal figures, the
+     rows with none among them, in ticker order in either direction. By any other column, the
+     rows as they came, in the order of the server's last read. Pure: the order is a copy. */
+  function liveOrder(rows, sort) {
+    if (LIVE_COLUMNS.indexOf(sort.column) === -1) return rows;
+    var key = SORT_KEYS[sort.column] || sort.column;
+    var down = sort.direction === 'desc';
+    return rows.slice().sort(function (a, b) {
+      var x = a[key];
+      var y = b[key];
+      if (x == null || y == null) {
+        if (x == null && y == null) return byTicker(a, b);
+        return x == null ? 1 : -1;
+      }
+      if (x !== y) return (x < y) !== down ? -1 : 1;
+      return byTicker(a, b);
+    });
+  }
+
+  /* Two rows in the order of their tickers, compared as plain strings, as the server's are. */
+  function byTicker(a, b) {
+    return a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0;
+  }
+
+  /* An answer of /api/prices (prices.js) laid on every row the page holds, in one draw (spec
+     2026-11-27 automatic refresh, 4.2 and 4.6 points 3, 8, 10 and 14): the Screen's rows, the
+     list's own where it holds some, and the baseline's where one is held, so a run's end marks
+     and counts what the run changed against the figures last shown, live ones included. A row
+     whose price moved is marked on its price alone (changed.price), with the arrow of its move
+     (priceMove), and the marks come off after MARK_MS (unmarkLater); a table sorted by a column
+     that follows the price takes its new order (liveOrder). It reads no rows and compares no
+     run's end, so no count moves. An answer with no price changes nothing: live prices off, or
+     none read yet by a server restarted inside a session. */
+  function applyPrices(body) {
+    var quotes = body.prices || {};
+    if (!body.live || !Object.keys(quotes).length) return;
+    state.rows = liveRows(state.rows, quotes, body.day, state.sort);
+    state.list.rows = liveRows(state.list.rows, quotes, body.day, state.list.sort);
+    if (before !== null) {
+      if (before.screen) before.screen = atQuotes(before.screen, quotes, body.day);
+      if (before.list) before.list = atQuotes(before.list, quotes, body.day);
+    }
+    render();
+    unmarkLater();
+  }
+
+  /* `rows` at the `quotes` (atQuotes), each row whose price moved marked on its price with the
+     arrow of its move, beside any mark a run's end set on it, which comes off with them; in
+     `sort`'s order where its column follows the price (liveOrder). Null for null. */
+  function liveRows(rows, quotes, day, sort) {
+    if (!rows) return rows;
+    var live = atQuotes(rows, quotes, day).map(function (row, i) {
+      var was = rows[i];
+      if (row === was || row.price === was.price) return row;
+      return Object.assign(row, {
+        changed: Object.assign({}, was.changed, { price: true }),
+        priceMove: row.price > was.price ? 1 : -1
+      });
+    });
+    return liveOrder(live, sort);
+  }
+
+  /* `rows` at the `quotes` of the session's `day`, by ticker: each row whose company has a quote
+     priced (priced), the others as they are. */
+  function atQuotes(rows, quotes, day) {
+    return rows.map(function (r) {
+      return Object.prototype.hasOwnProperty.call(quotes, r.ticker)
+        ? priced(r, quotes[r.ticker], day) : r;
+    });
+  }
 
   /* ------------------------------------------------------- find and filters */
 

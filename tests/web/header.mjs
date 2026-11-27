@@ -2,7 +2,8 @@
 // log of 2026-11-17), for tests/web/test_header.py, tests/web/test_messages.py and
 // tests/web/test_inbox_messages_page.py: the bundle, app.js, finder.js, messages.js and
 // controls.js are loaded in the page's order, then the scripts named after them, as index.html
-// loads them (inbox_messages.js and inbox.js, the Inbox view's), with a stub React, a stub
+// loads them (prices.js, the live prices', which asks /api/prices as it loads; inbox_messages.js
+// and inbox.js, the Inbox view's), with a stub React, a stub
 // ReactDOM whose roots keep what they last drew, the few browser objects the scripts touch (each
 // view's panel one object whose `hidden` controls.js sets, hidden as index.html writes it but the
 // Screen's, a query that finds no
@@ -14,10 +15,11 @@
 // gives http://127.0.0.1, and the browser's Notification, which keeps each notification made and
 // counts the permission's requests) and a fetch of the driver's own, answered only when a step
 // answers it. The reads the scripts start as they load stay in flight, so a step can answer the
-// first read of the refresh's state, the inbox (/api/inbox), or the screen's rows
-// (/api/screen?sort=ticker&dir=asc). app.js's and controls.js's timers are held until a step fires
-// them, and the company page, which has no script here, reads its company's detail as it opens, as
-// company.js's loader does first (/api/companies/<symbol>).
+// first read of the refresh's state, the inbox (/api/inbox), the screen's rows
+// (/api/screen?sort=ticker&dir=asc&live=1) or, where prices.js is loaded, the prices
+// (/api/prices). The scripts' timers are held until a step fires them, and the company page,
+// which has no script here, reads its company's detail as it opens, as company.js's loader does
+// first (/api/companies/<symbol>).
 //
 // The input on stdin is the steps, a JSON list, or an object, {"steps", "storage", "hidden",
 // "local", "notification", "secure"}: `storage` is the browser tab's session storage as the
@@ -42,12 +44,15 @@
 //   {"do": "follow", "name"}                     the Statistics table's link `name` is pressed
 //   {"do": "sort", "column"}                     the table's head `column` is pressed: the view
 //                                                that shows sorts by it (app.js's sortBy)
+//   {"do": "columns", "columns"}                 the reader chooses `columns` in the table's
+//                                                chooser (app.js's setColumns)
 //   {"do": "list", "id"}                         the watchlist page's head names the list `id`, as
 //                                                watchlists.js's select does: FairbandPage.listId,
 //                                                the address #watchlists/<id> it writes itself, and
 //                                                FairbandPage.selectList
-//   {"do": "tick"}                               the time comes for app.js's and controls.js's
-//                                                pending timers: each fires, in the order set
+//   {"do": "tick"}                               the time comes for the scripts' pending timers
+//                                                (app.js's, controls.js's, prices.js's): each
+//                                                fires, in the order set
 //   {"do": "visibility", "hidden"}               the page is hidden (true), as the browser's tab
 //                                                is left, or shown again (false)
 //   {"do": "press", "name"}                      the refresh layer's button `name` (Cancel, Keep
@@ -92,14 +97,15 @@
 //                                                field sends it (a decline's reason line)
 // After each step and the work it sets off, the trace on stdout gains the urls fetched since the
 // step before (the reads the scripts start as they load are not counted), whether a view's panel
-// holds is-recomputing, the delays of app.js's and controls.js's pending timers, the view the
+// holds is-recomputing, the delays of the scripts' pending timers, the view the
 // header marks, the header's views as [id, label], the hash, whether its right slot holds the
 // finder, and what the bar under it draws: its class, the status region's words, the words of the
 // count of what a run changed (the region's span keyed `changes`, null for none) and whether that
 // span takes the tint's class, fb-changed (null for no span), whether Details ▾ stands beside
 // them and whether its menu is open, whether the run's bar is drawn, and the notice;
 // then the FIND and the filters of the table the screen's root last drew and its rows a run's end
-// marked, each [ticker, priceMove] (null before it draws one), the Statistics table's names, each
+// or a price update marked, each [ticker, priceMove], its rows in their order, each [ticker,
+// price], and its columns (each null before it draws one), the Statistics table's names, each
 // [name, the link's href, or null for plain text] (null before it draws one), and, on a press of a
 // link, whether the press kept the browser from following it, on a key whether a listener
 // prevented its default. Then what the refresh layer's root draws (spec 2026-11-23 refresh
@@ -119,7 +125,10 @@
 // Then the owner's messages (spec 2026-11-25 owner's inbox, 7.3 to 7.6): the header's Inbox entry's
 // count (`count`); each notification made since the step before, {title, body, tag} (`notices`);
 // the two lists the local storage keeps, {seen, notified}, each its entry parsed, or null where
-// there is none, or "throws" (`local`); the permission's requests so far (`asks`) and the
+// there is none, or "throws" (`local`); the table's columns as the local storage keeps them and
+// the mark that a saved list has had the Day column, {columns, day}, the list parsed and the mark
+// as it is kept, each null where there is none, or "throws" (`saved`; spec 2026-11-27 automatic
+// refresh, 4.6 point 4); the permission's requests so far (`asks`) and the
 // permission the last ask() resolved with, null before one resolves (`askAnswer`); whether a click
 // on a notification called window.focus in the step (`windowFocused`); the indexes of the
 // notifications closed so far (`closedNotices`); and the ids of the last inbox read's items for
@@ -331,8 +340,8 @@ const window = {
   addEventListener(event, listener) { (listeners[event] = listeners[event] || []).push(listener); },
 };
 if (notification !== null) window.Notification = Notification;
-// app.js's and controls.js's timers, each held until a tick step fires it: { id, run, ms }, in the
-// order set.
+// The scripts' timers (app.js's, controls.js's and an extra script's, prices.js's), each held
+// until a tick step fires it: { id, run, ms }, in the order set.
 const timers = [];
 let timerIds = 0;
 const clock = {
@@ -583,6 +592,7 @@ for (const step of steps) {
     prevented = false;
     link.props.onClick({ preventDefault() { prevented = true; } });
   } else if (step.do === 'sort') table().props.onSort(step.column);
+  else if (step.do === 'columns') table().props.onColumnsChange(step.columns);
   else if (step.do === 'list') {
     P.listId = step.id;
     history.replaceState(null, '', '#watchlists' + (step.id == null ? '' : '/' + step.id));
@@ -678,6 +688,8 @@ for (const step of steps) {
     filters: drawn ? drawn.props.filters : null,
     marked: drawn ? drawn.props.rows.filter((r) => r.changed).map((r) => [r.ticker, r.priceMove])
       : null,
+    rows: drawn ? drawn.props.rows.map((r) => [r.ticker, r.price]) : null,
+    columns: drawn ? drawn.props.columns : null,
     statistics: cells && cells.map((cell) => {
       const [link] = [...elements(cell)].filter((e) => e.type === 'a');
       return [textOf(cell), link ? link.props.href : null];
@@ -697,6 +709,11 @@ for (const step of steps) {
     notices: made.slice(reported).map(({ title, body, tag }) => ({ title, body, tag })),
     local: localArea.throws ? 'throws'
       : { seen: listed('fairband.inbox.seen'), notified: listed('fairband.inbox.notified') },
+    saved: localArea.throws ? 'throws' : {
+      columns: listed('fairband.columns'),
+      day: 'fairband.columns.day' in localArea.entries ? localArea.entries['fairband.columns.day']
+        : null,
+    },
     asks,
     askAnswer,
     windowFocused,

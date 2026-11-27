@@ -14,13 +14,14 @@ a long run (4.1). The bundle, app.js, finder.js, messages.js and controls.js run
 (``tests/web/header.mjs``) on steps the test gives, and the tests read the trace."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 from support.page import BUNDLE, NODE, STATIC
-from support.web import _static_file
+from support.web import _component_file, _static_file
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
@@ -75,7 +76,7 @@ ROWS = [
 ]
 SCREEN = {
     "do": "answer",
-    "url": "/api/screen?sort=ticker&dir=asc",
+    "url": "/api/screen?sort=ticker&dir=asc&live=1",
     "status": 200,
     "body": {"rows": [row | {"phase": 4, "capBand": "Mid", "watchlists": []} for row in ROWS]},
 }
@@ -118,15 +119,21 @@ def _trace(
     steps: list[dict[str, Any]],
     storage: dict[str, str] | str | None = None,
     hidden: bool = False,
+    local: dict[str, str] | None = None,
+    extra: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     """The trace of ``steps`` on a page loaded with the tab's session storage ``storage``: its
     entries, as a reload finds them, ``"throws"`` where the browser refuses it, or empty; with
-    ``hidden``, a page loaded in a hidden tab."""
+    ``hidden``, a page loaded in a hidden tab; with the browser's local storage ``local``, its
+    entries, or empty; and with the scripts ``extra`` loaded after controls.js, as index.html
+    loads them (prices.js)."""
     assert NODE is not None
     given = {"steps": steps, "storage": {} if storage is None else storage, "hidden": hidden}
+    if local is not None:
+        given["local"] = local
+    scripts = ("app.js", "finder.js", "messages.js", "controls.js", *extra)
     done = subprocess.run(
-        [NODE, str(DRIVER), str(BUNDLE)]
-        + [str(STATIC / name) for name in ("app.js", "finder.js", "messages.js", "controls.js")],
+        [NODE, str(DRIVER), str(BUNDLE)] + [str(STATIC / name) for name in scripts],
         input=json.dumps(given),
         capture_output=True,
         text=True,
@@ -654,7 +661,7 @@ def test_the_rows_a_run_changed_are_marked_until_the_marks_are_taken_off() -> No
         {"ticker": "CCC", "price": 30.0, "watchlists": []},
     ]
     dearer = [row | {"price": row["price"] + 1} for row in after]
-    desc = "/api/screen?sort=ticker&dir=desc"
+    desc = "/api/screen?sort=ticker&dir=desc&live=1"
     *_, landed, ticked, _, sorted_ = _trace(
         [
             LANDED,
@@ -674,7 +681,7 @@ def test_the_rows_a_run_changed_are_marked_until_the_marks_are_taken_off() -> No
 
 
 PRICED = [{"ticker": t, "price": 10.0, "watchlists": []} for t in ("AAA", "BBB", "CCC")]
-DESC = "/api/screen?sort=ticker&dir=desc"
+DESC = "/api/screen?sort=ticker&dir=desc&live=1"
 
 
 def _priced(**prices: float) -> list[dict[str, Any]]:
@@ -736,7 +743,7 @@ def test_the_list_s_own_read_marks_its_rows() -> None:
         {"ticker": "BBB", "price": 12.0, "watchlists": [1]},
         {"ticker": "AAA", "price": 10.0, "watchlists": [1]},
     ]
-    desc = "/api/screen?sort=ticker&dir=desc"
+    desc = "/api/screen?sort=ticker&dir=desc&live=1"
     trace = _trace(
         [
             LANDED,
@@ -768,6 +775,210 @@ def test_a_failed_read_asks_again_on_the_cycle_and_says_when() -> None:
     assert idle["notice"].endswith(". The page asks again every 30 seconds.")
     assert alive["waits"] == [2000]
     assert alive["notice"].endswith(". The page asks again every 2 seconds.")
+
+
+# The live prices (spec 2026-11-27 automatic refresh, 4.2 and 4.6 points 3, 4, 8 and 14): prices.js,
+# loaded after controls.js as index.html loads it, asks the server's prices on a cycle of its own.
+PRICES_JS = ("prices.js",)
+PRICES = "/api/prices"
+PRICED_AT = "2026-11-25T15:00:00+00:00"  # the time the server read the prices
+SESSION_DAY = "2026-11-25"
+
+
+def _prices(
+    live: bool = True, prices: dict[str, list[float]] | None = None, interval: int = 10
+) -> dict[str, Any]:
+    """The oldest ask of the prices in flight answers: with ``live``, the server's read at
+    PRICED_AT, ``prices`` each [price, change], BBB 50 cents down at $9.50 where none are given;
+    without, no live prices and none given. The page asks again ``interval`` seconds on."""
+    quotes = ({"BBB": [9.5, -0.5]} if prices is None else prices) if live else {}
+    body = {
+        "live": live,
+        "at": PRICED_AT if live else None,
+        "day": SESSION_DAY if live else None,
+        "interval": interval,
+        "prices": quotes,
+    }
+    return {"do": "answer", "url": PRICES, "status": 200, "body": body}
+
+
+def test_the_page_asks_for_prices_every_interval_and_never_while_hidden() -> None:
+    """4.2: the page asks the server's prices as it loads, then the interval after each answer
+    landed, never while it is hidden and at once as it shows again. An answer marks each price
+    that moved, in its move's direction, and nothing else, and moves no count (4.6 point 3); a
+    price that did not move is not marked again."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            _prices(),
+            TICK,
+            _prices(),
+            _visible(False),
+            TICK,
+            _visible(True),
+        ],
+        extra=PRICES_JS,
+    )
+    landed = trace[2]
+    assert landed["marked"] == [["BBB", -1]]
+    assert landed["rows"] == [["AAA", 10.0], ["BBB", 9.5], ["CCC", 10.0]]
+    assert 10000 in landed["waits"]
+    assert landed["changes"] is None  # no count moved
+    assert PRICES in trace[3]["reads"]  # the tick asked again
+    assert trace[3]["marked"] == []  # the marks came off
+    assert trace[4]["marked"] == [] and 10000 in trace[5]["waits"]  # the next ask is set
+    assert PRICES not in trace[6]["reads"]  # hidden: the tick asked nothing
+    assert PRICES in trace[7]["reads"]  # shown again: asked at once
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"live": True, "at": None, "day": None, "interval": 10, "prices": {}},  # no read yet
+        {"live": False, "at": None, "day": None, "interval": 10, "prices": {}},  # none run
+    ],
+)
+def test_live_with_no_price_yet_blanks_nothing(body: dict[str, Any]) -> None:
+    """A server restarted inside a session holds no price until its first read, and a server with
+    no live prices gives none: either answer leaves the rows as their read gave them and marks
+    nothing, and the page asks again on the interval."""
+    *_, landed = _trace(
+        [LANDED, _screen(PRICED), {"do": "answer", "url": PRICES, "status": 200, "body": body}],
+        extra=PRICES_JS,
+    )
+    assert landed["rows"] == [["AAA", 10.0], ["BBB", 10.0], ["CCC", 10.0]]
+    assert landed["marked"] == [] and 1300 not in landed["waits"]
+    assert 10000 in landed["waits"]
+
+
+def test_a_failed_ask_is_tried_again_after_the_last_interval_known() -> None:
+    """An ask that fails is asked again all the same: 10 seconds on before any answer gave an
+    interval, else the last one given."""
+    failed = {"do": "answer", "url": PRICES, "status": 500, "body": {"detail": "boom"}}
+    first, asked, _, _, later = _trace(
+        [failed, TICK, _prices(interval=30), TICK, failed], extra=PRICES_JS
+    )
+    assert first["waits"] == [10000]
+    assert asked["reads"] == [PRICES]
+    assert later["waits"] == [30000]
+
+
+def test_a_price_update_moves_the_baseline_of_a_run_s_marks() -> None:
+    """4.6 point 14: a price update in a run's middle moves the rows the run's end is marked and
+    counted against, so the end marks what the run changed against the figures last shown, live
+    ones included: BBB's $9.50 was shown already, CCC's $12 was not."""
+    *_, during, _, _, landed = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            TICK,
+            _alive(67, "price", None),
+            _prices(),
+            TICK,
+            _ended_run("price", None, "done"),
+            _screen(
+                [
+                    {"ticker": "AAA", "price": 10.0, "watchlists": []},
+                    {"ticker": "BBB", "price": 9.5, "watchlists": []},
+                    {"ticker": "CCC", "price": 12.0, "watchlists": []},
+                ]
+            ),
+        ],
+        extra=PRICES_JS,
+    )
+    assert during["marked"] == [["BBB", -1]] and during["changes"] is None
+    assert landed["marked"] == [["CCC", 1]]
+    assert landed["changes"] == "1 price changed"
+
+
+@pytest.mark.parametrize(
+    ("sorts", "url", "order"),
+    [
+        (0, SCREEN["url"], ["AAA", "BBB", "CCC"]),  # by ticker: as the read gave them
+        (1, "/api/screen?sort=price&dir=asc&live=1", ["BBB", "CCC", "AAA"]),
+        (2, "/api/screen?sort=price&dir=desc&live=1", ["AAA", "CCC", "BBB"]),
+    ],
+)
+def test_a_table_sorted_by_the_price_takes_its_new_order(
+    sorts: int, url: str, order: list[str]
+) -> None:
+    """4.6 point 8: where the table is sorted by a column that follows the price, each row takes
+    its new place at the update, by the server's rule; by another column the rows stay where the
+    read put them."""
+    moved = {"AAA": [12.0, 2.0], "BBB": [9.0, -1.0], "CCC": [11.0, 1.0]}
+    sorted_ = (
+        ([{"do": "sort", "column": "price"}] * sorts + [_screen(PRICED, url)]) if sorts else []
+    )
+    *_, landed = _trace([LANDED, _screen(PRICED), *sorted_, _prices(prices=moved)], extra=PRICES_JS)
+    assert [ticker for ticker, _ in landed["rows"]] == order
+    assert dict(landed["marked"]) == {"AAA": 1, "BBB": -1, "CCC": 1}
+
+
+def test_the_list_s_own_rows_follow_the_prices() -> None:
+    """The watchlist page's list in a sort of its own holds rows of its own (spec 2026-11-22 7.1):
+    an update lays the prices on them too."""
+    lists = [{"id": 1, "name": "Core", "symbols": [{"symbol": "AAA"}, {"symbol": "BBB"}]}]
+    rows = [{"ticker": t, "price": 10.0, "watchlists": [1]} for t in ("AAA", "BBB")]
+    *_, own, landed = _trace(
+        [
+            LANDED,
+            _screen(rows),
+            {"do": "answer", "url": "/api/watchlists", "status": 200, "body": lists},
+            _show("watchlists"),
+            {"do": "list", "id": 1},
+            {"do": "sort", "column": "ticker"},
+            _screen(rows[::-1], DESC),
+            _prices(),
+        ],
+        extra=PRICES_JS,
+    )
+    assert own["rows"] == [["BBB", 10.0], ["AAA", 10.0]]
+    assert landed["rows"] == [["BBB", 9.5], ["AAA", 10.0]]
+    assert landed["marked"] == [["BBB", -1]]
+
+
+# The saved columns (spec 2026-11-27 automatic refresh, 4.6 point 4).
+COLUMNS_KEY = "fairband.columns"
+DAY_KEY = "fairband.columns.day"
+SAVED = ["ticker", "name", "price", "designation"]
+WITH_DAY = ["ticker", "name", "price", "dayChange", "designation"]
+
+
+def _defaults() -> list[str]:
+    """The bundle's default columns, as ScreenTable's chooser resets to them."""
+    found = re.search(r"var DEFAULT_COLUMNS = \[(.*?)\];", _component_file("bundle.js"), re.DOTALL)
+    assert found is not None
+    return re.findall(r"'(\w+)'", found.group(1))
+
+
+def test_a_saved_list_of_columns_gains_the_day_column_once() -> None:
+    """A reader with a saved list of columns gets the Day column once, right after Price; the page
+    keeps that list and marks it as having had the column, so a later load keeps it as saved."""
+    [first] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(SAVED)})
+    assert first["columns"] == WITH_DAY
+    assert first["saved"] == {"columns": WITH_DAY, "day": "1"}
+    [again] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(SAVED), DAY_KEY: "1"})
+    assert again["columns"] == SAVED
+    assert again["saved"] == {"columns": SAVED, "day": "1"}
+
+
+def test_no_saved_list_loads_the_defaults() -> None:
+    [landed] = _trace([_screen(PRICED)], local={})
+    assert landed["columns"] == _defaults()
+    assert "dayChange" in landed["columns"]
+    assert landed["saved"] == {"columns": None, "day": None}
+
+
+def test_the_day_column_hidden_later_stays_hidden() -> None:
+    """The reader who hides the Day column, from the defaults or from a list that gained it,
+    keeps it hidden: a list the page saves carries the mark too."""
+    hidden = [key for key in _defaults() if key != "dayChange"]
+    *_, chosen = _trace([_screen(PRICED), {"do": "columns", "columns": hidden}], local={})
+    assert chosen["columns"] == hidden
+    assert chosen["saved"] == {"columns": hidden, "day": "1"}
+    [reloaded] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(hidden), DAY_KEY: "1"})
+    assert reloaded["columns"] == hidden
 
 
 # The refresh layer (spec 2026-11-23 refresh experience, 4.1).

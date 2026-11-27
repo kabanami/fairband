@@ -1262,6 +1262,7 @@ def test_static_design_system_served_offline(client: TestClient) -> None:
         "/static/finder.js",
         "/static/messages.js",
         "/static/controls.js",
+        "/static/prices.js",
         "/static/watchlists.js",
         "/static/inbox_messages.js",
         "/static/inbox.js",
@@ -2160,7 +2161,9 @@ def test_app_js_keeps_the_ratio_figure_inside_the_band() -> None:
 
 def test_app_js_normalises_a_saved_column_list() -> None:
     """A saved list keeps its order; a list saved under method 0.5 names the Stance column,
-    and Price vs value takes its place, where `stance` stood."""
+    and Price vs value takes its place, where `stance` stood. The list normalised gains the Day
+    column once (withDay; spec 2026-11-27 automatic refresh, 4.6 point 4), which
+    tests/web/test_header.py drives."""
     script = _static_file("app.js")
     assert "function normalise(columns)" in script
     assert "F.COLUMN_KEYS" in script
@@ -2171,7 +2174,7 @@ def test_app_js_normalises_a_saved_column_list() -> None:
     assert "return F.COLUMN_KEYS.indexOf(key) !== -1 && named.indexOf(key) === i;" in script
     assert "if (kept.indexOf('ticker') === -1) kept.unshift('ticker');" in script
     assert "if (kept.indexOf('price') === -1) kept.push('price');" in script
-    assert "if (Array.isArray(saved)) return normalise(saved);" in script
+    assert "if (Array.isArray(saved)) return withDay(normalise(saved));" in script
 
 
 def test_figure_tables_scroll_by_keyboard_with_the_year_in_view() -> None:
