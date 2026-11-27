@@ -39,11 +39,13 @@ NOW = at("2026-11-27T15:00:00")  # 10:00 on 27 Nov in New York
 
 
 class Stub:
-    """The FMP client's one call the calendar makes: it keeps what each call asked and answers
-    ``HOLIDAYS``, or raises ``fail`` where a test sets it."""
+    """The FMP client's one call the calendar makes: it keeps what each call asked and answers the
+    ``rows`` (``HOLIDAYS`` unless a test sets them) whose date lies from ``start`` to ``end``, as
+    FMP does, or raises ``fail`` where a test sets it."""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, date, date]] = []
+        self.rows: list[dict[str, object]] = HOLIDAYS
         self.fail: VendorError | None = None
 
     @property
@@ -54,7 +56,8 @@ class Stub:
         self.asked.append((exchange, start, end))
         if self.fail is not None:
             raise self.fail
-        return VendorResponse(200, HOLIDAYS, "", "holidays-by-exchange", NOW, 1)
+        rows = [row for row in self.rows if start <= date.fromisoformat(str(row["date"])) <= end]
+        return VendorResponse(200, rows, "", "holidays-by-exchange", NOW, 1)
 
 
 class Clock:
@@ -137,13 +140,39 @@ def test_the_holidays_are_asked_once_a_new_york_day(stub: Stub, clock: Clock) ->
     assert stub.calls == 2
 
 
-def test_the_holidays_are_asked_of_nasdaq_from_the_new_york_day_to_fourteen_days_on(
+def test_the_holidays_are_asked_of_nasdaq_from_seven_days_before_the_new_york_day_to_fourteen_after(
     stub: Stub, clock: Clock
 ) -> None:
     clock.now = at("2026-11-28T03:00:00")  # 22:00 on 27 Nov in New York
     calendar = Sessions(stub, clock).calendar()  # type: ignore[arg-type]
-    assert stub.asked == [("NASDAQ", date(2026, 11, 27), date(2026, 12, 11))]
+    assert stub.asked == [("NASDAQ", date(2026, 11, 20), date(2026, 12, 11))]
     assert calendar.session_on(date(2026, 11, 26)) is None
+
+
+def test_an_early_close_of_the_last_days_keeps_its_hour_after_new_york_midnight(
+    stub: Stub, clock: Clock
+) -> None:
+    clock.now = at("2026-11-28T17:00:00")  # Saturday
+    calendar = Sessions(stub, clock).calendar()  # type: ignore[arg-type]
+    assert calendar.last_close(clock.now) == at("2026-11-27T18:00:00")
+
+
+def test_a_holiday_of_the_last_days_stays_closed_after_new_york_midnight(
+    stub: Stub, clock: Clock
+) -> None:
+    stub.rows = [
+        {
+            "exchange": "NASDAQ",
+            "date": "2027-01-18",
+            "name": "Martin Luther King, Jr. Day",
+            "isClosed": True,
+            "adjOpenTime": None,
+            "adjCloseTime": None,
+        }
+    ]
+    clock.now = at("2027-01-19T06:00:00")  # 01:00 on Tuesday in New York
+    calendar = Sessions(stub, clock).calendar()  # type: ignore[arg-type]
+    assert calendar.last_close(clock.now) == at("2027-01-15T21:00:00")  # the Friday's
 
 
 def test_a_failed_call_gives_the_plain_calendar_and_is_asked_again_an_hour_later(

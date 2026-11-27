@@ -12,9 +12,10 @@ true closes its ``date``, and a row with an ``adjCloseTime`` (``13:00``, New Yor
 day then. A row of any other shape leaves its day plain, and an answer that is no list gives the
 plain calendar.
 
-``Sessions`` holds the calendar for the server: FMP's answer from the New York day to 14 days on,
-asked once a New York day. Where the call fails it gives the plain calendar and asks again an hour
-later; with no client it gives the plain calendar and calls nothing.
+``Sessions`` holds the calendar for the server: FMP's answer from 7 days before the New York day to
+14 days after it, asked once a New York day, so a close of the last days keeps its holiday or its
+early hour after New York's midnight. Where the call fails it gives the plain calendar and asks
+again an hour later; with no client it gives the plain calendar and calls nothing.
 """
 
 import threading
@@ -34,7 +35,9 @@ OPENS = time(9, 30)
 CLOSES = time(16, 0)
 # Quotes run 15 minutes behind, so a live read is allowed for this long after a close.
 LIVE_AFTER_CLOSE = timedelta(minutes=20)
-# FMP is asked for the holidays from the New York day to this far on.
+# FMP is asked for the holidays from this long before the New York day, so a close of the last
+# days keeps its holiday or its early hour, to this long after it.
+HOLIDAYS_BEHIND = timedelta(days=7)
 HOLIDAYS_AHEAD = timedelta(days=14)
 # A failed call is asked again this long after it.
 RETRY_AFTER = timedelta(minutes=60)
@@ -113,9 +116,10 @@ def calendar_from(payload: object) -> Calendar:
 
 
 class Sessions:
-    """The calendar the server goes by. It asks FMP from the New York day to 14 days on and holds
-    the answer for that day; a call that fails gives the plain calendar until it is asked again, an
-    hour later; with no client it is the plain calendar. One lock, so several threads may ask."""
+    """The calendar the server goes by. It asks FMP from 7 days before the New York day to 14 days
+    after it and holds the answer for that day; a call that fails gives the plain calendar until it
+    is asked again, an hour later; with no client it is the plain calendar. One lock, so several
+    threads may ask."""
 
     def __init__(self, fmp: Fmp | None, clock: Callable[[], datetime]) -> None:
         self._fmp = fmp
@@ -142,10 +146,10 @@ class Sessions:
         return self._day != _new_york_day(now)
 
     def _ask(self, fmp: Fmp, now: datetime) -> None:
-        """Ask FMP for the holidays from ``now``'s New York day and hold the calendar it gives."""
+        """Ask FMP for the holidays around ``now``'s New York day and hold the calendar it gives."""
         day = _new_york_day(now)
         try:
-            response = fmp.holidays(EXCHANGE, day, day + HOLIDAYS_AHEAD)
+            response = fmp.holidays(EXCHANGE, day - HOLIDAYS_BEHIND, day + HOLIDAYS_AHEAD)
         except VendorError:
             self._calendar, self._day, self._retry_at = Calendar(), None, now + RETRY_AFTER
             return

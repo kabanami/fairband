@@ -373,8 +373,9 @@ Expected: FAIL, no module `fairband.schedule.session`
 
 `ZoneInfo("America/New_York")` gives the hours' zone; the regular hours are 09:30 and 16:00. A
 row of FMP's answer with `isClosed` true closes its date; a row with an `adjCloseTime` ends its
-day then. `Sessions` asks from the New York day to 14 days on, holds the answer for that day, and
-is safe to call from several threads (one lock).
+day then. `Sessions` asks from 7 days before the New York day to 14 days after it, so a close of
+the last days keeps its holiday or its early hour, holds the answer for that day, and is safe to
+call from several threads (one lock).
 
 - [ ] **Step 5: Run them and see them pass, then commit**
 
