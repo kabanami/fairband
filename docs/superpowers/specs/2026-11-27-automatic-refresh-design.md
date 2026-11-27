@@ -208,8 +208,9 @@ an hour later. *My call.*
 companies, about 30 KB. Each row gives the price and the day's change, from which the previous
 close and the change in percent follow. The answers are not stored: no `vendor_responses` row, no
 observation. An account that answers 401 (a bad or revoked key), 402 or 403 gets no live prices,
-the server's log says so once, and the day's record still lands. The FMP client gains the call, as it gains `holidays-by-exchange` and
-`sec-filings-financials` (4.4); none needs an entry in `plans.py`. A live read takes its slots
+the server's log says so once, and the day's record still lands. The FMP client gains the call,
+as it gains `holidays-by-exchange` and `sec-filings-financials` (4.4); none needs an entry in
+`plans.py`. A live read takes its slots
 from the server's one limiter. On an HTTP 429 it gives up with no retry, so it holds no running
 refresh back, and the next read waits `rate_limit_hold_s`.
 
@@ -435,8 +436,9 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     ground of its own, and no columns are held together.
 12. **The status line names the prices' time.** While live prices are shown, in the session and
     after it until the day's record is stored (4.2), it begins `prices 14:32 · `, the time the
-    server last read them in the reader's local time, before the last run's line. Its hover reads "Quotes run up to 15 minutes behind the market." One time for
-    the page, no vendor's name (the brand book).
+    server last read them in the reader's local time, before the last run's line. Its hover
+    reads "Quotes run up to 15 minutes behind the market." One time for the page, no vendor's
+    name (the brand book).
 13. **The company page's head** has no such line, and today it writes "close <date>" under the
     price and draws the day's change only where the stored quote's price is the snapshot's
     (`company.js`). Under a live price it writes the same time in place of "close <date>", with
@@ -450,9 +452,12 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
 14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
     is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
     changed against the figures last shown, live ones included. A run's end read served at live
-    prices newer than the last update moves the baseline to its own prices first, so no live move
-    counts as the run's (the final review). After the day's price record, a read of the records,
-    the count can read "no price changed": the reader had those prices already. *My call.*
+    prices newer than the last update, or with no update yet on the page, moves the baseline to
+    its own prices first, so no live move counts as the run's (the final review). The cost: in
+    such a read a company with no live quote, whose stored price the run moved, shows its new
+    price with no tint, and the count leaves it out (B-334). After the day's price record, a
+    read of the records, the count can read "no price changed": the reader had those prices
+    already. *My call.*
 15. **The first pull.** While the store holds no snapshot at all, the Screen draws one sentence and
     no table, so no 1,558 rows that read "not yet valued":
     - a full refresh alive: "Fairband is downloading the data of every company. The first download
@@ -753,12 +758,14 @@ reads gained: a Screen row carries `edges` and `dayChange`, and a running refres
 carries `automatic`; after the final review the Screen's answer carries `pricesAt` too, the time
 of the held prices it laid on its rows (null for a tool, which sends no `live=1`), by which the
 page lays its last price answer on a read that lands after it at older prices, and moves the
-baseline of a run's end to a read's own prices where they are newer than that answer, so a run's
-count and tint show what the run changed, never a live move (4.6 point 14). And the plan first
-wrote the rule for the day's record, that no session has opened since the close, as a test
-against the first open after the tick, which is always later, so it would have started a record
-inside the next session; it was corrected before the build, and 4.3 was right. Part 1's acceptance in a regular session with the founder (7, point 1) is
-still to run, with the measurements it takes.
+baseline of a run's end to a read's own prices where they are newer than that answer or the page
+holds none, so a run's count and tint take no live move as the run's; in such a read a stored
+price that the run moved for a company with no live quote goes unmarked (4.6 point 14, B-334).
+And the plan first wrote the rule for the day's record, that no session has opened since the
+close, as a test against the first open after the tick, which is always later, so it would have
+started a record inside the next session; it was corrected before the build, and 4.3 was right.
+Part 1's acceptance in a regular session with the founder (7, point 1) is still to run, with the
+measurements it takes.
 
 ## 12. The mockup
 
