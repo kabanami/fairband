@@ -1,0 +1,74 @@
+/* The mockup's own rules. The bar at the top is not part of the page. */
+html, body { height: 100%; }
+#mock-ctl { flex: none; }
+.mock-wrap { height: 100%; display: flex; flex-direction: column; }
+.mock-wrap .app-page { flex: 1 1 auto; min-height: 0; height: auto; }
+.mock-ctl { background: #1d2733; color: #e8edf2; font: 12px/1.4 var(--font-sans); padding: 8px 16px;
+  border-bottom: 2px solid #e0a12c; }
+.mock-ctl__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.mock-ctl__name { font-weight: 600; letter-spacing: 0.08em; color: #e0a12c; }
+.mock-ctl__group { display: inline-flex; align-items: center; gap: 4px; }
+.mock-ctl__label { color: #a9b4c0; margin-right: 4px; }
+.mock-ctl__note { margin-top: 6px; color: #c5ced8; }
+.mock-pick { font: inherit; color: #e8edf2; background: #2b3948; border: 1px solid #46586b;
+  border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+.mock-pick:hover { background: #35475a; }
+.mock-pick.is-on { background: #e0a12c; border-color: #e0a12c; color: #1d2733; font-weight: 600; }
+
+/* The Price vs value cell as a meter: no colour, the tokens' greys and ink. The ring round the
+   needle takes the row's own ground, so it stays unseen under the pointer too. */
+.app-page { --m-track: color-mix(in srgb, var(--border) 46%, var(--surface)); --m-band: var(--border-strong);
+  --m-mark: var(--ink); --m-ring: var(--surface); }
+.fb-table tbody tr:hover { --m-ring: var(--surface-hover); }
+.fb-table tbody tr.is-selected { --m-ring: var(--surface-selected); }
+.mock-pvv { vertical-align: middle; }
+/* The number alone: a numeric column, its head at the right as its figures are. */
+.mock-numeric .fb-table thead th[data-key="designation"] { text-align: right; }
+.mock-pvv-num.is-under { font-weight: 600; }
+.mock-under-word { font: 500 11px/16px var(--font-sans); letter-spacing: 0.02em; color: var(--ink-muted); margin-right: 9px; }
+.mock-under-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink);
+  margin-right: 8px; vertical-align: middle; position: relative; top: -1px; }
+.pvv { display: inline-flex; align-items: center; gap: 9px; vertical-align: middle; }
+.pvv svg { display: block; flex: none; overflow: visible; }
+.pvv__word { font: 500 12px/16px var(--font-sans); letter-spacing: 0.02em; color: var(--ink); white-space: nowrap; }
+.pvv__num { color: var(--ink); min-width: 5ch; text-align: right; }
+.m-track { fill: var(--m-track); }
+.m-band { fill: var(--m-band); }
+.m-mark { fill: var(--m-mark); }
+.m-ring, .m-gap { fill: var(--m-ring); }
+.s-track { stroke: var(--m-track); fill: none; }
+.s-band { stroke: var(--m-band); fill: none; }
+.s-mark { stroke: var(--m-mark); fill: none; }
+.s-ring { stroke: var(--m-ring); fill: none; }
+
+/* Ways to part the price from the reviewed value beside it. */
+.mock-apart-rule .fb-table thead th[data-key="price"], .mock-apart-rule .fb-table td.mock-price {
+  border-left: 1px solid var(--border); padding-left: 18px; }
+.mock-apart-bold .fb-table td.mock-price { font-weight: 600; }
+.mock-apart-ground .fb-table td.mock-price, .mock-apart-ground .fb-table td.mock-day,
+.mock-apart-ground .fb-table td.mock-pvv-num { background-color: var(--surface-sunken); }
+
+/* The Day column: the figure with its sign. A carries no colour. */
+.mock-day--flat { color: var(--ink-muted); }
+.mock-b .mock-day--up, .mock-c .mock-day--up, .mock-d .mock-day--up { color: var(--chart-pos-3); }
+.mock-b .mock-day--down, .mock-c .mock-day--down, .mock-d .mock-day--down { color: var(--chart-neg-3); }
+
+/* The arrow before a price that moved: grey in A, the move's colour in B and C. */
+.mock-b .fb-screen__move.mock-up, .mock-c .fb-screen__move.mock-up, .mock-d .fb-screen__move.mock-up { color: var(--chart-pos-3); }
+.mock-b .fb-screen__move.mock-down, .mock-c .fb-screen__move.mock-down, .mock-d .fb-screen__move.mock-down { color: var(--chart-neg-3); }
+
+/* C: the tint takes the move's colour. */
+@keyframes mock-tint-up {
+  from { background-color: color-mix(in srgb, var(--chart-pos-3) 38%, transparent); }
+  to { background-color: transparent; }
+}
+@keyframes mock-tint-down {
+  from { background-color: color-mix(in srgb, var(--chart-neg-3) 38%, transparent); }
+  to { background-color: transparent; }
+}
+.mock-c td.fb-changed.mock-up, .mock-d td.fb-changed.mock-up { animation: mock-tint-up 1.2s ease-out; }
+.mock-c td.fb-changed.mock-down, .mock-d td.fb-changed.mock-down { animation: mock-tint-down 1.2s ease-out; }
+
+/* D: the price itself takes the colour of the day's change. */
+.mock-d td.mock-price--up { color: var(--chart-pos-3); }
+.mock-d td.mock-price--down { color: var(--chart-neg-3); }

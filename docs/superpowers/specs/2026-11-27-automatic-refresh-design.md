@@ -1,0 +1,705 @@
+# Automatic refresh: design
+
+Status: written 2026-11-27 from a brainstorm with the founder that day, quoted in the decision log
+(section 11) with the spelling corrected. The founder decided that no click should be needed for
+data or for prices; that the first pull belongs to the installation; that prices 15 minutes late
+are fine; and that the full refresh's period and time of day are settings with defaults. He agreed
+to Claude's four recommendations as explained to him in everyday words: one rule that checks each
+minute what is out of date, live prices with one record a day, an hourly check for companies with
+new results, and a full refresh every seven days that is also the first pull. On a mockup of the
+Screen he then decided how live prices look (4.6): an update every 10 seconds by default, a Day
+column, teal and terracotta for a price's direction, price ÷ value as a plain number in place of
+the chip, and a table that sorts again at each update. Every other choice below is Claude's,
+marked *my call* where it is more than a reading of those decisions, and can be overturned as any
+other. Backlog item B-332. The founder approved the design on 2026-11-27, after a second
+reader's corrections (section 11).
+
+No valuation moves. Nothing here changes the engine, the classifier, the universe rule or a policy
+value, so the method version stays `fairband-mechanical/1.10` and the policy `fairband-policy-v19`.
+`docs/method.md` and the Methodology page gain one paragraph (4.2) because the page now shows a
+band word between two price refreshes. The schema goes to 013 for the results check's state
+(4.4). No MCP tool is added, removed or changed.
+
+On the points it covers, this design replaces the refresh experience design of 2026-11-23 (4.2,
+"the direction, with no colour": a price's move now has a colour) and the classifier-designation
+design's chip (7.3: price ÷ value is now a number). Three research reports stand behind the facts
+in section 10; the mockup's sources are beside this file (section 12).
+
+## 1. What this is
+
+Today a reader presses **Refresh all** to pull every company (18 to 32 minutes on FMP's Ultimate
+plan, about 68 on Premium) and **Refresh prices** to move the prices (about 23 seconds). A new
+install opens on "No snapshots yet. Run a refresh." Nothing runs by itself: there is no timer in
+`src/`.
+
+After this work the server does both by itself. Four things happen with no press:
+
+1. **Live prices.** While a page is shown in trading hours, the server reads every price from FMP
+   every 10 seconds, a setting, and the page shows it, with the day's change and price ÷ value.
+   Nothing is stored.
+2. **The day's price record.** Once after each close, the price refresh of today runs and stores
+   its snapshots.
+3. **New results.** Each hour the server reads FMP's list of filings with financials and
+   refreshes only the companies whose statements changed.
+4. **The full refresh.** Every seven days at 02:00, both settings, the full refresh of today runs.
+   With no full refresh on record it runs at once: that is the first pull of a new install.
+
+A scheduler inside the server starts the last three (4.1). The first is driven by the page's own
+asking (4.2). A `fairband setup` command asks for the key, starts the server at login and shows
+the first pull's progress.
+
+Why: "One issue I have with Fairband is the need for the user to click refresh all or refresh
+prices. In other equity sites, this is seamless" (the founder, 2026-11-27).
+
+## 2. Goals, non-goals, anti-goals
+
+Goals:
+
+- A reader never needs a refresh button to see current figures. While a page is shown in trading
+  hours, a price on it is at most three intervals older than the newest one FMP serves (30
+  seconds at the default).
+- A company's new statements reach its value within 2 hours of FMP holding them, with no click.
+- A new install reaches a valued Screen with one command and no press on the page.
+- A server that was stopped, asleep or closed loses no work: what came due meanwhile runs when it
+  next starts.
+- The store grows no faster than under the founder's present habit (4.3, 4.5).
+- On the Screen teal and terracotta on a price's figures say one thing: up or down today. The
+  Stance chips keep their colours, each with its word.
+
+Non-goals:
+
+- No change to what a full, price, scoped or revalue run does, to its stages or to its record.
+- No WebSocket, no server-sent events: the page keeps asking, as today (the refresh experience
+  design, 2026-11-23).
+- No pre-market or after-hours price. FMP's quote covers the regular session alone (10.1).
+- No real-time price: 15 minutes late is fine (the founder).
+- No bulk endpoint (section 3).
+- No pruning of stored vendor answers (B-228 stays open), and no full refresh that skips
+  unchanged data.
+- No live exchange rate: a row in another currency moves with its rate once a day, at the record
+  (4.2).
+- No live figure but five: the price, the day's change, price ÷ value, P/E and forward P/E (4.2).
+  The engine figures (the expected return, the implied growth, the implied margin, the implied
+  decline rate, the required revenue) stay as of the last record. The market cap, the drawdown
+  and the price changes over 1, 3 and 5 years stay as the last full refresh wrote them, as under
+  a price refresh today (`docs/method.md`, 10).
+- No rebuilt result outside a refresh: the engine's `reprice` runs in a price refresh alone.
+- The company page's vendor blocks (the statistics, the chart's last bar, the estimates, the news)
+  stay as the last refresh stored them, under their own data date.
+- No start at login on macOS yet: it comes with the Mac coverage check.
+- No automatic revalue after a change of settings, policy or method: Revalue now stays a press.
+- No meter, chip or mark in the Price vs value column, no ground of its own for a column, no
+  group of columns that cannot be parted, no update that staggers its rows, and no table that
+  draws only the rows in view (each tried or weighed on the mockup and set aside, 11).
+
+Anti-goals:
+
+- A valuation record for every update. One price refresh writes 1,558 snapshots, about 24 MB.
+- Work the reader did not start that locks or fades his page.
+- An FMP call nobody benefits from: a price update with no page shown, a full refresh on a
+  scratch server of a check.
+- A second process. A run in another process is marked interrupted when the server starts, and it
+  paces its FMP calls on a limiter of its own.
+- Two answers to where a price stands: the band word stays the engine's, exact on the levels, in
+  every record, filter and tool (4.6 point 9).
+
+## 3. Approaches
+
+**Where the background work lives.** (a) A scheduler thread inside the server that starts runs on
+the server's own `RefreshWorker`. (b) A timer of the operating system (cron, a systemd timer, the
+Task Scheduler) that runs `fairband refresh` in a process of its own. (c) A second long-lived
+process beside the server. Chosen: (a). It reuses the worker, the one-at-a-time rule, the limiter
+and the page's run bar, and it is the same code on every system. (b) and (c) meet the two faults
+named in the anti-goals, and (b) needs a different recipe on each system. The fault of (a), that
+it runs only while the server runs, is answered by deciding from the stored records (4.1) and by
+the start at login (4.7).
+
+**How prices reach the page.** (a) The newest quote of each company held in the server's memory,
+a small read of prices alone, the page computing the few figures that follow the price, and one
+stored price refresh a day. (b) The same, with the server rebuilding every row's whole result at
+each update by the engine's `reprice`. (c) The price refresh of today on a timer. Chosen: (a).
+(b) was this design's first form, at one update a minute; at an update every 10 seconds, the
+founder's choice, 1,558 results rebuilt each time is too much work, and the Screen's read is
+2.3 MB. (c) stores about 24 MB a run and fades the tables for 23 seconds each time.
+
+**How the server learns that a company has new data.** (a) FMP's list of filings with financials
+(`sec-filings-financials`), then a small probe of the company's statements. (b) FMP's list of
+newly stored statements (`latest-financial-statements`). (c) A full refresh every night. (d) The
+bulk statement files, compared with the store. Chosen: (a). It is served on Premium and on
+Ultimate, so there is one path. (b) says exactly when FMP stored a statement but is served on
+Ultimate alone. (c) makes about 45,000 calls and stores about 0.9 GB a night. (d) is Ultimate
+alone, each file holds about 70,000 companies of which the screen uses 2.7%, and FMP allows one
+call per 10 seconds per endpoint.
+
+**How the first pull runs.** (a) The scheduler's own rule: no full refresh on record, so one is
+due now; a setup command stands around it. (b) The setup command runs `fairband refresh` in the
+terminal and the server starts after it. (c) Bulk files for a faster first pull. Chosen: (a). A
+user who starts the server by hand gets the same first pull, and the page shows its progress.
+(b) keeps the user in a terminal for 20 to 70 minutes with no page; no comparable local app does
+that (10.3). (c) covers 12 of the 29 calls, on Ultimate alone, for a gain of about 10 minutes
+once.
+
+**How the Screen says where a price stands.** (a) Price ÷ value as a number, "0.85x". (b) The
+coloured chip of today. (c) A small meter, with the word or the number beside it. Chosen: (a),
+the founder's, on the mockup. (b) uses teal and terracotta for cheap and expensive beside a price
+and a day's change that use them for up and down. He saw five meters for (c), a dot, a bar,
+steps, a needle and a dial, and set them aside for the number: "keeping things simple".
+
+## 4. The design
+
+### 4.1 The scheduler
+
+- One daemon thread, started by `fairband serve` and by nothing else: not by `create_app`, not by
+  `fairband mcp`, not by `fairband refresh`. `fairband serve --no-schedule` starts the server
+  without it and with no live prices either (4.2): under the flag the server makes no FMP call
+  that a reader or an agent did not ask for, whatever the switch says. Every scratch server of a
+  check or a test runs with `--no-schedule` (section 6).
+- It ticks once as the server starts and then every 60 seconds. A tick reads the wall clock and
+  the stored records and asks three questions: is the full refresh due (4.5), is the day's price
+  record due (4.3), is the results check due (4.4). It keeps no timer that counts a long wait, so
+  a sleep, a reboot or a stopped server only delays what is due.
+- It starts runs through the server's `RefreshWorker`, so the one-at-a-time rule holds: while any
+  run is alive it starts no run and asks again at the next tick. It never cancels a run.
+- At most one run starts per tick. *My call* on the order where several are due: the full refresh
+  first, since it also records the day's prices; else the day's price record; else the results
+  check.
+- After a run that did not end `done`, the scheduler reads the newest run of that kind on record,
+  whoever started it, since the record does not say who did. Ended `failed` or `interrupted`:
+  the question is due again 60 minutes after that end. The scheduler counts its own tries in
+  memory and stops at three: a full refresh then waits for the next time of day T (4.5), the
+  day's price record gives up for that close, and the results check, which is hourly anyway,
+  simply waits its hour. A restart of the server starts the count again. Ended `cancelled`: a
+  full refresh waits for the next T and the price record gives up for that close. So a wrong key
+  gives three failed runs, not one a minute, and no rule here depends on which date a day is.
+- Without an FMP key the scheduler starts nothing, as the worker refuses every kind but a revalue.
+- The switch **Automatic updates** (4.5) off: the scheduler starts nothing and no live price is
+  read.
+- The scheduler takes its clock and its wait as arguments, as the app takes `clock`, so a test
+  runs it on a clock of its own.
+
+### 4.2 Live prices
+
+**The page asks, the server reads.** The page asks `GET /api/prices` on a cycle of its own, the
+interval of 4.5 (10 seconds by default), only while it is shown, as its read of the refresh's
+state is. The
+server answers at once with the prices it holds. Where those are older than the interval and the
+conditions below hold, the server then reads FMP, one read at a time, and the next ask gets the
+new prices. So no timer runs in the server for prices: with no page shown, nobody asks and no call
+is made. *My call.*
+
+**When the server reads FMP.** All of: Automatic updates is on and the server runs without
+`--no-schedule`; an FMP key is present; the regular session is open, or closed for less than 20
+minutes (quotes run 15 minutes behind); the prices it holds are older than the interval. A read
+is no refresh: it makes no record, and it may run while a refresh runs.
+
+**The session.** The server asks FMP's market hours for the day (`exchange-market-hours`, served
+on every plan, early closes included) as it starts and once each day. Where the call fails it
+takes Monday to Friday, 09:30 to 16:00 New York time. *My call.*
+
+**The calls.** `batch-quote-short` with up to 1,000 symbols a call: two calls for 1,558
+companies, about 30 KB. Each row gives the price and the day's change, from which the previous
+close and the change in percent follow. The answers are not stored: no `vendor_responses` row, no
+observation. An account that answers 402 or 403 gets no live prices, and the day's record still
+lands. The FMP client gains the call, as it gains `exchange-market-hours` and
+`sec-filings-financials` (4.4); none needs an entry in `plans.py`. A live read takes its slots
+from the server's one limiter. On an HTTP 429 it gives up with no retry, so it holds no running
+refresh back, and the next read waits `rate_limit_hold_s`.
+
+**The answer.** `/api/prices` gives the time the server read the prices, the interval, whether
+live prices run at all, and for each company of the latest universe with a quote its price and
+its day's change: about 50 KB. With no live prices (the switch off, `--no-schedule`, no key, a
+refused account, or the session long closed and its record stored) it says so and gives none;
+the page then shows records, as today, and Refresh prices stays in the header (4.6). The read
+can call FMP, so it stands under the request header that guards the vendor reads (`web/app.py`).
+
+**What the page computes.** From a row's new price the page writes five figures, and the price's
+date, which becomes the session's day:
+
+- the price and the day's change;
+- price ÷ value, the price over the value the row shows, and the band word, by the engine's own
+  comparison (`designation_for`): the ratio against the four edges the row's levels were read on.
+  Those are the policy's edges as written for the row's class, or the stored levels over the
+  value for a record with no class (`rows.record_standing`), and a level over its value misses a
+  written edge by one step of a double for about four values in ten. So each row gains its four
+  edges, and the page compares with them, never with the levels in dollars;
+- P/E and forward P/E, on a valued row: the record's figure moved by the new price over the
+  record's price, as a price refresh moves them. A refused row keeps its multiples, which are its
+  valuation day's, as a price refresh leaves them.
+
+Nothing else on a row follows the price. The engine figures need a solve for each company. The
+market cap is the screener's figure of the last full refresh, and the drawdown and the price
+changes over 1, 3 and 5 years are read on that refresh's daily closes; the row holds no price to
+move them from, and no price refresh moves them today. A row in another currency keeps the rate
+of its record: its value in dollars moves with the rate once a day. *My call*; a rate's move
+inside a day is small beside a price's.
+
+**The same figures from the server.** A read that carries `live=1` answers the five figures, the
+price's date and the band word at the live price where the server holds one, by the same
+arithmetic: the Screen's rows, the watchlist's rows and the statistics. The page sends it, so a
+page that loads opens on live figures, and a server-side sort by one of those columns is right.
+A test pins the page's arithmetic to the server's on one table of cases, edges included.
+
+**One company in full.** The drawer and the company page show the same five figures for their
+company from the row the page holds: the head's price and day's change, the number in words, the
+large meter's price marker, and P/E and forward P/E where the drawer draws them. Everything else
+on them is the record's, as today: no result is rebuilt outside a refresh, so the Screen's
+column, the drawer and the company page never show two figures for one thing. The company page's
+vendor blocks stay as stored (non-goals).
+
+**Who reads records.** A read without `live=1` answers the record, as today. The agents' tools
+send none: a tool and every cite read records, and a research session takes its fresh price by
+its scoped refresh, as today. *My call.*
+
+**The limit of it.** The live prices live in memory. After a restart the page shows the last
+record until the first read, a few seconds after a page asks.
+
+`docs/method.md` (section 10, the price refresh) and the Methodology page gain one paragraph: the
+page shows, between two price refreshes, price ÷ value, the band word, P/E and forward P/E at the
+newest quote, computed and not stored, and every other figure as the record holds it.
+
+### 4.3 The day's price record
+
+- Due when the last regular session closed 30 minutes ago or more, the next one has not opened,
+  and no `price` or `full` run that ended `done` started later than 20 minutes after that close.
+  Once the next session opens the record of that close is given up: a quote read then is no
+  close, and the live prices cover the page until the day's own record.
+- It is the price refresh of today, unchanged: its quotes and pairs stored, a snapshot for each
+  company, the day's multiples logged, the held reviews carried.
+- A server that was off at that time runs it at its next start, where the market is still closed:
+  the quote then still answers the last close.
+- Growth of the store: about 24 MB each trading day. The founder ran 14 price refreshes in the 17
+  days to 27 Nov 2026, so this is his present habit.
+
+### 4.4 New results
+
+**The check.** Due when 60 minutes passed since the last one ended. It asks
+`sec-filings-financials` (served on Premium and on Ultimate) from the day of the last check, at
+most 7 days back, to today. Each row names a symbol, a form and the time the SEC accepted it. A
+row for a company of the latest universe, accepted later than the newest one already handled for
+that company, makes the company a **candidate**.
+
+**The probe.** A filing is not yet a statement: FMP builds the statements from it "within 24 hours
+of an earnings report" and writes the period again when the 10-Q follows. So each hour the check
+probes each candidate with the newest rows of its quarterly and annual income statements (two
+calls). A period the store does not hold, or a held period with a later filing date, confirms the
+candidate. A candidate not confirmed within 72 hours is dropped; the next full refresh covers it.
+*My call* on the probe and on the 72 hours; the builder may pick a cheaper probe that shows the
+same thing.
+
+**The refresh.** The check ends by starting one `scoped` refresh of the confirmed companies, the
+refresh of named companies that exists today: 29 calls a company, every call forced, valued on the
+stored deciles. Nothing on the page fades under it, and the changed figures are marked as they
+land, as after any scoped run.
+
+**A company under research waits.** A refresh with new data makes an agent's report on the older
+data fail at its submit: "the review was made before the latest refresh: make it again"
+(`web/reports_api.py`). The companies with new results are the likeliest to be under research. So
+a confirmed company with a claimed work item stays out of the scoped refresh and stays confirmed
+until the item is done, declined or dropped; the agent's own scoped refresh brings the new data
+meanwhile. The full refresh holds no company back, as today. *My call*, on the founder's ruling
+that an agent gets room (2026-11-16).
+
+**The state.** The time of the last check and the candidates (symbol, form, accepted time, first
+seen, last probed, outcome) are stored, so a restart loses none: schema 013. The table's shape is
+the builder's.
+
+**What it does not see.** A change with no filing behind it: the analysts' estimates, the price
+target, the ratings, the dividends, the news, the list of companies and the growth deciles. The
+full refresh brings those (4.5).
+
+### 4.5 The full refresh on a schedule, and the settings
+
+**The rule.** A full refresh is due when no full refresh that ended `done` is on record, or when
+the computer's local date is at least the date of the last one's end plus **N days** and its
+local time is at or past **T**. Days are counted by the calendar, so a run that ends at 02:25 is
+due again at 02:00 seven dates later, not a day after that. A server that was off or asleep at T
+runs it at its next tick (the founder agreed to that rule, 2026-11-27): a laptop that sleeps each
+night would otherwise never run it.
+
+**The first pull.** A new install has no full refresh on record, so its first tick with a key
+starts one. An interrupted first pull is due again at the next start and goes on from the answers
+stored in the last 24 hours, as a full refresh does today.
+
+**The settings.** Four values, on the Settings page in a block of their own, **Automatic
+updates**, each with its default beside it and a way back to it:
+
+| Setting | Default | Range |
+|---|---|---|
+| Automatic updates | on | on, off |
+| Seconds between price updates | 10 | 5 to 300 |
+| Days between full refreshes | 7 | 1 to 30 |
+| Time of day of the full refresh | 02:00 | a time of the computer's clock, 24-hour |
+
+The founder asked for the last three ("Set the default at 10 seconds to begin with. I can change
+that later in settings"). The switch is *my call*: one place to stop every automatic FMP call,
+for a metered line or a plan near its cap.
+
+**Where they are kept.** Not in the policy: they move no value and admit no company, and a new
+policy value would mean a new policy version and a revalue after every upgrade. They are kept as
+the agent launch values are, in a file of the configuration folder,
+`~/.config/fairband/schedule.json`, read where they are used so a change takes effect at once,
+with `GET` and `PUT /api/schedule` for the page. They enter no settings hash. *My call.*
+
+**Growth of the store.** A full refresh stores about 0.9 GB. One a week is less than the present
+habit: nine full refreshes ran in the 17 days to 18 Nov 2026.
+
+### 4.6 The page
+
+The founder decided points 3 to 10 on a mockup of the Screen (section 12), one at a time.
+
+1. **A run the scheduler started fades and locks nothing.** The run's progress says, while the run
+   is alive, that the scheduler started it; the worker knows, and the record gains no column.
+   Under such a run of the whole screen the tables keep their ink, the status line draws the run
+   bar and the header shows Cancel. An agent's or another tab's run of the whole screen fades the
+   tables as today (the refresh experience design, 4.1): that rule stays. *My call.*
+2. **Refresh prices leaves the header while live prices run; Refresh all stays.** *My call.* The
+   button shows wherever no live prices run (4.2). A press of Refresh all is still wanted after a
+   change of a universe setting.
+3. **A price that moved is highlighted at each update, in the colour of its move.** The price
+   cell takes a tint and an arrow before the figure, ▲ or ▼, for about 1.2 seconds: teal for up,
+   terracotta for down (the brand book's pair, never red against green; point 4 names the
+   tokens). The figure itself stays in ink: a coloured price on a tint reads at 2.4 to 3.7 to 1,
+   under the brand book's 4.5 (the mockup's version D). No other cell tints at an update, and the
+   status line counts nothing. The same colours take the place of the grey on a price cell after
+   a run ends; a changed value, level or phase keeps the grey tint. *My call* on that last
+   sentence.
+4. **A Day column.** The day's change in percent, two decimals with its sign and U+2212 for a
+   minus: `+0.82%`, `−1.25%`. Teal above zero, terracotta below, `ink-muted` at `0.00%`. Two
+   things follow for the design system, both *my call*:
+   - **Two text tokens.** `chart-pos-3` and `chart-neg-3` are fills. As text they read at 4.4 to
+     4.5 to 1 on the surface and at 3.7 to 4.0 on a hovered or a selected row, under the brand
+     book's 4.5. So the figure, the arrow and the company page's change take two new tokens of
+     the same hues, stepped until each holds 4.5 to 1 on the surface, the hovered row and the
+     selected row in both themes; the tokens' test pins it (`tests/web/test_design_tokens.py`).
+     Their tones differ a little from the mockup's.
+   - **Two decimals.** The brand book gives a percentage one decimal at most; a day's change is
+     too small for that (0.04% would read 0.0%), so it carries two, and the brand book says so.
+
+   The column stands after Price by default and can be hidden, moved and sorted by as any column:
+   the row gains a key for it, which the server sorts by too. A reader with a saved list of
+   columns gets it once, after Price; hidden later, it stays hidden. With no live price it shows
+   the change the stored quote of the record's price carries, as the company page's head reads it
+   today (`web/company_api.py`), or an em dash where the store holds none.
+5. **Price vs value is a number.** The column shows price ÷ value as `0.85x`, always two decimals,
+   with the brand book's suffix for a multiple, as the P/E columns write theirs, right-aligned,
+   sorted by the ratio: no chip, no meter, no mark, no colour. The cell's hover
+   gives the band's word (*my call*). The row keeps its band word, so the Filters menu's PRICE VS
+   VALUE section filters by the five words as today.
+6. **The chip leaves the large meter's head.** In the drawer, on the company page's Overview and
+   on the Research tab's card, the head shows the price and the number in words, "0.95 × the
+   reviewed value", two decimals always; the Research tab's record table shows the plain word.
+   The large meter keeps its zones' colours: there a colour marks a part of the meter, not a
+   figure. `BandMeter` and `ScreenTable` are the design system's, so each change is a
+   `// fairband:` patch.
+7. **Two decimals, and what they cost.** The rule that wrote 0.849 for 0.8499 kept a figure
+   inside its word's band while the word stood beside it (`app.js`, `ratioFigure`). No word
+   stands beside the figure now, so the rule goes from the page. A price a hair under a level
+   then reads the level's own figure, 0.90x for 0.8996, while the filter counts it as Below: a
+   few rows at a time. The command line's line keeps the rule, since it prints the word, and the
+   detail keeps `designationEdges`, which the agents' `company` tool passes on. The tests that
+   pin the chip and the three decimals change with it (`tests/web/test_app.py`,
+   `tests/web/test_rows.py`, `tests/support/page_answers.py`).
+8. **The table sorts again at each update.** Where it is sorted by a column that follows the
+   price, a row takes its new place at once, with no sliding (the motion ruling). The server
+   sorts today (`rows.py`), so for the five columns that follow the price the page orders the
+   rows itself, by the server's rule: a row with no figure last in either direction, equal
+   figures in ticker order in either direction. A test pins the two orders. An open drawer stays
+   open as its row moves. The design system's note on `ScreenTable`, "sorting happens in the
+   engine", gains this exception.
+9. **The band word stays the engine's.** It follows the edges exactly (4.2), whatever the rounded
+   figure reads. Rounding the ratio first and then
+   choosing the word was weighed and set aside: the word would disagree with the dollar levels
+   the row shows, and the engine's rule, every record and a method version would change.
+10. **One update for all rows, every row drawn.** No stagger, since FMP answers every price in one
+    reply, and no table that draws only the rows in view. Each update then costs the page about
+    0.3 seconds, 0.5 where the rows move (10.4); the founder accepts that pause. Fixed column
+    widths, which halve it, are added only if he asks after he has used the live page.
+11. **Ticker and Price stay the only columns that cannot be hidden,** as today. No column has a
+    ground of its own, and no columns are held together.
+12. **The status line names the prices' time.** While live prices are shown it begins
+    `prices 14:32 · `, the time the server last read them in the reader's local time, before the
+    last run's line. Its hover reads "Quotes run up to 15 minutes behind the market." One time for
+    the page, no vendor's name (the brand book).
+13. **The company page's head** has no such line, and today it writes "close <date>" under the
+    price and draws the day's change only where the stored quote's price is the snapshot's
+    (`company.js`). Under a live price it writes the same time in place of "close <date>", with
+    the same hover, and draws the day's change from the live price in the Day column's two
+    colours (the founder). After the session's record it reads "close <date>" again.
+14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
+    is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
+    changed against the figures last shown, live ones included. After the day's price record the
+    count can read "no price changed": the reader had those prices already. *My call.*
+15. **The first pull.** While the store holds no snapshot at all, the Screen draws one sentence and
+    no table, so no 1,558 rows that read "not yet valued":
+    - a full refresh alive: "Fairband is downloading the data of every company. The first download
+      takes about 20 to 30 minutes on FMP's Ultimate plan and about 70 on Premium. The Screen
+      fills when it ends.", over the status line's run bar;
+    - no FMP key: "Fairband has no FMP key. Run `fairband setup`.";
+    - else today's "No snapshots yet. Run a refresh."
+
+    No new part, no lock. *My call.*
+16. **The Settings block** of 4.5.
+
+The founder looks at the live page before each merge, as for any page change.
+
+### 4.7 Setup and the start at login
+
+`fairband setup`, run in a terminal after `uv sync`:
+
+1. Asks for the FMP key with the input hidden, and for the plan. Writes
+   `~/.config/fairband/keys.toml` with mode 600. Never prints the key. With a keys file present it
+   asks before it changes it.
+2. Asks whether Fairband should start at login, and on a yes registers it (below).
+3. Starts the server, whose first tick starts the first pull.
+4. Draws the pull's progress in the terminal from `/api/refresh/current` and opens the page in the
+   browser. The terminal can be closed where step 2 was a yes.
+5. Prints the two commands of the README's step 5 (the MCP server and the playbook link), or runs
+   them on a yes where `claude` is on the path.
+
+`fairband setup --remove` takes the start at login away again and touches nothing else.
+
+The start at login, per system:
+
+- **Linux:** a systemd user unit, `~/.config/systemd/user/fairband.service`, with absolute paths.
+- **Windows:** a shortcut in the Startup folder to a launcher with no console window.
+- **WSL2:** the Linux unit, and three more pieces, because WSL stops a distribution once its last
+  terminal closes: `loginctl enable-linger`, `instanceIdleTimeout=-1` in the Windows user's
+  `.wslconfig`, and a Windows logon task that starts the distribution. `.wslconfig` applies to
+  every distribution, so setup shows the change and makes it on a second yes. None of this was
+  tested (10.3); plan 3 tests it on the founder's machine with his word.
+- **macOS:** not in this work (non-goals).
+
+A server started by hand needs none of it: what is due runs at its start.
+
+### 4.8 What stays as it is
+
+- The four kinds of run, their stages, their records and the price refresh's rules.
+- The band word, its five bands and its exact rule (`engine/designation.py`).
+- The Investor relations tab's lists and an agent's `transcript` and filing tools: read from FMP on
+  request (B-252), no refresh stores them.
+- The Stance column's chips in their colours: each carries its word, and it is the agent's.
+- The work queue, the messages and every agent's write.
+- A moat write and any other write that a running refresh refuses is refused under an automatic
+  run too. The run bar says why.
+
+## 5. The plans
+
+Three plans, in this order. Each ends with the page live and the founder's word before the merge.
+
+1. **Prices.** The scheduler (4.1) with `--no-schedule`, the live prices (4.2), the day's price
+   record (4.3), the switch and the price interval with their file, their routes and the Settings
+   block (4.5), and the page's points 1 to 14.
+2. **Data.** The results check (4.4), the full refresh on a schedule with the first pull (4.5),
+   the block's two other settings, the page's point 15, schema 013.
+3. **Install.** `fairband setup`, the start at login on Linux, Windows and WSL2 (4.7), and the
+   README's Quickstart written again around it.
+
+## 6. Constraints
+
+- **Keys.** The key is never printed, logged or stored outside `keys.toml`: not by setup, not in a
+  unit file, not in a shortcut, not in a progress line.
+- **Vendor data.** No vendor answer in the repository; test fixtures are synthetic. The live
+  prices' answers are not stored at all.
+- **Tests make no vendor call and read no real clock.** The scheduler and the price read run on an
+  injected clock and a vendor double.
+- **Scratch servers.** A server started for a check, on a scratch store or a copy of the live one,
+  runs with `--no-schedule`. Without it an empty store with a key starts 45,000 calls.
+- **FMP's terms** forbid access "at frequencies… inconsistent with individual personal use". A
+  read every 10 seconds, or every 5, for one user while his page is shown is a larger risk than
+  one a minute; FMP decides, and the worst case is a restricted key. The founder accepts it
+  (2026-11-27). The interval is a setting.
+- **Plans.** Every call here is served on Premium and on Ultimate: `batch-quote-short`,
+  `exchange-market-hours`, `sec-filings-financials` and the calls of today's runs.
+- **Windows** holds no time zone database for Python: the session's hours come from the offsets
+  FMP answers, or `tzdata` joins the dependencies. The builder's choice.
+- **The brand book and the design system** change in the same commit as the page, each rule this
+  design departs from named there: that where the price sits is said by a word (the Screen's
+  column is a number, and the word stays in the filter and the hover); that a percentage carries
+  one decimal at most (the day's change carries two); the two text tokens of 4.6 point 4; the
+  colour of a price's move in the motion note; and `ScreenTable`'s note that sorting happens in
+  the engine. The repository's archive holds patches the design system's own copy lacks (B-221);
+  these join them.
+
+## 7. Acceptance
+
+Each plan is accepted on the founder's machine, the first two on a copy of his store before the
+live one.
+
+1. **Prices**, in a regular session: the Screen's price follows FMP's within three intervals with
+   no press; the Day figure and price ÷ value move with it; a row that crosses a level joins or
+   leaves the filter of its band; a table sorted by Day keeps its order true at each update; the
+   snapshots' count does not grow during the session and grows by one a company after the close;
+   with the page hidden for a minute the server makes no quote call. The run also measures what
+   the research could not: how far FMP's quote runs behind the market's clock, how often it
+   changes, and the page's pause at an update in the founder's own browser.
+2. **Data:** a company with a filing that day is refreshed by the hourly check with no press, and
+   one with no new statement is not; on a copy whose last full refresh ended on an earlier date,
+   one day between full refreshes and a time of day two minutes ahead start a full refresh
+   then; a store with no full refresh and a key starts one at the first tick. That
+   last run costs about 45,000 calls and 1 GB, so it runs once, with the founder's word.
+3. **Install:** on a clean user account, `fairband setup` reaches a valued Screen with no press on
+   the page; after a logoff and a logon the server answers with no terminal open, on Linux,
+   Windows and WSL2.
+
+## 8. Left to the builder
+
+- The shape of schema 013's table and the names of the new fields and routes.
+- The probe's exact call (4.4).
+- The values of the two text tokens (4.6 point 4), and how a saved list of columns is marked as
+  having been given the Day column.
+- Whether the highlight needs a second draw to end, or fades by itself.
+- How a page that shows again gets live prices within one interval.
+
+## 9. For the backlog, not this work
+
+- A message in the owner's inbox when a company on a watchlist is valued again on new results.
+- A full refresh that fetches only what changed, and the pruning of stored answers (B-228).
+- The engine figures recomputed by the server during the day, once a minute.
+- The price before the open and after the close; the chart's last bar from the live price.
+- An automatic revalue after an upgrade that changes the policy or the method.
+- The start at login on macOS.
+- Fixed column widths for the Screen's table, if the pause at an update disturbs.
+
+## 10. The research's facts
+
+### 10.1 FMP (docs and 25 live calls, 2026-11-27, the market closed)
+
+- `batch-quote` answers about 1,000 symbols a call; the limit is the address's length (1,942
+  symbols gave HTTP 414). Two calls cover 1,558 companies: 142 KB on the wire for `batch-quote`,
+  30 KB for `batch-quote-short` (symbol, price, change, volume), about 1.2 seconds each. Premium
+  serves both. A read every 10 seconds of a session with the short call is about 5,000 calls and
+  75 MB a day, 1.6 GB a month, against 3,000 calls a minute and 150 GB in 30 days on the
+  founder's plan (4.31 GB used); every 5 seconds, twice that.
+- The quote covers the regular session alone; `batch-aftermarket-*` hold the rest. FMP's docs:
+  "Nasdaq data is delayed by 15 minutes." How far a quote runs behind in a session, and how often
+  it changes, were not measured.
+- The WebSocket is on the Enterprise plan alone.
+- `sec-filings-financials`: `from` and `to` required, at most 90 days, every filing with
+  financials with the time the SEC accepted it; FMP's cycle is one hour; Starter and up.
+  `latest-financial-statements`: FMP's own `dateAdded`, about 25 days deep, Ultimate alone. FMP
+  rewrites a period in place when the 10-Q follows the 8-K (seen on ADSK). The time from a release
+  to FMP's statement was not measured.
+- Bulk and Batch Delivery: Ultimate alone, CSV, about 70,000 rows a file, one call per 10 seconds
+  per endpoint (a second call 3 seconds later gave HTTP 429), no "changed since" parameter; a bulk
+  form exists for 12 of the 29 calls.
+- `exchange-market-hours` and `holidays-by-exchange`: open or closed, with early closes, on every
+  plan.
+
+### 10.2 Other sites
+
+- fiscal.ai, the founder's model, shows prices 15 minutes late too. Its statements arrive 3 to 7
+  minutes after a release; FMP cannot match that.
+- Quote pages and watchlists update by themselves at 1 second to 1 minute; a screener re-runs on a
+  timer or on request. No site documents a tint on a changed figure or a live re-sort.
+- A page on plain `http://localhost` is HTTP/1.1, where each open event stream takes one of the
+  browser's six connections for the host. Chrome slows a hidden tab's timers to one a minute after
+  five minutes. Asking on a timer, stopped while the page is hidden, fits best.
+
+### 10.3 A server that stays running
+
+- No comparable local app (Jellyfin, Home Assistant, Ghostfolio, Sonarr, Syncthing) holds the user
+  in a terminal for a long first pull: the page opens and shows progress. Their schedulers live in
+  the server.
+- A start at login is the advised form on each system, not a system service. A Windows service
+  runs in session 0 and could not open the research window.
+- The founder's WSL (2.6.1, systemd on, linger off) stops a distribution after its last terminal
+  closes. Microsoft: "systemd services will NOT keep your WSL instance alive." The four pieces of
+  4.7 are the documented way; they were not tested here.
+
+### 10.4 The mockup's measures (headless Chromium on the founder's machine, 2026-11-27)
+
+- One update of all 1,558 rows, from the new prices to the painted table: 0.30 seconds with the
+  rows in place, 0.47 with every row moving; with the highlight off, 0.26 and 0.43. Writing only
+  the changed cells: 0.37 and 0.74, no gain, since the browser lays out the whole table when a
+  cell changes. Fixed column widths: 0.17 and 0.41. The 43 rows of one window: 0.015.
+- A coloured price figure on the surface: 4.4 to 1 in the dark theme, 4.5 in the light; on the
+  tint at its start 2.4 to 2.5; on a weaker tint 3.6 to 3.7. A figure in ink on the tint: 8.3.
+- The Screen's read is 2.3 MB for 1,558 rows.
+- Of the 1,344 companies with a band, 622 stand above 1.55 times their value and 59 below 0.45,
+  the ends of the drawer's meter.
+
+## 11. Decision log
+
+The founder, 2026-11-27, on what this is:
+
+- "One issue I have with Fairband is the need for the user to click refresh all or refresh prices.
+  In other equity sites, this is seamless."
+- "I am thinking the first pull of all companies should be done during the installation phase of
+  Fairband vs. the user opening an empty page and having to click refresh all."
+- "I would think a background process lives that pulls data from FMP if and when it's available and
+  updates automatically."
+- "Also for prices, other sites update prices without having to push a button. I am talking about
+  non broker sites like fiscal.ai."
+- "Prices being 15 minutes delayed is totally fine."
+- "It seems websocket is only for the enterprise tier."
+- On the full refresh every seven days: "I agree, let's have options in settings for when the
+  weekly full refresh occurs enabling the user to change the 7 day clip and also change the time it
+  occurs. We should have defaults."
+
+The founder, the same day, on the mockup:
+
+- On Claude's first call, no highlight at an update: "my view a price update needs a highlight,
+  and it should show a price going up or down. Also, there needs to be a daily price percentage
+  drop column in the screen. I also feel we should use color indicators for this."
+- "My understanding is buy, hold, or trim are agent specific stances that I would think not change
+  with price. What changes with price is the Price vs. Value." He is right; Claude had used the
+  stance's words for the band word.
+- "I like C and every 5 seconds." Later, on a price in colour too, the mockup's version D: "I
+  agree with you on C."
+- On the chip: "the colors are too much, and I want to move this column from being colored the
+  same way as the prices and percentages." He asked for meters, saw a dot, a bar and steps ("I
+  don't like any of the designs"), then a needle and a dial with the word or the number, chose
+  the dial with the number, and then: "what about keeping things simple and just keeping the
+  number for the screen, without the dial?"
+- On a mark under the buy level (bold, a word, a dot): "no need for a symbol, just keep the number
+  with no indicator."
+- "I like the current screen value, i.e. 0.85x. Very clear and intuitive." On rounding first and
+  choosing the word after, once he heard its cost: "ok fine".
+- He chose a darker ground for the columns that follow the price, then took it back: "let's
+  remove the dark column rule… I want things to be simple for the build and I don't want to add
+  complication on column colors."
+- On the sort, against Claude's advice that the order hold between updates: "ideally the rows
+  move at every update based on their updated values."
+- On a staggered update, his question: "fine, one update for all rows."
+- On a table that draws only the rows in view: "I don't agree with your fix, we need to draw the
+  whole page." On the pause that follows: "what is the issue if it costs 0.3 or 0.5? Is that a
+  big deal to begin with?" It is not, and Claude said so.
+- On the chip leaving the Research tab's card, and the day's change in colour on the company
+  page's head: "Yes agree", twice.
+- "Set the default at 10 seconds to begin with. I can change that later in settings if I don't
+  like it. Proceed please."
+
+Claude's rulings, each open to the founder: the scheduler inside the server; the page's asking
+driving the price reads; live prices in memory with one stored price refresh a day; the tools
+reading records alone; no live exchange rate; the results check on the filings list with a probe;
+a company under research held out of that check's refresh; the settings kept outside the policy;
+the switch; Refresh prices out of the header; the move's colours on a price cell after a run too;
+the hover on the number; the first pull's sentence; the order of the three plans.
+
+A builder's read of this document's first form, 2026-11-27 (an independent agent, with the
+repository open), left seven questions; each is answered above. It found one contradiction: the
+first draft said that an agent's run of the whole screen keeps the tables' ink, and it fades them
+(`controls.js`; the refresh experience design, 4.1). 4.6 point 1 keeps that rule and exempts the
+scheduler's runs alone.
+
+A second builder's read, the same day, at the founder's word ("I suggest a reviewer agent read
+the document again since we updated it"), tested 4.2 and 4.6 against the code and left nine
+points; each is answered above. Three corrected Claude's own statements. Only P/E and forward P/E
+can follow the price from a row: the market cap, the drawdown and the three price changes rest
+on the last full refresh's figures, and no price refresh moves them (4.2). The founder: "I am
+fine that they don't update with the price"; they are no backlog item. The band word is the
+ratio against the policy's written edges, not against the levels over the value, so each row
+gains its edges (4.2). And the draft made the open company's detail the engine's `reprice` while
+its non-goals kept the engine figures as of the record: the detail now shows the row's five
+figures and no result is rebuilt outside a refresh. The others: the two text tokens and the two
+decimals against the brand book (4.6 point 4); a saved list of columns (point 4); `0.85x` with
+the brand book's suffix (point 5); the day's record never taken once the next session is open
+(4.3); the acceptance of the full refresh's time (7); a 429 on a live read (4.2).
+
+## 12. The mockup
+
+The founder decided 4.6 on a mockup: the page's own `ScreenTable`, fonts and tokens on 43 real
+companies at their last stored prices, with invented price moves every few seconds, and a sheet
+of three meters. Its sources are in `2026-11-27-automatic-refresh-mockup/`, with no data: the
+built pages hold companies' prices and stay outside the repository. Where the design and those
+files disagree, the design is right.
