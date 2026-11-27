@@ -197,6 +197,27 @@ def latest_full_refresh(conn: sqlite3.Connection) -> RefreshRow | None:
     return None if row is None else _refresh(row)
 
 
+def latest_of_kind(conn: sqlite3.Connection, kind: str) -> RefreshRow | None:
+    """The run of ``kind`` with the greatest id, whatever its status: the scheduler reads how the
+    newest one ended, whoever started it (spec 2026-11-27 automatic refresh, 4.1)."""
+    row = conn.execute(
+        "SELECT * FROM refreshes WHERE kind = ? ORDER BY id DESC LIMIT 1", (kind,)
+    ).fetchone()
+    return None if row is None else _refresh(row)
+
+
+def done_since(conn: sqlite3.Connection, kinds: Sequence[str], since: datetime) -> bool:
+    """Whether a run of one of ``kinds`` that ended ``done`` started later than ``since`` (spec
+    2026-11-27 automatic refresh, 4.3). The stamps are compared as stored: RFC 3339 in UTC, whose
+    text order is their time order, a fraction of a second included."""
+    row = conn.execute(
+        "SELECT 1 FROM refreshes WHERE status = 'done' AND started_at > ?"
+        " AND kind IN (SELECT value FROM json_each(?)) LIMIT 1",
+        (dump_stamp(since), json.dumps(list(kinds))),
+    ).fetchone()
+    return row is not None
+
+
 def mark_interrupted(conn: sqlite3.Connection, at: datetime) -> int:
     """Set every ``running`` refresh to ``interrupted``, finished ``at``; return how many."""
     with transaction(conn):

@@ -9,7 +9,9 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 from support.moat import moat_table
 from support.system import needs_linux_file_modes
+from support.web import universe_row
 
 from fairband import __main__ as cli
 from fairband.config import DEFAULT_PORT, Keys, MissingKey, Settings
@@ -29,9 +32,13 @@ from fairband.policy import Policy, load_policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.policy.tax import load_tax_table
 from fairband.refresh import run as run_module
+from fairband.refresh import run_price as run_price_module
 from fairband.refresh.fetch import FetchOutcome
 from fairband.refresh.run import Progress, Refresh
 from fairband.refresh.worker import RefreshWorker
+from fairband.schedule.prices import LivePrices
+from fairband.schedule.scheduler import Scheduler
+from fairband.store.companies import insert_companies
 from fairband.store.db import connect, migrate
 from fairband.store.refreshes import create_refresh, finish_refresh, items, latest_refresh
 from fairband.store.settings import write_settings
@@ -204,6 +211,7 @@ def test_api_start_status_cancel(client_with_worker: TestClient, gate: Gate, db_
             "failed": 0,
             "remaining": 2,
             "current": None,
+            "automatic": False,
         }
     }
     with closing(connect(db_path)) as conn:  # the progress is on the record too
@@ -410,6 +418,7 @@ def test_a_run_names_its_companies_while_it_runs_and_after(
             "failed": 0,
             "remaining": 0,
             "current": None,
+            "automatic": False,
         }
     }
     gate.release.set()
@@ -424,6 +433,39 @@ def test_a_run_names_its_companies_while_it_runs_and_after(
         {"id": 2, "kind": "revalue", "symbols": symbols, "status": "done"},
         {"id": 1, "kind": "price", "symbols": None, "status": "done"},
     ]
+
+
+def test_a_run_the_scheduler_started_says_so_while_it_runs(
+    client_with_worker: TestClient,
+    worker: RefreshWorker,
+    gate: Gate,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run started as the scheduler's own (spec 2026-11-27 automatic refresh, 4.1) answers
+    ``automatic`` while it is alive, and nothing of it once it ended: the record does not say who
+    started a run. A run started from a request is not automatic. The price run's read of the
+    snapshots waits on the gate, as a fetch does."""
+    client = client_with_worker
+    monkeypatch.setattr(
+        run_price_module, "latest_snapshots", gate.holding(run_price_module.latest_snapshots)
+    )
+    assert worker.start("price", automatic=True) == 1
+    gate.wait_entered(1)
+    alive = current(client)["refresh"]
+    assert (alive["id"], alive["kind"], alive["automatic"]) == (1, "price", True)
+    assert worker.automatic()
+    gate.release.set()
+    join_runs()
+    assert not worker.automatic()
+    body = current(client)
+    assert body["refresh"] is None and (body["last"]["id"], body["last"]["status"]) == (1, "done")
+    assert "automatic" not in body["last"] and "automatic" not in body["recent"][0]
+
+    gate.release.clear()
+    assert start(client, kind="price").json() == {"refreshId": 2}
+    gate.wait_entered(1)
+    assert current(client)["refresh"]["automatic"] is False
+    assert not worker.automatic()
 
 
 def test_the_newest_runs_are_read_with_no_run_alive_alone(
@@ -756,7 +798,7 @@ def test_serve_builds_a_worker_with_the_keys(
 
     monkeypatch.setattr(cli, "build_clients", clients)
     with caplog.at_level(logging.WARNING):
-        assert cli.main(["serve"]) == 0
+        assert cli.main(["serve", "--no-schedule"]) == 0  # a test's server runs no schedule
     assert built == [KEY]
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warned == []  # with the FMP key, nothing is missing (spec 2026-11-19 8.10)
@@ -766,3 +808,194 @@ def test_serve_builds_a_worker_with_the_keys(
     assert body["last"]["status"] == "failed"
     assert body["error"] == "ValueError: screener returned no rows"
     assert KEY not in caplog.text
+
+
+# Wednesday 25 November 2026 at 10:00 in New York, inside the session: the clock ``serve`` runs on
+# in the tests of its schedule, in place of the real one.
+SESSION = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
+QUOTE_ROWS = [{"symbol": "ACME", "price": 47.1, "change": -0.9, "volume": 10}]
+
+
+class Handed:
+    """What ``serve`` built, as a test of its schedule reads it: the keyword arguments it handed
+    ``create_app``; each FMP client ``build_fmp`` made, with the policy and the limiter it was
+    given; each call those clients made, as (the client's place among them, the path, the
+    ``symbols`` asked); the clients closed, by place; and the answers of ``/api/prices`` while it
+    served."""
+
+    def __init__(self) -> None:
+        self.kwargs: dict[str, Any] = {}
+        self.built: list[tuple[Fmp, Policy, RateLimiter | None]] = []
+        self.asked: list[tuple[int, str, str | None]] = []
+        self.closed: list[int] = []
+        self.prices: list[dict[str, Any]] = []
+
+
+def serve_handing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key: str | None, ticks: bool = False
+) -> Handed:
+    """Point ``serve`` at a temporary store whose universe admits ACME and BOLT, ACME alone with a
+    snapshot, on the clock ``SESSION``, with ``key`` as the FMP key, and its FMP clients on a mock
+    transport that answers the quotes and no holidays. Its uvicorn asks ``/api/prices`` twice,
+    the read the first starts joined between them, from a client that enters no lifespan, so no
+    scheduler thread starts; with ``ticks`` it then runs one tick of the scheduler on the test's
+    thread."""
+    monkeypatch.setenv("FAIRBAND_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    if key is None:
+        monkeypatch.delenv("FAIRBAND_FMP_KEY", raising=False)
+    else:
+        monkeypatch.setenv("FAIRBAND_FMP_KEY", key)
+    monkeypatch.setattr(cli, "load_moat_table", lambda: MOAT)
+    monkeypatch.setattr(cli, "utcnow", lambda: SESSION)
+    with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
+        migrate(conn)
+        listed = create_refresh(
+            conn, "full", None, "fairband-policy-v1", METHOD_VERSION, NOW, EMPTY_SETTINGS_HASH
+        )
+        insert_companies(
+            conn,
+            [
+                universe_row("ACME", listed, "Acme", Decimal(2_000_000_000)),
+                universe_row("BOLT", listed, "Bolt", Decimal(2_000_000_000)),
+            ],
+        )
+        refused = refusal_result("ACME", "no universe deciles yet", load_policy(), NOW.date())
+        insert_snapshot(conn, refused, listed, clock=lambda: NOW)
+        finish_refresh(conn, listed, "done", NOW)
+    handed = Handed()
+    real_build, real_create = cli.build_fmp, cli.create_app
+
+    def build_fmp(keys: Keys, policy: Policy, *, limiter: RateLimiter | None = None) -> Fmp:
+        place = len(handed.built)
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            handed.asked.append((place, path, request.url.params.get("symbols")))
+            if path.endswith("/batch-quote-short"):
+                return httpx.Response(200, json=QUOTE_ROWS)
+            if path.endswith("/holidays-by-exchange"):
+                return httpx.Response(200, json=[])
+            return httpx.Response(404)
+
+        client = real_build(keys, policy, transport=httpx.MockTransport(answer), limiter=limiter)
+        close = client.close
+        monkeypatch.setattr(client, "close", lambda: (handed.closed.append(place), close()))
+        handed.built.append((client, policy, limiter))
+        return client
+
+    def create_app(*args: Any, **kwargs: Any) -> Any:
+        handed.kwargs = kwargs
+        return real_create(*args, **kwargs)
+
+    def run_app(app: Any, **kwargs: Any) -> None:
+        client = TestClient(app, base_url=HOST)  # no ``with``: no lifespan, no scheduler thread
+        for _ in range(2):
+            response = client.get("/api/prices", headers=POST)
+            assert response.status_code == 200, response.text
+            handed.prices.append(response.json())
+            join_runs()  # the read the ask started
+        if ticks:
+            assert handed.kwargs["scheduler"].tick() is None  # inside the session: none is due
+
+    monkeypatch.setattr(cli, "build_fmp", build_fmp)
+    monkeypatch.setattr(cli, "create_app", create_app)
+    monkeypatch.setattr(uvicorn, "run", run_app)
+    return handed
+
+
+def test_serve_with_a_key_hands_the_app_live_prices_and_a_scheduler(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With a key and no ``--no-schedule`` the app holds a scheduler and live prices (spec
+    2026-11-27 automatic refresh, 4.1 and 4.2): ``/api/prices`` answers the prices the read of the
+    first ask brought, for the latest universe's companies that hold a snapshot. The live
+    prices' client makes one attempt, on the server's own limiter, so a 429 on a price read takes
+    no hold that stalls a running refresh. The scheduler alone asks FMP for the holidays, on the
+    pass-through's client; no request does. Both clients close as the server stops."""
+    handed = serve_handing(monkeypatch, tmp_path, KEY, ticks=True)
+    assert cli.main(["serve"]) == 0
+    assert isinstance(handed.kwargs["scheduler"], Scheduler)
+    live = handed.kwargs["live"]
+    assert isinstance(live, LivePrices)
+    [(passthrough_fmp, started, limiter), (live_fmp, one_try, shared)] = handed.built
+    assert handed.kwargs["passthrough"]._fmp is passthrough_fmp and live._fmp is live_fmp
+    # On the client the app was handed: one attempt, the server's own limiter.
+    assert live._fmp._http._policy.attempts == 1 and started.refresh.attempts == 3
+    assert live._fmp.limiter is passthrough_fmp.limiter is limiter is shared
+    assert one_try.refresh == replace(started.refresh, attempts=1)
+    assert live._hold_s == started.refresh.rate_limit_hold_s
+    first, second = handed.prices
+    assert (first["live"], first["prices"]) == (True, {})
+    assert second == {
+        "live": True,
+        "at": SESSION.isoformat(),
+        "day": "2026-11-25",
+        "interval": 10,
+        "prices": {"ACME": [47.1, -0.9]},
+    }
+    assert handed.asked == [
+        (1, "/stable/batch-quote-short", "ACME"),  # BOLT holds no snapshot
+        (0, "/stable/holidays-by-exchange", None),  # the scheduler's tick
+    ]
+    assert handed.closed == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("key", "argv", "clients"),
+    [(KEY, ["serve", "--no-schedule"], 1), (None, ["serve"], 0)],
+    ids=["no-schedule", "no-key"],
+)
+def test_serve_with_no_schedule_or_no_key_hands_the_app_neither(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    key: str | None,
+    argv: list[str],
+    clients: int,
+) -> None:
+    """With ``--no-schedule``, or with no FMP key, the app holds no scheduler and no live prices:
+    ``/api/prices`` answers none and the server makes no FMP call that nobody asked for. With the
+    flag the pass-through's client is the one built."""
+    handed = serve_handing(monkeypatch, tmp_path, key)
+    assert cli.main(argv) == 0
+    assert (handed.kwargs["live"], handed.kwargs["scheduler"]) == (None, None)
+    assert [answer["live"] for answer in handed.prices] == [False, False]
+    assert handed.prices[1]["prices"] == {}
+    assert len(handed.built) == clients and handed.asked == []
+
+
+def test_the_app_starts_its_scheduler_after_marking_the_stale_run_and_stops_it_as_it_closes(
+    tmp_path: Path, db_path: Path, policy: Policy
+) -> None:
+    """The lifespan starts the scheduler once a run left ``running`` is marked ``interrupted``, so
+    its first tick reads how that run ended, and stops it as the app closes."""
+    with closing(connect(db_path)) as conn:
+        create_refresh(
+            conn, "price", None, "fairband-policy-v1", METHOD_VERSION, NOW, EMPTY_SETTINGS_HASH
+        )
+    seen: list[tuple[str, str | None]] = []
+
+    class Double:
+        """A scheduler that records each call, with the status of the newest run at its start."""
+
+        def start(self) -> None:
+            with closing(connect(db_path)) as conn:
+                newest = latest_refresh(conn)
+            seen.append(("start", None if newest is None else newest.status))
+
+        def stop(self) -> None:
+            seen.append(("stop", None))
+
+    settings = Settings(tmp_path / "data", tmp_path / "config", db_path, DEFAULT_PORT)
+    app = create_app(
+        settings,
+        policy,
+        lambda: connect(db_path),
+        clock=lambda: NOW,
+        scheduler=Double(),  # type: ignore[arg-type]
+    )
+    with TestClient(app, base_url=HOST) as client:
+        assert seen == [("start", "interrupted")]
+        assert client.get("/api/refresh/current").status_code == 200
+        assert seen == [("start", "interrupted")]
+    assert seen == [("start", "interrupted"), ("stop", None)]

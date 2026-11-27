@@ -18,9 +18,12 @@ its fetch stage) to end, so no given-up fetch writes while the next run works; e
 the next start. A run refused before its record closes its own at once.
 
 ``status`` is the latest ``Progress`` while the run's thread is alive, else ``None``; the record
-says how the last run ended. The run writes its progress to the record as it goes
-(``refreshes.stage``, ``refresh_items``). The thread is a daemon so that stopping the server never
-waits for a run; the next start of the server marks the record ``interrupted``.
+says how the last run ended. ``automatic`` says, while the run's thread is alive, whether the run
+was started with ``automatic``, as the scheduler starts its own (spec 2026-11-27 automatic
+refresh, 4.1); the record does not say who started a run. The run writes its progress to the
+record as it goes (``refreshes.stage``, ``refresh_items``). The thread is a daemon so that
+stopping the server never waits for a run; the next start of the server marks the record
+``interrupted``.
 """
 
 import logging
@@ -48,6 +51,7 @@ class _Run:
     refresh: Refresh
     thread: threading.Thread
     cancel: threading.Event
+    automatic: bool  # started by the scheduler (spec 2026-11-27 automatic refresh, 4.1)
 
 
 class RefreshWorker:
@@ -61,8 +65,11 @@ class RefreshWorker:
         self._progress: Progress | None = None
         self.last_error: str | None = None
 
-    def start(self, kind: Kind, symbols: Sequence[str] | None = None) -> int:
-        """Start a refresh of ``kind`` and return its id once its record exists."""
+    def start(
+        self, kind: Kind, symbols: Sequence[str] | None = None, *, automatic: bool = False
+    ) -> int:
+        """Start a refresh of ``kind`` and return its id once its record exists; ``automatic``
+        marks a run the scheduler started, which ``automatic`` answers while it is alive."""
         with self._lock:
             if self._run is not None:
                 self._wait_for(self._run)
@@ -82,7 +89,7 @@ class RefreshWorker:
                 thread.join()
                 refresh.close()
                 raise outcome
-            self._run = _Run(outcome, refresh, thread, cancel)
+            self._run = _Run(outcome, refresh, thread, cancel, automatic)
             return outcome
 
     def cancel(self) -> None:
@@ -97,6 +104,11 @@ class RefreshWorker:
         if run is None or not run.thread.is_alive():
             return None
         return self._progress
+
+    def automatic(self) -> bool:
+        """Whether the run whose thread is alive was started by the scheduler; false with none."""
+        run = self._run
+        return run is not None and run.automatic and run.thread.is_alive()
 
     def _target(
         self,

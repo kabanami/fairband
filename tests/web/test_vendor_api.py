@@ -399,7 +399,7 @@ def test_serve_paces_the_runs_and_the_pass_through_on_one_limiter(
     monkeypatch.setattr(cli, "build_clients", run_clients)
     monkeypatch.setattr(cli, "build_fmp", passthrough_client)
     monkeypatch.setattr(uvicorn, "run", run_app)
-    assert cli.main(["serve"]) == 0
+    assert cli.main(["serve", "--no-schedule"]) == 0  # a test's server runs no schedule
     transcript, started = answers
     assert transcript.status_code == 200 and transcript.json()["reused"] is False
     assert (started.status_code, started.json()) == (200, {"refreshId": 1})
@@ -454,7 +454,7 @@ def test_serve_on_premium_paces_under_the_plans_cap_and_asks_no_earnings_call(
     monkeypatch.setattr(cli, "build_clients", run_clients)
     monkeypatch.setattr(cli, "build_fmp", passthrough_client)
     monkeypatch.setattr(uvicorn, "run", run_app)
-    assert cli.main(["serve"]) == 0
+    assert cli.main(["serve", "--no-schedule"]) == 0  # a test's server runs no schedule
     transcript, *started = answers
     assert (transcript.status_code, transcript.json()) == (402, {"detail": EARNINGS_CALLS})
     assert [answer.status_code for answer in started] == [200, 200]
@@ -495,7 +495,7 @@ def test_serve_builds_the_pass_through_on_fmp_alone_and_closes_it(
 
     monkeypatch.setattr(cli, "build_fmp", passthrough_fmp)
     monkeypatch.setattr(uvicorn, "run", run_app)
-    assert cli.main(["serve"]) == 0
+    assert cli.main(["serve", "--no-schedule"]) == 0  # a test's server runs no schedule
     [answer] = history
     assert answer.status_code == 200 and answer.json()["peNote"] is None
     points = [(point["day"], point["value"]) for point in answer.json()["pe"]["points"]]

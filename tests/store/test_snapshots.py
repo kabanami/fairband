@@ -25,6 +25,7 @@ from fairband.store.snapshots import (
     latest_snapshots,
     latest_versions,
     refresh_snapshots,
+    snapshot_symbols,
 )
 
 T0 = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
@@ -213,6 +214,19 @@ def test_latest_snapshots_one_per_symbol(
     ]
     assert rows[1] == latest_snapshot(conn, "MSFT")
     assert rows[1].created_at == datetime(2026, 11, 2, tzinfo=UTC)
+
+
+def test_snapshot_symbols_are_the_companies_with_a_snapshot(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """The live prices read them at each read, from the symbol column alone (spec 2026-11-27
+    automatic refresh, 4.2)."""
+    assert snapshot_symbols(conn) == set()
+    first, second = new_refresh(), new_refresh()
+    insert_snapshot(conn, _result("MSFT"), first, clock=_at())
+    insert_snapshot(conn, _result("AAPL"), first, clock=_at())
+    insert_snapshot(conn, _result("MSFT"), second, clock=_at())
+    assert snapshot_symbols(conn) == {"AAPL", "MSFT"}
 
 
 def test_refresh_snapshots_by_refresh(

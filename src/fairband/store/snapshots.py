@@ -7,7 +7,8 @@ the designation's word, ``flags`` as a JSON list of the flag codes, and the poli
 method version and settings hash the result cites. The ``stance5`` and ``stance3`` columns of
 method 0.5 are no longer written: a new row leaves them NULL. The screen reads the snapshot with
 the greatest id per symbol, the snapshots its agents' records rest on in one read
-(``snapshot_rows``), and the Settings page the versions most of the screen's cite. A review reads
+(``snapshot_rows``), and the Settings page the versions most of the screen's cite; the live prices
+read the symbols that hold one (``snapshot_symbols``). A review reads
 the snapshot that assembled a snapshot's figures (``assembling_snapshot``) to know which splits
 they had seen (spec 2026-11-14 7). The report
 page's price chart and the export's table twin of it read a company's band over time from the
@@ -118,6 +119,12 @@ def latest_snapshots(conn: sqlite3.Connection) -> list[SnapshotRow]:
         " ORDER BY symbol"
     )
     return [_snapshot(r) for r in rows]
+
+
+def snapshot_symbols(conn: sqlite3.Connection) -> set[str]:
+    """The symbols that hold a snapshot, read from the symbol column alone, no result parsed: the
+    live prices read them at each read (spec 2026-11-27 automatic refresh, 4.2)."""
+    return {row["symbol"] for row in conn.execute("SELECT DISTINCT symbol FROM snapshots")}
 
 
 def latest_versions(

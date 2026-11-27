@@ -930,11 +930,16 @@ def recent_json(refresh: RefreshRow) -> dict[str, Any]:
 
 
 def progress_json(
-    progress: Progress, kind: str | None, symbols: tuple[str, ...] | None
+    progress: Progress,
+    kind: str | None,
+    symbols: tuple[str, ...] | None,
+    automatic: bool = False,
 ) -> dict[str, Any]:
     """The running refresh's progress, with the kind and the companies its record names:
     ``symbols`` is ``None`` for a run of the whole screen, for which the page locks (spec
-    2026-11-23 refresh experience, 4.1), and both are ``None`` when the record is not known."""
+    2026-11-23 refresh experience, 4.1), and both are ``None`` when the record is not known; and
+    ``automatic``, whether the scheduler started the run (spec 2026-11-27 automatic refresh,
+    4.1)."""
     return {
         "id": progress.refresh_id,
         "kind": kind,
@@ -944,6 +949,7 @@ def progress_json(
         "failed": progress.failed,
         "remaining": progress.remaining,
         "current": progress.current,
+        "automatic": automatic,
     }
 
 

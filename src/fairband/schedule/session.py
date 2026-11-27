@@ -15,7 +15,9 @@ plain calendar.
 ``Sessions`` holds the calendar for the server: FMP's answer from 7 days before the New York day to
 14 days after it, asked once a New York day, so a close of the last days keeps its holiday or its
 early hour after New York's midnight. Where the call fails it gives the plain calendar and asks
-again an hour later; with no client it gives the plain calendar and calls nothing.
+again an hour later; with no client it gives the plain calendar and calls nothing. ``calendar`` may
+call FMP and is the scheduler's alone; ``held`` answers the calendar held now with no call and no
+wait, for the live prices, which read it on a request's thread.
 """
 
 import threading
@@ -138,6 +140,12 @@ class Sessions:
                 if self._due(now):
                     self._ask(self._fmp, now)
             return self._calendar
+
+    def held(self) -> Calendar:
+        """The calendar held now, the plain one before any answer: no FMP call, and no wait for a
+        ``calendar`` call in flight, so a request's thread may read it."""
+        # One attribute read, whole under the interpreter: no lock is taken.
+        return self._calendar
 
     def _due(self, now: datetime) -> bool:
         """Whether FMP is asked at ``now``: an hour after a failed call, else on a new day."""

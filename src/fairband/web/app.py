@@ -15,9 +15,9 @@ folder, not the ``settings`` table; its launch routes (``launch_api``) store a l
 window and take its launcher's reports. The Automatic updates block's routes (``schedule_api``)
 read and write ``schedule.json`` in the config folder, not the ``settings`` table either. The
 live prices' read (``/api/prices``, spec 2026-11-27 automatic refresh, 4.2) answers the prices the
-``LivePrices`` that ``serve`` passes holds in memory, and may start its read of FMP; without one it
-answers no live prices. The company detail carries the agents' records that the drawer and the
-company page read (``research_api.agent_records``).
+``LivePrices`` that ``serve`` passes holds in memory, and may start its read of FMP, on a thread of
+its own; without one it answers no live prices. The company detail carries the agents' records
+that the drawer and the company page read (``research_api.agent_records``).
 
 ``create_app`` builds it over a connection factory: each API request opens its own connection
 and closes it before it answers. The static files are the package's ``web/static`` directory:
@@ -31,9 +31,12 @@ route, the multiples history read and the filing reads alone call a vendor from 
 call FMP on FastAPI's sync-route thread through the ``Passthrough`` that ``serve`` builds with the
 FMP key, paced by the one limiter the worker's runs share, and answer the stored payload scrubbed,
 so no answer carries a key; without a pass-through (no FMP key) the route and the filing reads
-answer 503 and the read serves the trailing series stored before, ``null`` with none.
-What is bounded: four vendor calls in flight; a request that finds them all taken waits at most
-ten seconds for a slot, holding its pool thread meanwhile, and past that answers 503. The logo's
+answer 503 and the read serves the trailing series stored before, ``null`` with none. The live
+prices' read makes no call on the request's thread: it hands a read that is due to a thread of its
+own, and reads the session's calendar the server holds (``Sessions.held``), which the scheduler's
+tick alone asks FMP for. What is bounded: four vendor calls in flight; a request that finds them
+all taken waits at most ten seconds for a slot, holding its pool thread meanwhile, and past that
+answers 503. The logo's
 read fetches a company's logo from FMP's image host with ``fetch_logo``, which ``serve`` passes;
 that host takes no key, so the read needs no pass-through, and an app given no fetch reads the
 stored files alone. FastAPI's own documentation routes are off; they would load their scripts
@@ -71,7 +74,9 @@ the policy refuses makes those routes answer 409 naming it, until it is reset (`
 
 When the app starts, it marks ``interrupted`` every refresh left ``running`` by a server or a
 command that stopped, and ``failed`` at the window stage every launch a server that stopped left
-``opening`` (``store.launches.fail_opening``), and logs how many of each.
+``opening`` (``store.launches.fail_opening``), and logs how many of each. Then it starts the
+scheduler that ``serve`` passes (``schedule.scheduler``, spec 2026-11-27 automatic refresh, 4.1),
+so its first tick reads how a run left running ended, and stops it as the app closes.
 
 A write names its writer (spec 2026-11-06 Tier 2, section 7; ``identity``): an agent sends
 ``X-Fairband-Principal: agent`` with ``X-Fairband-Actor``, the model identifier it runs as, and
@@ -142,6 +147,7 @@ from fairband.refresh.passthrough import Passthrough
 from fairband.refresh.run import KINDS
 from fairband.refresh.worker import RefreshWorker
 from fairband.schedule.prices import NOTHING, Held, LivePrices, Quote
+from fairband.schedule.scheduler import Scheduler
 from fairband.schedule.values import read_schedule_file
 from fairband.store.companies import CompanyRow, latest_companies, latest_company
 from fairband.store.launches import fail_opening
@@ -269,6 +275,7 @@ def create_app(
     port: int | None = None,
     moat: MoatTable | None = None,
     live: LivePrices | None = None,
+    scheduler: Scheduler | None = None,
 ) -> FastAPI:
     """The app; ``policy`` is the file's, which the user's settings overlay; ``clock`` gives the
     day the validity states are judged on and the time a refresh left running is marked
@@ -289,7 +296,9 @@ def create_app(
     ``None``; ``serve`` passes the one its refreshes load, so the two read one version. ``live``
     holds the live prices that ``/api/prices`` answers and reads (``schedule.prices``), and that a
     read of the rows with ``live=1`` lays on them; without it the read answers no live prices and
-    the rows answer their records."""
+    the rows answer their records. ``scheduler`` is the one ``serve`` passes
+    (``schedule.scheduler``): the app starts it once the refreshes left running are marked
+    interrupted, and stops it as the app closes; without one nothing ticks."""
     taxed = load_tax_table() if tax is None else tax
     table = load_moat_table() if moat is None else moat
     logos = Logos(settings.data_dir / "logos", fetch_logo or _no_fetch, clock)
@@ -301,7 +310,14 @@ def create_app(
             failed = fail_opening(conn, clock())
         logger.info("%d running refresh%s marked interrupted", count, "" if count == 1 else "es")
         logger.info("%d opening launch%s marked failed", failed, "" if failed == 1 else "es")
-        yield
+        # After the marks, so the first tick reads how a run left running ended.
+        if scheduler is not None:
+            scheduler.start()
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.stop()
 
     app = FastAPI(
         title="Fairband", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
@@ -601,20 +617,22 @@ def create_app(
     @app.get("/api/refresh/current")
     def refresh_current() -> dict[str, Any]:
         """The running refresh's progress, kind and companies (``symbols``, ``None`` for a run of
-        the whole screen; spec 2026-11-23 refresh experience, 4.1); with none running, the last
-        refresh's record, the record the page's status line describes (``shown``: the last one,
-        passing over a finished revalue of named companies, which a moat write records), the
-        error the last run raised, if any, and the 20 newest runs, the newest first (``recent``,
-        by which the page follows a run that ended between two of its reads; 4.3). The records
-        only the answer with no run alive holds are read only then, not on the reads every 2
-        seconds under a run."""
+        the whole screen; spec 2026-11-23 refresh experience, 4.1), and whether the scheduler
+        started it (``automatic``; spec 2026-11-27 automatic refresh, 4.1); with none running,
+        the last refresh's record, the record the page's status line describes (``shown``: the
+        last one, passing over a finished revalue of named companies, which a moat write
+        records), the error the last run raised, if any, and the 20 newest runs, the newest first
+        (``recent``, by which the page follows a run that ended between two of its reads; 4.3).
+        The records only the answer with no run alive holds are read only then, not on the reads
+        every 2 seconds under a run."""
         progress = None if worker is None else worker.status()
+        automatic = worker is not None and worker.automatic()
         with closing(conn_factory()) as conn:
             last = latest_refresh(conn)
             if progress is not None:
                 run = last if last is not None and last.id == progress.refresh_id else None
                 kind, symbols = (None, None) if run is None else (run.kind, run.symbols)
-                return {"refresh": progress_json(progress, kind, symbols)}
+                return {"refresh": progress_json(progress, kind, symbols, automatic)}
             shown = latest_shown_refresh(conn)
             recent = recent_refreshes(conn)
         return {

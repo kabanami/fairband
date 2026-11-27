@@ -12,10 +12,12 @@ from fairband.store.refreshes import (
     RefreshRunning,
     create_refresh,
     current_refresh,
+    done_since,
     finish_refresh,
     items,
     latest_deciles,
     latest_full_refresh,
+    latest_of_kind,
     latest_refresh,
     latest_shown_refresh,
     mark_interrupted,
@@ -188,6 +190,42 @@ def test_latest_full_refresh_is_the_newest_done(conn: sqlite3.Connection) -> Non
     _start(conn)  # running
     found = latest_full_refresh(conn)
     assert found is not None and (found.id, found.kind, found.status) == (done, "full", "done")
+
+
+def test_latest_of_kind_is_the_newest_whatever_its_status(conn: sqlite3.Connection) -> None:
+    """The scheduler reads the newest run of a kind, whoever started it and however it ended
+    (spec 2026-11-27 automatic refresh, 4.1)."""
+    first = _start(conn, "price")
+    finish_refresh(conn, first, "done", T1)
+    full = _start(conn)
+    finish_refresh(conn, full, "done", T1)
+    second = _start(conn, "price")
+    finish_refresh(conn, second, "failed", T1, "rate limited by FMP: stopped after 3 companies")
+    found = latest_of_kind(conn, "price")
+    assert found is not None and (found.id, found.status) == (second, "failed")
+    assert latest_of_kind(conn, "scoped") is None
+
+
+def test_done_since_reads_the_start_and_the_status(conn: sqlite3.Connection) -> None:
+    """Whether a run of one of the kinds that ended ``done`` started later than the time given:
+    the day's price record is settled by one (spec 2026-11-27 automatic refresh, 4.3)."""
+    run = _start(conn, "price")  # started at T0
+    assert not done_since(conn, ("price", "full"), T0 - timedelta(minutes=1))  # still running
+    finish_refresh(conn, run, "done", T1)
+    assert done_since(conn, ("price", "full"), T0 - timedelta(minutes=1))
+    assert not done_since(conn, ("price", "full"), T0)
+    assert not done_since(conn, ("full",), T0 - timedelta(minutes=1))
+
+
+def test_done_since_compares_times_across_fractions_of_a_second(conn: sqlite3.Connection) -> None:
+    """A start with a fraction of a second is later than the whole second before it and earlier
+    than the one after, as the stored text is compared."""
+    started = T0 + timedelta(microseconds=500_000)
+    run = create_refresh(conn, "full", None, POLICY, METHOD, started, EMPTY_SETTINGS_HASH)
+    finish_refresh(conn, run, "done", T1)
+    assert done_since(conn, ("full",), T0)
+    assert not done_since(conn, ("full",), T0 + timedelta(seconds=1))
+    assert not done_since(conn, ("full",), started)
 
 
 def test_the_shown_refresh_passes_over_a_done_revalue_that_names_companies(

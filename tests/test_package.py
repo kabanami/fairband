@@ -25,6 +25,11 @@ def test_serve_port_defaults_to_8470() -> None:
     assert parse_args(["serve", "--port", "9000"]).port == 9000
 
 
+def test_serve_takes_no_schedule() -> None:
+    assert parse_args(["serve"]).no_schedule is False
+    assert parse_args(["serve", "--no-schedule"]).no_schedule is True
+
+
 def test_refresh_with_symbols_defaults_to_scoped() -> None:
     args = parse_args(["refresh", "AAPL,MSFT"])
     assert args.symbols == ["AAPL", "MSFT"] and args.kind == "scoped"

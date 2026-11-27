@@ -10,6 +10,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
+from dataclasses import replace
+from pathlib import Path
 from types import FrameType
 from typing import Any
 
@@ -39,10 +41,16 @@ from fairband.refresh.clients import build_clients, build_fmp
 from fairband.refresh.passthrough import Passthrough
 from fairband.refresh.run import KINDS, UNCLASSIFIED, Progress, Refresh
 from fairband.refresh.worker import RefreshWorker
+from fairband.schedule.prices import LivePrices
+from fairband.schedule.scheduler import Scheduler
+from fairband.schedule.session import Sessions
+from fairband.schedule.values import ScheduleFile, read_schedule_file
+from fairband.store.companies import latest_companies
 from fairband.store.db import connect, migrate
 from fairband.store.refreshes import RefreshRunning, latest_refresh, mark_interrupted
 from fairband.store.settings import effective_policy
-from fairband.store.snapshots import SnapshotRow, latest_snapshot
+from fairband.store.snapshots import SnapshotRow, latest_snapshot, snapshot_symbols
+from fairband.vendors.fmp import Fmp
 from fairband.vendors.http import VendorError
 from fairband.vendors.limiter import RateLimiter
 from fairband.vendors.logos import fetch_logo
@@ -68,6 +76,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     serve = commands.add_parser("serve", help="serve the screen on 127.0.0.1")
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    serve.add_argument(
+        "--no-schedule",
+        action="store_true",
+        help="start no scheduled run and read no live price: the server calls FMP only when asked",
+    )
 
     refresh = commands.add_parser("refresh", help="fetch, classify and value companies")
     refresh.add_argument(
@@ -162,7 +175,14 @@ def _serve(args: argparse.Namespace) -> int:
     loads the moat table the server read as it started, as it values under the tax table read
     then, and the app's moat class write loads and returns to the same table. When it starts, the
     app marks every ``running`` refresh interrupted; with no process lock in this cut, that
-    includes one a command in another process is running at that moment."""
+    includes one a command in another process is running at that moment. With an FMP key and
+    without ``--no-schedule`` the app also holds the live prices and the scheduler (``_schedule``,
+    spec 2026-11-27 automatic refresh, 4.1 and 4.2), which its lifespan starts and stops; the
+    live prices read on an FMP client of their own, on the same limiter, built from the starting
+    policy with one attempt, so a 429 on a price read raises at once and holds no running refresh
+    back (``VendorHttp`` holds the limiter only before a retry). With the flag, or with no key,
+    the app holds neither: nothing ticks, no live price is read, and the server calls FMP only
+    when a reader or an agent asks."""
     settings = load_settings()
     policy, tax, moat = load_policy(), load_tax_table(), load_moat_table()
     with closing(connect(settings.db_path)) as conn:
@@ -177,17 +197,27 @@ def _serve(args: argparse.Namespace) -> int:
 
     keys = _keys(settings)
     limiter = RateLimiter(keys.plan.pace(started.refresh.fmp_calls_per_minute), utcnow, time.sleep)
-    passthrough = None
-    if keys.fmp is None:
-        logger.warning("%s; the server runs a revalue only", MissingKey("fmp"))
-    else:
-        fmp = build_fmp(keys, started, limiter=limiter)
-        passthrough = Passthrough(fmp, conn_factory, started, utcnow, (keys.fmp,))
     worker = RefreshWorker(
         lambda cancel, on_progress: make_refresh(
             conn_factory, keys, tax, cancel, on_progress, limiter, moat
         )
     )
+    passthrough: Passthrough | None = None
+    live_fmp: Fmp | None = None
+    live: LivePrices | None = None
+    scheduler: Scheduler | None = None
+    if keys.fmp is None:
+        logger.warning("%s; the server runs a revalue only", MissingKey("fmp"))
+    else:
+        fmp = build_fmp(keys, started, limiter=limiter)
+        passthrough = Passthrough(fmp, conn_factory, started, utcnow, (keys.fmp,))
+        if not args.no_schedule:
+            # One attempt: a 429 on a price read raises at once and holds the limiter for no one.
+            one_try = replace(started, refresh=replace(started.refresh, attempts=1))
+            live_fmp = build_fmp(keys, one_try, limiter=limiter)
+            live, scheduler = _schedule(
+                fmp, live_fmp, started, worker, conn_factory, settings.config_dir
+            )
     app = create_app(
         settings,
         policy,
@@ -199,6 +229,8 @@ def _serve(args: argparse.Namespace) -> int:
         opener=system_opener(),
         port=args.port,
         moat=moat,
+        live=live,
+        scheduler=scheduler,
     )
     try:
         uvicorn.run(app, host=_HOST, port=args.port, log_level="info")
@@ -206,11 +238,54 @@ def _serve(args: argparse.Namespace) -> int:
         # A run still alive holds its client, so it closes with the process, which ends now:
         # closed here, it would fail the companies in flight. The cancel keeps the run from
         # starting another meanwhile; the next start marks its record interrupted. The server has
-        # answered its last request, so the pass-through's client closes.
+        # answered its last request and its lifespan stopped the scheduler, so the pass-through's
+        # client and the live prices' close.
         worker.cancel()
         if passthrough is not None:
             passthrough.close()
+        if live_fmp is not None:
+            live_fmp.close()
     return 0
+
+
+def _schedule(
+    fmp: Fmp,
+    live_fmp: Fmp,
+    policy: Policy,
+    worker: RefreshWorker,
+    conn_factory: Callable[[], sqlite3.Connection],
+    config_dir: Path,
+) -> tuple[LivePrices, Scheduler]:
+    """The live prices and the scheduler of a server with an FMP key that runs without
+    ``--no-schedule`` (spec 2026-11-27 automatic refresh, 4.1 and 4.2). One ``Sessions`` over the
+    pass-through's client ``fmp`` holds the session's calendar: the scheduler's tick asks it
+    (``calendar``, which may call FMP) and the live prices read what it holds (``held``, no call),
+    so no request asks FMP for it. The live prices read on ``live_fmp``, a 429 waiting the
+    policy's ``rate_limit_hold_s``, for the latest universe's admitted companies that hold a
+    snapshot, read at each read. Both read ``schedule.json`` at each call."""
+    sessions = Sessions(fmp, utcnow)
+
+    def values() -> ScheduleFile:
+        return read_schedule_file(config_dir)
+
+    def symbols() -> list[str]:
+        return _priced_symbols(conn_factory)
+
+    live = LivePrices(
+        live_fmp, symbols, sessions.held, values, utcnow, policy.refresh.rate_limit_hold_s
+    )
+    # A server with no key builds no scheduler: this one holds a key.
+    scheduler = Scheduler(worker, conn_factory, sessions.calendar, values, utcnow, has_key=True)
+    return live, scheduler
+
+
+def _priced_symbols(conn_factory: Callable[[], sqlite3.Connection]) -> list[str]:
+    """The companies the live prices read: the latest universe's admitted companies that hold a
+    snapshot, in symbol order."""
+    with closing(conn_factory()) as conn:
+        admitted = latest_companies(conn)
+        held = snapshot_symbols(conn)
+    return [company.symbol for company in admitted if company.symbol in held]
 
 
 def _refresh(args: argparse.Namespace) -> int:

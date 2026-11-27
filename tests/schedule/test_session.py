@@ -3,6 +3,8 @@ hours in New York's clock, the holidays and early closes FMP answers, the live w
 close and the next open, and the FMP answer asked once a New York day. The client is a stub and
 the clock one the test moves."""
 
+import threading
+import time
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -186,6 +188,52 @@ def test_a_failed_call_gives_the_plain_calendar_and_is_asked_again_an_hour_later
     clock.now += timedelta(minutes=60)
     sessions.calendar()
     assert stub.calls == 2
+
+
+def test_the_held_calendar_is_the_plain_one_before_any_ask_and_calls_nothing(
+    stub: Stub, clock: Clock
+) -> None:
+    """The live prices read the held calendar on a request's thread, so no request asks FMP."""
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    assert sessions.held().session_on(date(2026, 11, 26)) is not None
+    assert stub.calls == 0
+
+
+def test_the_held_calendar_is_the_last_answer(stub: Stub, clock: Clock) -> None:
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    sessions.calendar()
+    assert sessions.held().session_on(date(2026, 11, 26)) is None
+    clock.now = at("2026-11-28T06:00:00")  # the next New York day: the held one is not asked again
+    assert sessions.held().session_on(date(2026, 11, 26)) is None
+    assert stub.calls == 1
+
+
+def test_the_held_calendar_does_not_wait_for_a_call_in_flight(stub: Stub, clock: Clock) -> None:
+    """While the scheduler's ``calendar`` waits on FMP under the lock, ``held`` answers at once:
+    the calendar it held before the call."""
+    entered, release = threading.Event(), threading.Event()
+    answer = stub.holidays
+
+    def slow(exchange: str, start: date, end: date) -> VendorResponse:
+        entered.set()
+        release.wait(5)
+        return answer(exchange, start, end)
+
+    stub.holidays = slow  # type: ignore[method-assign]
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    asking = threading.Thread(target=sessions.calendar, name="test-sessions-ask")
+    asking.start()
+    try:
+        assert entered.wait(5)
+        began = time.monotonic()
+        held = sessions.held()
+        assert time.monotonic() - began < 0.5
+        assert held.session_on(date(2026, 11, 26)) is not None
+    finally:
+        release.set()
+        asking.join(5)
+    assert not asking.is_alive()
+    assert sessions.held().session_on(date(2026, 11, 26)) is None
 
 
 def test_no_client_gives_the_plain_calendar() -> None:
