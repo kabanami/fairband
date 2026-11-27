@@ -7,7 +7,8 @@
    Reason field and Save, which shows the changes, old to new, in the design system's
    ConfirmDialog and sends them in one PUT. While a stored setting is one the policy refuses, the
    server answers 409: the view shows its sentence and Reset all settings, and nothing else. After
-   whichever of these it shows, the Agents section, which agents.js draws and loads. */
+   whichever of these it shows, the Automatic updates block, which automatic.js draws and loads,
+   and the Agents section, which agents.js draws and loads. */
 (function () {
   'use strict';
 
@@ -596,8 +597,9 @@
     return n ? n + ' unsaved change' + (n === 1 ? '' : 's') : 'No unsaved change.';
   }
 
-  /* The valuation settings, whichever of the three they are, and the Agents section after them
-     (agents.js), which has its own read and its own save. */
+  /* The valuation settings, whichever of the three they are, then the Automatic updates block
+     (automatic.js) and the Agents section (agents.js), each with its own read and its own
+     saves. */
   function View() {
     /* Focus moves where the last change asked, once the view has drawn. */
     React.useEffect(function () {
@@ -606,7 +608,7 @@
       state.focus = null;
       if (el) el.focus();
     });
-    return h(React.Fragment, null, valuation(), P.agents.section(render));
+    return h(React.Fragment, null, valuation(), P.automatic.section(render), P.agents.section(render));
   }
 
   /* The form, the 409's view, or why the form did not load. */
@@ -667,10 +669,11 @@
     }, RUN_MS);
   }
 
-  /* The view loads as it opens, so the notice reads what ran while it was closed, and the Agents
-     section reads launch.json as it is now. */
+  /* The view loads as it opens, so the notice reads what ran while it was closed, the Automatic
+     updates block reads schedule.json and the Agents section launch.json as they are now. */
   P.onShow.settings = function () {
     load();
+    P.automatic.load(render);
     P.agents.load(render);
     follow();
   };

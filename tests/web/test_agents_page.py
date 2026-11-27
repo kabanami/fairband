@@ -389,10 +389,13 @@ def test_the_section_hangs_its_helpers_on_the_page() -> None:
 
 def test_settings_draws_the_section_after_its_own_view_and_loads_it_as_it_opens() -> None:
     """The section has its own read, so it is drawn after the form, the refused view or the load
-    failure alike, through the Settings view's render."""
+    failure alike, and after the Automatic updates block, through the Settings view's render."""
     script = _static_file("settings.js")
     view = _function(script, "View")
-    assert "return h(React.Fragment, null, valuation(), P.agents.section(render));" in view
+    assert (
+        "return h(React.Fragment, null, valuation(), P.automatic.section(render), "
+        "P.agents.section(render));"
+    ) in view
     valuation = _function(script, "valuation")
     assert "if (state.refused) return refusedView();" in valuation
     shown = script[script.index("P.onShow.settings = function () {") :]
