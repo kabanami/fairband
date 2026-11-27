@@ -872,7 +872,9 @@ def serve_handing(
     handed = Handed()
     real_build, real_create = cli.build_fmp, cli.create_app
 
-    def build_fmp(keys: Keys, policy: Policy, *, limiter: RateLimiter | None = None) -> Fmp:
+    def build_fmp(
+        keys: Keys, policy: Policy, *, limiter: RateLimiter | None = None, quiet: bool = False
+    ) -> Fmp:
         place = len(handed.built)
 
         def answer(request: httpx.Request) -> httpx.Response:
@@ -884,7 +886,8 @@ def serve_handing(
                 return httpx.Response(200, json=[])
             return httpx.Response(404)
 
-        client = real_build(keys, policy, transport=httpx.MockTransport(answer), limiter=limiter)
+        transport = httpx.MockTransport(answer)
+        client = real_build(keys, policy, transport=transport, limiter=limiter, quiet=quiet)
         close = client.close
         monkeypatch.setattr(client, "close", lambda: (handed.closed.append(place), close()))
         handed.built.append((client, policy, limiter))
@@ -945,6 +948,27 @@ def test_serve_with_a_key_hands_the_app_live_prices_and_a_scheduler(
         (0, "/stable/holidays-by-exchange", None),  # the scheduler's tick
     ]
     assert handed.closed == [0, 1]
+
+
+def test_serve_s_live_reads_write_no_info_line_and_httpx_logs_warnings_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A read of the live prices every few seconds would fill the server's log (spec 2026-11-27
+    automatic refresh, 4.2; the final review): ``serve`` builds the live prices' client quiet, so
+    a read that answers writes no INFO line, and sets httpx's and httpcore's loggers to WARNING,
+    so neither writes its own request line. The pass-through's client, built as a refresh's,
+    still logs its try at INFO: the scheduler's ask of the holidays, once."""
+    handed = serve_handing(monkeypatch, tmp_path, KEY, ticks=True)
+    with caplog.at_level(logging.INFO):
+        assert cli.main(["serve"]) == 0
+    assert handed.prices[1]["prices"] == {"ACME": [47.1, -0.9]}  # the read ran and answered
+    lines = [(r.name, r.getMessage()) for r in caplog.records if r.levelno >= logging.INFO]
+    assert [line for line in lines if "batch-quote-short" in line[1]] == []
+    holidays = [name for name, message in lines if "holidays-by-exchange" in message]
+    assert holidays == ["fairband.vendors"]
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).level == logging.WARNING, name
+    assert KEY not in caplog.text
 
 
 @pytest.mark.parametrize(

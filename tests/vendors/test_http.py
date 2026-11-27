@@ -8,6 +8,7 @@ import logging
 import logging.config
 import traceback
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -110,6 +111,7 @@ def _client(
     base_url: str = FMP_BASE,
     secrets: Sequence[str] = ("SECRET123",),
     calls_per_minute: float = 0.0,
+    quiet: bool = False,
 ) -> VendorHttp:
     time = time or script.time or FakeTime()
     return VendorHttp(
@@ -120,6 +122,7 @@ def _client(
         sleep=time.sleep,
         clock=time.clock,
         calls_per_minute=calls_per_minute,
+        quiet=quiet,
     )
 
 
@@ -293,6 +296,38 @@ def test_retries_then_succeeds(caplog: pytest.LogCaptureFixture, policy: Refresh
     ]
     assert lines[0][1] == f"GET {url} -> 429 (250 ms, attempt 1/3)"
     assert lines[4][1] == f"GET {url} -> 200 (250 ms, attempt 3/3)"
+
+
+def test_a_quiet_client_logs_a_try_that_answered_at_debug_and_a_failed_one_at_info(
+    caplog: pytest.LogCaptureFixture, policy: RefreshPolicy
+) -> None:
+    """The live prices' client reads every few seconds (spec 2026-11-27 automatic refresh, 4.2):
+    built ``quiet``, its try that answers writes no INFO line, only a DEBUG one, while a try that
+    fails is still logged once at INFO, its key scrubbed. A client built without it, a refresh's,
+    logs its try that answers at INFO as before."""
+    caplog.set_level(logging.DEBUG, logger="fairband.vendors")
+    one_try = replace(policy, attempts=1)
+    url = "https://fmp.example/stable/quote?symbol=AAPL&apikey=<key>"
+    with _client(Script(httpx.Response(200, json=[1])), one_try, quiet=True) as http:
+        http.get("/quote", FMP_PARAMS)
+    assert _vendor_lines(caplog) == [(logging.DEBUG, f"GET {url} -> 200 (0 ms, attempt 1/1)")]
+    caplog.clear()
+    failing = [Script(503), Script(httpx.Response(200, text="<html>", headers=JSON_TYPE))]
+    for script in failing:
+        with _client(script, one_try, quiet=True) as http, pytest.raises(VendorError):
+            http.get("/quote", FMP_PARAMS)
+    assert [(level, line.split(" (")[0]) for level, line in _vendor_lines(caplog)] == [
+        (logging.INFO, f"GET {url} -> 503"),
+        (logging.INFO, f"GET {url} -> 200"),
+    ]
+    caplog.clear()
+    with _client(Script(httpx.Response(200, json=[1])), one_try) as http:
+        http.get("/quote", FMP_PARAMS)
+    assert _vendor_lines(caplog) == [(logging.INFO, f"GET {url} -> 200 (0 ms, attempt 1/1)")]
+    assert "SECRET123" not in caplog.text
+
+
+JSON_TYPE = {"Content-Type": "application/json"}
 
 
 def test_no_retry_on_402(policy: RefreshPolicy) -> None:

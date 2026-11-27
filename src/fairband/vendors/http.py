@@ -139,7 +139,10 @@ class VendorHttp:
     this client emits, and from httpx's and httpcore's log records until ``close``. ``limiter``
     paces the tries: the one given, which other clients may share, on its own clock and sleep
     (``calls_per_minute`` is then unused); else one of the client's own at ``calls_per_minute`` on
-    the client's clock and sleep. Close it, or use it as a context manager.
+    the client's clock and sleep. Each try is logged at INFO; with ``quiet``, a try that answers
+    is logged at DEBUG, and a try that fails still at INFO: the live prices' client reads every
+    few seconds (spec 2026-11-27 automatic refresh, 4.2). Close it, or use it as a context
+    manager.
     """
 
     def __init__(
@@ -152,9 +155,11 @@ class VendorHttp:
         clock: Callable[[], datetime] = utcnow,
         calls_per_minute: float = 0.0,
         limiter: RateLimiter | None = None,
+        quiet: bool = False,
     ) -> None:
         self._secrets = tuple(secret for secret in secrets if secret)
         self._policy = policy
+        self._quiet = quiet
         self._sleep = sleep
         self._clock = clock
         self.limiter = RateLimiter(calls_per_minute, clock, sleep) if limiter is None else limiter
@@ -249,8 +254,27 @@ class VendorHttp:
             what = f"{name}: {exc}" if str(exc) else name
             retryable = isinstance(exc, httpx.TransportError)
             return self._error(f"GET {url} -> {what} ({tag})", None, retryable), None
+        line = f"GET {url} -> {response.status_code} ({self._ms_since(began)} ms, {tag})"
+        outcome = self._outcome(response, body, whole, url, began, attempt, tag)
+        # A quiet client's try that answered is no news; one that failed still says so.
+        answered = self._quiet and isinstance(outcome, VendorResponse)
+        self._log(logging.DEBUG if answered else logging.INFO, line)
+        return outcome
+
+    def _outcome(
+        self,
+        response: httpx.Response,
+        body: bytes,
+        whole: bool,
+        url: str,
+        began: datetime,
+        attempt: int,
+        tag: str,
+    ) -> VendorResponse | _Failure:
+        """What the try of ``attempt`` to the raw ``url`` came to, from its ``response`` and its
+        ``body``, ``whole`` where it arrived before the deadline: the response on a 2xx, else the
+        error and any Retry-After seconds."""
         status = response.status_code
-        self._log(logging.INFO, f"GET {url} -> {status} ({self._ms_since(began)} ms, {tag})")
         what = f"{status} {response.reason_phrase}"
         text = body.decode(response.encoding or "utf-8", errors="replace")
         if response.is_success:

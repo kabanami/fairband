@@ -181,9 +181,13 @@ def _serve(args: argparse.Namespace) -> int:
     spec 2026-11-27 automatic refresh, 4.1 and 4.2), which its lifespan starts and stops; the
     live prices read on an FMP client of their own, on the same limiter, built from the starting
     policy with one attempt, so a 429 on a price read raises at once and holds no running refresh
-    back (``VendorHttp`` holds the limiter only before a retry). With the flag, or with no key,
-    the app holds neither: nothing ticks, no live price is read, and the server calls FMP only
-    when a reader or an agent asks."""
+    back (``VendorHttp`` holds the limiter only before a retry), and quiet, so a read that answers,
+    every few seconds while a page is shown, writes no INFO line; one that fails still does. With
+    the flag, or with no key, the app holds neither: nothing ticks, no live price is read, and the
+    server calls FMP only when a reader or an agent asks. httpx's and httpcore's loggers are set to
+    WARNING first, so no request writes their line of its URL beside the client's own."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     settings = load_settings()
     policy, tax, moat = load_policy(), load_tax_table(), load_moat_table()
     with closing(connect(settings.db_path)) as conn:
@@ -214,8 +218,9 @@ def _serve(args: argparse.Namespace) -> int:
         passthrough = Passthrough(fmp, conn_factory, started, utcnow, (keys.fmp,))
         if not args.no_schedule:
             # One attempt: a 429 on a price read raises at once and holds the limiter for no one.
+            # Quiet: a read every few seconds writes no INFO line where it answers.
             one_try = replace(started, refresh=replace(started.refresh, attempts=1))
-            live_fmp = build_fmp(keys, one_try, limiter=limiter)
+            live_fmp = build_fmp(keys, one_try, limiter=limiter, quiet=True)
             live, scheduler = _schedule(
                 fmp, live_fmp, started, worker, conn_factory, settings.config_dir
             )

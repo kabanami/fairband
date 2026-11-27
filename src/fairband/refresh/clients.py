@@ -41,9 +41,11 @@ def build_fmp(
     *,
     transport: httpx.BaseTransport | None = None,
     limiter: RateLimiter | None = None,
+    quiet: bool = False,
 ) -> Fmp:
     """The FMP client on the key's plan, paced by ``limiter`` when given, else by one of its own
-    at the policy's pace under the plan's cap. Raises ``MissingKey`` without an FMP key. The
+    at the policy's pace under the plan's cap; with ``quiet`` its tries that answer are logged at
+    DEBUG (``VendorHttp``), as the live prices' are. Raises ``MissingKey`` without an FMP key. The
     caller closes it."""
     fmp_key = require(keys, "fmp")
     http = VendorHttp(
@@ -53,5 +55,6 @@ def build_fmp(
         transport=transport,
         calls_per_minute=keys.plan.pace(policy.refresh.fmp_calls_per_minute),
         limiter=limiter,
+        quiet=quiet,
     )
     return Fmp(http, fmp_key, keys.plan)
