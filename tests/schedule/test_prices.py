@@ -5,6 +5,7 @@ next open or a record of the prices stored after the read; and the day's change.
 stub, the clock one the test moves, the calendar the plain one, the store's runs a database the
 test adds to and a read runs in line (``support.live_prices``)."""
 
+import logging
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
@@ -269,7 +270,7 @@ def test_the_switch_off_stops_the_reads_and_gives_nothing(
     assert not live.live() and live.held().quotes == {}
 
 
-@pytest.mark.parametrize("status", [402, 403])
+@pytest.mark.parametrize("status", [401, 402, 403])
 def test_an_account_that_is_refused_is_not_asked_again(
     stub: Stub, live: LivePrices, clock: Clock, status: int
 ) -> None:
@@ -279,6 +280,26 @@ def test_an_account_that_is_refused_is_not_asked_again(
     live.ask()
     assert len(stub.asked) == 1
     assert not live.live()
+
+
+def test_a_bad_or_revoked_key_is_a_refusal_logged_once(
+    stub: Stub, live: LivePrices, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The final review: a bad or revoked key answers 401 at every read. It refuses the account
+    as a 402 or a 403 does, so the page no longer says live with no time, and the log says so once,
+    whatever is asked after."""
+    stub.fail = VendorError("no", 401, False)
+    with caplog.at_level(logging.WARNING, logger="fairband.schedule"):
+        live.read()
+        for _ in range(3):
+            clock.now += timedelta(seconds=10)
+            live.ask()
+            live.read()
+    refused = "live prices: FMP refused the account (HTTP 401); none are read until the server"
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.WARNING, refused + " restarts")
+    ]
+    assert len(stub.asked) == 1 and not live.live()
 
 
 def test_a_refused_account_drops_the_prices_it_held(

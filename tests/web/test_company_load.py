@@ -520,15 +520,15 @@ def _local(hour: int, minute: int) -> str:
     return datetime(2026, 11, 25, hour, minute).astimezone(UTC).isoformat()
 
 
-def _live(quote: list[float], live: bool = True) -> dict[str, Any]:
-    """An answer of the prices read at 14:32 on the reader's clock, with LFOX's ``quote``, [price,
-    change]; with ``live`` false, none."""
+def _live(quote: list[float], live: bool = True, symbol: str = "LFOX") -> dict[str, Any]:
+    """An answer of the prices read at 14:32 on the reader's clock, with ``symbol``'s ``quote``,
+    [price, change], LFOX's unless another is named; with ``live`` false, none."""
     body = {
         "live": live,
         "at": _local(14, 32) if live else None,
         "day": "2026-11-25" if live else None,
         "interval": 10,
-        "prices": {"LFOX": quote} if live else {},
+        "prices": {symbol: quote} if live else {},
     }
     return {"do": "prices", "body": body}
 
@@ -594,6 +594,15 @@ def test_the_head_without_live_prices_is_as_before() -> None:
     *_, held, none = _priced_head(_live([45.0, -3.0], live=False))
     assert none["page"]["price"] == "$48.00"
     assert none["quote"] == held["quote"] == AS_TODAY
+
+
+def test_the_head_of_a_company_with_no_live_quote_reads_its_close() -> None:
+    """The final review: where FMP gave no quote for the company, its row holds the record's
+    price while live prices run for the others, so the head writes "close <date>" and the stored
+    quote's change, not the prices' time."""
+    *_, held, other = _priced_head(_live([500.0, 2.0], symbol="BRK.B"))
+    assert other["page"]["price"] == "$48.00"
+    assert other["quote"] == held["quote"] == AS_TODAY
 
 
 def test_another_company_drops_the_first_company_s_late_landing() -> None:

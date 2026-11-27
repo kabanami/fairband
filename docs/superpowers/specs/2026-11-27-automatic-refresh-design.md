@@ -200,14 +200,15 @@ must still be read on the holiday's calendar. The scheduler's thread alone asks 
 holidays (`Sessions.calendar`); a request reads the calendar the server holds (`Sessions.held`),
 so no request asks FMP for the holidays. An ask of `/api/prices` still starts the read of the
 prices where one is due, on a thread of its own (below), and a read with `live=1` calls FMP for
-nothing. Where the call fails the server takes the plain calendar, with no holiday and no early
-close, and asks again an hour later. *My call.*
+nothing. Where the call fails the server keeps the answer it holds while that still covers the
+New York day, else takes the plain calendar, with no holiday and no early close, and asks again
+an hour later. *My call.*
 
 **The calls.** `batch-quote-short` with up to 1,000 symbols a call: two calls for 1,558
 companies, about 30 KB. Each row gives the price and the day's change, from which the previous
 close and the change in percent follow. The answers are not stored: no `vendor_responses` row, no
-observation. An account that answers 402 or 403 gets no live prices, and the day's record still
-lands. The FMP client gains the call, as it gains `holidays-by-exchange` and
+observation. An account that answers 401 (a bad or revoked key), 402 or 403 gets no live prices,
+the server's log says so once, and the day's record still lands. The FMP client gains the call, as it gains `holidays-by-exchange` and
 `sec-filings-financials` (4.4); none needs an entry in `plans.py`. A live read takes its slots
 from the server's one limiter. On an HTTP 429 it gives up with no retry, so it holds no running
 refresh back, and the next read waits `rate_limit_hold_s`.
@@ -442,8 +443,10 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     the same hover, and draws the day's change from the live price in the Day column's two
     colours (the founder). The server holds a session's prices until the day's record is stored
     (4.2), so the time stays until that record lands; from then, and wherever it holds no live
-    price, the page reads its rows again and the head reads "close <date>". After a run's end that
-    moved the price, the arrow before it takes the move's colour and the tint stays grey.
+    price, the page reads its rows again and the head reads "close <date>". A company FMP gave no
+    quote in the last answer keeps "close <date>" and its stored change while the others are
+    live: its row holds its record's price. After a run's end that moved the price, the arrow
+    before it takes the move's colour and the tint stays grey.
 14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
     is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
     changed against the figures last shown, live ones included. After the day's price record the

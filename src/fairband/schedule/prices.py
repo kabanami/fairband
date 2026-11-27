@@ -18,8 +18,8 @@ the switch ``automatic`` of ``schedule.json`` is on; FMP has not refused the acc
 is open or closed for less than 20 minutes; nothing is held, or what is held is ``price_seconds``
 old or older, or another day's; and the wait a 429 set has passed. One read runs at a time.
 
-No read raises. A ``VendorError`` of 402 or 403 refuses the account until the server restarts,
-and what is held goes with it. One of 429 waits ``hold_s`` seconds before the next read; the read
+No read raises. A ``VendorError`` of 401 (a bad or revoked key), 402 or 403 refuses the account
+until the server restarts, once in the log, and what is held goes with it. One of 429 waits ``hold_s`` seconds before the next read; the read
 holds nothing on the shared limiter, so no running refresh loses time. Any other, an answer that is
 no list and any other error leave what is held.
 
@@ -52,7 +52,8 @@ logger = logging.getLogger("fairband.schedule")
 QUOTE_BATCH = 1000
 THREAD_NAME = "fairband-prices"
 
-_REFUSED = frozenset({402, 403})
+# A bad or revoked key, an account the plan does not serve, a forbidden one.
+_REFUSED = frozenset({401, 402, 403})
 _TOO_MANY_REQUESTS = 429
 
 

@@ -14,8 +14,9 @@ plain calendar.
 
 ``Sessions`` holds the calendar for the server: FMP's answer from 7 days before the New York day to
 14 days after it, asked once a New York day, so a close of the last days keeps its holiday or its
-early hour after New York's midnight. Where the call fails it gives the plain calendar and asks
-again an hour later; with no client it gives the plain calendar and calls nothing. ``calendar`` may
+early hour after New York's midnight. Where the call fails it keeps the answer it holds while that
+still covers the New York day, else gives the plain calendar, and asks again an hour later; with no
+client it gives the plain calendar and calls nothing. ``calendar`` may
 call FMP and is the scheduler's alone; ``held`` answers the calendar held now with no call and no
 wait, for the live prices, which read it on a request's thread.
 """
@@ -119,9 +120,9 @@ def calendar_from(payload: object) -> Calendar:
 
 class Sessions:
     """The calendar the server goes by. It asks FMP from 7 days before the New York day to 14 days
-    after it and holds the answer for that day; a call that fails gives the plain calendar until it
-    is asked again, an hour later; with no client it is the plain calendar. One lock, so several
-    threads may ask."""
+    after it and holds the answer for that day; a call that fails keeps the answer held while it
+    covers the New York day, else gives the plain calendar, until it is asked again, an hour
+    later; with no client it is the plain calendar. One lock, so several threads may ask."""
 
     def __init__(self, fmp: Fmp | None, clock: Callable[[], datetime]) -> None:
         self._fmp = fmp
@@ -154,12 +155,18 @@ class Sessions:
         return self._day != _new_york_day(now)
 
     def _ask(self, fmp: Fmp, now: datetime) -> None:
-        """Ask FMP for the holidays around ``now``'s New York day and hold the calendar it gives."""
+        """Ask FMP for the holidays around ``now``'s New York day and hold the calendar it gives.
+        Where the call fails, the answer held stays while it covers that day, the days it was
+        asked for, else the plain calendar takes its place; either way it is asked again an hour
+        later."""
         day = _new_york_day(now)
         try:
             response = fmp.holidays(EXCHANGE, day - HOLIDAYS_BEHIND, day + HOLIDAYS_AHEAD)
         except VendorError:
-            self._calendar, self._day, self._retry_at = Calendar(), None, now + RETRY_AFTER
+            self._retry_at = now + RETRY_AFTER
+            held = self._day
+            if held is None or not held - HOLIDAYS_BEHIND <= day <= held + HOLIDAYS_AHEAD:
+                self._calendar, self._day = Calendar(), None
             return
         self._calendar, self._day, self._retry_at = calendar_from(response.json), day, None
 

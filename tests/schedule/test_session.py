@@ -190,6 +190,37 @@ def test_a_failed_call_gives_the_plain_calendar_and_is_asked_again_an_hour_later
     assert stub.calls == 2
 
 
+def test_a_failed_call_keeps_the_held_calendar_while_it_covers_the_day(
+    stub: Stub, clock: Clock
+) -> None:
+    """The final review: the answer asked on 27 Nov reaches from 20 Nov to 11 Dec. A call that
+    fails on a later day keeps it while it still covers the New York day, Thanksgiving still
+    closed, and the call is asked again an hour later."""
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    sessions.calendar()
+    stub.fail = VendorError("down", 503, True)
+    clock.now = at("2026-12-11T15:00:00")  # 10:00 on 11 Dec in New York, the last day covered
+    assert sessions.calendar().session_on(date(2026, 11, 26)) is None
+    assert sessions.held().session_on(date(2026, 11, 26)) is None
+    assert stub.calls == 2
+    sessions.calendar()
+    assert stub.calls == 2
+    clock.now += timedelta(minutes=60)
+    assert sessions.calendar().session_on(date(2026, 11, 26)) is None
+    assert stub.calls == 3
+
+
+def test_a_failed_call_gives_the_plain_calendar_once_the_held_one_no_longer_covers_the_day(
+    stub: Stub, clock: Clock
+) -> None:
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    sessions.calendar()
+    stub.fail = VendorError("down", 503, True)
+    clock.now = at("2026-12-12T15:00:00")  # 12 Dec in New York, past the answer's 14 days
+    assert sessions.calendar().session_on(date(2026, 11, 26)) is not None
+    assert sessions.held().session_on(date(2026, 11, 26)) is not None
+
+
 def test_the_held_calendar_is_the_plain_one_before_any_ask_and_calls_nothing(
     stub: Stub, clock: Clock
 ) -> None:

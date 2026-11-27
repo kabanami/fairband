@@ -464,6 +464,16 @@ def test_live_1_answers_the_five_figures_at_the_live_price(
     assert len(live_stub.asked) == 1
 
 
+@pytest.mark.parametrize("path", ["/api/screen", "/api/groups", "/api/statistics"])
+def test_the_live_parameter_hides_no_name_of_the_app(client: TestClient, path: str) -> None:
+    """The final review: the address keeps ``live=1`` (spec 2026-11-27 automatic refresh, 4.2),
+    and the three routes' parameter takes another name under that alias, so it hides no ``live``
+    of ``create_app``, the live prices the app holds."""
+    [route] = [r for r in client.app.routes if getattr(r, "path", None) == path]  # type: ignore[attr-defined]
+    [parameter] = [p for p in route.dependant.query_params if p.alias == "live"]
+    assert parameter.name != "live"
+
+
 def test_the_screen_names_the_time_of_the_held_prices_it_used(live_client: TestClient) -> None:
     """The final review: a read with ``live=1`` gives the time the server read the held prices it
     laid on the rows (``pricesAt``), so the page can tell a read older than its last price answer;

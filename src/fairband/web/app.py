@@ -238,6 +238,9 @@ _VENDOR_READS = re.compile(
     r"|/api/prices"
 )
 _NO_WORKER = "no refresh worker"
+# The rows' reads' ``live=1`` (spec 2026-11-27 automatic refresh, 4.2), taken under a name of its
+# own, so the routes' parameter hides no ``live`` of ``create_app``, the live prices it holds.
+_AT_LIVE = Annotated[bool, Query(alias="live")]
 
 
 class _CheckedStatic(StaticFiles):
@@ -460,7 +463,7 @@ def create_app(
     def screen(
         sort: str = "ticker",
         direction: Annotated[str, Query(alias="dir")] = "asc",
-        live: bool = False,
+        at_live: _AT_LIVE = False,
     ) -> dict[str, Any]:
         """The screen's rows, ordered by ``sort``; rows without a value for it come last. With
         ``live=1`` each row the server holds a live price for is at that price, before the sort
@@ -472,7 +475,7 @@ def create_app(
         if direction not in ("asc", "desc"):
             raise HTTPException(400, f"dir must be asc or desc, not {direction}")
         today = clock().date()
-        held = live_quotes(live)
+        held = live_quotes(at_live)
         rows, refresh, read_under = screen_rows(today, held)
         return {
             "rows": sort_rows(rows, sort, direction == "desc", read_under.stance_words),
@@ -483,24 +486,24 @@ def create_app(
         }
 
     @app.get("/api/groups")
-    def groups(by: str, live: bool = False) -> dict[str, Any]:
+    def groups(by: str, at_live: _AT_LIVE = False) -> dict[str, Any]:
         """The screen's rows grouped by sector, industry, phase or cap band (``group_rows``), on
         the classifier's phase and the engine's value: the Methodology page counts it by phase.
         With ``live=1`` at the live prices the server holds, as ``/api/screen``."""
         if by not in GROUP_BY:
             raise HTTPException(400, f"by must be sector, industry, phase or cap, not {by}")
-        rows, _, read_under = screen_rows(clock().date(), live_quotes(live))
+        rows, _, read_under = screen_rows(clock().date(), live_quotes(at_live))
         return {"by": by, "groups": group_rows(rows, by, read_under.fair_band[0])}
 
     @app.get("/api/statistics")
-    def statistics(by: str, live: bool = False) -> dict[str, Any]:
+    def statistics(by: str, at_live: _AT_LIVE = False) -> dict[str, Any]:
         """The Statistics view's read (spec 2026-11-23 refresh experience, 4.5): the screen's rows
         grouped by sector, industry, phase or cap band on the figures the Screen shows, each group
         with the Screen's filter that leaves it (``statistics_rows``). With ``live=1`` at the live
         prices the server holds, as ``/api/screen``."""
         if by not in GROUP_BY:
             raise HTTPException(400, f"by must be sector, industry, phase or cap, not {by}")
-        rows, _, read_under = screen_rows(clock().date(), live_quotes(live))
+        rows, _, read_under = screen_rows(clock().date(), live_quotes(at_live))
         return {"by": by, "groups": statistics_rows(rows, by, read_under.fair_band[0])}
 
     @app.get("/api/companies/{symbol}")

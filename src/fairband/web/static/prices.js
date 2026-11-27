@@ -13,14 +13,15 @@
    (the day's record stored, or the switch turned off) reads the rows again once
    (FairbandPage.reload), so the Screen, the drawer and the company page's head show the record.
    A failed ask is tried again after the last interval known, 10 seconds before any answer gave
-   one. FairbandPage.prices gives the last answer's state, live() and at(), a time as the status
-   line writes it, clock(date), and ask(), which asks at once. */
+   one. FairbandPage.prices gives the last answer's state, live(), at() and has(symbol), whether
+   it gave the company a price, a time as the status line writes it, clock(date), and ask(),
+   which asks at once. */
 (function () {
   'use strict';
 
   var P = FairbandPage;
   var FIRST_S = 10; /* the interval before an answer gives one, the setting's default */
-  var held = { live: false, at: null }; /* the last answer's */
+  var held = { live: false, at: null, quoted: {} }; /* the last answer's, its prices by symbol */
   var interval = FIRST_S; /* seconds: the last interval an answer gave */
   var timer = null;
   var latest = 0;
@@ -43,7 +44,8 @@
       .then(function (body) {
         if (request !== latest) return;
         var wasLive = held.live;
-        held = { live: body.live === true, at: body.at || null };
+        var live = body.live === true;
+        held = { live: live, at: body.at || null, quoted: live && body.prices || {} };
         if (body.interval > 0) interval = body.interval;
         P.applyPrices(body);
         if (wasLive && !held.live) P.reload();
@@ -67,9 +69,17 @@
 
   function two(n) { return (n < 10 ? '0' : '') + n; }
 
+  /* Whether the last answer gave `symbol` a live price: the company page's head writes the
+     prices' time and the live change only for a company the vendor quoted, since another's row
+     holds its record's price (spec 2026-11-27 automatic refresh, 4.6 point 13). */
+  function has(symbol) {
+    return Object.prototype.hasOwnProperty.call(held.quoted, symbol);
+  }
+
   P.prices = {
     live: function () { return held.live; },
     at: function () { return held.at; },
+    has: has,
     clock: clock,
     ask: ask
   };

@@ -423,13 +423,14 @@
 
   /* Whether the head draws its day's change and the line under the price from `row`, the
      company's row the page holds (spec 2026-11-27 automatic refresh, 4.6 point 13): while live
-     prices run and the server has read them at a time, where the row has a price and a day's
-     change. Else the head reads the stored quote and the day of the close, as it does after the
-     session's record. */
+     prices run and the server has read them at a time, where the last answer gave the company a
+     price (FairbandPage.prices.has) and the row has a price and a day's change. Else the head
+     reads the stored quote and the day of the close, as it does after the session's record and
+     for a company the vendor gave no quote, whose row holds its record's price. */
   function liveRow(row) {
     var prices = P.prices;
-    return !!row && !!prices && prices.live() && prices.at() != null && ok(row.price) &&
-      ok(row.dayChange);
+    return !!row && !!prices && prices.live() && prices.at() != null &&
+      prices.has(row.ticker) && ok(row.price) && ok(row.dayChange);
   }
 
   /* The day's change of a live `price` whose change in percent is `percent` (4.6 point 13): the
