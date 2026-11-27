@@ -367,14 +367,15 @@
     drawer: drawer, sections: sections
   };
 
-  /* The screen's rows in the Screen's sort; only the newest read lands. The list follows every
-     reload (loadList). With `mark` true, a run's end (controls.js), the rows that land are marked
-     (marks) against the baseline, the rows held as the run was first seen alive, where one is
-     held, else against those the page holds (against); the count of what changed goes to
-     onChanged, which controls.js sets, where there were rows to count against, and the marks come
-     off after MARK_MS (unmarkLater; spec 2026-11-23 refresh experience, 4.2). A marked read that a
-     newer read overtakes (a sort just after the run's end) hands its mark on: the next rows to
-     land are marked. Any other argument marks nothing of its own. */
+  /* The screen's rows in the Screen's sort; only the newest read lands, and takes the last price
+     answer where that is newer than the prices it was read at (atLastPrices), before any mark.
+     The list follows every reload (loadList). With `mark` true, a run's end (controls.js), the
+     rows that land are marked (marks) against the baseline, the rows held as the run was first
+     seen alive, where one is held, else against those the page holds (against); the count of what
+     changed goes to onChanged, which controls.js sets, where there were rows to count against,
+     and the marks come off after MARK_MS (unmarkLater; spec 2026-11-23 refresh experience, 4.2).
+     A marked read that a newer read overtakes (a sort just after the run's end) hands its mark
+     on: the next rows to land are marked. Any other argument marks nothing of its own. */
   function load(mark) {
     var request = ++latest;
     if (mark === true) marking.screen = true;
@@ -382,7 +383,7 @@
       .then(function (body) {
         if (request !== latest) return;
         var held = state.rows;
-        state.rows = body.rows.map(localRow);
+        state.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort);
         var base = marking.screen ? against('screen', held) : null;
         if (base) {
           var got = marks(state.rows, base);
@@ -405,9 +406,10 @@
   /* The watchlist page's rows in the list's own sort (spec 2026-11-22 7.1), read only while that
      page shows and its sort differs from the Screen's. While the two agree the list is drawn from
      the Screen's rows (listSource): nothing is read, a read still out is dropped and a failed
-     one's sentence goes. The newest read lands in list.rows; a failed one's sentence stands in
-     list.error, which the list shows in its table's place and the Screen never does, until a
-     later read lands (onList reads again as the page shows again). With `mark` true, a run's end,
+     one's sentence goes. The newest read lands in list.rows, with the last price answer laid on
+     it as on the Screen's (atLastPrices); a failed one's sentence stands in list.error, which
+     the list shows in its table's place and the Screen never does, until a later read lands
+     (onList reads again as the page shows again). With `mark` true, a run's end,
      the rows that land are marked against the baseline's list rows, else the list's rows held, as
      the Screen's are (load), and a marked read overtaken hands its mark on. Where no read of its
      own goes, the list drawn from the Screen's rows or not shown, its mark and its baseline go. */
@@ -429,7 +431,7 @@
       .then(function (body) {
         if (request !== latestList) return;
         var held = list.rows;
-        list.rows = body.rows.map(localRow);
+        list.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, list.sort);
         var base = marking.list ? against('list', held) : null;
         if (base) {
           list.rows = marks(list.rows, base).rows;
@@ -646,6 +648,11 @@
      itself (liveOrder), since the server sorted them at the prices of their read. */
   var LIVE_COLUMNS = ['price', 'dayChange', 'designation', 'peReported', 'peForward'];
 
+  /* The last answer of /api/prices laid on the rows (applyPrices), kept so a read of the rows
+     that lands after it at older prices takes it too (atLastPrices); null before one, and once
+     an answer turns live prices off. */
+  var lastPrices = null;
+
   /* The band word of price ÷ value `ratio` on a row's four `edges` (spec 2026-11-27 automatic
      refresh, 4.2 and 4.6 point 9): the engine's own comparison (engine/designation.py,
      designation_for), each edge the start of the band above it but the fair band's high end,
@@ -732,10 +739,13 @@
      (priceMove), and the marks come off after MARK_MS (unmarkLater); a table sorted by a column
      that follows the price takes its new order (liveOrder). It reads no rows and compares no
      run's end, so no count moves. An answer with no price changes nothing: live prices off, or
-     none read yet by a server restarted inside a session. */
+     none read yet by a server restarted inside a session. The answer laid is kept for the reads
+     that land after it (lastPrices); one with live prices off drops the one kept. */
   function applyPrices(body) {
     var quotes = body.prices || {};
+    if (!body.live) lastPrices = null;
     if (!body.live || !Object.keys(quotes).length) return;
+    lastPrices = body;
     state.rows = liveRows(state.rows, quotes, body.day, state.sort);
     state.list.rows = liveRows(state.list.rows, quotes, body.day, state.list.sort);
     if (before !== null) {
@@ -760,6 +770,21 @@
       });
     });
     return liveOrder(live, sort);
+  }
+
+  /* `rows` of a read of the Screen that landed, served at the held prices the server read at
+     `at` (the answer's pricesAt, null where it laid none), with the last price answer laid on
+     them where that answer is newer (lastPrices; spec 2026-11-27 automatic refresh, 4.2, and the
+     final review): a read set off before the answer and landing after it would put the rows back
+     to older prices for an interval, the next answer would mark moves the reader saw already, and
+     a run's end would count price moves the run never made. A row laid twice at one price gives
+     the same figures (priced). In `sort`'s order where its column follows the price
+     (liveOrder). A read that laid no held prices answers the records, newer than any answer
+     before them where a record of the prices was stored, so it lands as it is. Pure. */
+  function atLastPrices(rows, at, sort) {
+    var last = lastPrices;
+    if (!last || at == null || !(Date.parse(at) < Date.parse(last.at))) return rows;
+    return liveOrder(atQuotes(rows, last.prices, last.day), sort);
   }
 
   /* `rows` at the `quotes` of the session's `day`, by ticker: each row whose company has a quote

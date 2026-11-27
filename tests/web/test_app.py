@@ -359,7 +359,8 @@ def test_sort_unknown_key_400(client: TestClient) -> None:
 
 def test_screen_envelope_columns_and_today(client: TestClient) -> None:
     body = _screen(client)
-    assert set(body) == {"rows", "columns", "today", "refresh"}
+    assert set(body) == {"rows", "columns", "today", "refresh", "pricesAt"}
+    assert body["pricesAt"] is None  # an app with no live prices lays none
     # the designation is a design column and a row key: listed once, in its design place
     extra = [key for key in EXTRA_COLUMNS if key not in DESIGN_COLUMNS]
     assert extra == [key for key in EXTRA_COLUMNS if key != "designation"]
@@ -461,6 +462,14 @@ def test_live_1_answers_the_five_figures_at_the_live_price(
     for symbol in ("AAL", "HGCO"):
         assert _row(live, symbol) == _row(record, symbol), symbol
     assert len(live_stub.asked) == 1
+
+
+def test_the_screen_names_the_time_of_the_held_prices_it_used(live_client: TestClient) -> None:
+    """The final review: a read with ``live=1`` gives the time the server read the held prices it
+    laid on the rows (``pricesAt``), so the page can tell a read older than its last price answer;
+    a read without the parameter lays none and gives null."""
+    assert _screen(live_client, "?live=1")["pricesAt"] == "2026-11-25T15:00:00+00:00"
+    assert _screen(live_client)["pricesAt"] is None
 
 
 def test_the_server_sorts_by_the_day_s_change_with_the_empty_ones_last(
@@ -1621,7 +1630,8 @@ def test_page_hands_the_design_system_local_time() -> None:
     assert "getTimezoneOffset()" in app
     assert "localIso: localIso" in app  # on window.FairbandPage, for controls.js
     assert "var local = localIso(iso);" in app  # when(): the inputs table's observed and entered
-    assert "state.rows = body.rows.map(localRow);" in app  # the table's Entered cell
+    # the table's Entered cell
+    assert "state.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort);" in app
     assert "{ enteredAt: localIso(r.enteredAt) }" in app
     controls = _static_file("controls.js")
     assert "engineRanAt: ran ? P.localIso(ran) : null" in controls

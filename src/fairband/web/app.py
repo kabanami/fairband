@@ -464,18 +464,22 @@ def create_app(
     ) -> dict[str, Any]:
         """The screen's rows, ordered by ``sort``; rows without a value for it come last. With
         ``live=1`` each row the server holds a live price for is at that price, before the sort
-        (spec 2026-11-27 automatic refresh, 4.2)."""
+        (spec 2026-11-27 automatic refresh, 4.2), and ``pricesAt`` is the time the server read
+        the held prices it laid on them, ``None`` where it laid none: by it the page tells a read
+        older than the last price answer it laid, which it lays on that read too."""
         if sort not in ROW_KEYS:
             raise HTTPException(400, f"unknown sort column: {sort}")
         if direction not in ("asc", "desc"):
             raise HTTPException(400, f"dir must be asc or desc, not {direction}")
         today = clock().date()
-        rows, refresh, read_under = screen_rows(today, live_quotes(live))
+        held = live_quotes(live)
+        rows, refresh, read_under = screen_rows(today, held)
         return {
             "rows": sort_rows(rows, sort, direction == "desc", read_under.stance_words),
             "columns": list(COLUMNS),
             "today": today.isoformat(),
             "refresh": None if refresh is None else refresh_json(refresh),
+            "pricesAt": None if held.at is None else held.at.isoformat(),
         }
 
     @app.get("/api/groups")

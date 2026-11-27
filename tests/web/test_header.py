@@ -929,6 +929,65 @@ def test_a_price_update_moves_the_baseline_of_a_run_s_marks() -> None:
     assert landed["changes"] == "1 price changed"
 
 
+EARLIER = "2026-11-25T14:59:50+00:00"  # a read of the server's before PRICED_AT
+
+
+def _screen_at(rows: list[dict[str, Any]], at: str | None, url: str = SCREEN_URL) -> dict[str, Any]:
+    """The oldest read of the rows in flight to ``url`` answers ``rows``, served at the held
+    prices the server read at ``at`` (``pricesAt``; null where it used none)."""
+    return {"do": "answer", "url": url, "status": 200, "body": {"rows": rows, "pricesAt": at}}
+
+
+def test_a_read_that_lands_after_a_newer_price_answer_shows_its_prices() -> None:
+    """4.2, the final review: a read of the rows set off before a price answer and landing after
+    it, served at the older prices the server held, shows the answer's prices and marks nothing,
+    so the next answer at the same prices marks nothing either. A read served at no held prices,
+    the records, lands as it is."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            {"do": "sort", "column": "ticker"},
+            _prices(),
+            _screen_at(_priced(), EARLIER, DESC),
+            TICK,
+            _prices(),
+            {"do": "sort", "column": "ticker"},
+            _screen_at(PRICED, None),
+        ],
+        extra=PRICES_JS,
+    )
+    landed, again, records = trace[4], trace[6], trace[8]
+    assert landed["rows"] == [["CCC", 10.0], ["BBB", 9.5], ["AAA", 10.0]]
+    assert landed["marked"] == []
+    assert again["rows"] == landed["rows"] and again["marked"] == []
+    assert records["rows"] == [["AAA", 10.0], ["BBB", 10.0], ["CCC", 10.0]]
+
+
+def test_a_run_s_end_read_at_older_prices_counts_no_price_the_run_did_not_move() -> None:
+    """The final review: a Revalue pressed in the session ends with a read of the rows at the
+    server's held prices, older than the page's last answer, which moved the baseline already.
+    Laid with that answer, the rows count the value the run moved and no price."""
+    valued = [{"ticker": t, "price": 10.0, "fairValue": 20.0, "watchlists": []} for t in "ABC"]
+    revalued = [row | {"fairValue": 21.0} if row["ticker"] == "C" else row for row in valued]
+    *_, landed = _trace(
+        [
+            LANDED,
+            _screen(valued),
+            TICK,
+            _alive(67, "revalue", None),
+            _prices(prices={"B": [9.5, -0.5]}),
+            TICK,
+            _ended_run("revalue", None, "done"),
+            _screen_at(revalued, EARLIER),
+        ],
+        extra=PRICES_JS,
+    )
+    assert landed["rows"] == [["A", 10.0], ["B", 9.5], ["C", 10.0]]
+    assert landed["marked"] == [["C", None]]
+    assert landed["changes"] == "1 value changed"
+
+
 @pytest.mark.parametrize(
     ("sorts", "url", "order"),
     [
