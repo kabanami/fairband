@@ -3,10 +3,16 @@ its rows again and compares each with the row it held, by ticker, on the figures
 (``FairbandPage.marks``, app.js): a row that differs carries the keys that changed, a price that
 moved between two numbers its direction, and the comparison counts the prices and the values that
 changed. ScreenTable gives each cell of a changed figure the class ``fb-changed``, a grey tint
-that fades to none in 1.2 seconds, and sets ▲ or ▼ before a price that moved, in ink-muted, which
-fades with it. The helper and the table run in node (``tests/web/page.mjs``); the page's reads
-and the status line's count are ``tests/web/test_header.py``'s, the company page's head
-``tests/web/test_company_load.py``'s."""
+that fades to none in 1.2 seconds, and sets ▲ or ▼ before a price that moved, which fades with
+it. The helper and the table run in node (``tests/web/page.mjs``); the page's reads and the status
+line's count are ``tests/web/test_header.py``'s, the company page's head
+``tests/web/test_company_load.py``'s.
+
+A price that moved takes the colour of its move (spec 2026-11-27 automatic refresh, 4.6 point 3):
+its cell and its arrow carry ``fb-up`` or ``fb-down``, so the arrow is teal or terracotta and the
+tint, as it fades, the move's colour in place of the grey. The Day column writes the day's change
+with two decimals and its sign (point 4), and Price vs value is price ÷ value as a number, its
+band's word in its hover (point 5)."""
 
 import re
 from typing import Any
@@ -40,6 +46,7 @@ DEFAULT_COLUMNS = [
     "mechanical",
     "reviewed",
     "price",
+    "dayChange",
     "designation",
 ]
 
@@ -49,12 +56,38 @@ def row(ticker: str, **figures: Any) -> dict[str, Any]:
     return {"ticker": ticker, "name": f"{ticker} Co"} | FIGURES | figures
 
 
-def _cells(marked: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The cells ScreenTable draws for the one row ``marked``, by column, its bar off."""
-    tree = node("Fairband.ScreenTable", [{"rows": [marked], "chooser": False}])
+def _cells(marked: dict[str, Any], columns: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    """The cells ScreenTable draws for the one row ``marked``, by column, its bar off: the
+    columns ``columns`` names, or the table's default ones."""
+    props: dict[str, Any] = {"rows": [marked], "chooser": False}
+    if columns is not None:
+        props["columns"] = columns
+    tree = node("Fairband.ScreenTable", [props])
     tds = [e for e in elements(tree) if e.get("type") == "td"]
-    assert len(tds) == len(DEFAULT_COLUMNS)
-    return dict(zip(DEFAULT_COLUMNS, tds, strict=True))
+    keys = DEFAULT_COLUMNS if columns is None else columns
+    assert len(tds) == len(keys)
+    return dict(zip(keys, tds, strict=True))
+
+
+def _shown(rows: list[dict[str, Any]], columns: list[str]) -> dict[str, dict[str, Any]]:
+    """What the table shows of the one row of ``rows`` in ``columns``, by column: each cell's
+    classes (a list), its text and its title, and the arrow before the figure, its text and its
+    class names, or ``None`` where it has none."""
+    [marked] = rows
+    shown = {}
+    for key, cell in _cells(marked, columns).items():
+        arrows = classed(cell, "fb-screen__move")
+        shown[key] = {
+            "class": str(cell["props"].get("className") or "").split(),
+            "text": text(cell),
+            "title": cell["props"].get("title"),
+            "arrow": (
+                {"text": text(arrows[0]), "class": arrows[0]["props"]["className"]}
+                if arrows
+                else None
+            ),
+        }
+    return shown
 
 
 def _tinted(marked: dict[str, Any]) -> list[str]:
@@ -124,8 +157,8 @@ def test_the_table_tints_only_the_changed_cells(
 
 @pytest.mark.parametrize(("move", "arrow"), [(1, "▲"), (-1, "▼"), (None, None)])
 def test_a_changed_price_carries_its_arrow(move: int | None, arrow: str | None) -> None:
-    """The direction before the price, no colour of its own, hidden from a screen reader; a price
-    that changed with no direction (from none) has none."""
+    """The direction before the price, hidden from a screen reader; a price that changed with no
+    direction (from none) has none."""
     marked = row("MGCO", changed={"price": True}) | ({"priceMove": move} if move else {})
     price = _cells(marked)["price"]
     moves = classed(price, "fb-screen__move")
@@ -136,6 +169,82 @@ def test_a_changed_price_carries_its_arrow(move: int | None, arrow: str | None) 
     assert (span["type"], span["props"]["aria-hidden"], text(span)) == ("span", "true", arrow)
     assert price["props"]["children"][0] == span
     assert text(price) == arrow + "$48.20"
+
+
+def test_a_price_that_rose_takes_the_up_class_on_its_cell_and_its_arrow() -> None:
+    """4.6 point 3: the cell's tint and the arrow take the colour of the move, teal for up."""
+    cells = _shown([row("MGCO", changed={"price": True}, priceMove=1)], ["ticker", "price"])
+    assert "fb-changed" in cells["price"]["class"] and "fb-up" in cells["price"]["class"]
+    assert cells["price"]["arrow"] == {"text": "▲", "class": "fb-screen__move fb-up"}
+    assert "fb-down" not in cells["price"]["class"]
+
+
+def test_a_price_that_fell_takes_the_down_class() -> None:
+    """Terracotta for down: the cell and the arrow carry ``fb-down``."""
+    cells = _shown([row("MGCO", changed={"price": True}, priceMove=-1)], ["ticker", "price"])
+    assert "fb-changed" in cells["price"]["class"] and "fb-down" in cells["price"]["class"]
+    assert cells["price"]["arrow"] == {"text": "▼", "class": "fb-screen__move fb-down"}
+    assert "fb-up" not in cells["price"]["class"]
+
+
+@pytest.mark.parametrize("changed", [{"price": True}, None])
+def test_a_price_that_did_not_move_takes_neither(changed: dict[str, bool] | None) -> None:
+    """A price that changed from none, or did not change, has no direction: its cell carries
+    neither class and draws no arrow; a changed one keeps the grey tint."""
+    marked = row("MGCO") | ({"changed": changed} if changed else {})
+    price = _shown([marked], ["ticker", "price"])["price"]
+    assert "fb-up" not in price["class"] and "fb-down" not in price["class"]
+    assert price["arrow"] is None and price["text"] == "$48.20"
+    assert ("fb-changed" in price["class"]) is bool(changed)
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "cls"),
+    [
+        (0.82, "+0.82%", "fb-day--up"),
+        (-1.25, "−1.25%", "fb-day--down"),
+        (0.004, "0.00%", "fb-day--flat"),
+        (-0.004, "0.00%", "fb-day--flat"),
+        (None, "—", None),
+    ],
+)
+def test_the_day_column_writes_two_decimals_with_the_sign(
+    value: float | None, text: str, cls: str | None
+) -> None:
+    """4.6 point 4: the day's change in percent, two decimals, its sign, U+2212 for a minus, a
+    figure that reads 0.00% flat whatever its sign, and an em dash where the row has none. A
+    figure, right-aligned."""
+    cell = _shown([row("MGCO", dayChange=value)], ["ticker", "price", "dayChange"])["dayChange"]
+    assert cell["text"] == text and (cls is None or cls in cell["class"])
+    assert cell["class"][:2] == ["fb-num", "figure"]
+    days = [c for c in cell["class"] if c.startswith("fb-day--")]
+    assert days == ([] if cls is None else [cls])
+
+
+@pytest.mark.parametrize(
+    ("ratio", "text"), [(0.8499, "0.85x"), (0.8996, "0.90x"), (5.3912, "5.39x"), (1.0, "1.00x")]
+)
+def test_price_vs_value_is_a_number_with_two_decimals(ratio: float, text: str) -> None:
+    """4.6 point 5: price ÷ value with the multiple's suffix, always two decimals, as a figure;
+    the band's word is the cell's hover. No chip."""
+    cell = _shown(
+        [row("MGCO", priceToValue=ratio, designation="below")],
+        ["ticker", "price", "designation"],
+    )["designation"]
+    assert cell["text"] == text and cell["title"] == "Below" and "fb-num" in cell["class"]
+    assert cell["class"] == ["fb-num", "figure"]
+
+
+def test_a_row_with_no_word_shows_an_em_dash_there() -> None:
+    """A refusal, a placeholder or a snapshot valued before the designation: an em dash and no
+    hover, never a word from the levels or a figure without its word."""
+    for marked in (
+        row("MGCO", designation=None, priceToValue=None),
+        row("MGCO", designation=None),
+    ):
+        cell = _shown([marked], ["ticker", "price", "designation"])["designation"]
+        assert cell["text"] == "—" and cell["title"] is None
+        assert "fb-num" in cell["class"]
 
 
 def test_the_tint_fades_in_1_2_seconds_and_only_the_bar_stops_under_reduced_motion() -> None:

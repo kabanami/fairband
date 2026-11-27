@@ -4,13 +4,20 @@ Financials tab's design, 7.6 and 10): ``chart-2``, ``chart-3`` and ``chart-4`` s
 serves equals the archive's, byte for byte; the archive's ``charts.md`` names the chart with
 several series and keeps its rule against two scales on one plot; and the brand book and
 ``SpreadChart.md`` make room for that one chart. The archive is read in place, never unpacked
-(CLAUDE.md)."""
+(CLAUDE.md).
+
+The two text colours of a price's move (spec 2026-11-27 automatic refresh, 4.6 points 3 and 4):
+``move-up`` and ``move-down`` stand after ``stance-trim``, each reads at 4.5:1 or more on a row's
+three grounds in both themes, and the price in ink reads at 7:1 or more on its tint, the fill at
+38% over the surface; the brand book, ``ScreenTable.md``, ``ValueCell.md`` and the archive's
+README say what changed with them."""
 
 import json
 import re
 import tarfile
 from pathlib import Path
 
+import pytest
 from support.page import STATIC
 
 ARCHIVE = (
@@ -158,3 +165,169 @@ def test_the_rest_of_the_design_system_allows_the_one_chart() -> None:
     spread = _member("docs/components/SpreadChart.md").decode("utf-8")
     assert "and Fairband has no categorical palette for a chart with a subject.\n" in spread
     assert "no categorical palette by design" not in spread
+
+
+def _colours() -> dict[str, dict[str, str]]:
+    """The vendored tokens.json's colour tokens by name, each its value per theme."""
+    tokens = json.loads((VENDORED / "tokens.json").read_text(encoding="utf-8"))["color"]["tokens"]
+    return {entry["name"]: entry["value"] for entry in tokens}
+
+
+def value(token: str, theme: str) -> str:
+    """The hex value of ``token`` in ``theme``, an alias (``{accent}``) followed to its value."""
+    colours = _colours()
+    found = colours[token][theme]
+    while found.startswith("{"):
+        found = colours[found[1:-1]][theme]
+    return found
+
+
+def usage(token: str) -> str:
+    """The usage sentence of ``token`` in the vendored tokens.json."""
+    tokens = json.loads((VENDORED / "tokens.json").read_text(encoding="utf-8"))["color"]["tokens"]
+    return next(str(entry["usage"]) for entry in tokens if entry["name"] == token)
+
+
+def _channels(colour: str) -> list[float]:
+    """The red, green and blue of a hex colour (``#rrggbb``), each from 0 to 1."""
+    return [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+
+
+def _luminance(colour: str) -> float:
+    """WCAG 2's relative luminance of a hex colour."""
+    linear = [
+        c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in _channels(colour)
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG 2's contrast ratio of two hex colours, the lighter's luminance over the darker's."""
+    light, dark = sorted((_luminance(one), _luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def mix(fill: str, ground: str, share: float) -> str:
+    """``fill`` at ``share`` over ``ground``, as ``color-mix(in srgb, fill 38%, transparent)``
+    paints on it at a share of 0.38: each channel ``share`` of the fill's and the rest of the
+    ground's."""
+    parts = zip(_channels(fill), _channels(ground), strict=True)
+    return "#" + "".join(f"{round((f * share + g * (1 - share)) * 255):02x}" for f, g in parts)
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize("token", ["move-up", "move-down"])
+@pytest.mark.parametrize("ground", ["surface", "surface-hover", "surface-selected"])
+def test_a_price_s_move_reads_at_4_5_on_a_row_s_three_grounds(
+    theme: str, token: str, ground: str
+) -> None:
+    assert contrast(value(token, theme), value(ground, theme)) >= 4.5
+
+
+def test_the_two_colours_and_their_usage() -> None:
+    """Teal and terracotta, the brand book's pair, stepped from ``chart-pos-3`` and
+    ``chart-neg-3`` until each reads as text on a hovered or a selected row (4.6 point 4). They
+    follow ``stance-trim`` in tokens.json, and tokens.css declares each in its three blocks: the
+    dark value in the dark root, the light value in the light theme and the light preference."""
+    assert value("move-up", "dark") == "#1aa391" and value("move-up", "light") == "#007a65"
+    assert value("move-down", "dark") == "#d3704e" and value("move-down", "light") == "#a34524"
+    assert usage("move-up") == (
+        "A price that is up on the day: the day's change, the arrow before a price that moved. "
+        "Reads above 4.5:1 as text on `surface`, `surface-hover` and `surface-selected` in both "
+        "themes. Says nothing about value."
+    )
+    assert usage("move-down") == (
+        "A price that is down on the day: the day's change, the arrow before a price that moved. "
+        "Reads above 4.5:1 as text on `surface`, `surface-hover` and `surface-selected` in both "
+        "themes. Says nothing about value."
+    )
+    names = list(_colours())
+    at = names.index("stance-trim")
+    assert names[at : at + 3] == ["stance-trim", "move-up", "move-down"]
+    css = (VENDORED / "tokens.css").read_text(encoding="utf-8")
+    light = css.index('[data-theme="light"] {')
+    for token in ("move-up", "move-down"):
+        dark_value, light_value = value(token, "dark"), value(token, "light")
+        declared = re.findall(rf"^\s*--{token}: (\S+);$", css, re.MULTILINE)
+        assert declared == [dark_value, light_value, light_value], token
+        assert css.index(f"  --{token}: {dark_value};") < light, token
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize("fill", ["chart-pos-3", "chart-neg-3"])
+def test_the_price_in_ink_reads_on_its_tint(theme: str, fill: str) -> None:
+    tint = mix(value(fill, theme), value("surface", theme), 0.38)
+    assert contrast(value("ink", theme), tint) >= 7.0
+
+
+def test_the_brand_book_names_the_day_s_change_the_number_and_the_two_colours() -> None:
+    """4.6 points 4 and 5 and section 6: a day's change carries two decimals; where the price sits
+    is said by a number on the screen, its word the filter's and the hover's; the Colour paragraph
+    ends with the two colours of a price's move. The sentences they replace are gone."""
+    book = _member("docs/brand-book.md").decode("utf-8")
+    assert (
+        "Percentages and multiples take their suffix the same way: `4.4%`, `1.18x`. Percentages "
+        "carry one decimal at most, but a price's change on the day, which carries two: "
+        "`+0.82%`.\n" in book
+    )
+    assert "Percentages carry one decimal at most.\n" not in book
+    colour = next(line for line in book.splitlines() if line.startswith("**Colour.**"))
+    assert colour.endswith(
+        "never reuse a phase colour for a state. A price's move has two text colours, `move-up` "
+        "and `move-down`, teal and terracotta: on the day's change, on the arrow before a price "
+        "that moved and, as a tint, on its cell. They say up or down today and nothing about "
+        "value."
+    )
+    assert (
+        " Where the price sits is said by a number on the screen, price ÷ value, and by the zone "
+        "it lands in on the meter; its word, Well below to Well above, is the filter's and the "
+        "cell's hover. No glyph says it.\n" in book
+    )
+    assert "Where the price sits is said in words" not in book
+
+
+def test_screen_table_and_value_cell_make_room_for_the_day_column() -> None:
+    """``ScreenTable.md`` allows the Day column, the one change on the day, and says the page
+    orders the rows itself for the five columns that follow a live price; the default is nine
+    columns now. ``ValueCell.md`` gives the day's change its colours, since it is no value."""
+    table = _member("docs/components/ScreenTable.md").decode("utf-8")
+    assert (
+        "`sort` drives the header indicator only — sorting happens in the engine, the only thing "
+        "that knows how to order a column of values with different validity states. Between two "
+        "reads the page orders the rows itself for the five columns that follow a live price, by "
+        "the engine's rule.\n" in table
+    )
+    assert (
+        "\nDon't add a sparkline or a logo **to the screen**. The Day column is the one change on "
+        "the day (the founder, 2026-11-27). Every pixel one takes is a row the reader cannot "
+        "see." in table
+    )
+    assert "change-on-day column" not in table
+    assert "Omit both and the default nine render with the chooser inert." in table
+    assert "**The chooser starts from the default nine and can always return to them.**" in table
+    assert "default eight" not in table
+    cell = _member("docs/components/ValueCell.md").decode("utf-8")
+    assert (
+        "\nDon't colour the figure itself by direction or size. The day's change is no value: it "
+        "takes `move-up` or `move-down`. The glyph, the basis word and the freshness mark carry "
+        "meaning; `ink` carries the number.\n" in cell
+    )
+
+
+def test_the_archive_s_readme_notes_the_patch() -> None:
+    """The README's note on the repository's patches gains this one, under the note of the
+    patches of 2026-11-16, and names B-221 as that note does."""
+    readme = _member("README.md").decode("utf-8")
+    earlier = readme.index("**Patched in the repository on 2026-11-16**")
+    note = readme.index("**Patched in the repository on 2026-11-27**")
+    assert earlier < note < readme.index("\n## New in this build\n")
+    paragraph = readme[note : readme.index("\n\n", note)]
+    for named in (
+        "`move-up`",
+        "`move-down`",
+        "`docs/brand-book.md`",
+        "`docs/components/ScreenTable.md`",
+        "`docs/components/ValueCell.md`",
+        "B-221",
+    ):
+        assert named in paragraph, named

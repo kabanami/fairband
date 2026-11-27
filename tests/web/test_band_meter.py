@@ -81,6 +81,27 @@ def test_without_a_gap_the_derived_text_stays() -> None:
     assert "17.8% below fair value" in html
 
 
+@pytest.mark.parametrize(
+    "designation", ["well-below", "below", "near", "above", "well-above", None]
+)
+def test_the_head_draws_the_price_and_the_gap_and_no_chip(designation: str | None) -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 6: the head shows the price and the number
+    in words, and no chip of the band's word, whatever ``designation`` it is handed. The zones
+    keep their colours."""
+    gap = "0.95 × the reviewed value"
+    html = render({**QCOM, "designation": designation, "gap": gap})
+    head = re.search(r'<div class="fb-band__head">(.*?)</div>', html)
+    assert head is not None
+    assert head[1] == (
+        '<span class="fb-band__price figure-lg">$173.19</span>'
+        f'<span class="fb-band__gap caption">{gap}</span>'
+    )
+    assert "fb-designation" not in html
+    for word in ("Well below", "Below", "Near", "Above", "Well above"):
+        assert f">{word}<" not in html, word
+    assert 'class="fb-zone fb-zone--buy"' in html and 'class="fb-zone fb-zone--trim"' in html
+
+
 def _tier_label(html: str, text: str) -> tuple[str, dict[str, str]]:
     """The class of the tier label reading ``text`` and its style's properties."""
     found = re.search(rf'<span class="([^"]*)" style="([^"]*)">{re.escape(text)}</span>', html)
@@ -174,7 +195,7 @@ def test_a_price_beyond_the_scale_is_pinned_behind_a_break_mark() -> None:
     mark = _mark(html, "fb-band__price-mark")
     assert mark["class"] == "fb-band__price-mark fb-band__price-mark--pinned"
     assert mark["style"] == {"left": "calc(100% - 7px)"}
-    assert mark["title"] == "Price $170.38 — Well above"
+    assert mark["title"] == "Price $170.38"  # the meter takes no word (2026-11-27, 4.6 point 6)
     assert '<span class="fb-band__price figure-lg">$170.38</span>' in html
     assert [b["class"] for b in _marks(html, "fb-band__break")] == [
         "fb-band__break fb-band__break--high"
@@ -191,7 +212,7 @@ def test_a_price_beyond_the_scale_is_pinned_behind_a_break_mark() -> None:
     mark = _mark(html, "fb-band__price-mark")
     assert mark["class"] == "fb-band__price-mark fb-band__price-mark--pinned"
     assert mark["style"] == {"left": "7px"}
-    assert mark["title"] == "Price $12.40 — Well below"
+    assert mark["title"] == "Price $12.40"
     assert [b["class"] for b in _marks(html, "fb-band__break")] == [
         "fb-band__break fb-band__break--low"
     ]

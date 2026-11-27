@@ -196,7 +196,10 @@ export interface BandMeterProps {
   /** The fair band, per share. */
   low: number;
   high: number;
-  /** The market price, per share. fairband: no word is derived from it; see `designation`. */
+  /**
+   * The market price, per share. fairband: no word is derived from it, and the head draws none
+   * (spec 2026-11-27 automatic refresh, 4.6 point 6).
+   */
   price: number;
   /**
    * The point estimate inside the band. Defaults to the band's midpoint. fairband: it sets the
@@ -212,8 +215,6 @@ export interface BandMeterProps {
   /** `false` hides the three threshold labels below the track. */
   showScale?: boolean;
   caption?: string;
-  /** fairband: the row's word, shown in the head; `null` or absent shows none. */
-  designation?: Designation | null;
   /**
    * fairband: the reviewed value a share, a second marker on the track in ink, and "reviewed
    * $283.00" after the caption; no word is derived from it (spec 2026-11-06 Tier 2, 18.2). Like
@@ -482,6 +483,12 @@ export interface ScreenRow {
   buyLevel?: number | null;
   trimLevel?: number | null;
   price: number;
+  /**
+   * fairband: the day's change in percent, `0.82` for `+0.82%`, of the live quote or of the
+   * stored quote whose price is the row's; `null` where there is none, and the Day cell then
+   * shows an em dash (spec 2026-11-27 automatic refresh, 4.6 point 4).
+   */
+  dayChange?: number | null;
   /** Computed from the system's own inputs only. */
   mechanical: number;
   /**
@@ -570,9 +577,17 @@ export interface ScreenRow {
    * the latest price (spec 2026-11-06 Tier 2, 18.1, plan 3); `null` on a refusal that `reviewed`
    * does not fill, a placeholder and a snapshot valued before the designation, and the Price vs
    * value cell then shows an em dash.
+   * fairband: the cell shows price ÷ value, `0.85x`, two decimals always, the word its hover (spec
+   * 2026-11-27 automatic refresh, 4.6 point 5).
    */
   priceToValue?: number | null;
   designation?: Designation | null;
+  /**
+   * fairband: the four edges the row's word was read on, as multiples of the value, in band
+   * order; `null` where the row has no value to read a word on. No column draws it: a live price
+   * is read against it (spec 2026-11-27 automatic refresh, 4.2).
+   */
+  edges?: number[] | null;
   /**
    * fairband: the agent's stance, the word of the company's latest published report; `null`
    * without a report, and the Stance cell then shows an em dash. The word takes `ink-faint`, its
@@ -593,6 +608,9 @@ export interface ScreenRow {
    * `priceMove` is the price's direction where it moved between two numbers, `1` up and `-1`
    * down: ▲ or ▼ before the price, which fades with the tint. The page sets both as the rows a
    * run's end read land and takes them off once the tint has faded.
+   * fairband: the price's cell and its arrow carry `fb-up` or `fb-down` where `priceMove` is set,
+   * so the arrow, and the tint of a changed price, take the move's colour; the page sets both at
+   * a price update too (spec 2026-11-27 automatic refresh, 4.6 point 3).
    */
   changed?: { [key: string]: true };
   priceMove?: 1 | -1;
@@ -648,7 +666,13 @@ export interface ScreenTableProps {
   /** `false` hides the bar with the footnote and the chooser. */
   chooser?: boolean;
   dense?: boolean;
-  /** For the header indicator only; sorting happens in the engine. */
+  /**
+   * For the header indicator only; sorting happens in the engine. fairband: between two reads
+   * the page orders the rows itself for the five columns that follow a live price, `price`,
+   * `dayChange`, `designation`, `peReported` and `peForward`, by the engine's rule: a row with no
+   * figure last in either direction, equal figures in ticker order (spec 2026-11-27 automatic
+   * refresh, 4.6 point 8). The component still sorts nothing.
+   */
   sort?: { column: string; direction: 'asc' | 'desc' };
   /**
    * fairband: called with a column key when its header is clicked, or focused and given Enter or
@@ -912,7 +936,7 @@ export declare function SensitivityGrid(props: SensitivityGridProps): unknown;
 export declare const PHASES: Record<Phase, string>;
 /** fairband: the five words by code, in band order. */
 export declare const DESIGNATION: Record<Designation, string>;
-/** The screen's default eight columns. */
+/** fairband: the screen's default nine columns. */
 export declare const DEFAULT_COLUMNS: string[];
 /** fairband: every column's key, in catalog order. */
 export declare const COLUMN_KEYS: string[];

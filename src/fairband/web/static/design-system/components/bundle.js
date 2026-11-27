@@ -466,9 +466,10 @@
     };
     var pinned = beyond(price);
 
-    // fairband: the caller's price-vs-value word, never derived here from the levels
-    // (classifier-designation spec 7.3); without one the head shows the price and its gap.
-    var word = DESIGNATION[p.designation];
+    // fairband: the head shows the price and its gap and no chip of the price-vs-value word, which
+    // the meter neither takes nor derives: the gap says price ÷ value in words, and the zones keep
+    // their colours, each marking a part of the meter (spec 2026-11-27 automatic refresh, 4.6
+    // point 6).
     var toFair = fair ? (fair - price) / fair : 0;
     // fairband: the caller's gap text when it gives one, price ÷ value and the value's name in one
     // form ("0.82 × the reviewed value"), '' for none; without one the derived percentage (spec
@@ -509,8 +510,6 @@
         // (CompanyReport's one hero; spec 2026-11-06 Tier 2, 18.4).
         h('span', { className: 'fb-band__price ' + (p.hero === false ? 'figure' : 'figure-lg') },
           money(price)),
-        // fairband: the word's chip in its band's colour, as the screen's column draws it.
-        word ? h('span', { className: 'fb-designation fb-designation--' + p.designation + ' label' }, word) : null,
         gap ? h('span', { className: 'fb-band__gap caption' }, gap) : null
       ),
 
@@ -559,8 +558,9 @@
           // experience, 4.7).
           className: cx('fb-band__price-mark', pinned && 'fb-band__price-mark--pinned'),
           style: { left: place(price) },
-          // fairband: the price and its word, when the caller gave one.
-          title: 'Price ' + money(price) + (word ? ' — ' + word : '')
+          // fairband: the price alone: the meter takes no word (spec 2026-11-27 automatic refresh,
+          // 4.6 point 6).
+          title: 'Price ' + money(price)
         }),
         // fairband: the reviewed value's marker, under the price's (spec 2026-11-06 Tier 2, 18.2),
         // pinned as the price is (spec 2026-11-23 refresh experience, 4.7).
@@ -1292,6 +1292,11 @@
     return v == null || isNaN(Number(v)) ? '—' : signed(Number(v).toFixed(dp));
   }
   function figureCell(text) { return h('td', { className: 'fb-num figure' }, text); }
+  // fairband: the cell of a figure column whose row has no figure, an em dash in ink-faint, as
+  // Reviewed draws one (spec 2026-11-27 automatic refresh, 4.6 points 4 and 5).
+  function noFigureCell() {
+    return h('td', { className: 'fb-num figure' }, h('span', { className: 'fb-screen__none' }, '—'));
+  }
   function wordCell(text) { return h('td', { className: 'body' }, text == null ? '—' : text); }
   function dateCell(iso) {
     return h('td', { className: 'fb-num figure' }, h(DateText, { value: iso }));
@@ -1412,25 +1417,43 @@
           r.expiredEarly ? h('span', { className: 'fb-mark fb-mark--expired',
             title: 'Expired early' }, FRESHNESS.expired.mark) : null);
       } },
-    // fairband: a price a run moved between two numbers, `priceMove` 1 or -1, has ▲ or ▼ before
-    // it, in ink-muted, which fades with the cell's tint; no colour of its own, since green and
-    // red read here as the price against the value (spec 2026-11-23 refresh experience, 4.2).
+    // fairband: a price that moved between two numbers, `priceMove` 1 or -1, has ▲ or ▼ before
+    // it, which fades with the cell's tint (spec 2026-11-23 refresh experience, 4.2).
+    // fairband: the cell and the arrow carry fb-up or fb-down, so the arrow takes the move's
+    // colour, teal or terracotta, and so does the tint of a changed price as it fades, whether a
+    // price update or a run's end marked it; the figure stays in ink (spec 2026-11-27 automatic
+    // refresh, 4.6 point 3).
     { key: 'price', head: 'Price', num: true, locked: true,
       cell: function (r) {
-        return h('td', { className: 'fb-num figure' },
-          r.priceMove ? h('span', { className: 'fb-screen__move', 'aria-hidden': 'true' },
+        var dir = r.priceMove ? (r.priceMove > 0 ? 'fb-up' : 'fb-down') : null;
+        return h('td', { className: cx('fb-num figure', dir) },
+          r.priceMove ? h('span', { className: cx('fb-screen__move', dir), 'aria-hidden': 'true' },
             r.priceMove > 0 ? '▲' : '▼') : null,
           money(r.price));
       } },
-    // fairband: the row's price-vs-value word as a chip in its band's colour (classifier-
-    // designation spec 7.3, founder 2026-11-03); a row without one shows an em dash, never a
-    // word from the levels.
-    { key: 'designation', head: 'Price vs value',
+    // fairband: the Day column (spec 2026-11-27 automatic refresh, 4.6 point 4): the day's change
+    // in percent, two decimals with its sign and U+2212 for a minus, `+0.82%`, `−1.25%`, in
+    // move-up above zero and move-down below; a change that reads 0.00% is flat, in ink-muted,
+    // whatever its sign. An em dash where the row has none.
+    { key: 'dayChange', head: 'Day', num: true,
+      cell: function (r) {
+        var v = r.dayChange;
+        if (v == null || isNaN(Number(v))) return noFigureCell();
+        var shown = Math.abs(Number(v)).toFixed(2);
+        var dir = shown === '0.00' ? 'flat' : Number(v) > 0 ? 'up' : 'down';
+        var sign = dir === 'up' ? '+' : dir === 'down' ? '−' : '';
+        return h('td', { className: 'fb-num figure fb-day--' + dir }, sign + shown + '%');
+      } },
+    // fairband: price ÷ value as a number, `0.85x`, two decimals always, with the multiple's
+    // suffix as the P/E columns write theirs, right-aligned: no chip, no mark and no colour. The
+    // row's word is the cell's hover; a row without one shows an em dash, never a word from the
+    // levels or a figure without its word (spec 2026-11-27 automatic refresh, 4.6 point 5; the
+    // word is classifier-designation spec 7.3's).
+    { key: 'designation', head: 'Price vs value', num: true,
       cell: function (r) {
         var word = DESIGNATION[r.designation];
-        if (!word) return h('td', null, h('span', { className: 'fb-screen__none' }, '—'));
-        return h('td', null,
-          h('span', { className: 'fb-designation fb-designation--' + r.designation + ' label' }, word));
+        if (!word || r.priceToValue == null) return noFigureCell();
+        return h('td', { className: 'fb-num figure', title: word }, fixed(r.priceToValue, 2) + 'x');
       } },
     // fairband: the agent's stance (spec 2026-11-06 Tier 2, 18.1), the word of the company's latest
     // published report as a chip in the stance tokens, avoid in ink; an em dash without a report.
@@ -1550,8 +1573,10 @@
   ];
 
   // fairband: the designation column ends the default list (classifier-designation spec 7.3).
+  // fairband: the Day column follows the price, so the default is nine columns (spec 2026-11-27
+  // automatic refresh, 4.6 point 4).
   var DEFAULT_COLUMNS = ['ticker', 'name', 'phase', 'band', 'mechanical',
-                         'reviewed', 'price', 'designation'];
+                         'reviewed', 'price', 'dayChange', 'designation'];
 
   // fairband: the cell `cell` of the column `key`, its class list given fb-changed where the row's
   // `changed` names the column's figure, the tint that fades as a run ends (spec 2026-11-23
@@ -1886,10 +1911,12 @@
                 h('span', null, c.head));
             }),
             h('hr'),
+            // fairband: the reset names the default's nine columns (spec 2026-11-27 automatic
+            // refresh, 4.6 point 4).
             h('button', {
               type: 'button', className: 'fb-menu__reset control',
               onClick: function () { if (p.onColumnsChange) p.onColumnsChange(DEFAULT_COLUMNS.slice()); }
-            }, 'Reset to the default eight')
+            }, 'Reset to the default nine')
           ) : null
         )
         )

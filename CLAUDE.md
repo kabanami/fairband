@@ -30,8 +30,8 @@ Package in `src/fairband/`; tests in `tests/`, mirroring the package.
   vendor's name on a figure or a block, and one data date for the page or the block. An owner's
   moat class is saved without a reason (the founder, 2026-11-19). Motion is allowed in three
   places and no other (the founder, 2026-11-23): the refresh layer's fade, the run bar's fill and
-  the highlight of a changed figure. The two fades run under the system's reduced-motion setting
-  too.
+  the highlight of a changed figure, which on a price takes the colour of its move (the founder,
+  2026-11-27). The two fades run under the system's reduced-motion setting too.
 
 ## Keys and data
 

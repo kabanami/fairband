@@ -36,25 +36,6 @@ time { font-variant-numeric: tabular-nums; }
 .fb-mark--aging { color: var(--caution); }
 .fb-mark--expired { color: var(--critical); }
 
-/* fairband: the price-vs-value word (classifier-designation spec 7.3), an outlined uppercase
-   label in its band's colour. The word reads the price, it never says act. */
-.fb-designation {
-  display: inline-block;
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-sm);
-  border: 1px solid currentColor;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-/* fairband: the five designations on one gradient from the design system's scales (founder
-   2026-11-03): teal below the value, the muted ink near it, terracotta above it, through tokens
-   both themes define. */
-.fb-designation--well-below { color: var(--chart-pos-3); }
-.fb-designation--below { color: var(--chart-pos-2); }
-.fb-designation--near { color: var(--ink-muted); }
-.fb-designation--above { color: var(--chart-neg-2); }
-.fb-designation--well-above { color: var(--chart-neg-3); }
-
 /* fairband: the agent's stance word (spec 2026-11-06 Tier 2, 18.1), the design system's own stance
    chip: an outlined uppercase label, the colour riding with the word. buy, hold and trim take the
    stance tokens; avoid, the agent's fourth word, names no zone and stays in ink. */
@@ -1162,6 +1143,21 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
    as it comes and goes: a box of no width and no height on the price's baseline, its glyph set
    from the box's right edge, 4px before the price, into the cell's padding. */
 .fb-screen__move { display: inline-block; width: 0; direction: rtl; text-indent: 4px; line-height: 0; color: var(--ink-muted); font-size: 10px; animation: fb-gone 1.2s ease-out forwards; }
+/* fairband: a price's move in its colour (spec 2026-11-27 automatic refresh, 4.6 points 3 and 4):
+   teal up and terracotta down, the brand book's pair, never red against green. A changed price
+   whose cell carries fb-up or fb-down fades from the fill at 38% in place of the grey, in the
+   grey's 1.2 seconds, so its figure in ink still reads at 7:1 on it; any other changed cell keeps
+   the grey. The arrow and the Day column's figure take the two text tokens, which read at 4.5:1
+   on a row's three grounds, and a day's change of 0.00% the muted ink. */
+@keyframes fb-changed-up { from { background-color: color-mix(in srgb, var(--chart-pos-3) 38%, transparent); } to { background-color: transparent; } }
+@keyframes fb-changed-down { from { background-color: color-mix(in srgb, var(--chart-neg-3) 38%, transparent); } to { background-color: transparent; } }
+td.fb-changed.fb-up { animation: fb-changed-up 1.2s ease-out; }
+td.fb-changed.fb-down { animation: fb-changed-down 1.2s ease-out; }
+.fb-screen__move.fb-up { color: var(--move-up); }
+.fb-screen__move.fb-down { color: var(--move-down); }
+.fb-day--up { color: var(--move-up); }
+.fb-day--down { color: var(--move-down); }
+.fb-day--flat { color: var(--ink-muted); }
 /* fairband: the run bar's fill eases to each new count, in the status line and in the refresh
    layer's panel, and under the system's reduced-motion setting does not, since it moves (spec
    2026-11-23 refresh experience, 4.1 and 4.8). */

@@ -2603,9 +2603,10 @@ def test_the_meter_takes_a_reviewed_value() -> None:
     second marker on the track, in ink with the price marker's surface ring and no cap, placed as
     the price is, pinned at an end beyond the scale (spec 2026-11-23 refresh experience, 4.7);
     the caption keeps the caller's sentence and adds "reviewed $283.00". No word is derived from
-    it: the head's word stays the caller's designation. Plan 3: the patch stays in the bundle for
-    the caller that passes it, the refused row's band from its review; a valued row's meter draws
-    the review's band itself and passes none."""
+    it, and the meter takes none since the chip left its head (spec 2026-11-27 automatic refresh,
+    4.6 point 6). Plan 3: the patch stays in the bundle for the caller that passes it, the refused
+    row's band from its review; a valued row's meter draws the review's band itself and passes
+    none."""
     meter = _function(_static_file("app.js"), "meter")
     assert meter.count("reviewedValue") == 1
     refused = meter[meter.index("if (isReviewBanded(body)) {") : meter.index("if (!isBanded(")]
@@ -2629,7 +2630,9 @@ def test_the_meter_takes_a_reviewed_value() -> None:
         "}, caption) : null",
     )
     assert ".filter(Boolean).join(' · ');" in meter
-    assert "var word = DESIGNATION[p.designation];" in meter  # the caller's word, as before
+    code = _code(meter)
+    assert "designation" not in code and "word" not in code  # the meter takes no word
+    assert "title: 'Price ' + money(price)\n" in meter  # the price marker's title is the price
     css = _component_file("bundle.css")
     patch = css[css.index("/* fairband: the reviewed value's marker") :]
     assert "(spec 2026-11-06 Tier 2, 18.2)" in patch[: patch.index("*/")]
@@ -3810,8 +3813,10 @@ def test_the_screen_has_no_clean_pe_column(client: TestClient) -> None:
 
 
 def test_bundle_default_columns_end_with_designation() -> None:
-    """Spec 7.3's default columns. A list saved before carries `stance`, which the bundle no
-    longer has; the page's normalise puts `designation` in its place."""
+    """Spec 7.3's default columns, the Day column after Price since the automatic refresh (spec
+    2026-11-27, 4.6 point 4), nine of them, as the chooser's reset says. A list saved before
+    carries `stance`, which the bundle no longer has; the page's normalise puts `designation` in
+    its place."""
     bundle = _component_file("bundle.js")
     default = re.search(r"var DEFAULT_COLUMNS = \[(.*?)\];", bundle, re.DOTALL)
     assert default is not None
@@ -3823,8 +3828,34 @@ def test_bundle_default_columns_end_with_designation() -> None:
         "mechanical",
         "reviewed",
         "price",
+        "dayChange",
         "designation",
     ]
+    assert "}, 'Reset to the default nine')" in bundle and "default eight" not in bundle
+    assert "/** fairband: the screen's default nine columns. */" in _component_file("index.d.ts")
+
+
+def test_bundle_day_column_follows_the_price() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 4: the catalog's Day column stands right after
+    Price, so COLUMN_KEYS holds `dayChange` there; a figure, right-aligned, a `// fairband:` patch
+    naming the spec. The row declares its day's change and the edges its word was read on."""
+    bundle = _component_file("bundle.js")
+    catalog = bundle[bundle.index("var COLUMNS = [") : bundle.index("var DEFAULT_COLUMNS = [")]
+    keys = re.findall(r"\{ key: '(\w+)', head:", catalog)
+    assert keys[keys.index("price") + 1] == "dayChange"
+    assert "{ key: 'dayChange', head: 'Day', num: true," in catalog
+    between = catalog[catalog.index("{ key: 'price',") : catalog.index("{ key: 'designation',")]
+    assert "// fairband: the Day column (spec 2026-11-27 automatic refresh, 4.6 point 4)" in between
+    day = between[between.index("{ key: 'dayChange',") :]
+    assert "if (v == null || isNaN(Number(v))) return noFigureCell();" in day
+    assert "var shown = Math.abs(Number(v)).toFixed(2);" in day
+    assert "var sign = dir === 'up' ? '+' : dir === 'down' ? '−' : '';" in day
+    assert "className: 'fb-num figure fb-day--' + dir }, sign + shown + '%');" in day
+    declarations = _component_file("index.d.ts")
+    row = re.search(r"export interface ScreenRow \{\n(.*?)\n\}", declarations, re.DOTALL)
+    assert row is not None
+    assert "  dayChange?: number | null;" in row.group(1)
+    assert "  edges?: number[] | null;" in row.group(1)
 
 
 def test_bundle_has_the_five_designation_words() -> None:
@@ -3990,26 +4021,32 @@ def test_the_drawer_hangs_the_mark_in_the_column_gap() -> None:
     assert "export interface WarningMarkProps {\n  words: string[];\n}" in dts
 
 
-def test_bundle_designation_column_head_and_chip() -> None:
-    """Spec 7.3: the column shows the row's word as a chip in its band's colour; a row without one
-    (a refusal, a placeholder, a snapshot valued before the designation) shows an em dash, never a
-    word derived from the levels."""
+def test_bundle_designation_column_is_a_number_and_no_chip() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 points 5 and 6 (spec 7.3 before it): Price vs value
+    shows price ÷ value as `0.85x`, two decimals, as a figure in a right-aligned column, the row's
+    word its hover; a row without a word (a refusal, a placeholder, a snapshot valued before the
+    designation) shows an em dash, never a word derived from the levels. Neither the column nor
+    the band meter's head draws a chip, and the meter reads no word."""
     bundle = _component_file("bundle.js")
-    assert "{ key: 'designation', head: 'Price vs value'," in bundle
-    assert "var word = DESIGNATION[r.designation];" in bundle
-    assert "if (!word) return h('td', null, h('span', { className: 'fb-screen__none' }, '—'));" in (
-        bundle
+    assert "{ key: 'designation', head: 'Price vs value', num: true," in bundle
+    column = bundle[
+        bundle.index("{ key: 'designation', head: 'Price vs value',") : bundle.index(
+            "{ key: 'agentStance', head: 'Stance',"
+        )
+    ]
+    assert "var word = DESIGNATION[r.designation];" in column
+    assert "if (!word || r.priceToValue == null) return noFigureCell();" in column
+    none = (
+        "h('td', { className: 'fb-num figure' }, h('span', { className: 'fb-screen__none' }, '—'))"
     )
-    # the column's cell and the band meter's head: the same chip, in its band's colour
-    assert bundle.count(".designation + ' label' }, word)") == 2
-    assert "var word = DESIGNATION[p.designation];" in bundle  # the meter takes the row's word
+    assert f"function noFigureCell() {{\n    return {none};\n  }}" in bundle
+    figure = "h('td', { className: 'fb-num figure', title: word }, fixed(r.priceToValue, 2) + 'x')"
+    assert f"return {figure};" in column
+    assert "fb-designation" not in bundle  # no chip, in the column or in the meter's head
+    assert "p.designation" not in bundle  # the meter takes no word
     assert "Hold'" not in bundle  # never "Hold": the agent's stance has a column of its own
     css = _component_file("bundle.css")
-    rule = re.search(r"\.fb-designation \{(.*?)\}", css, re.DOTALL)
-    assert rule is not None
-    assert "text-transform: uppercase;" in rule.group(1)
-    assert "border: 1px solid currentColor;" in rule.group(1)
-    assert "color:" not in rule.group(1)  # the band's modifier sets the colour
+    assert ".fb-designation" not in css  # no rule of the chip is left
     # the stance tokens stay for the delta and the recommendation's effect; the spread chart's
     # label takes the delta's classes in place of the stance chip's
     assert ".fb-delta--up { color: var(--stance-buy); }" in css
@@ -4234,45 +4271,52 @@ def test_bundle_catalog_has_the_route_columns() -> None:
         assert declared in row.group(1), declared
 
 
-def test_bundle_css_colours_the_five_designations() -> None:
-    """Spec 7.3 as amended (founder 2026-11-03): the chip's word takes one gradient from the
-    design system's scales, teal below the value through the muted ink to terracotta above it,
-    through tokens both themes define. The chip names its band's code, in the column's cell and
-    the band meter's head alike."""
-    colours = {
-        "well-below": "--chart-pos-3",
-        "below": "--chart-pos-2",
-        "near": "--ink-muted",
-        "above": "--chart-neg-2",
-        "well-above": "--chart-neg-3",
-    }
-    assert tuple(colours) == get_args(Designation)
+def test_bundle_css_colours_a_price_s_move() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 points 3 and 4: a price that moved takes the colour
+    of its move, teal up and terracotta down, never red against green. Its cell's tint fades from
+    the fill at 38% in 1.2 seconds, as the grey does, which stays for every other changed cell
+    and wins over neither; its arrow and the Day column's figure take the two text tokens, which
+    both themes define, and a day's change of 0.00% the muted ink. The price vs value word's chip
+    has no rule left."""
     css = _component_file("bundle.css")
-    marker = css.index("/* fairband: the five designations")
-    for code, token in colours.items():
-        rule = f".fb-designation--{code} {{ color: var({token}); }}"
-        assert rule in css, code
-        assert marker < css.index(rule) and css.index(".fb-designation {") < css.index(rule)
+    block = css[css.index("/* fairband: a price's move in its colour (spec 2026-11-27 automatic") :]
+    for rule in (
+        (
+            "@keyframes fb-changed-up { from { background-color: color-mix(in srgb, "
+            "var(--chart-pos-3) 38%, transparent); } to { background-color: transparent; } }"
+        ),
+        (
+            "@keyframes fb-changed-down { from { background-color: color-mix(in srgb, "
+            "var(--chart-neg-3) 38%, transparent); } to { background-color: transparent; } }"
+        ),
+        "td.fb-changed.fb-up { animation: fb-changed-up 1.2s ease-out; }",
+        "td.fb-changed.fb-down { animation: fb-changed-down 1.2s ease-out; }",
+        ".fb-screen__move.fb-up { color: var(--move-up); }",
+        ".fb-screen__move.fb-down { color: var(--move-down); }",
+        ".fb-day--up { color: var(--move-up); }",
+        ".fb-day--down { color: var(--move-down); }",
+        ".fb-day--flat { color: var(--ink-muted); }",
+    ):
+        assert rule in block, rule
+    assert ".fb-changed { animation: fb-changed 1.2s ease-out; }" in css  # the grey stays
+    assert css.index(".fb-changed {") < css.index("td.fb-changed.fb-up {")
+    assert ".fb-designation" not in css
     tokens = (
         resources.files("fairband.web")
         .joinpath("static/design-system/tokens/tokens.css")
         .read_text(encoding="utf-8")
     )
-    for token in colours.values():
+    for token in ("--move-up", "--move-down", "--chart-pos-3", "--chart-neg-3", "--ink-muted"):
         # the dark root, the light theme and the light preference
-        assert len(re.findall(rf"^\s*{token}: #", tokens, re.MULTILINE)) == 3, token
-    bundle = _component_file("bundle.js")
-    for name in ("r", "p"):
-        chip = f"h('span', {{ className: 'fb-designation fb-designation--' + {name}.designation"
-        assert chip + " + ' label' }, word)" in bundle, name
-    assert "className: 'fb-designation label'" not in bundle  # no chip without its band
+        declared = re.findall(rf"^\s*{token}: (\S+);$", tokens, re.MULTILINE)
+        assert len(declared) == 3, token
 
 
 def test_bundle_patches_marked() -> None:
     """The repository's patches to the exported bundle each carry a ``// fairband:`` comment, so
     a later export can be diffed against them."""
     bundle = _component_file("bundle.js")
-    assert bundle.count("// fairband:") >= 56
+    assert bundle.count("// fairband:") >= 140
     # A menu's toggle says whether its menu is open: Button passes aria-expanded through.
     assert "'aria-expanded': p['aria-expanded']," in bundle
     # A null phase has no badge: an em dash, never phase 1 "Start-up".
@@ -4556,9 +4600,28 @@ def test_index_d_ts_says_columns_are_ordered() -> None:
     assert "fairband: ordered" in declarations
 
 
+def test_index_d_ts_says_the_page_orders_the_five_live_columns() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 8: the note on ``sort`` keeps that sorting
+    happens in the engine and names the exception, the five columns that follow a live price,
+    which the page orders itself between two reads by the engine's rule."""
+    declarations = _component_file("index.d.ts")
+    props = re.search(r"export interface ScreenTableProps \{\n(.*?)\n\}", declarations, re.DOTALL)
+    assert props is not None
+    note = props.group(1)[: props.group(1).index("  sort?: { column: string;")]
+    note = " ".join(note[note.rindex("/**") :].replace("*", " ").split())
+    assert note.startswith("/ For the header indicator only; sorting happens in the engine.")
+    assert (
+        "fairband: between two reads the page orders the rows itself for the five columns that "
+        "follow a live price, `price`, `dayChange`, `designation`, `peReported` and `peForward`, "
+        "by the engine's rule: a row with no figure last in either direction, equal figures in "
+        "ticker order (spec 2026-11-27 automatic refresh, 4.6 point 8)." in note
+    )
+
+
 def test_index_d_ts_declares_the_designation() -> None:
-    """The row's word and ratio, the filter group and the meter's word, typed by the engine's
-    codes; no stance type is left."""
+    """The row's word and ratio and the filter group, typed by the engine's codes; no stance type
+    is left. The meter takes no word since the chip left its head (spec 2026-11-27 automatic
+    refresh, 4.6 point 6)."""
     declarations = _component_file("index.d.ts")
     codes = " | ".join(f"'{code}'" for code in get_args(Designation))
     assert f"export type Designation = {codes};" in declarations
@@ -4571,10 +4634,11 @@ def test_index_d_ts_declares_the_designation() -> None:
     assert "designation: Designation[];" in filters.group(1)
     meter = re.search(r"export interface BandMeterProps \{\n(.*?)\n\}", declarations, re.DOTALL)
     assert meter is not None
-    assert "designation?: Designation | null;" in meter.group(1)
+    assert "designation" not in meter.group(1)
     # The price's comment, edited when the word left it, carries the marker as every patch does.
     assert (
-        "/** The market price, per share. fairband: no word is derived from it; see `designation`."
+        "   * The market price, per share. fairband: no word is derived from it, and the head draws"
+        " none\n   * (spec 2026-11-27 automatic refresh, 4.6 point 6).\n   */\n  price: number;"
         in meter.group(1)
     )
     assert "export declare const DESIGNATION: Record<Designation, string>;" in declarations
