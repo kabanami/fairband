@@ -196,10 +196,12 @@ is no refresh: it makes no record, and it may run while a refresh runs.
 through `zoneinfo` and the dependency `tzdata`. The server asks FMP's closed days and early closes
 (`holidays-by-exchange`, served on every plan) from 7 days before the New York day to 14 days after
 it, once each New York day: it looks back so far because the day after a holiday the newest close
-must still be read on the holiday's calendar. The scheduler's thread alone asks (`Sessions.calendar`); a
-request reads the calendar the server holds (`Sessions.held`), so no ask of `/api/prices` and no
-read with `live=1` calls FMP. Where the call fails the server takes the plain calendar, with no
-holiday and no early close, and asks again an hour later. *My call.*
+must still be read on the holiday's calendar. The scheduler's thread alone asks FMP for the
+holidays (`Sessions.calendar`); a request reads the calendar the server holds (`Sessions.held`),
+so no request asks FMP for the holidays. An ask of `/api/prices` still starts the read of the
+prices where one is due, on a thread of its own (below), and a read with `live=1` calls FMP for
+nothing. Where the call fails the server takes the plain calendar, with no holiday and no early
+close, and asks again an hour later. *My call.*
 
 **The calls.** `batch-quote-short` with up to 1,000 symbols a call: two calls for 1,558
 companies, about 30 KB. Each row gives the price and the day's change, from which the previous
@@ -718,23 +720,24 @@ to 14 days after it, over New York's regular hours through `zoneinfo` and a new 
 The 7 days back are there because the day after a holiday the newest close must still be read on
 the holiday's calendar; a reviewer found the plan's first window, which began on the day itself,
 wrong. The scheduler's thread alone asks FMP for the holidays (`Sessions.calendar`); a request
-reads the calendar the server holds (`Sessions.held`), so no ask of `/api/prices` and no read with
-`live=1` calls FMP. The server keeps the last session's prices after its close until the next
-session opens, so the page does not fall back to the day before's record in the minutes before
-the day's record lands (4.2, 4.6 point 13). The Overview's forward P/E follows the live price too,
-as the drawer's and the Screen's do, since the page never shows two figures for one thing; 4.2
-named the drawer alone. After a run's end the Price vs value cell takes the grey tint where its
-number changed, not only where its word did; a price update still marks the price cell alone (4.6
-point 3). The company page's head colours the arrow before a price that moved, and its tint stays
-grey (4.6 point 13). The Settings block saves the number as the reader leaves the field or presses
-Enter, and shows the result of the newest save alone (4.6 point 16). The agents' tools are
-unchanged in code, but two of their answers gain the keys the page's reads gained: a Screen row
-carries `edges` and `dayChange`, and a running refresh's progress carries `automatic`. And the
-plan first wrote the rule for the day's record, that no session has opened since the close, as a
-test against the first open after the tick, which is always later, so it would have started a
-record inside the next session; it was corrected before the build, and 4.3 was right. Part 1's
-acceptance in a regular session with the founder (7, point 1) is still to run, with the
-measurements it takes.
+reads the calendar the server holds (`Sessions.held`), so no request asks FMP for the holidays:
+an ask of `/api/prices` still starts the read of the prices where one is due, on a thread of its
+own, and a read with `live=1` calls FMP for nothing. The server keeps the last session's prices
+after its close until the next session opens, so the page does not fall back to the day before's
+record in the minutes before the day's record lands (4.2, 4.6 point 13). The Overview's forward
+P/E follows the live price too, as the drawer's and the Screen's do, since the page never shows
+two figures for one thing; 4.2 named the drawer alone. After a run's end the Price vs value cell
+takes the grey tint where its number changed, not only where its word did; a price update still
+marks the price cell alone (4.6 point 3). The company page's head colours the arrow before a price
+that moved, and its tint stays grey (4.6 point 13). The Settings block saves the number as the
+reader leaves the field or presses Enter, and shows the result of the newest save alone (4.6 point
+16). The agents' tools are unchanged in code, but two of their answers gain the keys the page's
+reads gained: a Screen row carries `edges` and `dayChange`, and a running refresh's progress
+carries `automatic`. And the plan first wrote the rule for the day's record, that no session has
+opened since the close, as a test against the first open after the tick, which is always later,
+so it would have started a record inside the next session; it was corrected before the build,
+and 4.3 was right. Part 1's acceptance in a regular session with the founder (7, point 1) is
+still to run, with the measurements it takes.
 
 ## 12. The mockup
 
