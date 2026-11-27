@@ -1,16 +1,29 @@
 """The live prices held in memory (spec 2026-11-27 automatic refresh, 4.2): a read of FMP's
 ``batch-quote-short`` in batches of 1,000, held under the symbols asked; when an ask starts a read;
-what a refused account, a 429 and any other failure do; how long what is held stands; and the
-day's change. The client is a stub, the clock one the test moves, the calendar the plain one and a
-read runs in line (``support.live_prices``)."""
+what a refused account, a 429 and any other failure do; how long what is held stands, until the
+next open or a record of the prices stored after the read; and the day's change. The client is a
+stub, the clock one the test moves, the calendar the plain one, the store's runs a database the
+test adds to and a read runs in line (``support.live_prices``)."""
 
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from support.live_prices import HOLD_S, Clock, Stub, Values, at, in_line, live_prices
+from support.live_prices import (
+    HOLD_S,
+    NOW,
+    Clock,
+    Records,
+    Stub,
+    Values,
+    at,
+    in_line,
+    live_prices,
+    never,
+)
 
 from fairband.schedule.prices import (
     QUOTE_BATCH,
@@ -21,6 +34,7 @@ from fairband.schedule.prices import (
     day_change,
 )
 from fairband.schedule.session import Calendar
+from fairband.store.refreshes import Finished
 from fairband.vendors.http import VendorError
 
 SYMBOLS = ["ACME", "BRK.B"]
@@ -43,8 +57,13 @@ def values() -> Values:
 
 
 @pytest.fixture
-def live(stub: Stub, clock: Clock, values: Values) -> LivePrices:
-    return live_prices(stub, SYMBOLS, clock, values)
+def records(tmp_path: Path) -> Records:
+    return Records(tmp_path / "f.db")
+
+
+@pytest.fixture
+def live(stub: Stub, clock: Clock, values: Values, records: Records) -> LivePrices:
+    return live_prices(stub, SYMBOLS, clock, values, records=records)
 
 
 def test_a_read_holds_each_price_under_the_symbol_asked(stub: Stub, live: LivePrices) -> None:
@@ -125,7 +144,7 @@ def test_a_read_runs_on_a_daemon_thread_of_its_own(
         gate.wait(timeout=5)  # the read waits here until the test has seen its thread
         return SYMBOLS
 
-    live = LivePrices(stub, symbols, Calendar, values, clock, HOLD_S)  # type: ignore[arg-type]
+    live = LivePrices(stub, symbols, Calendar, values, never, clock, HOLD_S)  # type: ignore[arg-type]
     live.ask()
     [thread] = [thread for thread in threading.enumerate() if thread.name == THREAD_NAME]
     assert thread.daemon and live.held().quotes == {}
@@ -150,16 +169,82 @@ def test_a_spawn_that_fails_frees_the_read_for_the_next_ask(stub: Stub, clock: C
 
 
 def test_no_read_outside_the_session_and_the_last_prices_stay(
-    stub: Stub, live: LivePrices, clock: Clock
+    stub: Stub, live: LivePrices, clock: Clock, records: Records
 ) -> None:
+    """The last prices stay between the close and the day's record: a record still running at
+    16:40 leaves them. With no record stored, they stay until the next session opens."""
     live.read()
     clock.now = at("2026-11-25T21:20:00")
     live.ask()
     assert len(stub.asked) == 1
     assert live.live() and live.held().quotes
+    records.run("price", RECORD, status=None)
+    clock.now = at("2026-11-25T21:40:00")
+    assert live.live() and live.held().quotes
     # The next session opens: the plain calendar has no holiday.
     clock.now = at("2026-11-26T14:30:00")
     assert live.held().quotes == {}
+
+
+# The day's price record starts at 16:30 in New York, and the evening's ask comes at 19:00.
+RECORD = at("2026-11-25T21:30:00")
+EVENING = at("2026-11-26T00:00:00")
+
+
+@pytest.mark.parametrize("kind", ["price", "full"])
+def test_a_record_stored_after_the_read_ends_the_held_prices(
+    stub: Stub, live: LivePrices, clock: Clock, records: Records, kind: str
+) -> None:
+    """A read at 15:00 in New York and a price or full run started at 16:30 that ended done: its
+    record holds newer prices, so an ask at 19:00 answers none, live prices no longer run, and
+    nothing is read."""
+    clock.now = at("2026-11-25T20:00:00")
+    live.read()
+    records.run(kind, RECORD)
+    clock.now = EVENING
+    assert live.ask() == Held(None, None, {})
+    assert live.held() == Held(None, None, {})
+    assert not live.live()
+    assert len(stub.asked) == 1
+
+
+@pytest.mark.parametrize(
+    ("started", "status"),
+    [
+        (at("2026-11-25T19:00:00"), "done"),  # 14:00 in New York, before the read
+        (RECORD, "failed"),
+        (RECORD, "cancelled"),
+        (RECORD, None),  # still running
+    ],
+    ids=["before-the-read", "failed", "cancelled", "running"],
+)
+def test_a_run_before_the_read_or_not_done_leaves_the_held_prices(
+    stub: Stub,
+    live: LivePrices,
+    clock: Clock,
+    records: Records,
+    started: datetime,
+    status: Finished | None,
+) -> None:
+    clock.now = at("2026-11-25T20:00:00")
+    live.read()
+    records.run("price", started, status)
+    clock.now = EVENING
+    assert live.ask().quotes == {"ACME": Quote(47.1, -0.9)}
+    assert live.live()
+
+
+def test_inside_a_session_a_superseded_read_is_read_again_at_the_next_ask(
+    stub: Stub, live: LivePrices, clock: Clock, records: Records
+) -> None:
+    """A record stored inside the session after the read (a price refresh pressed by an agent):
+    the next ask holds nothing and reads again, inside the interval."""
+    live.read()
+    records.run("price", NOW + timedelta(seconds=2))
+    clock.now = NOW + timedelta(seconds=5)
+    assert live.ask() == Held(None, None, {})
+    assert len(stub.asked) == 2
+    assert live.held().at == NOW + timedelta(seconds=5)
 
 
 def test_a_read_outside_the_session_calls_nothing(
@@ -259,6 +344,7 @@ def test_no_read_raises_and_the_next_ask_reads_again(stub: Stub, clock: Clock) -
         symbols,
         Calendar,
         Values(),
+        never,
         clock,
         HOLD_S,
         in_line,
@@ -270,7 +356,7 @@ def test_no_read_raises_and_the_next_ask_reads_again(stub: Stub, clock: Clock) -
 
 
 def test_no_key_means_no_live_prices() -> None:
-    assert not LivePrices(None, lambda: SYMBOLS, Calendar, Values(), Clock(), HOLD_S).live()
+    assert not LivePrices(None, lambda: SYMBOLS, Calendar, Values(), never, Clock(), HOLD_S).live()
 
 
 def test_the_day_s_change_in_percent() -> None:

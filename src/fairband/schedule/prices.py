@@ -23,10 +23,13 @@ and what is held goes with it. One of 429 waits ``hold_s`` seconds before the ne
 holds nothing on the shared limiter, so no running refresh loses time. Any other, an answer that is
 no list and any other error leave what is held.
 
-What is held stands until a session after its day opens, and nothing is held while the switch is
-off. Live prices run (``live``) where a read could run now or prices are held: so the last
-session's prices stay after its close until the next open, a server restarted in the evening shows
-the records, and one restarted inside a session says live with no price yet.
+What is held stands until a session after its day opens, or until a ``price`` or ``full`` run that
+ended ``done`` started after the read (``superseded``, which ``serve`` answers from the store), so
+its record holds newer prices; whichever comes first. Then what is held goes, and an ask inside a
+session reads again. Nothing is held while the switch is off. Live prices run (``live``) where a
+read could run now or prices are held: so the last session's prices stay after its close until the
+day's record is stored, a server restarted in the evening shows the records, and one restarted
+inside a session says live with no price yet.
 """
 
 import logging
@@ -92,8 +95,9 @@ def _thread(work: Callable[[], None]) -> None:
 class LivePrices:
     """The live prices the server holds (see the module docstring). ``symbols`` gives the
     companies to read, ``calendar`` the session's calendar, ``values`` the schedule file as it is
-    now and ``clock`` the time; a 429 waits ``hold_s`` seconds. One lock, so the request threads
-    and the read's thread may ask together."""
+    now, ``superseded`` whether a record of the prices was stored after a read at the time it is
+    given, and ``clock`` the time; a 429 waits ``hold_s`` seconds. One lock, so the request threads
+    and the read's thread may ask together; ``superseded`` is asked outside it."""
 
     def __init__(
         self,
@@ -101,6 +105,7 @@ class LivePrices:
         symbols: Callable[[], Sequence[str]],
         calendar: Callable[[], Calendar],
         values: Callable[[], ScheduleFile],
+        superseded: Callable[[datetime], bool],
         clock: Callable[[], datetime],
         hold_s: float,
         spawn: Callable[[Callable[[], None]], None] = _thread,
@@ -109,6 +114,7 @@ class LivePrices:
         self._symbols = symbols
         self._calendar = calendar
         self._values = values
+        self._superseded = superseded
         self._clock = clock
         self._hold_s = hold_s
         self._spawn = spawn
@@ -128,8 +134,8 @@ class LivePrices:
         return bool(self._held_at(now, calendar, automatic).quotes)
 
     def held(self) -> Held:
-        """What the last read stored, until a session after its day opens; ``NOTHING`` from then,
-        and while the switch is off."""
+        """What the last read stored, until a session after its day opens or a record of the
+        prices is stored after it; ``NOTHING`` from then, and while the switch is off."""
         return self._held_at(self._clock(), self._calendar(), self._automatic())
 
     def ask(self) -> Held:
@@ -229,8 +235,10 @@ class LivePrices:
         return calendar.live_day(now)
 
     def _held_at(self, now: datetime, calendar: Calendar, automatic: bool) -> Held:
-        """What is held at ``now``: ``NOTHING`` with the switch off, or once a session after the
-        held day has opened."""
+        """What is held at ``now``: ``NOTHING`` with the switch off, once a session after the
+        held day has opened, or once a record of the prices was stored after the read
+        (``superseded``). A superseded read is dropped, unless a newer one has landed meanwhile,
+        so the next ask judges a read due on nothing held."""
         with self._lock:
             held = self._held
         if not automatic or held.at is None:
@@ -238,6 +246,11 @@ class LivePrices:
         # A read runs inside its day's live window, so the first open after it is the open of
         # the session after its day.
         if calendar.next_open(held.at) <= now:
+            return NOTHING
+        if self._superseded(held.at):
+            with self._lock:
+                if self._held is held:
+                    self._held = NOTHING
             return NOTHING
         return held
 

@@ -124,7 +124,8 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
 
    After that, prices update by themselves while the page is shown during US trading hours, every
    10 seconds by default (a setting under **Automatic updates** on the Settings page), and the
-   header hides **Refresh prices** while they do. Quotes run up to 15 minutes behind the market.
+   header hides **Refresh prices** while live prices are shown: in the session, and after it
+   until the day's prices are stored. Quotes run up to 15 minutes behind the market.
    After each close the server runs one price refresh by itself, which stores the day's prices.
    Start the server with `uv run fairband serve --no-schedule` to turn both off.
 

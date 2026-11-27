@@ -1,17 +1,24 @@
 """The live prices' doubles (spec 2026-11-27 automatic refresh, 4.2), which the schedule tests and
 the web tests share: a stub of the FMP client's one call, a clock the test moves, the schedule
-file's values the test switches, a spawn that runs a read in line, and ``LivePrices`` over them on
-the plain calendar. The clock starts inside the session of Wednesday 25 November 2026."""
+file's values the test switches, the store's runs a test adds to, a spawn that runs a read in
+line, and ``LivePrices`` over them on the plain calendar. The clock starts inside the session of
+Wednesday 25 November 2026."""
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.schedule.prices import LivePrices
 from fairband.schedule.session import Calendar
 from fairband.schedule.values import ScheduleFile
+from fairband.store.db import connect, migrate
+from fairband.store.refreshes import Finished, create_refresh, done_since, finish_refresh
 from fairband.vendors.http import VendorError, VendorResponse
 
 HOLD_S = 60.0  # the wait after a 429, as the policy's ``rate_limit_hold_s`` gives it
+POLICY, METHOD = "fairband-policy-v1", "fairband-mechanical/0.1"
 
 
 def at(text: str) -> datetime:
@@ -61,6 +68,37 @@ class Values:
         )
 
 
+class Records:
+    """The store's runs as ``serve`` hands them to the live prices (``__main__._schedule``): a
+    migrated database at ``path``, to which a test adds runs (``run``); called with the time of a
+    read, whether a ``price`` or ``full`` run that ended ``done`` started later than it."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        with closing(connect(path)) as conn:
+            migrate(conn)
+
+    def run(self, kind: str, started: datetime, status: Finished | None = "done") -> int:
+        """A run of ``kind`` on record, started at ``started`` and ended ``status`` five minutes
+        on; with no ``status``, still running."""
+        with closing(connect(self._path)) as conn:
+            refresh_id = create_refresh(
+                conn, kind, None, POLICY, METHOD, started, EMPTY_SETTINGS_HASH
+            )
+            if status is not None:
+                finish_refresh(conn, refresh_id, status, started + timedelta(minutes=5))
+        return refresh_id
+
+    def __call__(self, at: datetime) -> bool:
+        with closing(connect(self._path)) as conn:
+            return done_since(conn, ("price", "full"), at)
+
+
+def never(at: datetime) -> bool:
+    """A store with no run on record after any read."""
+    return False
+
+
 def in_line(work: Callable[[], None]) -> None:
     """A spawn that runs the read at once, on the caller's thread."""
     work()
@@ -72,14 +110,16 @@ def live_prices(
     clock: Clock,
     values: Values,
     spawn: Callable[[Callable[[], None]], None] = in_line,
+    records: Callable[[datetime], bool] = never,
 ) -> LivePrices:
     """``LivePrices`` over ``stub`` for ``symbols`` on the plain calendar, a 429 waiting
-    ``HOLD_S``."""
+    ``HOLD_S``, superseded where ``records`` holds a record of the prices after a read."""
     return LivePrices(
         stub,  # type: ignore[arg-type]
         lambda: symbols,
         Calendar,
         values,
+        records,
         clock,
         hold_s=HOLD_S,
         spawn=spawn,

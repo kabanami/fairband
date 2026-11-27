@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from importlib import resources
 from pathlib import Path
@@ -36,11 +36,17 @@ from fairband.refresh import run_price as run_price_module
 from fairband.refresh.fetch import FetchOutcome
 from fairband.refresh.run import Progress, Refresh
 from fairband.refresh.worker import RefreshWorker
-from fairband.schedule.prices import LivePrices
+from fairband.schedule.prices import LivePrices, Quote
 from fairband.schedule.scheduler import Scheduler
 from fairband.store.companies import insert_companies
 from fairband.store.db import connect, migrate
-from fairband.store.refreshes import create_refresh, finish_refresh, items, latest_refresh
+from fairband.store.refreshes import (
+    Finished,
+    create_refresh,
+    finish_refresh,
+    items,
+    latest_refresh,
+)
 from fairband.store.settings import write_settings
 from fairband.store.snapshots import insert_snapshot, latest_snapshot
 from fairband.vendors import fmp as fmp_api
@@ -939,6 +945,29 @@ def test_serve_with_a_key_hands_the_app_live_prices_and_a_scheduler(
         (0, "/stable/holidays-by-exchange", None),  # the scheduler's tick
     ]
     assert handed.closed == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "stand"),
+    [("price", "done", False), ("full", "done", False), ("price", "failed", True)],
+)
+def test_serve_s_live_prices_give_way_to_a_record_stored_after_their_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: str, status: Finished, stand: bool
+) -> None:
+    """The live prices ``serve`` builds read the store for a record of the prices (spec
+    2026-11-27 automatic refresh, 4.2): a price or full run that ended done, started after the
+    read, ends what is held; one that did not end done leaves it."""
+    handed = serve_handing(monkeypatch, tmp_path, KEY)
+    assert cli.main(["serve"]) == 0
+    live = handed.kwargs["live"]
+    assert live.held().quotes == {"ACME": Quote(47.1, -0.9)}
+    with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
+        started = SESSION + timedelta(minutes=1)
+        run = create_refresh(
+            conn, kind, None, "fairband-policy-v1", METHOD_VERSION, started, EMPTY_SETTINGS_HASH
+        )
+        finish_refresh(conn, run, status, started + timedelta(minutes=5))
+    assert bool(live.held().quotes) is stand
 
 
 @pytest.mark.parametrize(

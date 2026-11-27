@@ -215,12 +215,14 @@ refresh back, and the next read waits `rate_limit_hold_s`.
 **The answer.** `/api/prices` gives the time the server read the prices, the interval, whether
 live prices run at all, and for each company of the latest universe with a quote its price and
 its day's change: about 50 KB. The server keeps a session's prices after its close until the
-next session opens, so the page does not fall back to the day before's record in the minutes
-before the day's own record lands. With no live prices (the switch off, `--no-schedule`, no key,
-a refused account, or the session closed with no prices held from it, as after a restart in the
-evening) it says so and gives none; the page then shows records, as today, and Refresh prices
-stays in the header (4.6). The read can call FMP, so it stands under the request header that
-guards the vendor reads (`web/app.py`).
+day's record is stored, a `price` or `full` run that ended `done` and started after the prices
+were read, or until the next session opens, whichever comes first: so the page does not fall
+back to the day before's record in the minutes before the day's own record lands, and shows that
+record once it has. With no live prices (the switch off, `--no-schedule`, no key, a refused
+account, or the session closed with no prices held from it, as after the day's record or a
+restart in the evening) it says so and gives none; the page then reads its rows again once and
+shows records, as today, and Refresh prices stands in the header again (4.6). The read can call
+FMP, so it stands under the request header that guards the vendor reads (`web/app.py`).
 
 **What the page computes.** From a row's new price the page writes five figures, and the price's
 date, which becomes the session's day:
@@ -262,7 +264,9 @@ send none: a tool and every cite read records, and a research session takes its 
 its scoped refresh, as today. *My call.*
 
 **The limit of it.** The live prices live in memory. After a restart the page shows the last
-record until the first read, a few seconds after a page asks.
+record until the first read, a few seconds after a page asks. A record of the prices stored after
+a read outranks it: inside a session the next ask reads again, and after the close the page shows
+the record and its close from then on, however long it was hidden.
 
 `docs/method.md` (section 10, the price refresh) and the Methodology page gain one paragraph: the
 page shows, between two price refreshes, price ÷ value, the band word, P/E and forward P/E at the
@@ -428,18 +432,18 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     widths, which halve it, are added only if he asks after he has used the live page.
 11. **Ticker and Price stay the only columns that cannot be hidden,** as today. No column has a
     ground of its own, and no columns are held together.
-12. **The status line names the prices' time.** While live prices are shown it begins
-    `prices 14:32 · `, the time the server last read them in the reader's local time, before the
-    last run's line. Its hover reads "Quotes run up to 15 minutes behind the market." One time for
+12. **The status line names the prices' time.** While live prices are shown, in the session and
+    after it until the day's record is stored (4.2), it begins `prices 14:32 · `, the time the
+    server last read them in the reader's local time, before the last run's line. Its hover reads "Quotes run up to 15 minutes behind the market." One time for
     the page, no vendor's name (the brand book).
 13. **The company page's head** has no such line, and today it writes "close <date>" under the
     price and draws the day's change only where the stored quote's price is the snapshot's
     (`company.js`). Under a live price it writes the same time in place of "close <date>", with
     the same hover, and draws the day's change from the live price in the Day column's two
-    colours (the founder). The server holds a session's prices until the next session opens
-    (4.2), so the time stays through the evening; where it holds no live price the head reads
-    "close <date>" again. After a run's end that moved the price, the arrow before it takes the
-    move's colour and the tint stays grey.
+    colours (the founder). The server holds a session's prices until the day's record is stored
+    (4.2), so the time stays until that record lands; from then, and wherever it holds no live
+    price, the page reads its rows again and the head reads "close <date>". After a run's end that
+    moved the price, the arrow before it takes the move's colour and the tint stays grey.
 14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
     is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
     changed against the figures last shown, live ones included. After the day's price record the
@@ -723,8 +727,13 @@ wrong. The scheduler's thread alone asks FMP for the holidays (`Sessions.calenda
 reads the calendar the server holds (`Sessions.held`), so no request asks FMP for the holidays:
 an ask of `/api/prices` still starts the read of the prices where one is due, on a thread of its
 own, and a read with `live=1` calls FMP for nothing. The server keeps the last session's prices
-after its close until the next session opens, so the page does not fall back to the day before's
-record in the minutes before the day's record lands (4.2, 4.6 point 13). The Overview's forward
+after its close, so the page does not fall back to the day before's record in the minutes before
+the day's record lands (4.2, 4.6 point 13): the build first kept them until the next session
+opened, and the final review found that they then hid the stored close all evening, all weekend
+and the next morning wherever the page had last been shown before the close. They now stand
+until a `price` or `full` run that ended `done` started after their read, or until the next
+open, whichever comes first, and the page reads its rows again once as live prices turn off.
+The Overview's forward
 P/E follows the live price too, as the drawer's and the Screen's do, since the page never shows
 two figures for one thing; 4.2 named the drawer alone. After a run's end the Price vs value cell
 takes the grey tint where its number changed, not only where its word did; a price update still

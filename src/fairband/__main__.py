@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from types import FrameType
 from typing import Any
@@ -47,7 +48,7 @@ from fairband.schedule.session import Sessions
 from fairband.schedule.values import ScheduleFile, read_schedule_file
 from fairband.store.companies import latest_companies
 from fairband.store.db import connect, migrate
-from fairband.store.refreshes import RefreshRunning, latest_refresh, mark_interrupted
+from fairband.store.refreshes import RefreshRunning, done_since, latest_refresh, mark_interrupted
 from fairband.store.settings import effective_policy
 from fairband.store.snapshots import SnapshotRow, latest_snapshot, snapshot_symbols
 from fairband.vendors.fmp import Fmp
@@ -262,7 +263,8 @@ def _schedule(
     (``calendar``, which may call FMP) and the live prices read what it holds (``held``, no call),
     so no request asks FMP for it. The live prices read on ``live_fmp``, a 429 waiting the
     policy's ``rate_limit_hold_s``, for the latest universe's admitted companies that hold a
-    snapshot, read at each read. Both read ``schedule.json`` at each call."""
+    snapshot, read at each read, and give way to the store's record of the prices
+    (``_recorded_after``). Both read ``schedule.json`` at each call."""
     sessions = Sessions(fmp, utcnow)
 
     def values() -> ScheduleFile:
@@ -271,12 +273,29 @@ def _schedule(
     def symbols() -> list[str]:
         return _priced_symbols(conn_factory)
 
+    def superseded(at: datetime) -> bool:
+        return _recorded_after(conn_factory, at)
+
     live = LivePrices(
-        live_fmp, symbols, sessions.held, values, utcnow, policy.refresh.rate_limit_hold_s
+        live_fmp,
+        symbols,
+        sessions.held,
+        values,
+        superseded,
+        utcnow,
+        policy.refresh.rate_limit_hold_s,
     )
     # A server with no key builds no scheduler: this one holds a key.
     scheduler = Scheduler(worker, conn_factory, sessions.calendar, values, utcnow, has_key=True)
     return live, scheduler
+
+
+def _recorded_after(conn_factory: Callable[[], sqlite3.Connection], at: datetime) -> bool:
+    """Whether the store holds a record of the prices newer than live prices read at ``at``: a
+    ``price`` or ``full`` run that ended ``done`` and started later (spec 2026-11-27 automatic
+    refresh, 4.2)."""
+    with closing(conn_factory()) as conn:
+        return done_since(conn, ("price", "full"), at)
 
 
 def _priced_symbols(conn_factory: Callable[[], sqlite3.Connection]) -> list[str]:

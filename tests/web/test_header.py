@@ -860,6 +860,35 @@ def test_live_with_no_price_yet_blanks_nothing(body: dict[str, Any]) -> None:
     assert 10000 in landed["waits"]
 
 
+def test_an_answer_that_turns_live_prices_off_reads_the_rows_again_once() -> None:
+    """4.2, the final review: once the day's record is stored, or the switch is turned off, an
+    answer turns live prices off after one that had them on. The page reads its rows again once,
+    so the Screen, the drawer and the company page's head show the record, and the header shows
+    Refresh prices again; a second answer with live prices off reads nothing more, and a first
+    answer with none reads nothing."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            _prices(live=True),
+            TICK,
+            _prices(live=False),
+            _screen(PRICED),
+            TICK,
+            _prices(live=False),
+        ],
+        extra=PRICES_JS,
+    )
+    live, off, landed, again = trace[2], trace[4], trace[5], trace[7]
+    assert SCREEN_URL not in live["reads"] and live["rows"][1] == ["BBB", 9.5]
+    assert off["reads"] == [SCREEN_URL]
+    assert landed["rows"] == [["AAA", 10.0], ["BBB", 10.0], ["CCC", 10.0]]
+    assert landed["actions"] == ["Refresh prices", "Refresh all"]
+    assert again["reads"] == []
+    *_, none = _trace([LANDED, _screen(PRICED), _prices(live=False)], extra=PRICES_JS)
+    assert none["reads"] == []
+
+
 def test_a_failed_ask_is_tried_again_after_the_last_interval_known() -> None:
     """An ask that fails is asked again all the same: 10 seconds on before any answer gave an
     interval, else the last one given."""
