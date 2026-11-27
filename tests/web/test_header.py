@@ -988,6 +988,115 @@ def test_a_run_s_end_read_at_older_prices_counts_no_price_the_run_did_not_move()
     assert landed["changes"] == "1 value changed"
 
 
+LATER = "2026-11-25T15:00:10+00:00"  # a read of the server's after PRICED_AT
+VALUED = [{"ticker": t, "price": 10.0, "fairValue": 20.0, "watchlists": []} for t in "ABC"]
+
+
+def _newer(revalued: bool) -> list[dict[str, Any]]:
+    """VALUED as a run's end reads them at the server's newer prices: B at $9.40 by a live move,
+    and with ``revalued`` C a dollar more valuable by the run."""
+    moved = {"B": {"price": 9.4}, "C": {"fairValue": 21.0} if revalued else {}}
+    return [row | moved.get(row["ticker"], {}) for row in VALUED]
+
+
+def _revalue_ends_at(rows: list[dict[str, Any]], answered: bool = True) -> dict[str, Any]:
+    """The Screen after a revalue seen alive, with B's live $9.50 answered where ``answered``, ends
+    with a read of ``rows`` served at the server's prices read at LATER."""
+    priced = [_prices(prices={"B": [9.5, -0.5]}), TICK] if answered else [TICK]
+    *_, landed = _trace(
+        [
+            LANDED,
+            _screen(VALUED),
+            TICK,
+            _alive(67, "revalue", None),
+            *priced,
+            _ended_run("revalue", None, "done"),
+            _screen_at(rows, LATER),
+        ],
+        extra=PRICES_JS,
+    )
+    return landed
+
+
+@pytest.mark.parametrize(
+    ("revalued", "marked", "changes"),
+    [(False, [], "no figure changed"), (True, [["C", None]], "1 value changed")],
+    ids=["a-price-moved", "a-price-moved-and-a-value-changed"],
+)
+def test_a_run_s_end_read_at_newer_prices_counts_no_live_move(
+    revalued: bool, marked: list[list[Any]], changes: str
+) -> None:
+    """The final review's second round: the server reads its prices ahead of the answers it
+    gives, so a run's end read can be served at live prices newer than the page's last answer.
+    The baseline is first re-priced at the landing rows' prices: B's live move from $9.50 to
+    $9.40 is neither marked nor counted, and a value the run changed still is."""
+    landed = _revalue_ends_at(_newer(revalued))
+    assert landed["rows"] == [["A", 10.0], ["B", 9.4], ["C", 10.0]]
+    assert landed["marked"] == marked
+    assert landed["changes"] == changes
+
+
+def test_a_run_s_end_read_at_live_prices_before_any_answer_counts_no_live_move() -> None:
+    """The page holds no price answer yet, and the run's end read is served at live prices: B's
+    move from its record's $10.00 is a live one, neither marked nor counted."""
+    landed = _revalue_ends_at(_newer(False), answered=False)
+    assert landed["rows"] == [["A", 10.0], ["B", 9.4], ["C", 10.0]]
+    assert landed["marked"] == [] and landed["changes"] == "no figure changed"
+
+
+def test_the_day_s_record_read_at_no_held_prices_counts_the_prices_it_changed() -> None:
+    """4.6 point 14: the day's record ends with a read of the records (no held prices, a null
+    pricesAt), which is no live move: the closes that differ from the last answer are marked and
+    counted, as before."""
+    record = [row | {"price": {"B": 9.45, "C": 10.2}.get(row["ticker"], 10.0)} for row in VALUED]
+    *_, landed = _trace(
+        [
+            LANDED,
+            _screen(VALUED),
+            TICK,
+            _alive(67, "price", None, automatic=True),
+            _prices(prices={"B": [9.5, -0.5]}),
+            TICK,
+            _ended_run("price", None, "done"),
+            _screen_at(record, None),
+        ],
+        extra=PRICES_JS,
+    )
+    assert landed["rows"] == [["A", 10.0], ["B", 9.45], ["C", 10.2]]
+    assert landed["marked"] == [["B", -1], ["C", 1]]
+    assert landed["changes"] == "2 prices changed"
+
+
+def test_the_list_s_own_read_at_a_run_s_end_at_newer_prices_marks_no_live_move() -> None:
+    """The watchlist page's own read at a run's end takes the same rule: served at live prices
+    newer than the page's last answer, its rows are marked against the rows held re-priced at
+    theirs, so BBB's live move from $9.50 to $9.40 marks nothing."""
+    lists = [{"id": 1, "name": "Core", "symbols": [{"symbol": "AAA"}, {"symbol": "BBB"}]}]
+    rows = [{"ticker": t, "price": 10.0, "watchlists": [1]} for t in ("BBB", "AAA")]
+    newer = [row | {"price": 9.4} if row["ticker"] == "BBB" else row for row in rows]
+    trace = _trace(
+        [
+            LANDED,
+            _screen(rows[::-1]),
+            {"do": "answer", "url": "/api/watchlists", "status": 200, "body": lists},
+            _show("watchlists"),
+            {"do": "list", "id": 1},
+            {"do": "sort", "column": "ticker"},
+            _screen(rows, DESC),
+            _prices(prices={"BBB": [9.5, -0.5]}),
+            TICK,
+            _idle(_run(67, "revalue"), RUN_66),
+            _screen_at(newer, LATER, DESC),
+        ],
+        extra=PRICES_JS,
+    )
+    priced, ended, landed = trace[7], trace[9], trace[10]
+    assert priced["rows"] == [["BBB", 9.5], ["AAA", 10.0]]
+    assert DESC in ended["reads"]
+    assert landed["rows"] == [["BBB", 9.4], ["AAA", 10.0]]
+    assert landed["marked"] == []
+
+
 @pytest.mark.parametrize(
     ("sorts", "url", "order"),
     [

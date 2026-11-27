@@ -449,8 +449,10 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     before it takes the move's colour and the tint stays grey.
 14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
     is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
-    changed against the figures last shown, live ones included. After the day's price record the
-    count can read "no price changed": the reader had those prices already. *My call.*
+    changed against the figures last shown, live ones included. A run's end read served at live
+    prices newer than the last update moves the baseline to its own prices first, so no live move
+    counts as the run's (the final review). After the day's price record, a read of the records,
+    the count can read "no price changed": the reader had those prices already. *My call.*
 15. **The first pull.** While the store holds no snapshot at all, the Screen draws one sentence and
     no table, so no 1,558 rows that read "not yet valued":
     - a full refresh alive: "Fairband is downloading the data of every company. The first download
@@ -750,10 +752,12 @@ reader leaves the field or presses Enter, and shows the result of the newest sav
 reads gained: a Screen row carries `edges` and `dayChange`, and a running refresh's progress
 carries `automatic`; after the final review the Screen's answer carries `pricesAt` too, the time
 of the held prices it laid on its rows (null for a tool, which sends no `live=1`), by which the
-page lays its last price answer on a read that lands after it at older prices. And the plan first wrote the rule for the day's record, that no session has
-opened since the close, as a test against the first open after the tick, which is always later,
-so it would have started a record inside the next session; it was corrected before the build,
-and 4.3 was right. Part 1's acceptance in a regular session with the founder (7, point 1) is
+page lays its last price answer on a read that lands after it at older prices, and moves the
+baseline of a run's end to a read's own prices where they are newer than that answer, so a run's
+count and tint show what the run changed, never a live move (4.6 point 14). And the plan first
+wrote the rule for the day's record, that no session has opened since the close, as a test
+against the first open after the tick, which is always later, so it would have started a record
+inside the next session; it was corrected before the build, and 4.3 was right. Part 1's acceptance in a regular session with the founder (7, point 1) is
 still to run, with the measurements it takes.
 
 ## 12. The mockup

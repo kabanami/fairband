@@ -386,7 +386,7 @@
         state.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort);
         var base = marking.screen ? against('screen', held) : null;
         if (base) {
-          var got = marks(state.rows, base);
+          var got = marks(state.rows, atLandingPrices(base, state.rows, body.pricesAt));
           state.rows = got.rows;
           unmarkLater();
           var page = window.FairbandPage;
@@ -434,7 +434,7 @@
         list.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, list.sort);
         var base = marking.list ? against('list', held) : null;
         if (base) {
-          list.rows = marks(list.rows, base).rows;
+          list.rows = marks(list.rows, atLandingPrices(base, list.rows, body.pricesAt)).rows;
           unmarkLater();
         }
         list.error = null;
@@ -785,6 +785,30 @@
     var last = lastPrices;
     if (!last || at == null || !(Date.parse(at) < Date.parse(last.at))) return rows;
     return liveOrder(atQuotes(rows, last.prices, last.day), sort);
+  }
+
+  /* The rows `base` a run's end marks the landing `rows` against (marks), re-priced at the
+     landing rows' own prices where the read was served at held prices read at `at` newer than
+     the page's last price answer, or the page holds none (spec 2026-11-27 automatic refresh, 4.6
+     point 14; the final review's second round): the server reads its prices ahead of the answers
+     it gives, so such a read carries live moves the page has not laid yet, and a run's end counts
+     and tints what the run changed, never a live move. Row by row through priced, so a baseline
+     row's price, price ÷ value, band word and P/Es are those at the landing price, its day's
+     change the landing row's; a row at the landing price stays as it is, and a value, a level or
+     a word the run changed still differs. A read that laid no held prices answers the records:
+     after the day's record the count runs from the last answer to the close (4.6 point 14), so
+     the baseline stays. Pure. */
+  function atLandingPrices(base, rows, at) {
+    var last = lastPrices;
+    if (!base || at == null || (last && !(Date.parse(at) > Date.parse(last.at)))) return base;
+    var landed = Object.create(null);
+    rows.forEach(function (r) { landed[r.ticker] = r; });
+    return base.map(function (was) {
+      var r = landed[was.ticker];
+      if (!r || typeof r.price !== 'number' || r.price === was.price) return was;
+      var row = priced(was, [r.price, 0], r.priceDate);
+      return row === was ? was : Object.assign(row, { dayChange: r.dayChange });
+    });
   }
 
   /* `rows` at the `quotes` of the session's `day`, by ticker: each row whose company has a quote
