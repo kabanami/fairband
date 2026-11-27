@@ -71,31 +71,34 @@ or FAIL for each check and exits 1 on a FAIL. It checks:
 - Price vs value reads `0.85x`, two decimals, right-aligned, with the band's word on hover, and
   the Filters menu's PRICE VS VALUE narrows by the word;
 - a table sorted by Day, either way, keeps its order true after each update;
-- the header has no Refresh prices while prices are live, and has it with `live` false;
+- the header has no Refresh prices while prices are live, and has it with `live` false, when the
+  page reads its rows again and the Screen shows the record's prices;
 - the drawer's and the Overview's meter heads show the live price and "0.95 × the reviewed value"
   with no chip; the company page's head shows the prices' time with its hover and the day's change
   in its move's colour; the Overview's forward P/E is the row's;
 - the Settings block saves a tick and a number, refuses a number out of range under its field,
   the sentence still there 4 seconds on, and Reset puts the default back.
 
-To see it, with the scratch folder outside the repository:
+To see it, with the scratch folder outside the repository, the server in one terminal and the
+look in another:
 
 ```
 uv run python -I docs/superpowers/specs/2026-11-23-refresh-experience-mockup/make_scratch.py <scratch>/data
 uv run python -I docs/superpowers/specs/2026-11-27-automatic-refresh-mockup/add_company.py <scratch>/data ADBE
-uv run python <scratch>/serve.py
+env -u FAIRBAND_FMP_KEY FAIRBAND_DATA_DIR=<scratch>/data XDG_CONFIG_HOME=<scratch>/config uv run fairband serve --port 8499 --no-schedule
 node docs/superpowers/specs/2026-11-27-automatic-refresh-mockup/look_page.mjs <scratch>/shots
 lsof -ti:8499 -sTCP:LISTEN | xargs -r kill
 ```
 
 The scratch database holds no stored vendor answer, so a company page's Overview has no data:
 `add_company.py` copies one company's from the live store, opened read-only, and the script opens
-the first reviewed row whose Overview loads. `serve.py` is a start script of a few lines: the
-harness refuses `XDG_CONFIG_HOME` and compound commands on a command line, so it sets
-`FAIRBAND_DATA_DIR` to `<scratch>/data` and `XDG_CONFIG_HOME` to `<scratch>/config` in its own
-process, removes `FAIRBAND_FMP_KEY`, and calls
-`fairband.__main__.main(["serve", "--port", "8499", "--no-schedule"])`. Never start a server on
-the live data folder. The Settings block's saves land in `<scratch>/config`, and the script puts
+the first reviewed row whose Overview loads. The server's command points both folders at the
+scratch one and unsets the key. `FAIRBAND_DATA_DIR` holds the scratch database, and
+`XDG_CONFIG_HOME` matters as much: `schedule.json` lives in the config folder, so a scratch
+server without it reads and writes the live server's, and the look's saves in the Settings block
+would land there; `keys.toml` lives there too, so the scratch server holds no key. Never start a
+server on the live data folder; `look_page.mjs` refuses to run against the live port 8470. The
+Settings block's saves land in `<scratch>/config/fairband/schedule.json`, and the script puts
 both values back at the end of each pass. `LOOK_ONLY` runs some of its four parts alone
 (`LOOK_ONLY=screen,columns,company,settings`).
 
@@ -105,6 +108,8 @@ opacity, which paints it among the positioned boxes after the header's cells. Th
 now lie over the rows (`bundle.css`, a commit of its own, test first). The page's first ask of the
 prices can land before its rows, which the scratch server reads at the records; a live server
 gives them at its prices, so the script asks once more as each page loads. With the fix, all 140
-checks passed.
+checks passed. After the final review's fixes it ran again, with one check more in each of its
+four passes (with `live` false the page reads its rows again, the Screen shows the record's
+prices and the header has Refresh prices): all 144 checks passed.
 
 Where the design and these files disagree, the design is right.

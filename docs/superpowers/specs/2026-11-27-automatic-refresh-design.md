@@ -199,7 +199,7 @@ it, once each New York day: it looks back so far because the day after a holiday
 must still be read on the holiday's calendar. The scheduler's thread alone asks FMP for the
 holidays (`Sessions.calendar`); a request reads the calendar the server holds (`Sessions.held`),
 so no request asks FMP for the holidays. An ask of `/api/prices` still starts the read of the
-prices where one is due, on a thread of its own (below), and a read with `live=1` calls FMP for
+prices where one is due, on a thread of its own, and a read with `live=1` calls FMP for
 nothing. Where the call fails the server keeps the answer it holds while that still covers the
 New York day, else takes the plain calendar, with no holiday and no early close, and asks again
 an hour later. *My call.*
@@ -552,9 +552,12 @@ live one.
    no press; the Day figure and price ÷ value move with it; a row that crosses a level joins or
    leaves the filter of its band; a table sorted by Day keeps its order true at each update; the
    snapshots' count does not grow during the session and grows by one a company after the close;
-   with the page hidden for a minute the server makes no quote call. The run also measures what
-   the research could not: how far FMP's quote runs behind the market's clock, how often it
-   changes, and the page's pause at an update in the founder's own browser.
+   with the page hidden for a minute the server makes no quote call; with the page hidden from the
+   middle of the session until after the day's record, the page shown again shows the close and
+   the header has Refresh prices again; the server's log stays small over the session, a price
+   read that answers writing no line. The run also measures what the research could not: how far
+   FMP's quote runs behind the market's clock, how often it changes, and the page's pause at an
+   update in the founder's own browser.
 2. **Data:** a company with a filing that day is refreshed by the hourly check with no press, and
    one with no new statement is not; on a copy whose last full refresh ended on an earlier date,
    one day between full refreshes and a time of day two minutes ahead start a full refresh
@@ -745,7 +748,9 @@ that moved, and its tint stays grey (4.6 point 13). The Settings block saves the
 reader leaves the field or presses Enter, and shows the result of the newest save alone (4.6 point
 16). The agents' tools are unchanged in code, but two of their answers gain the keys the page's
 reads gained: a Screen row carries `edges` and `dayChange`, and a running refresh's progress
-carries `automatic`. And the plan first wrote the rule for the day's record, that no session has
+carries `automatic`; after the final review the Screen's answer carries `pricesAt` too, the time
+of the held prices it laid on its rows (null for a tool, which sends no `live=1`), by which the
+page lays its last price answer on a read that lands after it at older prices. And the plan first wrote the rule for the day's record, that no session has
 opened since the close, as a test against the first open after the tick, which is always later,
 so it would have started a record inside the next session; it was corrected before the build,
 and 4.3 was right. Part 1's acceptance in a regular session with the founder (7, point 1) is

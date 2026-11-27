@@ -1,9 +1,10 @@
 """The Automatic updates block of the Settings page (spec 2026-11-27 automatic refresh, 4.5): the
 form of ``GET /api/schedule``, the switch Automatic updates and the Seconds between price updates,
 each saved as it is made by ``PUT /api/schedule``. ``automatic.js``'s block runs in node
-(``support.page``) on a state the test gives, and the tests read the tree it draws; its writes,
-settings.js's wiring and the page's script order are read from the files, as
-``tests/web/test_agents_page.py`` reads the Agents section's."""
+(``support.page``) on a state the test gives, and the tests read the tree it draws; its writes
+are driven in node too, through ``tests/web/automatic.mjs``, which answers each save as a step
+says, and read from the file; settings.js's wiring and the page's script order are read from the
+files, as ``tests/web/test_agents_page.py`` reads the Agents section's."""
 
 import json
 import re

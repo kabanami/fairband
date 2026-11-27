@@ -764,15 +764,17 @@ def test_the_moat_class_is_fairband_s_own() -> None:
 
 def test_the_value_section_says_which_figures_follow_a_live_price(client: TestClient) -> None:
     """Spec 2026-11-27 automatic refresh, 4.2: in trading hours the page shows prices up to 15
-    minutes behind the market, price ÷ value, its band and the two P/E figures follow them, and
-    every other figure waits for the next refresh. The value section says so in a paragraph of its
-    own after the designation's, and the text the methodology tool reads carries it."""
+    minutes behind the market; the day's change, price ÷ value with its band, and Fairband's P/E
+    and forward P/E follow them, named one by one so no reader takes the Overview's stored P/E
+    for one of them (the final review); every other figure waits for the next refresh. The value
+    section says so in a paragraph of its own after the designation's, and the text the
+    methodology tool reads carries it."""
     html = re.sub(r"\s+", " ", _static_file("methodology.html"))  # lines wrap in the file
     value = _section(html, "value")
     live = (
-        "In trading hours the page shows prices that run up to 15 minutes behind the market. Price"
-        " ÷ value, its band and the two P/E figures follow them. Every other figure waits for the"
-        " next refresh."
+        "In trading hours the page shows prices that run up to 15 minutes behind the market. The"
+        " day's change, price ÷ value with its band, and Fairband's P/E and forward P/E follow"
+        " them. Every other figure waits for the next refresh."
     )
     assert f'<p class="body">{live}</p>' in value
     designation = value.index("A refusal and a Start-up row carry no word.</p>")

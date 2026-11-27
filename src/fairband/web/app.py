@@ -663,7 +663,9 @@ def create_app(
         the server holds, answered at once, a read of FMP started where one is due
         (``LivePrices.ask``); ``interval``, the ``price_seconds`` of ``schedule.json`` as it is
         now; and ``live``, whether live prices run. With none (no ``live``, the switch off, no
-        key, a refused account, or the session long closed) it says so and gives none."""
+        key, a refused account, or the session closed with no prices held from it: once a
+        ``price`` or ``full`` run that ended ``done`` started after their read, the day's record,
+        or once the next session opened, or after a restart) it says so and gives none."""
         interval = read_schedule_file(settings.config_dir).values["price_seconds"]
         held = NOTHING if live is None else live.ask()
         running = live is not None and live.live()

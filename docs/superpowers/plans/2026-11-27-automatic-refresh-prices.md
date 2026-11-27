@@ -1539,10 +1539,15 @@ This needs his word and a regular session. On a copy of his store first, then li
 3. Count the snapshots at the start and at the end of the session: the count does not grow. After
    the close the count grows by one a company, with no press.
 4. Hide the page for a minute: the server's log shows no quote call in that minute.
-5. Measure what the research could not: how far FMP's quote runs behind the market's clock, how
+5. Hide the page from the middle of the session until after the day's record, then show it: the
+   Screen and the company page's head show the close ("close <date>"), and the header has Refresh
+   prices again (the final review's finding I1).
+6. Look at the size of the server's log over the session: a price read that answers writes no
+   line, so it grows by the runs' and the requests' lines alone (the finding I2).
+7. Measure what the research could not: how far FMP's quote runs behind the market's clock, how
    often a quote changes between two reads at 10 and at 5 seconds, and the page's pause at an
    update in his own browser with all rows drawn.
-6. Write the figures into the spec's decision log as the readout, and into the memory note.
+8. Write the figures into the spec's decision log as the readout, and into the memory note.
 
 - [ ] **Step 5: Commit the documents**
 

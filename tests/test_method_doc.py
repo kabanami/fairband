@@ -78,14 +78,14 @@ def test_section_10_counts_the_page_s_answers_and_leaves_the_investor_relations_
 def test_section_10_says_which_figures_follow_a_live_price() -> None:
     """Spec 2026-11-27 automatic refresh, 4.2: between two price refreshes the page shows five
     figures at the newest quote the server holds, computed and not stored, and every other figure
-    as the record holds it. A paragraph right after the Price refresh's bullet says so. No value
-    moves, so the method version stays 1.10."""
+    as the record holds it. A paragraph right after the list of the refresh kinds says so, so it
+    splits no list (the final review). No value moves, so the method version stays 1.10."""
     lines = _section(10).splitlines()
     price = next(i for i, x in enumerate(lines) if x.startswith("- **Price refresh**"))
     revalue = next(i for i, x in enumerate(lines) if x.startswith("- **Revalue**"))
     live = next(i for i, x in enumerate(lines) if x.startswith("**Between two price refreshes**"))
-    assert price < live < revalue
-    assert [x for x in lines[price + 1 : revalue] if x] == [lines[live]]
+    assert price + 1 == revalue < live
+    assert [x for x in lines[revalue + 1 : live] if x] == []
     for words in (
         (
             "**Between two price refreshes** the page shows five figures at the newest quote the"
@@ -2394,11 +2394,15 @@ def test_method_1_10_reads_the_forward_pe_on_the_analysts_eps() -> None:
     html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
     page = " ".join(html.split())
     assert "Method 1.10 (24 Nov 2026" in page and "so the figures stand under 1.10" in page
-    # no example prints a P/E: the one P/E of the page's prose is the value section's sentence on
-    # the live prices (spec 2026-11-27 automatic refresh, 4.2)
+    # no example prints a P/E: the two P/Es of the page's prose are the value section's sentence
+    # on the live prices (spec 2026-11-27 automatic refresh, 4.2), which names both
     article = page[page.index("<article") :]
-    assert "no example prints a P/E" in page and article.count("P/E") == 1
-    assert "Price ÷ value, its band and the two P/E figures follow them." in article
+    assert "no example prints a P/E" in page and article.count("P/E") == 2
+    live = (
+        "The day's change, price ÷ value with its band, and Fairband's P/E and forward P/E follow"
+        " them."
+    )
+    assert live in article
 
 
 def _section_5a() -> str:

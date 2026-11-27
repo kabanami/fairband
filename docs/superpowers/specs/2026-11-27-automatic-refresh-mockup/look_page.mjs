@@ -8,7 +8,8 @@
 
      node look_page.mjs <screenshots folder>
 
-   The server is the branch's on the scratch database, at LOOK_BASE (http://127.0.0.1:8499). Under
+   The server is the branch's on the scratch database, at LOOK_BASE (http://127.0.0.1:8499); the
+   script refuses the live server's port, 8470. Under
    --no-schedule it holds no live price, so the page's GET /api/prices is answered here: every row
    the Screen reads with a price, at its record's price moved a little at each ask, up, down or not
    at all, its day's change against the record's price, and `live: false` when a check asks for
@@ -34,6 +35,11 @@ const NEWEST = fs.readdirSync(BROWSERS).filter((d) => /^chromium-\d+$/.test(d))
 const CHROME = path.join(BROWSERS, NEWEST, 'chrome-linux64/chrome');
 
 const BASE = process.env.LOOK_BASE || 'http://127.0.0.1:8499';
+/* The look writes the Settings block's values: never on the live server. */
+if (new URL(BASE).port === '8470') {
+  console.error('look_page.mjs runs on a scratch server, never on the live one at port 8470');
+  process.exit(2);
+}
 const OUT = process.argv[2];
 if (!OUT) {
   console.error('usage: node look_page.mjs <screenshots folder>');
@@ -252,7 +258,8 @@ function clockOf(iso) {
 /* A price update on the Screen: the price cells tinted in their move's colours with their
    arrows, no other cell, the line counting nothing and naming the prices' time; 1.6 seconds on
    nothing left; no head, cell or row moved as the arrows went. Then Price vs value, the filter
-   by its word, Refresh prices against `live`, and the order of a table sorted by Day. */
+   by its word, Refresh prices against `live`, the rows read again at the records once `live`
+   turns false, and the order of a table sorted by Day. */
 async function screen(scheme, width) {
   const tag = scheme + '-' + width;
   const { page, m, context } = await open(scheme, width);
@@ -411,6 +418,30 @@ async function screen(scheme, width) {
   const off = await buttons();
   check(tag + ': Refresh prices is back with live false, and the line names no prices\' time',
     off.prices === 1 && off.all === 1 && off.line.indexOf('prices ') !== 0, off);
+  /* the rows read again once as live prices turn off: the record's prices, not the last laid */
+  const reread = await page.waitForFunction((closes) => FairbandPage.rows()
+    .every((r) => closes[r.ticker] == null || r.price === closes[r.ticker]), CLOSES,
+  { timeout: 10000 }).then(() => true, () => false);
+  await page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const record = await page.evaluate((closes) => {
+    const keys = Array.from(document.querySelectorAll('#screen thead th'))
+      .map((th) => th.getAttribute('data-key'));
+    const at = keys.indexOf('price');
+    const drawn = Array.from(document.querySelectorAll('#screen tbody tr')).slice(0, 40);
+    const wrong = drawn.map((tr) => {
+      const t = tr.querySelector('.fb-screen__company').textContent;
+      const shown = Number(tr.children[at].textContent.replace(/[^\d.]/g, ''));
+      return closes[t] == null || Math.abs(shown - closes[t]) < 0.006 ? null : t + ' ' + shown;
+    }).filter(Boolean);
+    const live = FairbandPage.rows().filter((r) => closes[r.ticker] != null &&
+      r.price !== closes[r.ticker]).length;
+    return { drawn: drawn.length, wrong: wrong.slice(0, 5), live,
+      refresh: document.querySelectorAll('button[aria-label="Refresh prices"]').length };
+  }, CLOSES);
+  check(tag + ': with live false the Screen shows the record\'s prices and the header has ' +
+    'Refresh prices again', reread && record.drawn > 0 && record.wrong.length === 0 &&
+    record.live === 0 && record.refresh === 1, record);
   await shot(page, tag + '-header-off', { clip: { x: 0, y: 0, width, height: 120 } });
   m.live = true;
   await ask(page);

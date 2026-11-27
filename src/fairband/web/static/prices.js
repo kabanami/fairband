@@ -67,6 +67,7 @@
     return two(date.getHours()) + ':' + two(date.getMinutes());
   }
 
+  /* `n`, an hour or a minute, in two digits, 09 for 9, as the status line's time writes it. */
   function two(n) { return (n < 10 ? '0' : '') + n; }
 
   /* Whether the last answer gave `symbol` a live price: the company page's head writes the
