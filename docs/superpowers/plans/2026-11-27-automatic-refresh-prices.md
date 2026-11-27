@@ -264,8 +264,9 @@ git commit -m "Keep the automatic updates' switch and the price interval in sche
   - `class Calendar` with `__init__(self, closed: frozenset[date] = frozenset(), early: Mapping[date, time] | None = None)`,
     `session_on(self, day: date) -> Session | None`,
     `live_day(self, now: datetime) -> date | None` (the session's day while it is open or closed
-    for less than 20 minutes), `last_close(self, now: datetime) -> datetime`,
-    `next_open(self, now: datetime) -> datetime`
+    for less than 20 minutes), `last_close(self, now: datetime) -> datetime` (the newest close
+    at or before `now`), `next_open(self, now: datetime) -> datetime` (the first open after
+    `now`)
   - `calendar_from(payload: object) -> Calendar`
   - `class Sessions` with `__init__(self, fmp: Fmp | None, clock: Callable[[], datetime])` and
     `calendar(self) -> Calendar`
@@ -800,8 +801,8 @@ git commit -m "Give each Screen row its band edges and its day's change, and ans
 
 **The rules (spec 4.1, 4.3):**
 - `price_record_due`: with `close = calendar.last_close(now)`, true where
-  `now >= close + 30 minutes`, `now < calendar.next_open(now)`, and
-  `not done_since(conn, ("price", "full"), close + 20 minutes)`.
+  `now >= close + 30 minutes`, `now < calendar.next_open(close)` (no session opened since that
+  close), and `not done_since(conn, ("price", "full"), close + 20 minutes)`.
 - A tick starts nothing where: the switch is off; there is no key; a run is alive
   (`worker.status()` is not `None`, or `worker.start` raises `RefreshRunning`); the record is not
   due; the newest `price` run ended `failed` or `interrupted` less than 60 minutes ago; the
