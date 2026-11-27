@@ -99,6 +99,14 @@ The Financials tab's routes, checked live on 2026-11-17 (spec 2026-11-17 financi
 
 The tab also shows the pass-throughs' two segment routes, which the refresh fetches with the
 company page's other calls.
+
+The automatic refresh's calendar, checked on 2026-11-27 (spec 2026-11-27 automatic refresh, 10.1),
+served on every plan:
+
+- ``holidays-by-exchange``: ``exchange``, ``from``, ``to``. A row a day the exchange closes or
+  closes early, each ``exchange``, ``date``, ``name``, ``isClosed`` (true on a day it is closed,
+  null on an early close), ``adjOpenTime`` and ``adjCloseTime`` (``13:00`` on an early close, New
+  York's clock).
 """
 
 from collections.abc import Mapping, Sequence
@@ -309,6 +317,11 @@ class Fmp:
         """The filing report of the fiscal ``year`` and ``period`` (``FY``, ``Q1`` to ``Q4``)."""
         params = {"symbol": to_fmp_symbol(symbol), "year": str(year), "period": period}
         return self._get("financial-reports-json", params)
+
+    def holidays(self, exchange: str, start: date, end: date) -> VendorResponse:
+        """The days from ``start`` to ``end`` on which ``exchange`` is closed or closes early."""
+        params = {"exchange": exchange, "from": start.isoformat(), "to": end.isoformat()}
+        return self._get("holidays-by-exchange", params)
 
     def _get(self, route: str, params: Mapping[str, str]) -> VendorResponse:
         return self._http.get(route, {**params, "apikey": self._api_key})

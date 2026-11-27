@@ -1,0 +1,165 @@
+"""The trading session's calendar (spec 2026-11-27 automatic refresh, 4.2 and 6): the regular
+hours in New York's clock, the holidays and early closes FMP answers, the live window, the last
+close and the next open, and the FMP answer asked once a New York day. The client is a stub and
+the clock one the test moves."""
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from fairband.schedule.session import Calendar, Session, Sessions, calendar_from
+from fairband.vendors.http import VendorError, VendorResponse
+
+
+def at(text: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=UTC)
+
+
+HOLIDAYS = [
+    {
+        "exchange": "NASDAQ",
+        "date": "2026-11-26",
+        "name": "Thanksgiving Day",
+        "isClosed": True,
+        "adjOpenTime": None,
+        "adjCloseTime": None,
+    },
+    {
+        "exchange": "NASDAQ",
+        "date": "2026-11-27",
+        "name": "Thanksgiving (early close)",
+        "isClosed": None,
+        "adjOpenTime": None,
+        "adjCloseTime": "13:00",
+        "isFullyClosed": False,
+    },
+]
+
+NOW = at("2026-11-27T15:00:00")  # 10:00 on 27 Nov in New York
+
+
+class Stub:
+    """The FMP client's one call the calendar makes: it keeps what each call asked and answers
+    ``HOLIDAYS``, or raises ``fail`` where a test sets it."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, date, date]] = []
+        self.fail: VendorError | None = None
+
+    @property
+    def calls(self) -> int:
+        return len(self.asked)
+
+    def holidays(self, exchange: str, start: date, end: date) -> VendorResponse:
+        self.asked.append((exchange, start, end))
+        if self.fail is not None:
+            raise self.fail
+        return VendorResponse(200, HOLIDAYS, "", "holidays-by-exchange", NOW, 1)
+
+
+class Clock:
+    """The server's clock, which a test moves."""
+
+    def __init__(self) -> None:
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture
+def stub() -> Stub:
+    return Stub()
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+def test_a_weekday_session_runs_0930_to_1600_in_new_york() -> None:
+    assert Calendar().session_on(date(2026, 11, 25)) == Session(
+        at("2026-11-25T14:30:00"), at("2026-11-25T21:00:00")
+    )
+
+
+def test_summer_time_moves_the_session_by_an_hour() -> None:
+    assert Calendar().session_on(date(2026, 7, 1)) == Session(
+        at("2026-07-01T13:30:00"), at("2026-07-01T20:00:00")
+    )
+
+
+def test_a_weekend_has_no_session() -> None:
+    assert Calendar().session_on(date(2026, 11, 28)) is None
+
+
+def test_fmp_s_answer_closes_a_holiday_and_ends_a_day_early() -> None:
+    calendar = calendar_from(HOLIDAYS)
+    assert calendar.session_on(date(2026, 11, 26)) is None
+    assert calendar.session_on(date(2026, 11, 27)).closes == at("2026-11-27T18:00:00")
+
+
+def test_an_answer_of_another_shape_gives_the_plain_calendar() -> None:
+    assert calendar_from({"Error Message": "x"}).session_on(date(2026, 11, 26)) is not None
+
+
+def test_live_reads_run_from_the_open_to_twenty_minutes_after_the_close() -> None:
+    calendar = Calendar()
+    assert calendar.live_day(at("2026-11-25T14:29:59")) is None
+    assert calendar.live_day(at("2026-11-25T14:30:00")) == date(2026, 11, 25)
+    assert calendar.live_day(at("2026-11-25T21:19:59")) == date(2026, 11, 25)
+    assert calendar.live_day(at("2026-11-25T21:20:00")) is None
+
+
+def test_the_last_close_and_the_next_open_skip_closed_days() -> None:
+    calendar = calendar_from(HOLIDAYS)
+    saturday = at("2026-11-28T12:00:00")
+    assert calendar.last_close(saturday) == at("2026-11-27T18:00:00")
+    assert calendar.next_open(saturday) == at("2026-11-30T14:30:00")
+    assert calendar.last_close(at("2026-11-27T15:00:00")) == at("2026-11-25T21:00:00")
+
+
+def test_a_close_is_its_own_last_close_and_the_next_open_comes_after_it() -> None:
+    """The scheduler asks ``next_open`` of a close to learn whether a session opened since."""
+    calendar = calendar_from(HOLIDAYS)
+    close = at("2026-11-25T21:00:00")
+    assert calendar.last_close(close) == close
+    assert calendar.next_open(close) == at("2026-11-27T14:30:00")
+
+
+def test_the_holidays_are_asked_once_a_new_york_day(stub: Stub, clock: Clock) -> None:
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    sessions.calendar()
+    sessions.calendar()
+    assert stub.calls == 1
+    clock.now = at("2026-11-28T06:00:00")  # the next New York day
+    sessions.calendar()
+    assert stub.calls == 2
+
+
+def test_the_holidays_are_asked_of_nasdaq_from_the_new_york_day_to_fourteen_days_on(
+    stub: Stub, clock: Clock
+) -> None:
+    clock.now = at("2026-11-28T03:00:00")  # 22:00 on 27 Nov in New York
+    calendar = Sessions(stub, clock).calendar()  # type: ignore[arg-type]
+    assert stub.asked == [("NASDAQ", date(2026, 11, 27), date(2026, 12, 11))]
+    assert calendar.session_on(date(2026, 11, 26)) is None
+
+
+def test_a_failed_call_gives_the_plain_calendar_and_is_asked_again_an_hour_later(
+    stub: Stub, clock: Clock
+) -> None:
+    stub.fail = VendorError("down", 503, True)
+    sessions = Sessions(stub, clock)  # type: ignore[arg-type]
+    assert sessions.calendar().session_on(date(2026, 11, 26)) is not None
+    sessions.calendar()
+    assert stub.calls == 1
+    clock.now += timedelta(minutes=60)
+    sessions.calendar()
+    assert stub.calls == 2
+
+
+def test_no_client_gives_the_plain_calendar() -> None:
+    assert (
+        Sessions(None, lambda: at("2026-11-27T12:00:00")).calendar().session_on(date(2026, 11, 26))
+    )

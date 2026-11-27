@@ -222,6 +222,12 @@ ROUTES = [
         {"symbol": "BRK-B", "limit": "4"},
     ),
     _route("shares-float", lambda f: f.shares_float("BRK.B"), "shares-float", {"symbol": "BRK-B"}),
+    _route(
+        "holidays",
+        lambda f: f.holidays("NASDAQ", date(2026, 11, 27), date(2026, 12, 11)),
+        "holidays-by-exchange",
+        {"exchange": "NASDAQ", "from": "2026-11-27", "to": "2026-12-11"},
+    ),
 ]
 
 
