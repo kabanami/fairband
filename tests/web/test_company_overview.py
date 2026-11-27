@@ -654,10 +654,12 @@ def test_the_statistics_groups_rows_and_figures() -> None:
 
 def test_the_forward_pe_is_the_screen_s_after_the_pe() -> None:
     """The founder, 2026-11-26: Valuation gives the forward P/E in its second row, after the P/E.
-    FMP's stored answers hold none, so the figure is the company's detail's, the multiple of its
-    result that the screen's Forward P/E column and the drawer show: the price over the
-    analysts' EPS of the next twelve months. To one decimal with an x, as the group's multiples
-    are; the dash for a company whose result holds none, and where no detail is given."""
+    FMP's stored answers hold none, so the figure is Fairband's own, the multiple the screen's
+    Forward P/E column and the drawer show: the price over the analysts' EPS of the next twelve
+    months, the detail's here, where the page holds no row (the row's:
+    test_the_forward_pe_is_the_row_s_where_the_page_holds_it). To one decimal with an x, as the
+    group's multiples are; the dash for a company whose result holds none, and where no detail is
+    given."""
 
     def forward(detail: dict[str, Any] | None) -> str:
         args = [answers.OVERVIEW] if detail is None else [answers.OVERVIEW, detail]
@@ -677,7 +679,29 @@ def test_the_forward_pe_is_the_screen_s_after_the_pe() -> None:
     assert forward(None) == "—"
     script = _static_file("company_overview.js")
     assert "statistics(answer, detail))," in script
-    assert "['Forward P/E', C.multiple(multiples.pe_forward)]," in script
+    assert "['Forward P/E', C.multiple(row ? row.peForward : multiples.pe_forward)]," in script
+    assert "var row = P.shown(result.symbol);" in script
+
+
+def test_the_forward_pe_is_the_row_s_where_the_page_holds_it() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.2 "One company in full": the forward P/E is
+    Fairband's own multiple, so where the page holds the company's row it is the row's, moved
+    with the live price between two price refreshes, as the drawer and the screen's column show
+    it; with no row held for the company, the detail's. The P/E beside it is the vendor's, stored
+    under the block's own data date, and stays as stored."""
+    detail = answers.detail()
+    detail["result"]["intermediates"]["multiples"] = {"pe_reported": 24.0, "pe_forward": 12.0}
+    row = {"ticker": answers.SYMBOL, "price": 196.5, "peForward": 12.9, "watchlists": []}
+
+    def valuation(rows: list[dict[str, Any]] | None) -> dict[str, str]:
+        tree = node("companyPage.statistics", [answers.OVERVIEW, detail], *SCRIPTS, rows=rows)
+        [found] = _lists(_groups(tree)["Valuation"])
+        return dict(found)
+
+    held, none, other = valuation([row]), valuation(None), valuation([row | {"ticker": "MSCO"}])
+    assert held["Forward P/E"] == "12.9x"
+    assert none["Forward P/E"] == other["Forward P/E"] == "12.0x"
+    assert held["P/E"] == none["P/E"] == _page("multiple", STATISTICS["valuation"]["pe"])
 
 
 def test_the_growth_group_without_a_fiscal_year() -> None:

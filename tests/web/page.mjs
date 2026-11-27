@@ -4,7 +4,10 @@
 // it loads: the screen's mount and the watchlist popup's, the listeners, no storage, a root that
 // draws nothing and a fetch that never answers, so the screen and the lists never arrive. The
 // helper is named as window.FairbandPage names it, by a dotted path for one a later script
-// hangs on it ("reportCharts.roicPoints"); its arguments are a JSON list on stdin; its result is
+// hangs on it ("reportCharts.roicPoints"); its arguments are a JSON list on stdin, or an object
+// {"args", "rows"}, where the screen's first read lands with `rows` before the helper runs, so
+// the page holds the company's row (FairbandPage.shown; spec 2026-11-27 automatic refresh, 4.2
+// "One company in full"; tests/web/test_company_overview.py); its result is
 // JSON on stdout. Scripts named after the helper are loaded after app.js, as the page loads them
 // (charts.js; tests/web/test_report_charts.py; report_parts.js and its Appendix A's overrides,
 // "reportAppendix.overrides"; tests/web/test_report_reader.py; the Research tab's scripts and
@@ -39,7 +42,8 @@
 import { readFileSync } from 'node:fs';
 
 const [bundle, app] = [process.argv[2], process.argv[3]].map((path) => readFileSync(path, 'utf8'));
-const args = JSON.parse(readFileSync(0, 'utf8'));
+const given = JSON.parse(readFileSync(0, 'utf8'));
+const { args, rows } = Array.isArray(given) ? { args: given, rows: null } : given;
 
 const React = {
   Fragment: Symbol('Fragment'),
@@ -64,7 +68,10 @@ const document = {
   getElementById() { return {}; },
   addEventListener() {},
 };
-const fetch = () => new Promise(() => {});
+// Every read stays out, but the screen's where `rows` are given: it lands with them.
+const fetch = (url) => (rows && url.startsWith('/api/screen?')
+  ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ rows }) })
+  : new Promise(() => {}));
 const window = { React, ReactDOM, document, fetch, addEventListener() {} };
 
 new Function('window', 'React', bundle)(window, React);
@@ -101,6 +108,8 @@ function revived(value) {
   return Object.fromEntries(keys.map((key) => [key, revived(value[key])]));
 }
 
+// The screen's read, where it lands, is in before the helper runs.
+if (rows) await new Promise((done) => setTimeout(done, 0));
 const name = process.argv[4];
 const component = name.startsWith('Fairband.');
 const helper = component ? name.split('.').reduce((held, key) => held[key], window) : page(name);

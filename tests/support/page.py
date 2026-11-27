@@ -19,14 +19,18 @@ STATIC = Path(str(resources.files("fairband.web").joinpath("static")))
 BUNDLE = STATIC / "design-system" / "components" / "bundle.js"
 
 
-def node(helper: str, args: list[Any], *scripts: Path) -> Any:
+def node(
+    helper: str, args: list[Any], *scripts: Path, rows: list[dict[str, Any]] | None = None
+) -> Any:
     """What ``helper``, as the harness names it, returns on ``args``, through JSON; ``scripts``
-    load after app.js, as the page loads them."""
+    load after app.js, as the page loads them. With ``rows``, the screen's first read lands with
+    them before the helper runs, so the page holds them (``FairbandPage.shown``)."""
     assert NODE is not None
+    given: Any = args if rows is None else {"args": args, "rows": rows}
     done = subprocess.run(
         [NODE, str(HARNESS), str(BUNDLE), str(STATIC / "app.js"), helper]
         + [str(script) for script in scripts],
-        input=json.dumps(args),
+        input=json.dumps(given),
         capture_output=True,
         text=True,
         encoding="utf-8",

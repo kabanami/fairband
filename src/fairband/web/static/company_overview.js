@@ -20,8 +20,9 @@
 
   /* The Overview (8): the grid's two columns, which end on one line (8.7). At the left Company on
      the answer's company, keyed on the company so each company's brief opens closed, Fairband
-     value on the company's detail and Key statistics on the answer, with the detail's forward
-     P/E, which grows to the row where the right column is the taller. At the right first Price,
+     value on the company's detail and Key statistics on the answer, with Fairband's forward P/E,
+     the company's row's or the detail's (statistics), which grows to the row where the right
+     column is the taller. At the right first Price,
      company_chart.js's chart
      (FairbandPage.companyChart, loaded after this script and read as the tab draws) on the
      answer's prices, keyed on the company so each company's chart opens at 1Y with no day picked;
@@ -148,13 +149,18 @@
      the newest fiscal year's named by its year, and Dividends. In three columns a stack each; in
      two (index.html) the third stack's groups go under the first two, Growth beside the yearly
      rates a share and Dividends under Growth. Valuation's second row is the forward P/E (the
-     founder, 2026-11-26), which FMP's stored answers do not hold: the multiple of the result of
-     `detail`, the company's detail, that the screen's Forward P/E column and the drawer show,
-     the price over the analysts' EPS of the next twelve months; the dash without one. */
+     founder, 2026-11-26), which FMP's stored answers do not hold: Fairband's own multiple, the
+     price over the analysts' EPS of the next twelve months, the figure the screen's Forward P/E
+     column and the drawer show: the company's row's where the page holds it
+     (FairbandPage.shown), moved with the live price between two price refreshes, else the
+     multiple of the result of `detail`, the company's detail (spec 2026-11-27 automatic
+     refresh, 4.2 "One company in full"); the dash without one. The P/E before it is the vendor's,
+     stored under the block's data date, and stays as stored. */
   function statistics(answer, detail) {
     var s = answer.statistics;
     var result = (detail && detail.result) || {};
     var multiples = (result.intermediates || {}).multiples || {};
+    var row = P.shown(result.symbol);
     var size = s.size;
     var m = s.margins;
     var r = s.returns;
@@ -190,7 +196,7 @@
     var second = [
       C.group('Valuation', [
         ['P/E', C.multiple(v.pe)],
-        ['Forward P/E', C.multiple(multiples.pe_forward)],
+        ['Forward P/E', C.multiple(row ? row.peForward : multiples.pe_forward)],
         ['PEG', C.decimal(v.peg, 2)],
         ['P/B', C.multiple(v.pb)],
         ['P/S', C.multiple(v.ps)],
