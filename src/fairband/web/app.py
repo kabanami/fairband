@@ -12,8 +12,10 @@ history read (``history_api``), the vendor pass-through route (``vendor_api``), 
 deciles the Methodology page cites (spec 2026-11-04 7.4). The
 Agents section's settings routes (``launch_api``) read and write ``launch.json`` in the config
 folder, not the ``settings`` table; its launch routes (``launch_api``) store a launch, open its
-window and take its launcher's reports. The company detail carries the agents' records that the
-drawer and the company page read (``research_api.agent_records``).
+window and take its launcher's reports. The Automatic updates block's routes (``schedule_api``)
+read and write ``schedule.json`` in the config folder, not the ``settings`` table either. The
+company detail carries the agents' records that the drawer and the company page read
+(``research_api.agent_records``).
 
 ``create_app`` builds it over a connection factory: each API request opens its own connection
 and closes it before it answers. The static files are the package's ``web/static`` directory:
@@ -184,6 +186,7 @@ from fairband.web.rows import (
     sort_rows,
     statistics_rows,
 )
+from fairband.web.schedule_api import add_schedule_routes
 from fairband.web.sensitivity_api import add_sensitivity_routes
 from fairband.web.settings_api import add_settings_routes, effective
 from fairband.web.vendor_api import add_vendor_routes
@@ -581,6 +584,7 @@ def create_app(
     add_filing_routes(app, passthrough, clock)
     add_logo_routes(app, conn_factory, logos)
     add_launch_settings_routes(app, settings.config_dir, opener)
+    add_schedule_routes(app, settings.config_dir)
     add_launch_routes(app, conn_factory, settings.config_dir, opener, port, clock)
     return app
 
