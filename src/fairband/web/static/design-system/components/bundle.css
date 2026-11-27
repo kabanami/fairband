@@ -1158,6 +1158,11 @@ td.fb-changed.fb-down { animation: fb-changed-down 1.2s ease-out; }
 .fb-day--up { color: var(--move-up); }
 .fb-day--down { color: var(--move-down); }
 .fb-day--flat { color: var(--ink-muted); }
+/* fairband: the screen's header cells lie over a row's arrow (spec 2026-11-27 automatic refresh,
+   4.6 point 3; the look in a browser of its Task 10): the arrow fades by its opacity, which lays it
+   among the positioned boxes, painted in the page's order after the header's sticky cells, so a
+   row scrolled under the header showed its arrow over the column's name. Under the bar (5). */
+.fb-screen .fb-table thead th { z-index: 1; }
 /* fairband: the run bar's fill eases to each new count, in the status line and in the refresh
    layer's panel, and under the system's reduced-motion setting does not, since it moves (spec
    2026-11-23 refresh experience, 4.1 and 4.8). */

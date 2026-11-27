@@ -300,6 +300,22 @@ def test_the_arrow_takes_no_room_beside_the_price() -> None:
     }
 
 
+def test_the_screen_s_header_lies_over_a_row_s_arrow() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 3, and the look in a browser of its Task 10: an
+    arrow fades by its opacity, which lays it among the positioned boxes, painted in the page's
+    order, after the header's sticky cells, so the arrow of a row scrolled under the header showed
+    over the column's name at each price update. The screen's header cells take z-index 1: over
+    the rows, under the bar (5) and so under its menus."""
+    css = _component_file("bundle.css")
+    rule = ".fb-screen .fb-table thead th { z-index: 1; }"
+    assert rule in css
+    patch = css[: css.index(rule)]
+    patch = " ".join(patch[patch.rindex("/* fairband:") :].split())
+    assert "spec 2026-11-27 automatic refresh, 4.6 point 3" in patch
+    bar = css[css.index(".fb-screen__bar {") :]
+    assert "z-index: 5;" in bar[: bar.index("}")]
+
+
 def test_no_rule_of_the_bundle_selects_the_methodology_page_s_class() -> None:
     """The Methodology page marks a setting that differs from its default with a class of its own,
     ``is-changed``, in accent (methodology.js, index.html). The tint's class is ``fb-changed``, so
