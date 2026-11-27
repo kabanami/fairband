@@ -1582,10 +1582,15 @@
   // `changed` names the column's figure, the tint that fades as a run ends (spec 2026-11-23
   // refresh experience, 4.2): the Fair band's for either end, `fairLow` or `fairHigh`, every other
   // column's for its own key. A row with no `changed` draws its cells as they are.
+  // fairband: Price vs value's for its number, `priceToValue`, or its word, `designation`, as the
+  // Fair band's reads both its ends: the cell shows the ratio now, its word in the hover (spec
+  // 2026-11-27 automatic refresh, 4.6 points 3 and 5; the refresh experience design, 4.2).
   function tinted(cell, r, key) {
     var changed = r.changed;
     if (!changed || !cell || cell.type !== 'td') return cell;
-    if (!(key === 'band' ? changed.fairLow || changed.fairHigh : changed[key])) return cell;
+    var marked = key === 'band' ? changed.fairLow || changed.fairHigh
+      : key === 'designation' ? changed.priceToValue || changed.designation : changed[key];
+    if (!marked) return cell;
     return React.cloneElement(cell, { className: cx(cell.props.className, 'fb-changed') });
   }
 

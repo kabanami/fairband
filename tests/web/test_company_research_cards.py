@@ -36,7 +36,7 @@ SCRIPTS = (
     STATIC / "company_research_records.js",
 )
 DRIVER = Path(__file__).parent / "research.mjs"
-METER = ("low", "high", "price", "fairValue", "buyLevel", "trimLevel", "designation", "gap")
+METER = ("low", "high", "price", "fairValue", "buyLevel", "trimLevel", "gap")
 SMALL = 120
 GROUPS = ["growth", "cash_flow", "solvency", "returns", "capital_allocation", "quality"]
 TABLES = answers.COMPANY + "/financial-tables"
@@ -142,9 +142,10 @@ def test_a_card_s_name_reads_as_the_label_and_a_level_takes_its_zone_s_colour() 
 def test_the_value_card() -> None:
     """The report's call: its head on the data of the snapshot, priced that day; the value a
     share by formatMoney and its kind; the design system's meter on the value, its four levels,
-    the snapshot's price, the read's word and the gap in the page's words, with no scale and
-    under no hero; the three levels in words; the caption's two sentences, today's figures from
-    the company's detail."""
+    the snapshot's price and the gap in the page's words, and no word, the chip having left the
+    meter's head (spec 2026-11-27 automatic refresh, 4.6 point 6), with no scale and under no
+    hero; the three levels in words; the caption's two sentences, today's figures from the
+    company's detail."""
     tree = _research("valueCard", MECHANICAL, page_answers.detail())
     head = _one(tree, "app-research__head")
     assert [text(e) for e in head["props"]["children"]] == [
@@ -161,9 +162,9 @@ def test_the_value_card() -> None:
         "fairValue": 186.0,
         "buyLevel": 148.8,
         "trimLevel": 279.0,
-        "designation": "well-above",
         "gap": "1.90 × the mechanical value",
     }
+    assert "designation" not in meter
     assert (meter["showScale"], meter["hero"]) == (False, False)
     assert [text(e) for e in classed(tree, "app-research__level")] == [
         "buy below $148.80",
@@ -195,7 +196,8 @@ def test_a_reviewed_value_names_the_mechanical_one() -> None:
     assert text(_one(tree, "app-research__kind")) == "reviewed"
     [meter] = _meter(tree)
     assert meter["gap"] == "0.97 × the reviewed value"
-    assert (meter["fairValue"], meter["price"], meter["designation"]) == (182.0, 176.8, "near")
+    assert (meter["fairValue"], meter["price"]) == (182.0, 176.8)
+    assert "designation" not in meter
     assert text(_one(tree, "app-research__foot")) == (
         "Valid until 12 Feb 2027. Today the mechanical value is $196.50 and the price $182.40. "
         "The mechanical value was $451.42."

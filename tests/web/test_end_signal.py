@@ -140,7 +140,11 @@ def test_without_held_rows_nothing_is_marked() -> None:
         ({"price": True, "designation": True}, ["price", "designation"]),
         ({"fairLow": True}, ["band"]),
         ({"fairHigh": True, "phase": True}, ["phase", "band"]),
-        ({"mechanical": True, "reviewed": True, "priceToValue": True}, ["mechanical", "reviewed"]),
+        (
+            {"mechanical": True, "reviewed": True, "priceToValue": True},
+            ["mechanical", "reviewed", "designation"],
+        ),
+        ({"priceToValue": True}, ["designation"]),
         (None, []),
     ],
 )
@@ -148,7 +152,8 @@ def test_the_table_tints_only_the_changed_cells(
     changed: dict[str, bool] | None, tinted: list[str]
 ) -> None:
     """A changed figure's cell takes ``fb-changed`` beside its own classes; the Fair band's cell
-    reads the band's two ends; price ÷ value has no cell of its own."""
+    reads the band's two ends, and Price vs value's its number or its word, since it shows price ÷
+    value with the word in its hover (spec 2026-11-27 automatic refresh, 4.6 points 3 and 5)."""
     marked = row("MGCO") | ({"changed": changed} if changed else {})
     assert _tinted(marked) == tinted
     price = _cells(marked)["price"]["props"]["className"].split()

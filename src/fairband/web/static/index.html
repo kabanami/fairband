@@ -754,7 +754,12 @@
   }
   .app-company__quote { display: flex; align-items: baseline; gap: var(--space-3); }
   .app-company__quote p { margin: 0; }
-  .app-company__change { color: var(--ink-muted); }
+  /* The day's change from the stored quote, in the text's own colour; a live one takes the Day
+     column's colours, fb-day--up, fb-day--down or fb-day--flat, which this rule leaves to the
+     design system (spec 2026-11-27 automatic refresh, 4.6 point 13). */
+  .app-company__change:not(.fb-day--up):not(.fb-day--down):not(.fb-day--flat) {
+    color: var(--ink-muted);
+  }
   .app-company__at { color: var(--ink-faint); }
   .app-company__actions {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;

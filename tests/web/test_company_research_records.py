@@ -357,6 +357,22 @@ def test_each_panel_s_rows() -> None:
     _clean(_drawn(_records()))
 
 
+def test_a_review_s_word_is_the_plain_word() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 6: the Reviews table's cell of kind
+    ``designation`` draws the band's word as plain text, with no chip; a refusal keeps its own
+    sentence."""
+    drawn = _drawn(_records())
+    panel = classed(drawn, "app-research__panel")[REVIEWS]
+    rows = classed(panel, "app-research__review")
+    words = [[e for e in elements(row) if e.get("type") == "td"][4] for row in rows]
+    assert [(cell["props"]["className"], cell["props"]["children"]) for cell in words] == [
+        ("body", ["Near"]),
+        ("body", ["Near"]),
+        ("body app-refusal", ["The runway return leaves no value above zero."]),
+    ]
+    assert classed(drawn, "fb-designation") == []
+
+
 def test_none_on_file() -> None:
     """A company with no record of a kind: its panel's count is 0 and it draws "None on file." in
     its table's place, at half the view's width; a kind with records keeps its table."""

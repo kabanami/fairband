@@ -13,9 +13,13 @@
    notice alone, not the last refresh's line or Details ▾ (the company page's design, the decision
    log of 2026-11-17). The page asks /api/refresh/current as it loads, hidden or not, then every 30
    seconds while no refresh runs and every 2 seconds while one does, never while the page is hidden
-   (spec 2026-11-23 refresh experience, 4.3). While a refresh runs, one Cancel stands where the
-   Refresh buttons were and the stamp is gone; under a run of the whole screen the tables keep
-   their old figures at ink-faint, and under a run of named companies nothing fades (4.1). A run of
+   (spec 2026-11-23 refresh experience, 4.3). While live prices run (prices.js), Refresh prices
+   leaves the header and the last refresh's line begins with the time the prices were read (spec
+   2026-11-27 automatic refresh, 4.6 points 2 and 12). While a refresh runs, one Cancel stands
+   where the Refresh buttons were and the stamp is gone; under a run of the whole screen the
+   tables keep their old figures at ink-faint (4.1), but under one the scheduler started (spec
+   2026-11-27 automatic refresh, 4.6 point 1) and under a run of named companies nothing fades
+   (4.1). A run of
    the whole screen this page started, the reader's own press, also locks the page under the
    refresh layer, its run bar and Cancel in a panel over a dark scrim: nothing under it answers, a
    change of the address is put back and Escape does nothing, until the run ends or, on a long run,
@@ -58,6 +62,9 @@
   var LONG_KINDS = ['full', 'revalue'];
   /* Where the browser tab keeps the id of the run this page started (keepMine). */
   var MINE_KEY = 'fairband.refresh.mine';
+  /* The hover of the prices' time in the status line (pricesAt; spec 2026-11-27 automatic
+     refresh, 4.6 point 12), which the company page's head gives its own (company.js). */
+  var BEHIND = 'Quotes run up to 15 minutes behind the market.';
   var BY = { sector: 'Sector', industry: 'Industry', phase: 'Phase', cap: 'Cap band' };
   var RECOMPUTING = 'is-recomputing';
   var UNCLASSIFIED = 'unclassified'; /* the calibration's name for a company without a phase */
@@ -356,12 +363,14 @@
   /* ----------------------------------------------------------- the statistics */
 
   /* The Statistics view's groups by the grouping chosen (spec 2026-11-23 refresh experience,
-     4.5); only the newest read lands. */
+     4.5), read at the live prices where the server holds them (live=1), so the medians and the
+     shares are the Screen's (spec 2026-11-27 automatic refresh, 4.2); only the newest read
+     lands. */
   function loadGroups() {
     var request = ++latestGroups;
     state.groupsLoading = true;
     render();
-    P.getJson('/api/statistics?by=' + encodeURIComponent(state.by))
+    P.getJson('/api/statistics?by=' + encodeURIComponent(state.by) + '&live=1')
       .then(function (body) {
         if (request !== latestGroups) return;
         state.groups = body;
@@ -570,6 +579,19 @@
     return line.concat(changed(last));
   }
 
+  /* The time the server last read the live prices, in the reader's local time, in a span whose
+     hover says the quotes run behind, then · : `prices 14:32 · `, which begins the last run's
+     line while live prices are shown (spec 2026-11-27 automatic refresh, 4.6 point 12); one time
+     for the page and no vendor's name (the brand book). Nothing before prices.js has loaded,
+     with no live prices or before the server has read any. */
+  function pricesAt() {
+    var prices = P.prices;
+    if (!prices || !prices.live() || prices.at() == null) return [];
+    return [h('span', {
+      key: 'prices', title: BEHIND
+    }, 'prices ' + prices.clock(new Date(prices.at()))), ' · '];
+  }
+
   /* The count of what the run `last` changed, · and its words in a span, where the page counted
      it for that run; else nothing. The span takes the tint's class, fb-changed, only while the
      count is fresh, so the tint plays once, as the rows land, and not again when the line is
@@ -666,8 +688,9 @@
        view's: its examples are figures as of a named date, not the running refresh's. The
        Research tab's appendixes keep theirs (index.html): they are the records of the snapshot
        the report rests on. A run of named companies fades nothing (spec 2026-11-23 refresh
-       experience, 4.1). */
-    var faded = alive && whole(state.running);
+       experience, 4.1), nor a run the scheduler started, whose progress says so (`automatic`):
+       under it the tables keep their ink (spec 2026-11-27 automatic refresh, 4.6 point 1). */
+    var faded = alive && whole(state.running) && !state.running.automatic;
     VIEWS.forEach(function (id) {
       if (id !== 'methodology') panels[id].classList.toggle(RECOMPUTING, faded);
     });
@@ -701,12 +724,13 @@
        neither, and so does the line of a run that did not end done: the stamp is that run's
        finish too, and would read as a fresh run over figures it did not renew. The status region
        stays, empty, so a run that starts is announced from a region the page already had. A bar
-       that draws nothing takes no room. */
+       that draws nothing takes no room. The last run's line begins with the prices' time while
+       live prices are shown (pricesAt), but on the company page, whose head has its own. */
     var one = state.tab === 'company';
     var quiet = one && !(state.last && state.last.status !== 'done');
     var run = alive ? runProps(state.running) : null;
     var status = run ? [run.total > 0 ? h(F.RunProgress, runProps(state.running)) : run.stage]
-      : quiet ? [] : lastLine(state.last);
+      : quiet ? [] : (one ? [] : pricesAt()).concat(lastLine(state.last));
     var c = !run && !one && state.last ? state.last.calibration : null;
     var details = c && c.phases ? detailsMenu(c) : null;
     var notice = state.notice;
@@ -846,14 +870,18 @@
   }
 
   /* The refresh controls in the header, small: the two refreshes while no run is alive, else one
-     Cancel in their place, disabled once a cancel was asked until the run ends. */
+     Cancel in their place, disabled once a cancel was asked until the run ends. Refresh prices
+     leaves the header while live prices run, and stands wherever none run, before prices.js has
+     loaded or answered too; Refresh all stays, wanted after a change of a universe setting (spec
+     2026-11-27 automatic refresh, 4.6 point 2). */
   function actions(alive) {
+    var live = !!P.prices && P.prices.live();
     var buttons = alive ? [
       h(F.Button, {
         key: 'cancel', variant: 'quiet', size: 'sm', disabled: state.cancelAsked, onClick: cancel
       }, 'Cancel')
     ] : [
-      h(F.Button, {
+      live ? null : h(F.Button, {
         key: 'price', size: 'sm', 'aria-label': 'Refresh prices',
         onClick: function () { start('price'); }
       }, label('Refresh prices', 'Prices')),
@@ -951,7 +979,9 @@
      where it is a run of the whole screen, and with none, after a 409, the run is followed with no
      lock (4.1); countInbox(items) hands the header the Inbox view's own read, which goes to
      messages.js as the header's own reads do, so its count of the unread messages follows; the
-     Inbox view sets onInbox(items), which each of the header's own reads calls;
+     Inbox view sets onInbox(items), which each of the header's own reads calls; onPrices(),
+     which prices.js calls after each answer of the live prices, the header and the status line
+     drawn again (spec 2026-11-27 automatic refresh, 4.6 points 2 and 12);
      onChanged({ prices, values }), which the screen's reload calls as the rows a run's end read
      land, marked, keeps their count for the status line where the run followed was a run of the
      whole screen that ended done, fresh for MARK_MS, as the rows' marks are, then drawn once more
@@ -969,6 +999,10 @@
     poll();
   };
   P.countInbox = inboxRead;
+  /* Each answer of the live prices (prices.js) draws the header and the status line again: the
+     prices' time and Refresh prices follow it (spec 2026-11-27 automatic refresh, 4.6 points 2
+     and 12). */
+  P.onPrices = render;
   P.onChanged = function (counts) {
     var ended = state.ended;
     if (!ended || ended.status !== 'done') return;

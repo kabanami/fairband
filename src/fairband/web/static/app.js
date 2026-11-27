@@ -285,7 +285,9 @@
      (the company page's design, 12); SCREEN_NOTE, the note on a mechanical value, which the
      table hands ScreenTable, and OPEN_NOTE, the open company's (spec 2026-11-19 7.5);
      researchHref, the address of a report, on the company page's Research tab (the Research tab's
-     design, 7.1); the loaded rows (null until they load), reloadDetail, which reads the drawer's
+     design, 7.1); the loaded rows (null until they load), shown, the row the page holds for a
+     company, or null, whose live figures the company page's head shows (spec 2026-11-27
+     automatic refresh, 4.2 "One company in full"), reloadDetail, which reads the drawer's
      company again after another view's write about it (the Inbox view's decline, spec 2026-11-06
      Tier 2, 18.5), and reloadDrawer, which reads whichever company the drawer shows again when a
      run ends; onList, which turns the one table to the watchlist page's list as that view shows and
@@ -345,7 +347,7 @@
     watch: watch, closePopups: closePopups,
     companyHref: companyHref, researchHref: researchHref,
     SCREEN_NOTE: SCREEN_NOTE, OPEN_NOTE: OPEN_NOTE,
-    rows: function () { return state.rows; },
+    rows: function () { return state.rows; }, shown: shownRow,
     reloadDetail: reloadDetail, reloadDrawer: reloadDrawer,
     meter: meter, gapText: gapText, levelRows: levelRows, bandBasis: bandBasis,
     heldOf: heldOf, heldLine: heldLine, heldPart: heldPart,
@@ -1370,21 +1372,24 @@
   }
 
   /* The drawer's figures under its chart (the founder, 2026-11-26), two groups in the company
-     page's words. Valuation: P/E and Forward P/E, the multiples of the company's result, the
-     figures the screen's columns of those names show (multipleText). Trading: the rows of the
+     page's words. Valuation: P/E and Forward P/E, the figures the screen's columns of those names
+     show (multipleText): the company's row's where the page holds it, live between two price
+     refreshes (shownRow; spec 2026-11-27 automatic refresh, 4.2 "One company in full"), else the
+     multiples of the detail's result. Trading: the rows of the
      company page's Price facts on `answer`, the company page's Overview answer, from the page's
      own function (company_overview.js, tradingRows), so the two views show the same rows; and
      under them the day of the answer's data, in the company page's words. The multiples are the
-     detail's, so Valuation draws without the answer; the Trading rows and the day wait for it.
-     Vendor reference data, shown plain: no chip, no cite and no vendor's name. */
+     detail's or the row's, so Valuation draws without the answer; the Trading rows and the day
+     wait for it. Vendor reference data, shown plain: no chip, no cite and no vendor's name. */
   function facts(body, answer) {
     var multiples = (body.result.intermediates || {}).multiples || {};
+    var row = shownRow(body.result.symbol);
     var trading = answer && answer.trading
       ? window.FairbandPage.companyPage.tradingRows(answer.trading) : null;
     return h('section', { key: 'facts', className: 'app-drawer__facts' },
       factGroup('Valuation', [
-        ['P/E', multipleText(multiples.pe_reported)],
-        ['Forward P/E', multipleText(multiples.pe_forward)]
+        ['P/E', multipleText(row ? row.peReported : multiples.pe_reported)],
+        ['Forward P/E', multipleText(row ? row.peForward : multiples.pe_forward)]
       ]),
       trading ? factGroup('Trading', trading) : null,
       trading && answer.dataDate ? h('p', { className: 'caption app-muted app-drawer__asof' },
@@ -1412,35 +1417,37 @@
   }
 
   /* The meter of a company's detail (spec 2026-11-06 Tier 2, 18.2 and 18.4), as the drawer and
-     the company page's Overview draw it. The head beside the price says the word and price ÷
-     value over the value's name in one form, "0.82 × the reviewed value", and the caption only
-     what the head does not (18.2 item 2, plan 4): a valued row whose review on the latest
-     snapshot has a value, the review's band, its word and ratio at today's price over the
-     reviewed value, its caption the mechanical value in words, as the row's band and levels
-     follow the reviewed value (plan 3); else a valued row's mechanical band against the price,
-     its word and ratio over the mechanical value; a refused row whose review on the latest
-     snapshot has a value, the review's band, the reviewed marker on the value itself, its word
-     and ratio at today's price over the reviewed value, the bundle's caption "reviewed" and the
-     value (the ruling of 2026-11-08); else a refused row whose secondary valuation counts on the
-     latest snapshot, the secondary's band, its word and ratio at today's price over the
-     secondary valuation (the ruling of 2026-11-07); else none. The scale is off: the drawer and
-     the Overview name the levels under it. `hero` false sets the meter's price in figure, under
-     the company page's one headline figure, the price in its head; the drawer passes none. The
-     mechanical value carries its hover (mechanicalHover, spec 2026-11-19 7.5): on a valued row
-     with no counting review it is the meter's fair value, whose marker takes the hover as its
-     title (fairTitle); on a reviewed one it is the caption, which takes it (captionTitle). A
-     refused row's meter draws no mechanical value and has neither. */
+     the company page's Overview draw it. The head beside the price says price ÷ value over the
+     value's name in one form, "0.82 × the reviewed value", two decimals always, and no word, the
+     chip having left it (spec 2026-11-27 automatic refresh, 4.6 points 6 and 7), and the caption
+     only what the head does not (18.2 item 2, plan 4). The price is the one the page shows
+     (shownPrice), the row's live one between two price refreshes (4.2 "One company in full"),
+     and the ratio is that price over the band's own value (ratioOf): a valued row whose review
+     on the latest snapshot has a value, the review's band and its ratio over the reviewed
+     value, its caption the mechanical value in words, as the row's band and levels follow the
+     reviewed value (plan 3); else a valued row's mechanical band against the price, its ratio
+     over the mechanical value; a refused row whose review on the latest snapshot has a value,
+     the review's band, the reviewed marker on the value itself, its ratio over the reviewed
+     value, the bundle's caption "reviewed" and the value (the ruling of 2026-11-08); else a
+     refused row whose secondary valuation counts on the latest snapshot, the secondary's band,
+     its ratio over the secondary valuation (the ruling of 2026-11-07); else none. The scale is
+     off: the drawer and the Overview name the levels under it. `hero` false sets the meter's
+     price in figure, under the company page's one headline figure, the price in its head; the
+     drawer passes none. The mechanical value carries its hover (mechanicalHover, spec 2026-11-19
+     7.5): on a valued row with no counting review it is the meter's fair value, whose marker
+     takes the hover as its title (fairTitle); on a reviewed one it is the caption, which takes
+     it (captionTitle). A refused row's meter draws no mechanical value and has neither. */
   function meter(body, hero) {
     var r = body.result;
     var review = body.review;
     var secondary = body.secondary;
+    var price = shownPrice(body);
     if (isValued(r)) {
       if (isReviewed(body)) {
         return h(F.BandMeter, {
-          low: review.levels.fairLow, high: review.levels.fairHigh, price: r.price,
+          low: review.levels.fairLow, high: review.levels.fairHigh, price: price,
           fairValue: review.value, buyLevel: review.levels.buy, trimLevel: review.levels.trim,
-          designation: review.designation, showScale: false,
-          gap: gapText(review.priceToValue, body.designationEdges, 'the reviewed value'),
+          showScale: false, gap: gapText(ratioOf(price, review.value), 'the reviewed value'),
           caption: 'mechanical ' + F.formatMoney(r.value), hero: hero,
           captionTitle: mechanicalHover(body)
         });
@@ -1450,39 +1457,58 @@
            2026-11-23 held reviewed value, 5.9): its band, as the screen's row shows it, with the
            mechanical value in the caption */
         return h(F.BandMeter, {
-          low: secondary.levels.fairLow, high: secondary.levels.fairHigh, price: r.price,
+          low: secondary.levels.fairLow, high: secondary.levels.fairHigh, price: price,
           fairValue: secondary.valuePerShare, buyLevel: secondary.levels.buy,
-          trimLevel: secondary.levels.trim, designation: secondary.designation,
-          showScale: false,
-          gap: gapText(secondary.priceToValue, body.designationEdges, 'the secondary valuation'),
+          trimLevel: secondary.levels.trim, showScale: false,
+          gap: gapText(ratioOf(price, secondary.valuePerShare), 'the secondary valuation'),
           caption: 'mechanical ' + F.formatMoney(r.value), hero: hero,
           captionTitle: mechanicalHover(body)
         });
       }
       return h(F.BandMeter, {
-        low: r.levels.fair_low, high: r.levels.fair_high, price: r.price, fairValue: r.value,
-        buyLevel: r.levels.buy, trimLevel: r.levels.trim, designation: r.designation,
-        showScale: false,
-        gap: gapText(r.price_to_value, body.designationEdges, 'the mechanical value'), hero: hero,
+        low: r.levels.fair_low, high: r.levels.fair_high, price: price, fairValue: r.value,
+        buyLevel: r.levels.buy, trimLevel: r.levels.trim, showScale: false,
+        gap: gapText(ratioOf(price, r.value), 'the mechanical value'), hero: hero,
         fairTitle: mechanicalHover(body)
       });
     }
     if (isReviewBanded(body)) {
       return h(F.BandMeter, {
-        low: review.levels.fairLow, high: review.levels.fairHigh, price: r.price,
+        low: review.levels.fairLow, high: review.levels.fairHigh, price: price,
         fairValue: review.value, buyLevel: review.levels.buy, trimLevel: review.levels.trim,
-        designation: review.designation, reviewedValue: review.value, showScale: false,
-        gap: gapText(review.priceToValue, body.designationEdges, 'the reviewed value'), hero: hero
+        reviewedValue: review.value, showScale: false,
+        gap: gapText(ratioOf(price, review.value), 'the reviewed value'), hero: hero
       });
     }
     if (!isBanded(body)) return null;
     return h(F.BandMeter, {
-      low: secondary.levels.fairLow, high: secondary.levels.fairHigh, price: r.price,
+      low: secondary.levels.fairLow, high: secondary.levels.fairHigh, price: price,
       fairValue: secondary.valuePerShare, buyLevel: secondary.levels.buy,
-      trimLevel: secondary.levels.trim, designation: secondary.designation, showScale: false,
-      gap: gapText(secondary.priceToValue, body.designationEdges, 'the secondary valuation'),
+      trimLevel: secondary.levels.trim, showScale: false,
+      gap: gapText(ratioOf(price, secondary.valuePerShare), 'the secondary valuation'),
       hero: hero
     });
+  }
+
+  /* The row the page holds for the company `symbol`, the Screen's, which carries its live
+     figures between two price refreshes (applyPrices; spec 2026-11-27 automatic refresh, 4.2
+     "One company in full"); null where the rows have not loaded or hold none for it. */
+  function shownRow(symbol) {
+    return (state.rows || []).filter(function (row) { return row.ticker === symbol; })[0] || null;
+  }
+
+  /* The price the drawer and the company page show for the company of the detail `body`: its
+     row's (shownRow), the live price between two price refreshes, else the detail's own (4.2
+     "One company in full"). */
+  function shownPrice(body) {
+    var row = shownRow(body.result.symbol);
+    return row && row.price != null ? row.price : body.result.price;
+  }
+
+  /* Price ÷ value, `price` over `value`, where both are above zero; else null, which draws no
+     gap. */
+  function ratioOf(price, value) {
+    return price > 0 && value > 0 ? price / value : null;
   }
 
   /* The hover of the detail's mechanical value (spec 2026-11-19 7.5): the count and the plain
@@ -2607,24 +2633,14 @@
   /* A store word in a reader's words: target_margin is target margin. */
   function words(name) { return String(name).replace(/_/g, ' '); }
 
-  /* The band meter's gap text, beside the word's chip in its head (spec 2026-11-06 Tier 2, 18.2
-     item 2, plan 4): price ÷ value over the value's name `of` in one form, "0.82 × the reviewed
-     value"; '' where there is no ratio (a row valued before the designation), which draws none. */
-  function gapText(ratio, edges, of) {
-    return ratio == null ? '' : ratioFigure(ratio, edges) + ' × ' + of;
-  }
-
-  /* Price ÷ value to two decimals, unless they would land on one of the policy's designation
-     edges the ratio is not on: 0.8499 would read 0.85, where Near starts, beside the word Below.
-     Then three decimals, kept a thousandth off the edge (0.849, and 1.151 for 1.1501), so the
-     figure stays inside the word's band. The CLI's line does the same (__main__.py). */
-  function ratioFigure(ratio, edges) {
-    var two = ratio.toFixed(2);
-    var edge = Number(two);
-    if (ratio === edge || (edges || []).indexOf(edge) === -1) return two;
-    var three = Number(ratio.toFixed(3));
-    three = ratio < edge ? Math.min(three, edge - 0.001) : Math.max(three, edge + 0.001);
-    return three.toFixed(3);
+  /* The band meter's gap text, beside the price in its head (spec 2026-11-06 Tier 2, 18.2 item
+     2, plan 4): price ÷ value over the value's name `of` in one form, "0.82 × the reviewed
+     value", two decimals always (spec 2026-11-27 automatic refresh, 4.6 points 6 and 7): no word
+     stands beside the figure now, so none needs keeping inside its band, and 0.8996 reads 0.90;
+     the command line's line, which prints the word, keeps its rule (__main__.py). '' where
+     there is no ratio (a row valued before the designation), which draws none. */
+  function gapText(ratio, of) {
+    return ratio == null ? '' : ratio.toFixed(2) + ' × ' + of;
   }
 
   /* [label, value, numeric] rows as a two-column list; numbers in mono, words in sans. */

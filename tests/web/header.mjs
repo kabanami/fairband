@@ -95,11 +95,18 @@
 //                                                accessible name) takes `value`, as typing does
 //   {"do": "inboxSubmit"}                        the Inbox view's form is sent, as Enter in its
 //                                                field sends it (a decline's reason line)
+//   {"do": "call", "helper", "args"}             FairbandPage[helper](...args), as the drawer and
+//                                                the company page call app.js's parts (meter,
+//                                                sections) on the rows and the prices the page
+//                                                holds
 // After each step and the work it sets off, the trace on stdout gains the urls fetched since the
 // step before (the reads the scripts start as they load are not counted), whether a view's panel
 // holds is-recomputing, the delays of the scripts' pending timers, the view the
-// header marks, the header's views as [id, label], the hash, whether its right slot holds the
-// finder, and what the bar under it draws: its class, the status region's words, the words of the
+// header marks, the header's views as [id, label], the names of its refresh controls (each
+// button's aria-label, else its words), the hash, whether its right slot holds the
+// finder, and what the bar under it draws: its class, the status region's words, the hover of the
+// prices' time that begins them (the region's span keyed `prices`, null for none; spec 2026-11-27
+// automatic refresh, 4.6 point 12), the words of the
 // count of what a run changed (the region's span keyed `changes`, null for none) and whether that
 // span takes the tint's class, fb-changed (null for no span), whether Details ▾ stands beside
 // them and whether its menu is open, whether the run's bar is drawn, and the notice;
@@ -137,7 +144,9 @@
 // [words, aria-selected]; the tab panel's aria-labelledby (`panel`); the notification's line, its
 // words, or null for none (`line`); the panel's other sentences, each p's words (`sentences`);
 // the Messages tab's rows, each [symbol, whether it holds the unread mark] (`messages`); and the
-// Work queue's rows, each its symbol (`queue`).
+// Work queue's rows, each its symbol (`queue`). And what a call step's helper returned, through
+// JSON, which leaves out an element's type where it is a component (`called`; null for any other
+// step).
 //
 //   node header.mjs <bundle.js> <app.js> <finder.js> <messages.js> <controls.js> [<script.js> ...]
 //     < steps.json  > trace.json
@@ -571,6 +580,7 @@ function answered(step) {
 const trace = [];
 for (const step of steps) {
   let prevented = null;
+  let called = null;
   closed = 0;
   windowFocused = false;
   if (step.do === 'show') P.show(step.view, step.section);
@@ -647,11 +657,13 @@ for (const step of steps) {
     pressInbox(step.name);
   } else if (step.do === 'inboxField') typeInbox(step.name, step.value);
   else if (step.do === 'inboxSubmit') submitInbox();
+  else if (step.do === 'call') called = JSON.parse(JSON.stringify(P[step.helper](...step.args)));
   else throw new Error('no step ' + step.do);
   await new Promise((done) => later(done, 0));
   const header = rootOn('header').drawn;
   const bar = [...elements(rootOn('controls').drawn)];
   const [status] = bar.filter((e) => e.props.role === 'status');
+  const [pricesAt] = [...elements(status)].filter((e) => e.props.key === 'prices');
   const [changes] = [...elements(status)].filter((e) => e.props.key === 'changes');
   const [notice] = bar.filter((e) => e.type === 'p');
   const drawn = table();
@@ -677,6 +689,7 @@ for (const step of steps) {
       .map((e) => e.props['aria-label'] || textOf(e)),
     bar: rootOn('controls').drawn.props.className,
     status: status ? textOf(status) : null,
+    statusTitle: pricesAt ? pricesAt.props.title || null : null,
     changes: changes ? textOf(changes) : null,
     tinted: changes ? String(changes.props.className || '').split(' ').includes('fb-changed')
       : null,
@@ -721,6 +734,7 @@ for (const step of steps) {
     unreadMarks: inboxItems.map((item) => item.id).filter((id) => P.messages.marked(id))
       .sort((a, b) => a - b),
     inbox: inboxView(),
+    called,
   });
   reported = made.length;
 }

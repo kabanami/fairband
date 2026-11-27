@@ -34,6 +34,7 @@ from support.engine_companies import (
     universe_deciles,
 )
 from support.live_prices import Clock, Stub, Values, live_prices
+from support.page import NODE, node
 from support.web import (
     CALIBRATION,
     CREATED,
@@ -1464,9 +1465,10 @@ def test_page_opens_the_view_the_hash_names() -> None:
     assert "P.show = show;" in js and "P.onShow = {};" in js and "P.section = null;" in js
     assert "P.running = function () { return state.running !== null; };" in js
     # every panel but the Methodology view's, whose examples are figures as of a named date, and
-    # only under a run of the whole screen (spec 2026-11-23 refresh experience, 4.1)
+    # only under a run of the whole screen (spec 2026-11-23 refresh experience, 4.1) that the
+    # scheduler did not start (spec 2026-11-27 automatic refresh, 4.6 point 1)
     assert "VIEWS.forEach(function (id) {\n" in js
-    assert "var faded = alive && whole(state.running);" in js
+    assert "var faded = alive && whole(state.running) && !state.running.automatic;" in js
     assert "if (id !== 'methodology') panels[id].classList.toggle(RECOMPUTING, faded);" in js
     # a faded panel's tables keep their old figures at ink-faint, a phase number its colour on its
     # fill; the Research tab's, a report's appendixes on the report's own snapshot, which no
@@ -2124,39 +2126,50 @@ def test_settings_view_keeps_one_primary_and_a_true_note() -> None:
 
 
 def test_app_js_meter_states_the_ratio_and_has_no_scale() -> None:
-    """Spec 7.3 and spec 2026-11-06 Tier 2, 18.2 item 2 (plan 4): the band meter's head says the
-    word and price ÷ value over the value's name, "the mechanical value"; the meter's own scale,
-    whose words would collide in the rail, is off. The four levels under it are in the screen's
-    words (``levelRows``; ``tests/web/test_drawer_form.py``), with no caption of the margin and
-    no multiple of the value, and no route's name under them (the company page's design, 11)."""
+    """Spec 7.3 and spec 2026-11-06 Tier 2, 18.2 item 2 (plan 4): the band meter's head says
+    price ÷ value over the value's name, "the mechanical value", and no word: the chip left it
+    (spec 2026-11-27 automatic refresh, 4.6 point 6), so no branch hands the meter a designation.
+    Each of the five branches draws the price the page shows, the row's where it holds one, live
+    between two price refreshes (4.2 "One company in full"; shownPrice), and its gap is that price
+    over the branch's own value, where both are above zero (ratioOf). The meter's own scale, whose
+    words would collide in the rail, is off. The four levels under it are in the screen's words
+    (``levelRows``; ``tests/web/test_drawer_form.py``), with no caption of the margin and no
+    multiple of the value, and no route's name under them (the company page's design, 11)."""
     script = _static_file("app.js")
-    assert "buyLevel: r.levels.buy, trimLevel: r.levels.trim, designation: r.designation," in script
+    meter = _function(script, "meter")
+    assert "var price = shownPrice(body);" in meter
+    assert meter.count("price: price,") == 5  # one for each of the meter's five branches
+    assert "r.price," not in meter and "designation" not in meter
+    assert meter.count("showScale: false") == 5
     assert (
-        "designation: r.designation,\n        showScale: false,\n"
-        "        gap: gapText(r.price_to_value, body.designationEdges, 'the mechanical value'),"
-    ) in _function(script, "meter")
+        "buyLevel: r.levels.buy, trimLevel: r.levels.trim, showScale: false,\n"
+        "        gap: gapText(ratioOf(price, r.value), 'the mechanical value'), hero: hero,"
+    ) in meter
+    shown = _function(script, "shownPrice")
+    assert "var row = shownRow(body.result.symbol);" in shown
+    assert "return row && row.price != null ? row.price : body.result.price;" in shown
+    ratio = _function(script, "ratioOf")
+    assert "return price > 0 && value > 0 ? price / value : null;" in ratio
+    assert "shown: shownRow," in script
+    # the rule that kept a figure inside its word's band left the page with the word (4.6 point 7)
+    assert "ratioFigure" not in script and "designationEdges" not in script
     for gone in ("Margin of safety', h(", "' × value'", "value less the", "ROUTES"):
         assert gone not in script, gone
 
 
-def test_app_js_keeps_the_ratio_figure_inside_the_band() -> None:
-    """The caption's two decimals would contradict the word at an edge the ratio is not on
-    (0.8499 reads 0.85, where Near starts, beside Below): then a third decimal, kept a thousandth
-    off the edge, on the policy's edges from the drawer's body. The CLI's line does the same;
-    tests/refresh/test_run.py runs it at the edges."""
-    script = _static_file("app.js")
-    helper = script[script.index("function ratioFigure(ratio, edges) {") :]
-    helper = helper[: helper.index("\n  }\n")]
-    assert "var two = ratio.toFixed(2);" in helper
-    assert "var edge = Number(two);" in helper
-    assert "if (ratio === edge || (edges || []).indexOf(edge) === -1) return two;" in helper
-    assert "var three = Number(ratio.toFixed(3));" in helper
-    assert (
-        "three = ratio < edge ? Math.min(three, edge - 0.001) : Math.max(three, edge + 0.001);"
-        in helper
-    )
-    assert "return three.toFixed(3);" in helper
-    assert "r.price_to_value.toFixed(2)" not in script
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+@pytest.mark.parametrize(
+    ("ratio", "text"),
+    [
+        (0.9465, "0.95 × the reviewed value"),
+        (0.8499, "0.85 × the reviewed value"),
+        (None, ""),
+    ],
+)
+def test_the_gap_is_two_decimals_always(ratio: float | None, text: str) -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 points 6 and 7: price ÷ value to two decimals over
+    the value's name, whatever edge it lies a hair under; none where there is no ratio."""
+    assert node("gapText", [ratio, "the reviewed value"]) == text
 
 
 def test_app_js_normalises_a_saved_column_list() -> None:
@@ -2371,8 +2384,9 @@ def test_a_refused_row_draws_its_secondarys_band() -> None:
     """The ruling of 2026-11-07 on spec 18.1 and 18.2: a refused row whose secondary valuation
     counts on the latest snapshot, and whose review has no value there, shows the secondary's
     value in the screen's Reviewed column, so its drawer draws the secondary's band against the
-    price, its head the word and price ÷ value over the secondary valuation at today's price
-    (plan 4), and its levels under it in the refusal's place (the company page's design, 11). A
+    price, its head price ÷ value over the secondary valuation at the price the page shows (plan
+    4; spec 2026-11-27 automatic refresh, 4.2 and 4.6 point 6), and its levels under it in the
+    refusal's place (the company page's design, 11). A
     refused row with a valued review draws the review's band instead (the ruling of 2026-11-08);
     a refused row with neither has its refusal alone; the valued row's meter is the review's where
     its review counts and has a value, else the mechanical one (plan 3). The meter is the drawer's
@@ -2399,12 +2413,12 @@ def test_a_refused_row_draws_its_secondarys_band() -> None:
     band = meter[meter.index("if (!isBanded(body)) return null;") :]
     _in_order(
         band,
-        "low: secondary.levels.fairLow, high: secondary.levels.fairHigh, price: r.price,",
+        "low: secondary.levels.fairLow, high: secondary.levels.fairHigh, price: price,",
         "fairValue: secondary.valuePerShare, buyLevel: secondary.levels.buy,",
-        "trimLevel: secondary.levels.trim, designation: secondary.designation, showScale: false,",
-        "gap: gapText(secondary.priceToValue, body.designationEdges, 'the secondary valuation'),",
+        "trimLevel: secondary.levels.trim, showScale: false,",
+        "gap: gapText(ratioOf(price, secondary.valuePerShare), 'the secondary valuation'),",
     )
-    assert "reviewedValue" not in band
+    assert "reviewedValue" not in band and "designation" not in band
     assert "caption:" not in band
 
 
@@ -2412,10 +2426,10 @@ def test_a_refused_row_with_a_valued_review_draws_the_reviews_band() -> None:
     """The ruling of 2026-11-08 on spec 18.1 and 18.2: where the route refused and the review on
     the latest snapshot has a value and its levels, the row's Reviewed cell shows that value, so
     the drawer's meter draws the review's band against the price:
-    its levels and value, the reviewed marker on the value itself, the meter's head the word and
-    price ÷ value over the reviewed value at today's price, which the detail carries, and its
-    caption "reviewed" and the value (plan 4). Its levels stand under it, in the refusal's place
-    (the company page's design, 11)."""
+    its levels and value, the reviewed marker on the value itself, the meter's head price ÷ value
+    over the reviewed value at the price the page shows (spec 2026-11-27 automatic refresh, 4.2
+    and 4.6 point 6), and its caption "reviewed" and the value (plan 4). Its levels stand under
+    it, in the refusal's place (the company page's design, 11)."""
     script = _static_file("app.js")
     reviewed = _function(script, "isReviewBanded")
     assert "var v = body.review;" in reviewed
@@ -2427,13 +2441,12 @@ def test_a_refused_row_with_a_valued_review_draws_the_reviews_band() -> None:
     band = meter[meter.index("if (isReviewBanded(body)) {") : meter.index("if (!isBanded(body))")]
     _in_order(
         band,
-        "low: review.levels.fairLow, high: review.levels.fairHigh, price: r.price,",
+        "low: review.levels.fairLow, high: review.levels.fairHigh, price: price,",
         "fairValue: review.value, buyLevel: review.levels.buy, trimLevel: review.levels.trim,",
-        "designation: review.designation, reviewedValue: review.value, showScale: false,",
-        "gap: gapText(review.priceToValue, body.designationEdges, 'the reviewed value'),",
-        "hero: hero",
+        "reviewedValue: review.value, showScale: false,",
+        "gap: gapText(ratioOf(price, review.value), 'the reviewed value'), hero: hero",
     )
-    assert "caption:" not in band
+    assert "caption:" not in band and "designation" not in band
     bundle = _function(_component_file("bundle.js"), "BandMeter")
     assert "reviewed == null ? null : 'reviewed ' + money(reviewed)" in bundle
 
@@ -2441,8 +2454,9 @@ def test_a_refused_row_with_a_valued_review_draws_the_reviews_band() -> None:
 def test_a_valued_row_with_a_counting_review_draws_the_reviews_band() -> None:
     """Spec 2026-11-06 Tier 2, 18.1 and 18.2, plan 3 (the founder, 2026-11-08: the levels should
     follow the agent's valuation): where the route values the row and the review on the latest
-    snapshot has a value and its levels, the meter draws the review's band, value and word at
-    today's price, its head the word and price ÷ value over the reviewed value, its caption the
+    snapshot has a value and its levels, the meter draws the review's band and value at the price
+    the page shows, its head price ÷ value over the reviewed value (spec 2026-11-27 automatic
+    refresh, 4.2 and 4.6 point 6), its caption the
     mechanical value in words ("mechanical $342", plan 4); the reviewed second marker is no longer
     drawn on a valued row. Without such a review the meter is the mechanical band as before. The
     levels named under the meter are the ones it draws (``levelRows``, read in
@@ -2458,16 +2472,15 @@ def test_a_valued_row_with_a_counting_review_draws_the_reviews_band() -> None:
     _in_order(
         valued,
         "if (isReviewed(body)) {",
-        "low: review.levels.fairLow, high: review.levels.fairHigh, price: r.price,",
+        "low: review.levels.fairLow, high: review.levels.fairHigh, price: price,",
         "fairValue: review.value, buyLevel: review.levels.buy, trimLevel: review.levels.trim,",
-        "designation: review.designation, showScale: false,",
-        "gap: gapText(review.priceToValue, body.designationEdges, 'the reviewed value'),",
+        "showScale: false, gap: gapText(ratioOf(price, review.value), 'the reviewed value'),",
         "caption: 'mechanical ' + F.formatMoney(r.value), hero: hero",
-        "low: r.levels.fair_low, high: r.levels.fair_high, price: r.price, fairValue: r.value,",
-        "buyLevel: r.levels.buy, trimLevel: r.levels.trim, designation: r.designation,",
-        "gap: gapText(r.price_to_value, body.designationEdges, 'the mechanical value'), hero: hero",
+        "low: r.levels.fair_low, high: r.levels.fair_high, price: price, fairValue: r.value,",
+        "buyLevel: r.levels.buy, trimLevel: r.levels.trim, showScale: false,",
+        "gap: gapText(ratioOf(price, r.value), 'the mechanical value'), hero: hero",
     )
-    assert "reviewedValue" not in valued
+    assert "reviewedValue" not in valued and "designation" not in valued
     # the Overview draws the drawer's meter, so its band is the review's too
     assert "P.meter(d, false)" in _function(_static_file("company_overview.js"), "value")
 
@@ -2477,18 +2490,18 @@ def test_the_meter_says_the_ratio_and_the_values_name_once() -> None:
     the caption says only what the head does not."""
     script = _code(_static_file("app.js"))
     meter = _function(script, "meter")
-    assert "gap: gapText(review.priceToValue, body.designationEdges, 'the reviewed value')" in meter
-    assert "gap: gapText(r.price_to_value, body.designationEdges, 'the mechanical value')" in meter
+    assert "gap: gapText(ratioOf(price, review.value), 'the reviewed value')" in meter
+    assert "gap: gapText(ratioOf(price, r.value), 'the mechanical value')" in meter
     assert (
-        "gap: gapText(secondary.priceToValue, body.designationEdges, 'the secondary valuation')"
-        in meter
+        "gap: gapText(ratioOf(price, secondary.valuePerShare), 'the secondary valuation')" in meter
     )
     assert "caption: 'mechanical ' + F.formatMoney(r.value)" in meter
     # the reviewed band's, and the held secondary valuation's on a row the route values (spec
     # 2026-11-23 held reviewed value, 5.9); the other three branches pass none
     assert meter.count("caption:") == 2
     gap = _function(script, "gapText")
-    assert "ratioFigure(ratio, edges) + ' × ' + of" in gap
+    # two decimals always (spec 2026-11-27 automatic refresh, 4.6 points 6 and 7)
+    assert "return ratio == null ? '' : ratio.toFixed(2) + ' × ' + of;" in gap
     assert "mechanicalCaption" not in script and "secondaryCaption" not in script
 
 
@@ -2613,7 +2626,8 @@ def test_the_meter_takes_a_reviewed_value() -> None:
     meter = _function(_static_file("app.js"), "meter")
     assert meter.count("reviewedValue") == 1
     refused = meter[meter.index("if (isReviewBanded(body)) {") : meter.index("if (!isBanded(")]
-    assert "designation: review.designation, reviewedValue: review.value," in refused
+    assert "reviewedValue: review.value, showScale: false," in refused
+    assert "designation" not in refused
     bundle = _component_file("bundle.js")
     meter = _function(bundle, "BandMeter")
     assert "// fairband: the reviewed value, a second marker" in meter

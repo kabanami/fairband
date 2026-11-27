@@ -1,18 +1,22 @@
 // The company page's loader driven in node (the company page's design, 7.1 and 7.5), for
 // tests/web/test_company_load.py: the bundle, app.js, finder.js, messages.js, controls.js,
-// company.js and company_investor.js are loaded in the page's order, with a stub React, a stub
-// ReactDOM whose roots keep what they last drew, the few browser objects the scripts touch (each
-// view's panel one object whose `hidden` controls.js sets, the hash, the history the views replace)
-// and a fetch of the driver's own, answered only when a step answers it, so the steps say exactly
-// when each read lands. The reads the header and the screen start as the scripts load are dropped:
-// no step answers them. The tabs' functions are the driver's own, so the trace reads what the page
-// holds: each draws { tab, mark, price }, the mark of the tab's answer it was handed and the price
-// of the detail; the Investor relations tab's adds { id }, the address's word the page handed it
+// prices.js, company.js and company_investor.js are loaded in the page's order, with a stub React,
+// a stub ReactDOM whose roots keep what they last drew, the few browser objects the scripts touch
+// (each view's panel one object whose `hidden` controls.js sets, the hash, the history the views
+// replace) and a fetch of the driver's own, answered only when a step answers it, so the steps say
+// exactly when each read lands. The reads the header and the lists start as the scripts load are
+// dropped: no step answers them. The screen's first read of its rows and the prices' first ask
+// (prices.js) are kept aside, out of the trace's reads, for the steps rows and prices to answer,
+// so a test can give the page the company's row at a live price (spec 2026-11-27 automatic
+// refresh, 4.2 "One company in full"). The tabs' functions are the driver's own, so the trace
+// reads what the page holds: each draws { tab, mark, price }, the mark of the tab's answer it was
+// handed and the price of the detail; the Investor relations tab's adds { id }, the address's
+// word the page handed it
 // (the Investor relations tab's design, 7.1), and draws the tab's own frame and view under it
 // (company_investor.js), so a step can press its switch, and its Earnings calls view reads its
 // call's transcript through the driver's fetch, as the page does. An answer that carries `throws`
 // makes the tab's function throw an error of that message, as a fault in a tab's script would.
-// company.js's timers are held until a step fires them.
+// The timers of company.js and prices.js are held until a step fires them.
 //
 // The steps, a JSON list on stdin, each one object:
 //   {"do": "show", "symbol", "tab", "id"?}  a link or a tab's button opens the company page there,
@@ -39,6 +43,10 @@
 //                                           button named `view` (Earnings calls, Filings)
 //   {"do": "vendor", "url"}                 a tab reads `url` through companyPage.readVendor, the
 //                                           read that may call a vendor
+//   {"do": "rows", "rows"}                  the screen's first read lands with `rows`, the rows
+//                                           the page then holds (FairbandPage.shown)
+//   {"do": "prices", "body"}                the prices' first ask lands with `body`, an answer of
+//                                           /api/prices, laid on the rows (prices.js)
 // After each step and the work it sets off, the trace on stdout gains what the step fetched (each
 // request's method and path) and the headers each request carried (null for none), the paths
 // still in flight, the companies the step handed FairbandPage.notesShown, the hash, whether the
@@ -49,15 +57,17 @@
 // for none), the view the Investor relations tab's switch selects (null where it is not drawn),
 // how the last readVendor settled (vendor: { answer }, or { message, status } for a refusal;
 // null before one settles), the mark of a price a run changed on the head's price (priceMark:
-// { changed, the arrow's words or null }, null with no head) and the delays of company.js's
-// pending timers.
+// { changed, the arrow's words or null }, null with no head), the head's quote (quote: the line
+// under the price and its hover, the day's change and its classes, and the classes of the arrow
+// before the price, each null where the head draws none; null with no head) and the delays of the
+// pending timers of company.js and prices.js.
 //
 //   node company_load.mjs <bundle.js> <app.js> <finder.js> <messages.js> <controls.js>
-//     <company.js> <company_investor.js>  < steps.json  > trace.json
+//     <prices.js> <company.js> <company_investor.js>  < steps.json  > trace.json
 import { readFileSync } from 'node:fs';
 
-const [bundle, app, finder, messages, controls, company, investor] = process.argv.slice(2, 9)
-  .map((path) => readFileSync(path, 'utf8'));
+const [bundle, app, finder, messages, controls, prices, company, investor] = process.argv
+  .slice(2, 10).map((path) => readFileSync(path, 'utf8'));
 const steps = JSON.parse(readFileSync(0, 'utf8'));
 const later = globalThis.setTimeout; // the driver's own wait for the work a step sets off
 
@@ -137,13 +147,17 @@ new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'documen
 new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'document', 'fetch',
   'history', 'location', controls)(
   window, React, ReactDOM, window.Fairband, P, document, fetch, history, location);
-for (const script of [company, investor]) {
+for (const script of [prices, company, investor]) {
   new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'document', 'fetch',
     'setTimeout', 'clearTimeout', script)(
     window, React, ReactDOM, window.Fairband, P, document, fetch, clock.setTimeout,
     clock.clearTimeout);
 }
-inFlight = []; fetched = []; headers = []; // the header's and the screen's own reads, unanswered
+// The screen's first read and the prices' first ask, kept aside for the steps rows and prices;
+// the header's own reads and the lists', unanswered.
+const aside = inFlight.filter((call) => call.url.startsWith('/api/screen?') ||
+  call.url === '/api/prices');
+inFlight = []; fetched = []; headers = [];
 
 // The tabs' functions: each draws what it was handed; the Investor relations tab's the word too,
 // and the tab's own frame under it.
@@ -215,6 +229,33 @@ function priceMark() {
   };
 }
 
+// The head's quote: the line under the price and its hover, the day's change and its classes, and
+// the classes of the arrow before the price, each null where the head draws none; null with no
+// head.
+function quote() {
+  const tree = companyRoot().drawn;
+  const [head] = tree ? classed(tree, 'app-company__head') : [];
+  if (!head) return null;
+  const [at] = classed(head, 'app-company__at');
+  const [change] = classed(head, 'app-company__change');
+  const [move] = classed(classed(head, 'figure-lg')[0], 'fb-screen__move');
+  return {
+    at: at ? textOf(at) : null,
+    title: at ? at.props.title || null : null,
+    change: change ? textOf(change) : null,
+    changeClass: change ? change.props.className : null,
+    arrow: move ? move.props.className : null,
+  };
+}
+
+// The read kept aside whose address starts with `prefix`, landed with `body`.
+function landAside(prefix, body) {
+  const at = aside.findIndex((call) => call.url.startsWith(prefix));
+  if (at === -1) throw new Error('no read kept aside to ' + prefix);
+  const [call] = aside.splice(at, 1);
+  call.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+}
+
 // The data date at the tabs' row's right end, and the view the Investor relations tab's switch
 // selects.
 function asOf() {
@@ -284,7 +325,9 @@ for (const step of steps) {
     P.companyPage.readVendor(step.url).then(
       (answer) => { vendor = { answer }; },
       (err) => { vendor = { message: err.message, status: err.status ?? null }; });
-  } else throw new Error('no step ' + step.do);
+  } else if (step.do === 'rows') landAside('/api/screen?', { rows: step.rows });
+  else if (step.do === 'prices') landAside('/api/prices', step.body);
+  else throw new Error('no step ' + step.do);
   await new Promise((done) => later(done, 0));
   trace.push({
     do: step.do,
@@ -301,6 +344,7 @@ for (const step of steps) {
     view: view(),
     vendor,
     priceMark: priceMark(),
+    quote: quote(),
     waits: timers.map((timer) => timer.ms),
   });
 }

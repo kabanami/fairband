@@ -324,10 +324,11 @@ def test_an_unknown_grouping_is_400(client: TestClient) -> None:
 
 
 def test_the_statistics_view_reads_its_route_and_says_its_rule() -> None:
-    """The view reads ``/api/statistics``; its failure sentence and the caption under its table
-    name the view and the rule of spec 4.5: the value the Screen shows."""
+    """The view reads ``/api/statistics`` at the live prices where the server holds them
+    (``live=1``, spec 2026-11-27 automatic refresh, 4.2); its failure sentence and the caption
+    under its table name the view and the rule of spec 4.5: the value the Screen shows."""
     script = _static_file("controls.js")
-    assert "P.getJson('/api/statistics?by=' + encodeURIComponent(state.by))" in script
+    assert "P.getJson('/api/statistics?by=' + encodeURIComponent(state.by) + '&live=1')" in script
     assert "'/api/groups" not in script
     assert "state.groupsError = 'The statistics did not load: ' + err.message +" in script
     assert "figure(row.shareBelowValue, F.formatPercent(row.shareBelowValue))" in script

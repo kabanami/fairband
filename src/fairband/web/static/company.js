@@ -9,8 +9,11 @@
    2026-11-17). The head stands on every tab: at its left the logo, the name, the ticker, the
    phase badge, the moat stamp, the chip of the owner's or an agent's class and the control of
    the class (spec 2026-11-19 8.8), and one caption line, the exchange, the sector and the
-   industry; at its right the latest snapshot's price, the day's change where the stored quote is
-   that price's, the day of the close, then Notes, the watchlists control and Request research.
+   industry; at its right the price, the company's row's where the page holds one, else the
+   latest snapshot's (spec 2026-11-27 automatic refresh, 4.2), the day's change where the stored
+   quote is that price's and the day of the close, or, while live prices run, the row's day's
+   change and the time the prices were read (4.6 point 13), then Notes, the watchlists control
+   and Request research.
    Under it the tabs' row: Overview, Financials, Estimates, Investor relations and Research, the
    data date of the open tab at the row's right end.
    Under the row the open tab's blocks, which the later scripts hang on companyPage.draw by tab;
@@ -35,6 +38,9 @@
   /* The tab whose id is a word the page draws and never reads: the Investor relations tab's call
      or view (the Investor relations tab's design, 7.1). */
   var WORDED = 'investor-relations';
+  /* The hover of the time under a live price, the status line's (controls.js; spec 2026-11-27
+     automatic refresh, 4.6 points 12 and 13). */
+  var BEHIND = 'Quotes run up to 15 minutes behind the market.';
 
   var mount = document.getElementById('company');
   var root = ReactDOM.createRoot(mount);
@@ -334,9 +340,13 @@
      owner's or an agent's (FairbandPage.moatChip) and the control that opens the moat box under
      it, which, once a write is taken, reads the page again (FairbandPage.moatControl, load; spec
      2026-11-19 8.8); and one caption line, the exchange, the sector and the industry of the
-     universe row, the parts it has. Right: the latest snapshot's price in figure-lg, in US
-     dollars, in the tint of a changed figure and after ▲ or ▼ while a run's end marks it (marked;
-     spec 2026-11-23 refresh experience, 4.2), the day's change, and the day of its close; then
+     universe row, the parts it has. Right: the price in figure-lg, in US dollars, the company's
+     row's where the page holds one (FairbandPage.shown), live between two price refreshes, else
+     the latest snapshot's (spec 2026-11-27 automatic refresh, 4.2 "One company in full"), in the
+     tint of a changed figure and after ▲ or ▼, teal or terracotta, while a run's end marks it
+     (marked; spec 2026-11-23 refresh experience, 4.2; 2026-11-27, 4.6 point 3); the day's change
+     and the day of its close, or, while live prices run, the row's day's change (liveChange) and
+     the time the server read the prices, with the status line's hover (4.6 point 13); then
      Notes with the count of the company's notes (FairbandPage.notesControl, 11.1), whose box
      opens under it and, once a note is taken, reads the page again (load); the watchlists
      control, which opens the screen's popup for this company under itself, on the row watchRow
@@ -353,6 +363,9 @@
     var ask = state.request && state.request.symbol === r.symbol ? state.request
       : P.asking(r.symbol);
     var moved = state.moved && state.moved.symbol === r.symbol ? state.moved : null;
+    var held = P.shown(r.symbol);
+    var price = held && held.price != null ? held.price : r.price;
+    var live = liveRow(held);
     return h('header', { className: 'app-company__head' },
       h('div', { className: 'app-company__id' },
         P.logo(d, 'app-company__logo'),
@@ -366,13 +379,17 @@
       h('div', { className: 'app-company__side' },
         h('div', { className: 'app-company__quote' },
           h('p', { className: moved ? 'figure-lg fb-changed' : 'figure-lg' },
-            moved && moved.move ? h('span', { className: 'fb-screen__move', 'aria-hidden': 'true' },
-              moved.move > 0 ? '▲' : '▼') : null,
-            money(dollars(r.price))),
-          change(r.price, quote),
-          r.price_date
-            ? h('p', { className: 'caption app-company__at' }, 'close ' + day(r.price_date))
-            : null),
+            moved && moved.move ? h('span', {
+              className: 'fb-screen__move ' + (moved.move > 0 ? 'fb-up' : 'fb-down'),
+              'aria-hidden': 'true'
+            }, moved.move > 0 ? '▲' : '▼') : null,
+            money(dollars(price))),
+          live ? liveChange(price, held.dayChange) : change(price, quote),
+          live ? h('p', { className: 'caption app-company__at', title: BEHIND },
+            P.prices.clock(new Date(P.prices.at())))
+            : r.price_date
+              ? h('p', { className: 'caption app-company__at' }, 'close ' + day(r.price_date))
+              : null),
         h('div', { className: 'app-company__actions' },
           P.notesControl(r.symbol, d.noteCount, load),
           h(F.Button, {
@@ -394,14 +411,38 @@
   }
 
   /* The day's change and its percent, each with its sign and in the text's own colour (14.1),
-     from the stored quote (10.4); drawn only where the quote's price is the snapshot's `price`,
-     so the change is that price's, and where the quote has both. */
+     from the stored quote (10.4); drawn only where the quote's price is the head's `price`, so
+     the change is that price's, and where the quote has both. */
   function change(price, quote) {
     if (!quote || !ok(price) || quote.price !== price || !ok(quote.change) ||
         !ok(quote.changePercent)) return null;
     return h('p', { className: 'figure app-company__change' },
       signed(money(dollars(Math.abs(quote.change))), quote.change) + ' (' +
       signed(points(Math.abs(quote.changePercent), 2), quote.changePercent) + ')');
+  }
+
+  /* Whether the head draws its day's change and the line under the price from `row`, the
+     company's row the page holds (spec 2026-11-27 automatic refresh, 4.6 point 13): while live
+     prices run and the server has read them at a time, where the row has a price and a day's
+     change. Else the head reads the stored quote and the day of the close, as it does after the
+     session's record. */
+  function liveRow(row) {
+    var prices = P.prices;
+    return !!row && !!prices && prices.live() && prices.at() != null && ok(row.price) &&
+      ok(row.dayChange);
+  }
+
+  /* The day's change of a live `price` whose change in percent is `percent` (4.6 point 13): the
+     amount, the price less the previous close the percent implies, and the percent to two
+     decimals, each with its sign, in the Day column's colours, fb-day--up above zero,
+     fb-day--down below and fb-day--flat where the percent reads 0.00% (bundle.js, the Day
+     column). */
+  function liveChange(price, percent) {
+    var amount = price - price / (1 + percent / 100);
+    var size = points(Math.abs(percent), 2);
+    var tone = !/[1-9]/.test(size) ? 'flat' : percent > 0 ? 'up' : 'down';
+    return h('p', { className: 'figure app-company__change fb-day--' + tone },
+      signed(money(dollars(Math.abs(amount))), amount) + ' (' + signed(size, percent) + ')');
   }
 
   /* ------------------------------------------------------------------ the tabs */

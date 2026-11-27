@@ -23,6 +23,7 @@ Investor relations tab's design, 7.1, 7.4 and 7.6)."""
 
 import json
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,7 @@ SCRIPTS = (
     STATIC / "finder.js",
     STATIC / "messages.js",
     STATIC / "controls.js",
+    STATIC / "prices.js",
     STATIC / "company.js",
     STATIC / "company_investor.js",
 )
@@ -480,6 +482,118 @@ def test_the_head_marks_a_price_that_a_run_changed() -> None:
     brk = trace[-1]
     assert brk["page"]["ticker"] == "BRK.B" and brk["page"]["drawn"]["mark"] == "brk"
     assert (brk["priceMark"], brk["waits"]) == (UNMARKED, [])
+
+
+def test_the_head_s_arrow_takes_the_colour_of_its_move() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 3: the arrow before a price a run's end
+    changed is teal for up and terracotta for down, fb-up or fb-down; the head's own tint stays
+    the grey of a changed figure."""
+    trace = _drive(
+        OPEN
+        + [
+            MARKED,
+            _answer(LFOX, _detail(180.1)),
+            _answer(OVERVIEW, _tab("overview 2")),
+            {"do": "tick"},
+            MARKED,
+            _answer(LFOX, _detail(185.0)),
+            _answer(OVERVIEW, _tab("overview 3")),
+        ]
+    )
+    lower, ticked, higher = trace[5], trace[6], trace[9]
+    assert lower["quote"]["arrow"] == "fb-screen__move fb-down"
+    assert lower["priceMark"] == {"changed": True, "move": "▼"}
+    assert ticked["quote"]["arrow"] is None
+    assert higher["quote"]["arrow"] == "fb-screen__move fb-up"
+    assert higher["priceMark"] == {"changed": True, "move": "▲"}
+
+
+BEHIND = "Quotes run up to 15 minutes behind the market."
+# The company's row on the screen, at its record's price, $48.00, up 1.05% on its stored quote.
+ROW = {"ticker": "LFOX", "price": 48.0, "dayChange": 1.05, "watchlists": []}
+QUOTE = {"price": 48.0, "change": 0.5, "changePercent": 1.0526, "day": "2026-11-24"}
+
+
+def _local(hour: int, minute: int) -> str:
+    """The instant of 25 Nov 2026 at ``hour``:``minute`` on the reader's clock, in UTC as the
+    server writes it: node and this process share the machine's zone."""
+    return datetime(2026, 11, 25, hour, minute).astimezone(UTC).isoformat()
+
+
+def _live(quote: list[float], live: bool = True) -> dict[str, Any]:
+    """An answer of the prices read at 14:32 on the reader's clock, with LFOX's ``quote``, [price,
+    change]; with ``live`` false, none."""
+    body = {
+        "live": live,
+        "at": _local(14, 32) if live else None,
+        "day": "2026-11-25" if live else None,
+        "interval": 10,
+        "prices": {"LFOX": quote} if live else {},
+    }
+    return {"do": "prices", "body": body}
+
+
+def _priced_head(*steps: dict[str, Any]) -> list[dict[str, Any]]:
+    """The page opened on LFOX's Overview, its detail at $48.00 closed on 24 Nov 2026 and its
+    tab's stored quote that price's, then the company's row held, then ``steps``."""
+    detail = _detail(48.0)
+    detail["result"]["price_date"] = "2026-11-24"
+    return _drive(
+        [
+            _show("LFOX", "overview"),
+            _answer(LFOX, detail),
+            _answer(OVERVIEW, _tab("overview 1") | {"quote": QUOTE}),
+            {"do": "rows", "rows": [ROW]},
+            *steps,
+        ]
+    )
+
+
+AS_TODAY = {
+    "at": "close 24 Nov 2026",
+    "title": None,
+    "change": "+$0.50 (+1.05%)",
+    "changeClass": "figure app-company__change",
+    "arrow": None,
+}
+
+
+@pytest.mark.parametrize(
+    ("quote", "change", "tone"),
+    [
+        ([45.0, -3.0], "−$3.00 (−6.25%)", "down"),
+        ([50.0, 2.0], "+$2.00 (+4.17%)", "up"),
+        ([48.0, 0.0], "$0.00 (0.00%)", "flat"),
+    ],
+)
+def test_the_head_takes_the_row_s_live_price_its_time_and_its_change(
+    quote: list[float], change: str, tone: str
+) -> None:
+    """Spec 2026-11-27 automatic refresh, 4.2 "One company in full" and 4.6 point 13: the head's
+    price is the row's the page holds. While live prices run, the line under it is the time the
+    server read them, on the reader's clock, with the status line's hover, in place of "close
+    <date>", and the day's change is the row's: the amount, the price less the previous close the
+    change in percent implies, and the percent to two decimals, in the Day column's colours. With
+    no live prices the head is as before, its change the stored quote's."""
+    opened, held, live = _priced_head(_live(quote))[2:]
+    assert opened["quote"] == held["quote"] == AS_TODAY
+    assert held["page"]["price"] == "$48.00"
+    assert live["page"]["price"] == f"${quote[0]:.2f}"
+    assert live["quote"] == {
+        "at": "14:32",
+        "title": BEHIND,
+        "change": change,
+        "changeClass": f"figure app-company__change fb-day--{tone}",
+        "arrow": None,
+    }
+
+
+def test_the_head_without_live_prices_is_as_before() -> None:
+    """An answer with no live prices changes nothing on the head: the record's price, "close
+    <date>" and the stored quote's change."""
+    *_, held, none = _priced_head(_live([45.0, -3.0], live=False))
+    assert none["page"]["price"] == "$48.00"
+    assert none["quote"] == held["quote"] == AS_TODAY
 
 
 def test_another_company_drops_the_first_company_s_late_landing() -> None:

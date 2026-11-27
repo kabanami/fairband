@@ -481,7 +481,7 @@
     var body = call.value == null
       ? [call.refusal ? h('p', { key: 'refusal', className: 'body app-refusal' }, call.refusal)
         : null]
-      : [valueFigure(call), meter(call, detail), levels(call.levels)];
+      : [valueFigure(call), meter(call), levels(call.levels)];
     return card('call', 'app-research__call', 'The report\'s call', pricedOn(call), body,
       callFoot(call, detail));
   }
@@ -504,17 +504,16 @@
           call.note ? call.basis + ', ' + call.note : call.basis)));
   }
 
-  /* BandMeter on the call's value, its levels and the snapshot's price, the read's word and its
-     gap in every meter's words (FairbandPage.gapText) on the detail's edges; none without a
-     price or the levels. */
-  function meter(call, detail) {
+  /* BandMeter on the call's value, its levels and the snapshot's price, the read's gap in every
+     meter's words (FairbandPage.gapText) and no word, the chip having left the meter's head (spec
+     2026-11-27 automatic refresh, 4.6 point 6); none without a price or the levels. */
+  function meter(call) {
     var l = call.levels;
     if (call.price == null || !l) return null;
     return h(F.BandMeter, {
       key: 'meter', low: l.fairLow, high: l.fairHigh, price: call.price, fairValue: call.value,
-      buyLevel: l.buy, trimLevel: l.trim, designation: call.designation, showScale: false,
-      gap: P.gapText(call.priceToValue, detail ? detail.designationEdges : null, valueName(call)),
-      hero: false
+      buyLevel: l.buy, trimLevel: l.trim, showScale: false,
+      gap: P.gapText(call.priceToValue, valueName(call)), hero: false
     });
   }
 

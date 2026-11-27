@@ -178,15 +178,18 @@ def test_the_moat_stamp_is_outlined_in_ink_muted_with_no_fill() -> None:
 
 
 def test_the_change_carries_its_sign_and_no_colour_class() -> None:
-    """The day's change and its percent, each with its sign, the percent to two decimals; one
-    class whichever way the price moved, in the text's own colour."""
+    """The stored quote's day's change and its percent, with no live price, each with its sign,
+    the percent to two decimals; one class whichever way the price moved, in the text's own
+    colour. The rule leaves the Day column's colour classes, which a live change takes (spec
+    2026-11-27 automatic refresh, 4.6 point 13; tests/web/test_company_load.py), their own."""
     [up] = classed(_head(answers.DETAIL), "app-company__change")
     assert text(up) == "+$2.15 (+1.19%)"
     down = QUOTE | {"change": -1.4, "changePercent": -0.7616}
     [fell] = classed(_head(answers.DETAIL, down), "app-company__change")
     assert text(fell) == "−$1.40 (−0.76%)"
     assert up["props"]["className"] == fell["props"]["className"] == "figure app-company__change"
-    assert _rule(".app-company__change {") == "color: var(--ink-muted);"
+    rule = ".app-company__change:not(.fb-day--up):not(.fb-day--down):not(.fb-day--flat) {"
+    assert _rule(rule) == "color: var(--ink-muted);"
     for name in _classes(_head(answers.DETAIL)) + _classes(_head(answers.DETAIL, down)):
         assert not re.search(r"up|down|positive|negative|gain|loss|green|red", name), name
 

@@ -29,6 +29,9 @@
 // JSON holds no function, so an argument's value written {"$page": "<helper>"} is that helper of
 // window.FairbandPage, named as the helper is: a component can be handed one of the page's own
 // functions as a prop (ScreenTable's companyHref and onWatch; tests/web/test_ticker_link.py).
+// Nor a Date: one written {"$date": [year, month, day, hours, minutes]} is the Date of those
+// parts on the machine's clock, its month counted from 0 as Date counts it (prices.clock;
+// tests/web/test_header.py).
 // A name that is no function, a table a script hangs there ("investor.FILTERS"), answers its value
 // through JSON, which leaves its functions out; the arguments are then not read.
 //
@@ -94,6 +97,7 @@ function revived(value) {
   if (value === null || typeof value !== 'object') return value;
   const keys = Object.keys(value);
   if (keys.length === 1 && keys[0] === '$page') return page(value.$page);
+  if (keys.length === 1 && keys[0] === '$date') return new Date(...value.$date);
   return Object.fromEntries(keys.map((key) => [key, revived(value[key])]));
 }
 

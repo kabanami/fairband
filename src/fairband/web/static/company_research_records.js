@@ -246,7 +246,7 @@
 
   var CELLS = {
     text: 'body', muted: 'body app-research__muted', figure: 'figure-sm fb-num',
-    when: 'body app-research__when', stamp: null, input: 'figure-sm', designation: null,
+    when: 'body app-research__when', stamp: null, input: 'figure-sm', designation: 'body',
     refusal: 'body app-refusal'
   };
 
@@ -320,17 +320,13 @@
     return h('td', { key: i, className: CELLS[c.kind] }, content(c));
   }
 
-  /* What a cell holds: a time as FairbandPage.when writes it, a link, a stamp, the review's word
-     in its band's chip, or its text. */
+  /* What a cell holds: a time as FairbandPage.when writes it, a link, a stamp, or its text, the
+     review's word among them, plain, with no chip (spec 2026-11-27 automatic refresh, 4.6 point
+     6). */
   function content(c) {
     if (c.at) return P.when(c.at);
     if (c.href) return h('a', { href: c.href, target: '_blank', rel: 'noopener' }, c.text);
     if (c.kind === 'stamp') return h('span', { className: 'label app-research__stamp' }, c.text);
-    if (c.kind === 'designation') {
-      return h('span', {
-        className: 'fb-designation fb-designation--' + c.designation + ' label'
-      }, c.text);
-    }
     return c.text;
   }
 

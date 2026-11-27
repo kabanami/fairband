@@ -16,11 +16,13 @@ a long run (4.1). The bundle, app.js, finder.js, messages.js and controls.js run
 import json
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from support.page import BUNDLE, NODE, STATIC
+from support import page_answers as answers
+from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
 from support.web import _component_file, _static_file
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -98,7 +100,9 @@ CHOSEN = {
     "query": "aa",
     "filters": EMPTY_FILTERS | {"phase": [5], "hideExpired": True},
 }
-STATISTICS = "/api/statistics?by=sector"
+# The Statistics view's read, at the live prices where the server holds them (spec 2026-11-27
+# automatic refresh, 4.2).
+STATISTICS = "/api/statistics?by=sector&live=1"
 GROUP = {"valued": 0, "medianPriceToValue": None, "shareBelowValue": None}
 BY_SECTOR = {
     "do": "answer",
@@ -174,9 +178,13 @@ def _idle(*recent: dict[str, Any]) -> dict[str, Any]:
     return {"do": "answer", "url": CURRENT, "status": 200, "body": body}
 
 
-def _alive(run_id: int, kind: str, symbols: list[str] | None) -> dict[str, Any]:
-    """The refresh state while the run ``run_id`` is alive."""
-    body = {"refresh": RUNNING["refresh"] | {"id": run_id, "kind": kind, "symbols": symbols}}
+def _alive(
+    run_id: int, kind: str, symbols: list[str] | None, automatic: bool = False
+) -> dict[str, Any]:
+    """The refresh state while the run ``run_id`` is alive, ``automatic`` where the scheduler
+    started it (spec 2026-11-27 automatic refresh, 4.1)."""
+    progress = {"id": run_id, "kind": kind, "symbols": symbols, "automatic": automatic}
+    body = {"refresh": RUNNING["refresh"] | progress}
     return {"do": "answer", "url": CURRENT, "status": 200, "body": body}
 
 
@@ -936,6 +944,165 @@ def test_the_list_s_own_rows_follow_the_prices() -> None:
     assert own["rows"] == [["BBB", 10.0], ["AAA", 10.0]]
     assert landed["rows"] == [["BBB", 9.5], ["AAA", 10.0]]
     assert landed["marked"] == [["BBB", -1]]
+
+
+# The header, the status line and the fade while live prices run (spec 2026-11-27 automatic
+# refresh, 4.6 points 1, 2 and 12).
+BEHIND = "Quotes run up to 15 minutes behind the market."
+
+
+def _clock(iso: str) -> str:
+    """The hour and minute of the instant ``iso`` on the reader's clock, 14:32: node and this
+    process share the machine's zone."""
+    at = datetime.fromisoformat(iso).astimezone()
+    return f"{at.hour:02d}:{at.minute:02d}"
+
+
+def test_refresh_prices_leaves_the_header_while_live_prices_run() -> None:
+    """4.6 point 2: an answer of live prices draws the header again, Refresh prices gone and
+    Refresh all standing."""
+    *_, landed = _trace([LANDED, _screen(ROWS), _prices(live=True)], extra=PRICES_JS)
+    assert landed["actions"] == ["Refresh all"]
+
+
+def test_refresh_prices_stands_where_no_live_prices_run() -> None:
+    """Refresh prices stands before the first answer, where an answer gives no live prices, and
+    again once live prices stop (the session long closed and its record stored)."""
+    loaded, _, none = _trace([LANDED, _screen(ROWS), _prices(live=False)], extra=PRICES_JS)
+    assert loaded["actions"] == none["actions"] == ["Refresh prices", "Refresh all"]
+    *_, live, _, stopped = _trace(
+        [LANDED, _screen(ROWS), _prices(live=True), TICK, _prices(live=False)], extra=PRICES_JS
+    )
+    assert live["actions"] == ["Refresh all"]
+    assert stopped["actions"] == ["Refresh prices", "Refresh all"]
+
+
+def test_the_status_line_names_the_prices_time_with_its_hover() -> None:
+    """4.6 point 12: while live prices are shown the status line begins with the time the server
+    last read them, on the reader's clock, then the last run's line; its hover says the quotes run
+    behind. Before the first answer it has none."""
+    before, _, landed = _trace(
+        [_ended_run("price", None, "done"), _screen(ROWS), _prices(live=True)], extra=PRICES_JS
+    )
+    assert re.match(r"prices \d\d:\d\d · price done ", landed["status"])
+    assert landed["status"].startswith(f"prices {_clock(PRICED_AT)} · price done ")
+    assert landed["statusTitle"] == BEHIND
+    assert before["status"].startswith("price done ") and before["statusTitle"] is None
+
+
+def test_no_prices_time_under_a_run_s_bar_on_the_company_page_or_with_none_live() -> None:
+    """Under a run's bar the status line draws the bar alone; on the company page, where the line
+    of a run that did not end done still draws, it draws no time; an answer with no live prices
+    draws none."""
+    *_, alive = _trace(
+        [LANDED, _screen(ROWS), _prices(live=True), TICK, _alive(67, "price", None)],
+        extra=PRICES_JS,
+    )
+    assert alive["run"] is True and alive["statusTitle"] is None
+    assert not alive["status"].startswith("prices")
+    *_, page = _trace(
+        [_ended("failed", "no company was admitted"), _prices(live=True), _show("company", "MGCO")],
+        extra=PRICES_JS,
+    )
+    assert page["status"].startswith("full failed ") and page["statusTitle"] is None
+    *_, none = _trace([LANDED, _screen(ROWS), _prices(live=False)], extra=PRICES_JS)
+    assert none["status"].startswith("full done ") and none["statusTitle"] is None
+
+
+@pytest.mark.parametrize("kind", ["price", "full"])
+def test_a_run_the_scheduler_started_fades_nothing(kind: str) -> None:
+    """4.6 point 1: under a run of the whole screen the scheduler started, the tables keep their
+    ink; the status line draws the run bar and the header shows Cancel, and nothing locks."""
+    *_, alive = _trace([LANDED, TICK, _alive(67, kind, None, automatic=True)])
+    assert alive["recomputing"] is False
+    assert alive["run"] is True and alive["actions"] == ["Cancel"]
+    assert alive["layer"]["on"] is False and alive["inert"] == [False] * 4
+
+
+@pytest.mark.parametrize("kind", ["price", "full"])
+def test_an_agent_s_whole_run_still_fades_the_tables(kind: str) -> None:
+    """An agent's or another tab's run of the whole screen fades the tables as before (the
+    refresh experience design, 4.1)."""
+    *_, alive = _trace([LANDED, TICK, _alive(67, kind, None, automatic=False)])
+    assert alive["recomputing"] is True
+
+
+def test_the_statistics_read_the_live_figures() -> None:
+    """4.2: the Statistics view asks for its groups with live=1, so its medians and shares are
+    the Screen's at the live prices."""
+    _, shown = _trace([LANDED, _show("statistics")])
+    assert shown["reads"] == ["/api/statistics?by=sector&live=1"]
+
+
+def test_prices_clock_writes_the_hour_and_minute_on_the_reader_s_clock() -> None:
+    """The status line's time, two digits each: a Date made of local parts reads its own."""
+    clock = "prices.clock"
+    assert node(clock, [{"$date": [2026, 10, 25, 14, 32]}], STATIC / "prices.js") == "14:32"
+    assert node(clock, [{"$date": [2026, 10, 25, 9, 5]}], STATIC / "prices.js") == "09:05"
+
+
+# One company in full (spec 2026-11-27 automatic refresh, 4.2): the drawer shows the row's live
+# figures, read through app.js's own parts on the rows and the prices the page holds.
+LIVE_DETAIL = answers.detail()
+LIVE_DETAIL["result"]["intermediates"]["multiples"] = {"pe_reported": 24.0, "pe_forward": 12.0}
+LIVE_ROW = {
+    "ticker": "LFOX",
+    "price": 182.4,
+    "dayChange": 1.19,
+    "fairValue": 196.5,
+    "edges": [0.75, 0.9, 1.1, 1.5],
+    "peReported": 24.0,
+    "peForward": 12.0,
+    "watchlists": [],
+}
+
+
+def _call(helper: str, *args: Any) -> dict[str, Any]:
+    return {"do": "call", "helper": helper, "args": list(args)}
+
+
+def _valuation(tree: Any) -> list[str]:
+    """The figures of the drawer's Valuation group, P/E then Forward P/E."""
+    [part] = classed(tree, "app-drawer__facts")
+    return [text(e) for e in elements(part) if e.get("type") == "dd"]
+
+
+def test_the_drawer_shows_the_row_s_live_figures() -> None:
+    """The meter's price is the price of the company's row the page holds, live between two price
+    refreshes, and its gap that price over the branch's own value, two decimals always; P/E and
+    Forward P/E are the row's. With no row held, the detail's price and multiples."""
+    reviewed = answers.reviewed_detail()
+    trace = _trace(
+        [
+            _call("meter", LIVE_DETAIL),
+            _call("shown", "LFOX"),
+            _screen([LIVE_ROW]),
+            _call("meter", LIVE_DETAIL),
+            _prices(prices={"LFOX": [196.5, 14.1]}),
+            _call("shown", "LFOX"),
+            _call("shown", "MSCO"),
+            _call("meter", LIVE_DETAIL),
+            _call("meter", reviewed),
+            _call("sections", LIVE_DETAIL, None, False),
+        ],
+        extra=PRICES_JS,
+    )
+    none, unheld, _, held, _, shown, other, live, review, drawer = (t["called"] for t in trace)
+    assert (none["props"]["price"], none["props"]["gap"]) == (182.4, "0.93 × the mechanical value")
+    assert unheld is None
+    assert (held["props"]["price"], held["props"]["gap"]) == (182.4, "0.93 × the mechanical value")
+    assert (shown["ticker"], shown["price"], other) == ("LFOX", 196.5, None)
+    assert (live["props"]["price"], live["props"]["gap"]) == (196.5, "1.00 × the mechanical value")
+    assert review["props"]["price"] == 196.5
+    assert review["props"]["gap"] == "1.08 × the reviewed value"  # over the review's $182.00
+    for meter in (none, held, live, review):
+        assert "designation" not in meter["props"]
+    assert _valuation(drawer) == ["25.9x", "12.9x"]  # 24.0 and 12.0 moved by 196.5 / 182.4
+    [band] = classed(drawer, "app-drawer__band")
+    [meter] = [e for e in elements(band) if "fairValue" in e["props"]]
+    assert meter["props"]["price"] == 196.5
+    [before] = _trace([_call("sections", LIVE_DETAIL, None, False)])
+    assert _valuation(before["called"]) == ["24.0x", "12.0x"]
 
 
 # The saved columns (spec 2026-11-27 automatic refresh, 4.6 point 4).
