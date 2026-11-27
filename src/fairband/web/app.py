@@ -14,8 +14,10 @@ Agents section's settings routes (``launch_api``) read and write ``launch.json``
 folder, not the ``settings`` table; its launch routes (``launch_api``) store a launch, open its
 window and take its launcher's reports. The Automatic updates block's routes (``schedule_api``)
 read and write ``schedule.json`` in the config folder, not the ``settings`` table either. The
-company detail carries the agents' records that the drawer and the company page read
-(``research_api.agent_records``).
+live prices' read (``/api/prices``, spec 2026-11-27 automatic refresh, 4.2) answers the prices the
+``LivePrices`` that ``serve`` passes holds in memory, and may start its read of FMP; without one it
+answers no live prices. The company detail carries the agents' records that the drawer and the
+company page read (``research_api.agent_records``).
 
 ``create_app`` builds it over a connection factory: each API request opens its own connection
 and closes it before it answers. The static files are the package's ``web/static`` directory:
@@ -81,9 +83,10 @@ pass-through route (``/api/vendor/{kind}/{symbol}``), the multiples history read
 company page's reads of an earnings call and of a year of filings
 (``/api/companies/{symbol}/page/investor-relations/call`` and ``/filings``): each spends a
 vendor's quota and stores its answer, and an image tag or a link on any other site passes the host
-check. The page's read and the MCP server's client send the header on every call. A
-cross-site form cannot send that header, and a cross-origin script cannot without a CORS
-preflight, which the app never answers. The logo's read (``/api/companies/{symbol}/logo``) may
+check. So must the live prices' read (``/api/prices``), which spends the quota and stores
+nothing. The page's read and the MCP server's client send the header on every call. A cross-site
+form cannot send that header, and a cross-origin script cannot without a CORS preflight, which the
+app never answers. The logo's read (``/api/companies/{symbol}/logo``) may
 fetch a file from FMP's image host and is not among them (B-203): the page reads it from an
 ``<img>``, which cannot send the header. It refuses a request the browser marks as another
 site's (``Sec-Fetch-Site``), and its fetch sends no key, spends no quota and is bounded as
@@ -128,6 +131,8 @@ from fairband.refresh.inputs_statements import brief_for
 from fairband.refresh.passthrough import Passthrough
 from fairband.refresh.run import KINDS
 from fairband.refresh.worker import RefreshWorker
+from fairband.schedule.prices import NOTHING, Held, LivePrices
+from fairband.schedule.values import read_schedule_file
 from fairband.store.companies import CompanyRow, latest_companies, latest_company
 from fairband.store.launches import fail_opening
 from fairband.store.moat import moat_classes, moat_row
@@ -212,6 +217,7 @@ _VENDOR_READS = re.compile(
     r"|/api/companies/[^/]+/page/investor-relations/calls"
     r"|/api/companies/[^/]+/page/investor-relations/call"
     r"|/api/companies/[^/]+/page/investor-relations/filings"
+    r"|/api/prices"
 )
 _NO_WORKER = "no refresh worker"
 
@@ -250,6 +256,7 @@ def create_app(
     opener: Opener | None = None,
     port: int | None = None,
     moat: MoatTable | None = None,
+    live: LivePrices | None = None,
 ) -> FastAPI:
     """The app; ``policy`` is the file's, which the user's settings overlay; ``clock`` gives the
     day the validity states are judged on and the time a refresh left running is marked
@@ -267,7 +274,9 @@ def create_app(
     program and the read suggests none. ``clock`` also gives the time a launch is made, moved and
     read at. ``moat`` is the moat table the moat class's write loads in its revalue and returns
     a company to, and whose class the detail names beside the row: the packaged file when
-    ``None``; ``serve`` passes the one its refreshes load, so the two read one version."""
+    ``None``; ``serve`` passes the one its refreshes load, so the two read one version. ``live``
+    holds the live prices that ``/api/prices`` answers and reads (``schedule.prices``); without
+    it the read answers no live prices."""
     taxed = load_tax_table() if tax is None else tax
     table = load_moat_table() if moat is None else moat
     logos = Logos(settings.data_dir / "logos", fetch_logo or _no_fetch, clock)
@@ -567,6 +576,18 @@ def create_app(
             worker.cancel()
         return {"cancelled": True}
 
+    @app.get("/api/prices")
+    def prices() -> dict[str, Any]:
+        """The live prices (spec 2026-11-27 automatic refresh, 4.2; ``schedule.prices``): what
+        the server holds, answered at once, a read of FMP started where one is due
+        (``LivePrices.ask``); ``interval``, the ``price_seconds`` of ``schedule.json`` as it is
+        now; and ``live``, whether live prices run. With none (no ``live``, the switch off, no
+        key, a refused account, or the session long closed) it says so and gives none."""
+        interval = read_schedule_file(settings.config_dir).values["price_seconds"]
+        held = NOTHING if live is None else live.ask()
+        running = live is not None and live.live()
+        return _prices_json(running, held if running else NOTHING, interval)
+
     add_settings_routes(app, conn_factory, policy, clock)
     add_watchlist_routes(app, conn_factory, clock)
     add_agent_routes(app, conn_factory, clock, settings.config_dir)
@@ -592,6 +613,18 @@ def create_app(
 def _no_fetch(url: str) -> bytes:
     """The logo fetch of an app given none: it fetches nothing."""
     raise LogoError("this app fetches no logo")
+
+
+def _prices_json(running: bool, held: Held, interval: int) -> dict[str, Any]:
+    """The live prices' answer: whether they run, the read's time and day, the interval, and each
+    company's price and day's change, ``[price, change]``, by symbol."""
+    return {
+        "live": running,
+        "at": None if held.at is None else held.at.isoformat(),
+        "day": None if held.day is None else held.day.isoformat(),
+        "interval": interval,
+        "prices": {symbol: [quote.price, quote.change] for symbol, quote in held.quotes.items()},
+    }
 
 
 def _money_json(result: ValuationResult, adr: bool | None) -> dict[str, Any]:

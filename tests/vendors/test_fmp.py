@@ -96,6 +96,12 @@ ROUTES = [
         {"symbols": "BRK-B,ACME"},
     ),
     _route(
+        "quote_short",
+        lambda f: f.quote_short(["ACME", "BRK.B"]),
+        "batch-quote-short",
+        {"symbols": "ACME,BRK-B"},
+    ),
+    _route(
         "balance",
         lambda f: f.statement("ACME", "balance", "annual", 11),
         "balance-sheet-statement",
@@ -279,4 +285,10 @@ def test_the_filing_routes(fmp: Fmp, recorder: Recorder) -> None:
 def test_quote_needs_a_symbol(fmp: Fmp, recorder: Recorder) -> None:
     with pytest.raises(ValueError, match="at least one symbol"):
         fmp.quote([])
+    assert recorder.requests == []
+
+
+def test_the_short_quote_needs_a_symbol(fmp: Fmp, recorder: Recorder) -> None:
+    with pytest.raises(ValueError, match="at least one symbol"):
+        fmp.quote_short([])
     assert recorder.requests == []

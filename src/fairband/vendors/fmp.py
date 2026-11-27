@@ -107,6 +107,12 @@ served on every plan:
   closes early, each ``exchange``, ``date``, ``name``, ``isClosed`` (true on a day it is closed,
   null on an early close), ``adjOpenTime`` and ``adjCloseTime`` (``13:00`` on an early close, New
   York's clock).
+
+The live prices' route, checked on 2026-11-27 (spec 2026-11-27 automatic refresh, 4.2), served on
+Premium and Ultimate:
+
+- ``batch-quote-short``: ``symbols`` (comma-separated); a row a symbol, each ``symbol``,
+  ``price``, ``change`` and ``volume``.
 """
 
 from collections.abc import Mapping, Sequence
@@ -183,6 +189,12 @@ class Fmp:
         if len(symbols) == 1:
             return self._get("quote", {"symbol": to_fmp_symbol(symbols[0])})
         return self._get("batch-quote", {"symbols": ",".join(map(to_fmp_symbol, symbols))})
+
+    def quote_short(self, symbols: Sequence[str]) -> VendorResponse:
+        """``batch-quote-short``: each symbol's price, change and volume, and nothing else."""
+        if not symbols:
+            raise ValueError("a quote needs at least one symbol")
+        return self._get("batch-quote-short", {"symbols": ",".join(map(to_fmp_symbol, symbols))})
 
     def statement(
         self, symbol: str, kind: StatementKind, period: Period, limit: int
