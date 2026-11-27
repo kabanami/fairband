@@ -75,6 +75,38 @@ def test_section_10_counts_the_page_s_answers_and_leaves_the_investor_relations_
     ) in filings
 
 
+def test_section_10_says_which_figures_follow_a_live_price() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.2: between two price refreshes the page shows five
+    figures at the newest quote the server holds, computed and not stored, and every other figure
+    as the record holds it. A paragraph right after the Price refresh's bullet says so. No value
+    moves, so the method version stays 1.10."""
+    lines = _section(10).splitlines()
+    price = next(i for i, x in enumerate(lines) if x.startswith("- **Price refresh**"))
+    revalue = next(i for i, x in enumerate(lines) if x.startswith("- **Revalue**"))
+    live = next(i for i, x in enumerate(lines) if x.startswith("**Between two price refreshes**"))
+    assert price < live < revalue
+    assert [x for x in lines[price + 1 : revalue] if x] == [lines[live]]
+    for words in (
+        (
+            "**Between two price refreshes** the page shows five figures at the newest quote the"
+            " server holds, computed and not stored: the price, the day's change, price ÷ value"
+            " with its band word, and P/E and forward P/E."
+        ),
+        "The band word is 4.10's comparison on the row's own edges.",
+        (
+            "Every other figure is the record's: the engine's figures, the market cap, the price"
+            " columns and the exchange rate move at the next refresh that moves them."
+        ),
+        "The agents' tools and every cite read records (spec 2026-11-27 automatic refresh, 4.2).",
+    ):
+        assert words in lines[live], words
+    assert METHOD_VERSION == "fairband-mechanical/1.10"
+    assert (
+        "| Method version | `fairband-mechanical/1.10` (`fairband.engine.METHOD_VERSION`) |"
+        in METHOD.read_text(encoding="utf-8")
+    )
+
+
 def test_section_14_names_every_override_tag() -> None:
     section = _section(14)
     for tag in get_args(OverrideTag):
@@ -2362,7 +2394,11 @@ def test_method_1_10_reads_the_forward_pe_on_the_analysts_eps() -> None:
     html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
     page = " ".join(html.split())
     assert "Method 1.10 (24 Nov 2026" in page and "so the figures stand under 1.10" in page
-    assert "no example prints a P/E" in page and "P/E" not in html[html.index("<article") :]
+    # no example prints a P/E: the one P/E of the page's prose is the value section's sentence on
+    # the live prices (spec 2026-11-27 automatic refresh, 4.2)
+    article = page[page.index("<article") :]
+    assert "no example prints a P/E" in page and article.count("P/E") == 1
+    assert "Price ÷ value, its band and the two P/E figures follow them." in article
 
 
 def _section_5a() -> str:

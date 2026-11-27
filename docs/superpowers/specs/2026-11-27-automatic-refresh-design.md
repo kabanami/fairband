@@ -192,25 +192,33 @@ is made. *My call.*
 minutes (quotes run 15 minutes behind); the prices it holds are older than the interval. A read
 is no refresh: it makes no record, and it may run while a refresh runs.
 
-**The session.** The server asks FMP's market hours for the day (`exchange-market-hours`, served
-on every plan, early closes included) as it starts and once each day. Where the call fails it
-takes Monday to Friday, 09:30 to 16:00 New York time. *My call.*
+**The session.** The regular session runs Monday to Friday, 09:30 to 16:00 New York time, read
+through `zoneinfo` and the dependency `tzdata`. The server asks FMP's closed days and early closes
+(`holidays-by-exchange`, served on every plan) from 7 days before the New York day to 14 days after
+it, once each New York day: it looks back so far because the day after a holiday the newest close
+must still be read on the holiday's calendar. The scheduler's thread alone asks (`Sessions.calendar`); a
+request reads the calendar the server holds (`Sessions.held`), so no ask of `/api/prices` and no
+read with `live=1` calls FMP. Where the call fails the server takes the plain calendar, with no
+holiday and no early close, and asks again an hour later. *My call.*
 
 **The calls.** `batch-quote-short` with up to 1,000 symbols a call: two calls for 1,558
 companies, about 30 KB. Each row gives the price and the day's change, from which the previous
 close and the change in percent follow. The answers are not stored: no `vendor_responses` row, no
 observation. An account that answers 402 or 403 gets no live prices, and the day's record still
-lands. The FMP client gains the call, as it gains `exchange-market-hours` and
+lands. The FMP client gains the call, as it gains `holidays-by-exchange` and
 `sec-filings-financials` (4.4); none needs an entry in `plans.py`. A live read takes its slots
 from the server's one limiter. On an HTTP 429 it gives up with no retry, so it holds no running
 refresh back, and the next read waits `rate_limit_hold_s`.
 
 **The answer.** `/api/prices` gives the time the server read the prices, the interval, whether
 live prices run at all, and for each company of the latest universe with a quote its price and
-its day's change: about 50 KB. With no live prices (the switch off, `--no-schedule`, no key, a
-refused account, or the session long closed and its record stored) it says so and gives none;
-the page then shows records, as today, and Refresh prices stays in the header (4.6). The read
-can call FMP, so it stands under the request header that guards the vendor reads (`web/app.py`).
+its day's change: about 50 KB. The server keeps a session's prices after its close until the
+next session opens, so the page does not fall back to the day before's record in the minutes
+before the day's own record lands. With no live prices (the switch off, `--no-schedule`, no key,
+a refused account, or the session closed with no prices held from it, as after a restart in the
+evening) it says so and gives none; the page then shows records, as today, and Refresh prices
+stays in the header (4.6). The read can call FMP, so it stands under the request header that
+guards the vendor reads (`web/app.py`).
 
 **What the page computes.** From a row's new price the page writes five figures, and the price's
 date, which becomes the session's day:
@@ -241,7 +249,8 @@ A test pins the page's arithmetic to the server's on one table of cases, edges i
 
 **One company in full.** The drawer and the company page show the same five figures for their
 company from the row the page holds: the head's price and day's change, the number in words, the
-large meter's price marker, and P/E and forward P/E where the drawer draws them. Everything else
+large meter's price marker, P/E and forward P/E where the drawer draws them, and the Overview's
+forward P/E (its P/E is the vendor's statistic, which stays as stored). Everything else
 on them is the record's, as today: no result is rebuilt outside a refresh, so the Screen's
 column, the drawer and the company page never show two figures for one thing. The company page's
 vendor blocks stay as stored (non-goals).
@@ -361,8 +370,9 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
    tokens). The figure itself stays in ink: a coloured price on a tint reads at 2.4 to 3.7 to 1,
    under the brand book's 4.5 (the mockup's version D). No other cell tints at an update, and the
    status line counts nothing. The same colours take the place of the grey on a price cell after
-   a run ends; a changed value, level or phase keeps the grey tint. *My call* on that last
-   sentence.
+   a run ends; a changed value, level or phase keeps the grey tint, and so does the Price vs value
+   cell where its number changed, whether or not its word did. *My call* on that last sentence. A
+   price update still marks the price cell alone.
 4. **A Day column.** The day's change in percent, two decimals with its sign and U+2212 for a
    minus: `+0.82%`, `−1.25%`. Teal above zero, terracotta below, `ink-muted` at `0.00%`. Two
    things follow for the design system, both *my call*:
@@ -424,7 +434,10 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     price and draws the day's change only where the stored quote's price is the snapshot's
     (`company.js`). Under a live price it writes the same time in place of "close <date>", with
     the same hover, and draws the day's change from the live price in the Day column's two
-    colours (the founder). After the session's record it reads "close <date>" again.
+    colours (the founder). The server holds a session's prices until the next session opens
+    (4.2), so the time stays through the evening; where it holds no live price the head reads
+    "close <date>" again. After a run's end that moved the price, the arrow before it takes the
+    move's colour and the tint stays grey.
 14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
     is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
     changed against the figures last shown, live ones included. After the day's price record the
@@ -438,7 +451,8 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     - else today's "No snapshots yet. Run a refresh."
 
     No new part, no lock. *My call.*
-16. **The Settings block** of 4.5.
+16. **The Settings block** of 4.5. A tick of the switch is saved at once, and the number as the
+    reader leaves its field or presses Enter; each row shows the result of its newest save alone.
 
 The founder looks at the live page before each merge, as for any page change.
 
@@ -509,9 +523,9 @@ Three plans, in this order. Each ends with the page live and the founder's word 
   one a minute; FMP decides, and the worst case is a restricted key. The founder accepts it
   (2026-11-27). The interval is a setting.
 - **Plans.** Every call here is served on Premium and on Ultimate: `batch-quote-short`,
-  `exchange-market-hours`, `sec-filings-financials` and the calls of today's runs.
-- **Windows** holds no time zone database for Python: the session's hours come from the offsets
-  FMP answers, or `tzdata` joins the dependencies. The builder's choice.
+  `holidays-by-exchange`, `sec-filings-financials` and the calls of today's runs.
+- **Windows** holds no time zone database for Python, so `tzdata` joins the dependencies and the
+  session's hours are New York's through `zoneinfo` (the builder's choice, 4.2).
 - **The brand book and the design system** change in the same commit as the page, each rule this
   design departs from named there: that where the price sits is said by a word (the Screen's
   column is a number, and the word stays in the filter and the hover); that a percentage carries
@@ -695,6 +709,32 @@ figures and no result is rebuilt outside a refresh. The others: the two text tok
 decimals against the brand book (4.6 point 4); a saved list of columns (point 4); `0.85x` with
 the brand book's suffix (point 5); the day's record never taken once the next session is open
 (4.3); the acceptance of the full refresh's time (7); a 429 on a live read (4.2).
+
+The build of part 1, the prices, 2026-11-27, decided nine things this document did not say or
+said otherwise; where the body covers one, it now says it. The session's hours come from FMP's
+`holidays-by-exchange`, the closed days and the early closes from 7 days before the New York day
+to 14 days after it, over New York's regular hours through `zoneinfo` and a new dependency,
+`tzdata` (4.2, 6): `exchange-market-hours`, which the first form named, gives today's hours alone.
+The 7 days back are there because the day after a holiday the newest close must still be read on
+the holiday's calendar; a reviewer found the plan's first window, which began on the day itself,
+wrong. The scheduler's thread alone asks FMP for the holidays (`Sessions.calendar`); a request
+reads the calendar the server holds (`Sessions.held`), so no ask of `/api/prices` and no read with
+`live=1` calls FMP. The server keeps the last session's prices after its close until the next
+session opens, so the page does not fall back to the day before's record in the minutes before
+the day's record lands (4.2, 4.6 point 13). The Overview's forward P/E follows the live price too,
+as the drawer's and the Screen's do, since the page never shows two figures for one thing; 4.2
+named the drawer alone. After a run's end the Price vs value cell takes the grey tint where its
+number changed, not only where its word did; a price update still marks the price cell alone (4.6
+point 3). The company page's head colours the arrow before a price that moved, and its tint stays
+grey (4.6 point 13). The Settings block saves the number as the reader leaves the field or presses
+Enter, and shows the result of the newest save alone (4.6 point 16). The agents' tools are
+unchanged in code, but two of their answers gain the keys the page's reads gained: a Screen row
+carries `edges` and `dayChange`, and a running refresh's progress carries `automatic`. And the
+plan first wrote the rule for the day's record, that no session has opened since the close, as a
+test against the first open after the tick, which is always later, so it would have started a
+record inside the next session; it was corrected before the build, and 4.3 was right. Part 1's
+acceptance in a regular session with the founder (7, point 1) is still to run, with the
+measurements it takes.
 
 ## 12. The mockup
 
