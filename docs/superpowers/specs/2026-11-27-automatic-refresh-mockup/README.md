@@ -18,6 +18,8 @@ value cell. The meter sheet is a second file, three meters drawn as SVG.
 | `mock.js`, `mock.css` | The mockup's script and rules: the bar of choices, the invented updates, the forms of the Price vs value cell |
 | `meters_build.py`, `meters.js`, `meters.css` | The sheet of three meters with the band's word: a needle, blocks and a dial |
 | `look.mjs` | Opens the built page in the cached Chromium, in both themes, under the reduced-motion setting, with the scrollbars shown; checks each version and saves a screenshot of each; with `LOOK_TIME=1` it times one update |
+| `look_page.mjs` | The look at the built page of part 1, on the branch's server (below) |
+| `add_company.py` | Copies one company's stored vendor answers into the look's scratch database, from the live store opened read-only, so its company page's Overview loads |
 
 What the bar of choices held, and what the founder chose:
 
@@ -47,5 +49,62 @@ values. Write them outside the repository and never commit them.**
 The measures the design quotes (10.4) came from this page built with `MOCK_ALL=1` and
 `LOOK_TIME=1`: one update of all 1,558 rows took 0.30 seconds with the rows in place and 0.47
 with the table sorted by Day; the 43 rows of the plain build took 0.015.
+
+## The look at the built page
+
+`look_page.mjs` is the look in a browser of part 1 as built (its plan's Task 10, Step 3): the
+branch's own page, on a scratch database of the whole universe, served with `--no-schedule` and no
+FMP key. Such a server holds no live price, so the script answers the page's `GET /api/prices`
+itself: every row with a price, at its record's price moved 0.3% up, down or not at all at each
+ask, and one answer with `live` false. It answers a company's logo 404 too, since the server would
+fetch one it lacks from FMP's image host, so the look calls no vendor. It runs in both themes,
+under the reduced-motion setting, with the scrollbars shown, at 1,600 and 1,366px wide, prints ok
+or FAIL for each check and exits 1 on a FAIL. It checks:
+
+- a price update tints the price cells that moved in the move's colour, with the arrow in its
+  token; 1.6 seconds on no tint and no arrow is left; no other cell tints; the status line counts
+  nothing, begins `prices HH:MM · ` and has the hover;
+- no row's height and no column's place changes as the arrows come and go, and the arrow of a row
+  scrolled under the header draws under it;
+- the Day column stands right after Price, by default and once in a browser with a list of columns
+  saved before it, and stays hidden after the reader hides it;
+- Price vs value reads `0.85x`, two decimals, right-aligned, with the band's word on hover, and
+  the Filters menu's PRICE VS VALUE narrows by the word;
+- a table sorted by Day, either way, keeps its order true after each update;
+- the header has no Refresh prices while prices are live, and has it with `live` false;
+- the drawer's and the Overview's meter heads show the live price and "0.95 × the reviewed value"
+  with no chip; the company page's head shows the prices' time with its hover and the day's change
+  in its move's colour; the Overview's forward P/E is the row's;
+- the Settings block saves a tick and a number, refuses a number out of range under its field,
+  the sentence still there 4 seconds on, and Reset puts the default back.
+
+To see it, with the scratch folder outside the repository:
+
+```
+uv run python -I docs/superpowers/specs/2026-11-23-refresh-experience-mockup/make_scratch.py <scratch>/data
+uv run python -I docs/superpowers/specs/2026-11-27-automatic-refresh-mockup/add_company.py <scratch>/data ADBE
+uv run python <scratch>/serve.py
+node docs/superpowers/specs/2026-11-27-automatic-refresh-mockup/look_page.mjs <scratch>/shots
+lsof -ti:8499 -sTCP:LISTEN | xargs -r kill
+```
+
+The scratch database holds no stored vendor answer, so a company page's Overview has no data:
+`add_company.py` copies one company's from the live store, opened read-only, and the script opens
+the first reviewed row whose Overview loads. `serve.py` is a start script of a few lines: the
+harness refuses `XDG_CONFIG_HOME` and compound commands on a command line, so it sets
+`FAIRBAND_DATA_DIR` to `<scratch>/data` and `XDG_CONFIG_HOME` to `<scratch>/config` in its own
+process, removes `FAIRBAND_FMP_KEY`, and calls
+`fairband.__main__.main(["serve", "--port", "8499", "--no-schedule"])`. Never start a server on
+the live data folder. The Settings block's saves land in `<scratch>/config`, and the script puts
+both values back at the end of each pass. `LOOK_ONLY` runs some of its four parts alone
+(`LOOK_ONLY=screen,columns,company,settings`).
+
+The first run, on 2026-11-27, found one fault of the page: the arrow of a row scrolled under the
+Screen's sticky header drew over the column's name at each update, since an arrow fades by its
+opacity, which paints it among the positioned boxes after the header's cells. The header's cells
+now lie over the rows (`bundle.css`, a commit of its own, test first). The page's first ask of the
+prices can land before its rows, which the scratch server reads at the records; a live server
+gives them at its prices, so the script asks once more as each page loads. With the fix, all 140
+checks passed.
 
 Where the design and these files disagree, the design is right.
