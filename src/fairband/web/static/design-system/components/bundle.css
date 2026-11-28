@@ -1142,22 +1142,33 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
    browser, 2026-11-24), so no column of the Screen and no price of the company page's head moves
    as it comes and goes: a box of no width and no height on the price's baseline, its glyph set
    from the box's right edge, 4px before the price, into the cell's padding. */
-.fb-screen__move { display: inline-block; width: 0; direction: rtl; text-indent: 4px; line-height: 0; color: var(--ink-muted); font-size: 10px; animation: fb-gone 1.2s ease-out forwards; }
+/* fairband: the arrow stays 3 seconds (spec 2026-11-27 automatic refresh, 4.6 point 3; the
+   founder, 2026-11-28): at full strength for 2.5 seconds, then it fades in 0.5 and stays gone
+   until the page takes the marks off. */
+.fb-screen__move { display: inline-block; width: 0; direction: rtl; text-indent: 4px; line-height: 0; color: var(--ink-muted); font-size: 10px; animation: fb-gone 0.5s ease-out 2.5s forwards; }
 /* fairband: a price's move in its colour (spec 2026-11-27 automatic refresh, 4.6 points 3 and 4):
-   teal up and terracotta down, the brand book's pair, never red against green. A changed price
-   whose cell carries fb-up or fb-down fades from the fill at 38% in place of the grey, in the
-   grey's 1.2 seconds, so its figure in ink still reads at 7:1 on it; any other changed cell keeps
-   the grey. The arrow and the Day column's figure take the two text tokens, which read at 4.5:1
-   on a row's three grounds, and a day's change of 0.00% the muted ink. */
-@keyframes fb-changed-up { from { background-color: color-mix(in srgb, var(--chart-pos-3) 38%, transparent); } to { background-color: transparent; } }
-@keyframes fb-changed-down { from { background-color: color-mix(in srgb, var(--chart-neg-3) 38%, transparent); } to { background-color: transparent; } }
-td.fb-changed.fb-up { animation: fb-changed-up 1.2s ease-out; }
-td.fb-changed.fb-down { animation: fb-changed-down 1.2s ease-out; }
+   teal up and terracotta down, the brand book's pair, never red against green, on the arrow
+   alone: a changed price's cell takes no tint, neither a colour nor the grey (the founder,
+   2026-11-28), and every other changed cell keeps the grey. The arrow and the Day column's figure
+   take the two text tokens, which read at 4.5:1 on a row's three grounds and on the live box over
+   each, and a day's change of 0.00% the muted ink. */
 .fb-screen__move.fb-up { color: var(--move-up); }
 .fb-screen__move.fb-down { color: var(--move-down); }
 .fb-day--up { color: var(--move-up); }
 .fb-day--down { color: var(--move-down); }
 .fb-day--flat { color: var(--ink-muted); }
+/* fairband: the live box (spec 2026-11-27 automatic refresh, 4.6 point 11; the founder,
+   2026-11-28, the mockup's version A): while live prices are shown, the Price and the Day figure
+   of a quoted row stand on one grey box, the ink at 10%, painted where the cell carries fb-live.
+   The span keeps one geometry painted or not, its padding given back by a margin of the same
+   size, so no figure and no column moves as the box comes and goes, at once, with no transition.
+   Where it is painted the arrow stands 4px before the box, 10px before the figure; the Price
+   cell's left padding, 18px in place of 12px on every row, holds the arrow inside the cell at the
+   widest price. */
+.fb-screen__box { display: inline-block; padding: 1px 6px; margin: -1px -6px; border-radius: var(--radius-sm); }
+.fb-live .fb-screen__box { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.fb-live .fb-screen__move { text-indent: 10px; }
+.fb-screen .fb-table td.fb-screen__price { padding-left: 18px; }
 /* fairband: the screen's header cells lie over a row's arrow (spec 2026-11-27 automatic refresh,
    4.6 point 3; the look in a browser of its Task 10): the arrow fades by its opacity, which lays it
    among the positioned boxes, painted in the page's order after the header's sticky cells, so a

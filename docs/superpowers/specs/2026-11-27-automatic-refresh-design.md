@@ -88,9 +88,10 @@ Non-goals:
   stay as the last refresh stored them, under their own data date.
 - No start at login on macOS yet: it comes with the Mac coverage check.
 - No automatic revalue after a change of settings, policy or method: Revalue now stays a press.
-- No meter, chip or mark in the Price vs value column, no ground of its own for a column, no
-  group of columns that cannot be parted, no update that staggers its rows, and no table that
-  draws only the rows in view (each tried or weighed on the mockup and set aside, 11).
+- No meter, chip or mark in the Price vs value column, no ground of its own for a column but the
+  live box behind the Price and the Day figure (4.6 point 11), no group of columns that cannot be
+  parted, no update that staggers its rows, and no table that draws only the rows in view (each
+  tried or weighed on the mockup and set aside, 11).
 
 Anti-goals:
 
@@ -372,15 +373,19 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
 2. **Refresh prices leaves the header while live prices run; Refresh all stays.** *My call.* The
    button shows wherever no live prices run (4.2). A press of Refresh all is still wanted after a
    change of a universe setting.
-3. **A price that moved is highlighted at each update, in the colour of its move.** The price
-   cell takes a tint and an arrow before the figure, ▲ or ▼, for about 1.2 seconds: teal for up,
-   terracotta for down (the brand book's pair, never red against green; point 4 names the
-   tokens). The figure itself stays in ink: a coloured price on a tint reads at 2.4 to 3.7 to 1,
-   under the brand book's 4.5 (the mockup's version D). No other cell tints at an update, and the
-   status line counts nothing. The same colours take the place of the grey on a price cell after
-   a run ends; a changed value, level or phase keeps the grey tint, and so does the Price vs value
-   cell where its number changed, whether or not its word did. *My call* on that last sentence. A
-   price update still marks the price cell alone.
+3. **A price that moved is marked at each update by an arrow in the colour of its move.** An arrow
+   stands before the figure, ▲ or ▼, teal for up, terracotta for down (the brand book's pair,
+   never red against green; point 4 names the tokens), for 3 seconds: at full strength for 2.5,
+   then it fades in 0.5 and stays gone until the page takes the marks off, 3.1 seconds on
+   (`MARK_MS`). It runs under the system's reduced-motion setting too. The price's cell takes no
+   ground at all, neither a colour nor the grey, at an update and after a run's end, and the
+   figure stays in ink: the cell's tint in the move's colour, 1.2 seconds, which the mockup's
+   version C gave it, is gone (the founder, 2026-11-28; section 11). No other cell is marked at
+   an update, and the status line counts nothing. After a run ends a changed price takes its
+   arrow and no tint, and the status line's count still counts it; a changed value, level or
+   phase keeps the grey tint of 1.2 seconds, and so does the Price vs value cell where its number
+   changed, whether or not its word did. *My call* on that last sentence. A price update still
+   marks the price cell alone.
 4. **A Day column.** The day's change in percent, two decimals with its sign and U+2212 for a
    minus: `+0.82%`, `−1.25%`. Teal above zero, terracotta below, `ink-muted` at `0.00%`. Two
    things follow for the design system, both *my call*:
@@ -389,7 +394,12 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
      book's 4.5. So the figure, the arrow and the company page's change take two new tokens of
      the same hues, stepped until each holds 4.5 to 1 on the surface, the hovered row and the
      selected row in both themes; the tokens' test pins it (`tests/web/test_design_tokens.py`).
-     Their tones differ a little from the mockup's.
+     Their tones differ a little from the mockup's. With the live box (point 11) each stepped
+     once more in lightness, so it holds 4.5 to 1 on the box over those three grounds too, in
+     both themes: `move-up` `#1db5a1` dark and `#006b58` light, `move-down` `#dc8c71` dark and
+     `#9f4323` light (they were `#1aa391`, `#007a65`, `#d3704e` and `#a34524`). The price in
+     `ink` and a flat change in `ink-muted` hold 4.5 to 1 on the box as well, and the test pins
+     all four on it.
    - **Two decimals.** The brand book gives a percentage one decimal at most; a day's change is
      too small for that (0.04% would read 0.0%), so it carries two, and the brand book says so.
 
@@ -433,7 +443,21 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     0.3 seconds, 0.5 where the rows move (10.4); the founder accepts that pause. Fixed column
     widths, which halve it, are added only if he asks after he has used the live page.
 11. **Ticker and Price stay the only columns that cannot be hidden,** as today. No column has a
-    ground of its own, and no columns are held together.
+    ground of its own, with one exception: **the live box**. While live prices are shown, the
+    Price and the Day figure of each row the page's last price answer quoted stand on one grey
+    box, the ink at 10% over the row's ground, on a plain, a hovered and a selected row in both
+    themes (the founder, 2026-11-28, the mockup's version A: one grey box for both columns, none
+    in the change's colour). It means that the figure is live: it holds through an update, a
+    read of the rows, a sort, a filter and the marks taken off, also on a row whose price did not
+    move, and it leaves with the live prices, as the rows of the records land once the day's
+    record is stored or the switch is turned off. A row FMP gave no quote keeps its record's
+    price and has no box, and an em dash has none. The box keeps one geometry painted or not and
+    comes and leaves at once, with no motion, so no figure and no column moves; where it is
+    painted the arrow stands 4px before it, 10px before the figure, and the Price cell's left
+    padding is 18px in place of 12px on every row, so the arrow stays inside the cell at the
+    widest price. It is `ScreenTable`'s, so it stands on the Screen and on a watchlist's table,
+    not in the drawer or on the company page's head. The page alone sets a row key for it,
+    `livePrice`; the server sends nothing new. No columns are held together.
 12. **The status line names the prices' time.** While live prices are shown, in the session and
     after it until the day's record is stored (4.2), it begins `prices 14:32 · `, the time the
     server last read them in the reader's local time, before the last run's line. Its hover
@@ -448,14 +472,15 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     price, the page reads its rows again and the head reads "close <date>". A company FMP gave no
     quote in the last answer keeps "close <date>" and its stored change while the others are
     live: its row holds its record's price. After a run's end that moved the price, the arrow
-    before it takes the move's colour and the tint stays grey.
+    alone marks it, before it in the move's colour for 3 seconds, as on the Screen: the price
+    takes no tint and no box (the founder, 2026-11-28).
 14. **The marks follow what the reader saw.** A price update moves the baseline the end of a run
-    is compared with (`app.js`, `marks`), so the end of a run tints and counts what that run
+    is compared with (`app.js`, `marks`), so the end of a run marks and counts what that run
     changed against the figures last shown, live ones included. A run's end read served at live
     prices newer than the last update, or with no update yet on the page, moves the baseline to
     its own prices first, so no live move counts as the run's (the final review). The cost: in
     such a read a company with no live quote, whose stored price the run moved, shows its new
-    price with no tint, and the count leaves it out (B-334). After the day's price record, a
+    price with no arrow, and the count leaves it out (B-334). After the day's price record, a
     read of the records, the count can read "no price changed": the reader had those prices
     already. *My call.*
 15. **The first pull.** While the store holds no snapshot at all, the Screen draws one sentence and
@@ -556,9 +581,11 @@ Each plan is accepted on the founder's machine, the first two on a copy of his s
 live one.
 
 1. **Prices**, in a regular session: the Screen's price follows FMP's within three intervals with
-   no press; the Day figure and price ÷ value move with it; a row that crosses a level joins or
-   leaves the filter of its band; a table sorted by Day keeps its order true at each update; the
-   snapshots' count does not grow during the session and grows by one a company after the close;
+   no press; the Day figure and price ÷ value move with it; the Price and the Day figure of the
+   quoted rows stand on the live box in the session, and the boxes leave once the day's record is
+   stored; a row that crosses a level joins or leaves the filter of its band; a table sorted by
+   Day keeps its order true at each update; the snapshots' count does not grow during the session
+   and grows by one a company after the close;
    with the page hidden for a minute the server makes no quote call; with the page hidden from the
    middle of the session until after the day's record, the page shown again shows the close and
    the header has Refresh prices again; the server's log stays small over the session, a price
@@ -751,7 +778,8 @@ P/E follows the live price too, as the drawer's and the Screen's do, since the p
 two figures for one thing; 4.2 named the drawer alone. After a run's end the Price vs value cell
 takes the grey tint where its number changed, not only where its word did; a price update still
 marks the price cell alone (4.6 point 3). The company page's head colours the arrow before a price
-that moved, and its tint stays grey (4.6 point 13). The Settings block saves the number as the
+that moved, and its tint stayed grey until the founder's decisions of 2026-11-28 below took it off
+(4.6 point 13). The Settings block saves the number as the
 reader leaves the field or presses Enter, and shows the result of the newest save alone (4.6 point
 16). The agents' tools are unchanged in code, but two of their answers gain the keys the page's
 reads gained: a Screen row carries `edges` and `dayChange`, and a running refresh's progress
@@ -764,6 +792,16 @@ price that the run moved for a company with no live quote goes unmarked (4.6 poi
 And the plan first wrote the rule for the day's record, that no session has opened since the
 close, as a test against the first open after the tick, which is always later, so it would have
 started a record inside the next session; it was corrected before the build, and 4.3 was right.
+The founder then looked at the built Screen on a mockup and decided two changes on 2026-11-28.
+The live box: "I want the price and day columns to be highlighted during trading, and the
+highlight going away after the close." He chose the mockup's version A, one grey box for both
+columns and none in the change's colour (4.6 point 11), and the two text tokens stepped once more
+so they read on it (point 4). The arrow alone: "I don't like the background color change when a
+price is updated (teal or terracotta), just use the up and down arrows, and increase how long it
+stays slightly." The tint of the move's colour left the price's cell, at a live update and after
+a run's end, and so did the grey there; the arrow stays 3 seconds, at full strength for 2.5 and
+fading in 0.5, on the Screen, a watchlist and the company page's head, and every other changed
+figure keeps the grey tint of 1.2 seconds (points 3 and 13).
 Part 1's acceptance in a regular session with the founder (7, point 1) is still to run, with the
 measurements it takes.
 

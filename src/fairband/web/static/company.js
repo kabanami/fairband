@@ -237,14 +237,15 @@
   }
 
   /* The head's price as a run's end changed it, from `was` to `now` (spec 2026-11-23 refresh
-     experience, 4.2): where the two differ, the head marks `symbol`'s price, its tint and, where
-     it moved between two numbers, the arrow of its direction (move 1 up, -1 down, 0 none), for
-     FairbandPage.MARK_MS, as the table marks a changed cell; then a draw without the mark. */
+     experience, 4.2): where it moved between two numbers, the head marks `symbol`'s price with
+     the arrow of its direction (move 1 up, -1 down), alone, with no tint (spec 2026-11-27
+     automatic refresh, 4.6 points 3 and 13; the founder, 2026-11-28), for FairbandPage.MARK_MS,
+     past the arrow's 3 seconds, as the table marks a moved price; then a draw without the mark.
+     A price that changed from none or to none has no direction, so nothing marks it. */
   function marked(symbol, was, now) {
-    if (was === now) return;
-    var numbers = typeof was === 'number' && typeof now === 'number';
+    if (was === now || typeof was !== 'number' || typeof now !== 'number') return;
     clearTimeout(markTimer);
-    state.moved = { symbol: symbol, move: numbers ? (now > was ? 1 : -1) : 0 };
+    state.moved = { symbol: symbol, move: now > was ? 1 : -1 };
     markTimer = setTimeout(function () {
       markTimer = null;
       state.moved = null;
@@ -342,9 +343,9 @@
      2026-11-19 8.8); and one caption line, the exchange, the sector and the industry of the
      universe row, the parts it has. Right: the price in figure-lg, in US dollars, the company's
      row's where the page holds one (FairbandPage.shown), live between two price refreshes, else
-     the latest snapshot's (spec 2026-11-27 automatic refresh, 4.2 "One company in full"), in the
-     tint of a changed figure and after ▲ or ▼, teal or terracotta, while a run's end marks it
-     (marked; spec 2026-11-23 refresh experience, 4.2; 2026-11-27, 4.6 point 3); the day's change
+     the latest snapshot's (spec 2026-11-27 automatic refresh, 4.2 "One company in full"), after
+     ▲ or ▼, teal or terracotta, with no tint and no box, while a run's end marks it (marked;
+     spec 2026-11-23 refresh experience, 4.2; 2026-11-27, 4.6 points 3 and 13); the day's change
      and the day of its close, or, while live prices run, the row's day's change (liveChange) and
      the time the server read the prices, with the status line's hover (4.6 point 13); then
      Notes with the count of the company's notes (FairbandPage.notesControl, 11.1), whose box
@@ -378,8 +379,8 @@
           line ? h('p', { className: 'caption app-company__sub' }, line) : null)),
       h('div', { className: 'app-company__side' },
         h('div', { className: 'app-company__quote' },
-          h('p', { className: moved ? 'figure-lg fb-changed' : 'figure-lg' },
-            moved && moved.move ? h('span', {
+          h('p', { className: 'figure-lg' },
+            moved ? h('span', {
               className: 'fb-screen__move ' + (moved.move > 0 ? 'fb-up' : 'fb-down'),
               'aria-hidden': 'true'
             }, moved.move > 0 ? '▲' : '▼') : null,

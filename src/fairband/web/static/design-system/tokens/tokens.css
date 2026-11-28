@@ -54,8 +54,8 @@
   --stance-buy: var(--zone-buy);
   --stance-hold: var(--ink-muted);
   --stance-trim: var(--zone-trim);
-  --move-up: #1aa391;
-  --move-down: #d3704e;
+  --move-up: #1db5a1;
+  --move-down: #dc8c71;
   --record-applied: var(--accent);
   --record-pending: var(--prov-input);
   --record-refused: var(--critical);
@@ -118,8 +118,8 @@
   --stance-buy: var(--zone-buy);
   --stance-hold: var(--ink-muted);
   --stance-trim: var(--zone-trim);
-  --move-up: #007a65;
-  --move-down: #a34524;
+  --move-up: #006b58;
+  --move-down: #9f4323;
   --record-applied: var(--accent);
   --record-pending: var(--prov-input);
   --record-refused: var(--critical);
@@ -183,8 +183,8 @@
     --stance-buy: var(--zone-buy);
     --stance-hold: var(--ink-muted);
     --stance-trim: var(--zone-trim);
-    --move-up: #007a65;
-    --move-down: #a34524;
+    --move-up: #006b58;
+    --move-down: #9f4323;
     --record-applied: var(--accent);
     --record-pending: var(--prov-input);
     --record-refused: var(--critical);

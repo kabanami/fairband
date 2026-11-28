@@ -1535,7 +1535,9 @@ This needs his word and a regular session. On a copy of his store first, then li
 1. Restart the live server on the merged code. The scheduler and the price reads start with it.
 2. With the Screen shown: a price follows FMP's within three intervals with no press; the Day
    figure and price ÷ value move with it; a row that crosses a level joins or leaves its band's
-   filter.
+   filter; the Price and the Day figure of the quoted rows stand on the live box in the session,
+   and the boxes leave once the day's record is stored (spec 4.6 point 11; the founder,
+   2026-11-28).
 3. Count the snapshots at the start and at the end of the session: the count does not grow. After
    the close the count grows by one a company, with no press.
 4. Hide the page for a minute: the server's log shows no quote call in that minute.

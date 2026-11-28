@@ -606,14 +606,24 @@ export interface ScreenRow {
    * refresh experience, 4.2): the cell of each changed column takes the class `fb-changed`, a
    * tint that fades in 1.2 seconds; the Fair band's cell takes it for `fairLow` or `fairHigh`.
    * `priceMove` is the price's direction where it moved between two numbers, `1` up and `-1`
-   * down: ▲ or ▼ before the price, which fades with the tint. The page sets both as the rows a
-   * run's end read land and takes them off once the tint has faded.
-   * fairband: the price's cell and its arrow carry `fb-up` or `fb-down` where `priceMove` is set,
-   * so the arrow, and the tint of a changed price, take the move's colour; the page sets both at
-   * a price update too (spec 2026-11-27 automatic refresh, 4.6 point 3).
+   * down: ▲ or ▼ before the price. The page sets both as the rows a run's end read land and
+   * takes them off once the tint and the arrow have gone.
+   * fairband: the arrow carries `fb-up` or `fb-down` where `priceMove` is set, so it takes the
+   * move's colour; the page sets both at a price update too (spec 2026-11-27 automatic refresh,
+   * 4.6 point 3).
+   * fairband: the price's cell takes no tint, neither a colour nor the grey, even where
+   * `changed.price` is set: its arrow alone marks a price that moved, at full strength for 2.5
+   * seconds, then fading in 0.5, so it stays 3 seconds (the founder, 2026-11-28).
    */
   changed?: { [key: string]: true };
   priceMove?: 1 | -1;
+  /**
+   * fairband: `true` where the row's price is live, the page's last answer of the live prices
+   * having quoted the company; absent else. The page alone sets it. The Price and the Day cell
+   * then carry `fb-live`, which paints the grey box behind their figures, and the arrow stands 4px
+   * before the box (spec 2026-11-27 automatic refresh, 4.6 point 11; the founder, 2026-11-28).
+   */
+  livePrice?: true;
   /** Rows may carry anything else the caller filters or sorts on; the
       component reads only the fields above. */
   [key: string]: unknown;

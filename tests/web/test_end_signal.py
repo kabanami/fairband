@@ -3,16 +3,17 @@ its rows again and compares each with the row it held, by ticker, on the figures
 (``FairbandPage.marks``, app.js): a row that differs carries the keys that changed, a price that
 moved between two numbers its direction, and the comparison counts the prices and the values that
 changed. ScreenTable gives each cell of a changed figure the class ``fb-changed``, a grey tint
-that fades to none in 1.2 seconds, and sets ▲ or ▼ before a price that moved, which fades with
-it. The helper and the table run in node (``tests/web/page.mjs``); the page's reads and the status
-line's count are ``tests/web/test_header.py``'s, the company page's head
-``tests/web/test_company_load.py``'s.
+that fades to none in 1.2 seconds, and sets ▲ or ▼ before a price that moved. The helper and the
+table run in node (``tests/web/page.mjs``); the page's reads and the status line's count are
+``tests/web/test_header.py``'s, the company page's head ``tests/web/test_company_load.py``'s.
 
-A price that moved takes the colour of its move (spec 2026-11-27 automatic refresh, 4.6 point 3):
-its cell and its arrow carry ``fb-up`` or ``fb-down``, so the arrow is teal or terracotta and the
-tint, as it fades, the move's colour in place of the grey. The Day column writes the day's change
+A price that moved is marked by its arrow alone, in the colour of its move (spec 2026-11-27
+automatic refresh, 4.6 point 3; the founder, 2026-11-28): the arrow carries ``fb-up`` or
+``fb-down``, teal or terracotta, stays at full strength for 2.5 seconds and fades in 0.5, and the
+price's cell takes no tint, neither a colour nor the grey. The Day column writes the day's change
 with two decimals and its sign (point 4), and Price vs value is price ÷ value as a number, its
-band's word in its hover (point 5)."""
+band's word in its hover (point 5). While live prices are shown the Price and the Day figure of a
+quoted row stand on a grey box (point 11; the founder, 2026-11-28)."""
 
 import re
 from typing import Any
@@ -137,7 +138,8 @@ def test_without_held_rows_nothing_is_marked() -> None:
 @pytest.mark.parametrize(
     ("changed", "tinted"),
     [
-        ({"price": True, "designation": True}, ["price", "designation"]),
+        ({"price": True, "designation": True}, ["designation"]),
+        ({"price": True}, []),
         ({"fairLow": True}, ["band"]),
         ({"fairHigh": True, "phase": True}, ["phase", "band"]),
         (
@@ -153,7 +155,8 @@ def test_the_table_tints_only_the_changed_cells(
 ) -> None:
     """A changed figure's cell takes ``fb-changed`` beside its own classes; the Fair band's cell
     reads the band's two ends, and Price vs value's its number or its word, since it shows price ÷
-    value with the word in its hover (spec 2026-11-27 automatic refresh, 4.6 points 3 and 5)."""
+    value with the word in its hover (spec 2026-11-27 automatic refresh, 4.6 points 3 and 5). A
+    changed price's cell takes none: its arrow alone marks it (the founder, 2026-11-28)."""
     marked = row("MGCO") | ({"changed": changed} if changed else {})
     assert _tinted(marked) == tinted
     price = _cells(marked)["price"]["props"]["className"].split()
@@ -176,31 +179,71 @@ def test_a_changed_price_carries_its_arrow(move: int | None, arrow: str | None) 
     assert text(price) == arrow + "$48.20"
 
 
-def test_a_price_that_rose_takes_the_up_class_on_its_cell_and_its_arrow() -> None:
-    """4.6 point 3: the cell's tint and the arrow take the colour of the move, teal for up."""
-    cells = _shown([row("MGCO", changed={"price": True}, priceMove=1)], ["ticker", "price"])
-    assert "fb-changed" in cells["price"]["class"] and "fb-up" in cells["price"]["class"]
-    assert cells["price"]["arrow"] == {"text": "▲", "class": "fb-screen__move fb-up"}
-    assert "fb-down" not in cells["price"]["class"]
-
-
-def test_a_price_that_fell_takes_the_down_class() -> None:
-    """Terracotta for down: the cell and the arrow carry ``fb-down``."""
-    cells = _shown([row("MGCO", changed={"price": True}, priceMove=-1)], ["ticker", "price"])
-    assert "fb-changed" in cells["price"]["class"] and "fb-down" in cells["price"]["class"]
-    assert cells["price"]["arrow"] == {"text": "▼", "class": "fb-screen__move fb-down"}
-    assert "fb-up" not in cells["price"]["class"]
+@pytest.mark.parametrize(("move", "arrow", "direction"), [(1, "▲", "fb-up"), (-1, "▼", "fb-down")])
+def test_a_price_that_moved_is_marked_by_its_arrow_alone(
+    move: int, arrow: str, direction: str
+) -> None:
+    """4.6 point 3 (the founder, 2026-11-28): the arrow takes the colour of the move, teal up and
+    terracotta down, by its class; the price's cell takes no tint and no direction's class, at a
+    price update and after a run's end alike."""
+    cells = _shown([row("MGCO", changed={"price": True}, priceMove=move)], ["ticker", "price"])
+    assert cells["price"]["arrow"] == {"text": arrow, "class": "fb-screen__move " + direction}
+    for name in ("fb-changed", "fb-up", "fb-down"):
+        assert name not in cells["price"]["class"], name
 
 
 @pytest.mark.parametrize("changed", [{"price": True}, None])
 def test_a_price_that_did_not_move_takes_neither(changed: dict[str, bool] | None) -> None:
     """A price that changed from none, or did not change, has no direction: its cell carries
-    neither class and draws no arrow; a changed one keeps the grey tint."""
+    neither class and draws no arrow, and takes no tint either way (the founder, 2026-11-28)."""
     marked = row("MGCO") | ({"changed": changed} if changed else {})
     price = _shown([marked], ["ticker", "price"])["price"]
     assert "fb-up" not in price["class"] and "fb-down" not in price["class"]
     assert price["arrow"] is None and price["text"] == "$48.20"
-    assert ("fb-changed" in price["class"]) is bool(changed)
+    assert "fb-changed" not in price["class"]
+
+
+def _box(cell: dict[str, Any]) -> list[dict[str, Any]]:
+    """The live box's spans in ``cell``."""
+    return classed(cell, "fb-screen__box")
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_the_price_and_the_day_figure_stand_in_a_box(live: bool) -> None:
+    """4.6 point 11 (the founder, 2026-11-28): the text of the Price and the Day figure stands in
+    a span of its own, the box, always, so no figure moves as the box is painted or not; the box
+    is painted where the cell carries ``fb-live``, on a row with ``livePrice`` alone. The arrow
+    stands before the box, outside it. No other cell has a box."""
+    marked = row("MGCO", dayChange=0.82, changed={"price": True}, priceMove=1)
+    if live:
+        marked["livePrice"] = True
+    cells = _cells(marked)
+    for key, figure in (("price", "$48.20"), ("dayChange", "+0.82%")):
+        [box] = _box(cells[key])
+        assert (box["type"], box["props"]["children"]) == ("span", [figure]), key
+        classes = cells[key]["props"]["className"].split()
+        assert ("fb-live" in classes) is live, key
+    price = cells["price"]["props"]["children"]
+    assert [part["props"]["className"] for part in price] == [
+        "fb-screen__move fb-up",
+        "fb-screen__box",
+    ]
+    for key, cell in cells.items():
+        if key not in ("price", "dayChange"):
+            assert _box(cell) == [], key
+            assert "fb-live" not in str(cell["props"].get("className") or "").split(), key
+
+
+@pytest.mark.parametrize("live", [True, None])
+def test_a_cell_with_no_figure_has_no_box(live: bool | None) -> None:
+    """A Day cell with no figure, the em dash of a row with no day's change, has no span and no
+    box, live or not; nor has the Price cell of a row with no price, a placeholder's, whose em
+    dash is no figure either."""
+    marked = row("SUCO", dayChange=None, price=None) | ({"livePrice": live} if live else {})
+    cells = _cells(marked)
+    for key in ("price", "dayChange"):
+        assert _box(cells[key]) == [] and text(cells[key]) == "—", key
+        assert "fb-live" not in cells[key]["props"]["className"].split(), key
 
 
 @pytest.mark.parametrize(
@@ -253,9 +296,10 @@ def test_a_row_with_no_word_shows_an_em_dash_there() -> None:
 
 
 def test_the_tint_fades_in_1_2_seconds_and_only_the_bar_stops_under_reduced_motion() -> None:
-    """4.2 and 4.8: the tint is a grey from the border token, the arrow fades with it, and the run
-    bar's fill eases; under the system's reduced-motion setting only the fill stops easing. The
-    patch is marked with the spec's date and section."""
+    """4.2 and 4.8: the tint is a grey from the border token, as it was, the arrow fades by its
+    own rule, and the run bar's fill eases; under the system's reduced-motion setting only the
+    fill stops easing, so the grey tint and the arrow's fade run under it too. The patch is marked
+    with the spec's date and section."""
     css = _component_file("bundle.css")
     block = css[css.index("/* fairband: the end signal (spec 2026-11-23 refresh experience") :]
     for rule in (
@@ -274,21 +318,27 @@ def test_the_tint_fades_in_1_2_seconds_and_only_the_bar_stops_under_reduced_moti
     ]
 
 
+def _declared(css: str, selector: str) -> dict[str, str]:
+    """The declarations of the one rule of ``css`` whose selector is ``selector`` exactly, at the
+    start of a line, by property."""
+    [rule] = re.findall(r"\n" + re.escape(selector) + r" \{([^}]*)\}", css)
+    return {
+        name.strip(): value.strip()
+        for name, value in (part.split(":", 1) for part in rule.split(";") if part.strip())
+    }
+
+
 def test_the_arrow_takes_no_room_beside_the_price() -> None:
     """The look in a browser (2026-11-24): an arrow set in the line widened the price's column by
     its glyph and its gap, so every column of the Screen moved about 11px as the arrows came and
     again as they went, and on a narrow window it moved the company page's price, whose head
     wraps, by 10px. The arrow is a box of no width and no height on the price's baseline, its
-    glyph set from the box's right edge 4px before the price, in ink-muted, fading with the tint:
-    no column and no line moves."""
+    glyph set from the box's right edge 4px before the price, in ink-muted: no column and no line
+    moves. It stays at full strength for 2.5 seconds, then fades in 0.5 and stays gone (4.6 point
+    3; the founder, 2026-11-28)."""
     css = _component_file("bundle.css")
     block = css[css.index("/* fairband: the end signal (spec 2026-11-23 refresh experience") :]
-    [rule] = re.findall(r"\n\.fb-screen__move \{([^}]*)\}", block)
-    declared = {
-        name.strip(): value.strip()
-        for name, value in (part.split(":", 1) for part in rule.split(";") if part.strip())
-    }
-    assert declared == {
+    assert _declared(block, ".fb-screen__move") == {
         "display": "inline-block",
         "width": "0",
         "direction": "rtl",
@@ -296,8 +346,76 @@ def test_the_arrow_takes_no_room_beside_the_price() -> None:
         "line-height": "0",
         "color": "var(--ink-muted)",
         "font-size": "10px",
-        "animation": "fb-gone 1.2s ease-out forwards",
+        "animation": "fb-gone 0.5s ease-out 2.5s forwards",
     }
+
+
+def test_the_arrow_stays_3_seconds_and_the_marks_come_off_after_it() -> None:
+    """4.6 point 3 (the founder, 2026-11-28: "just use the up and down arrows, and increase how
+    long it stays slightly"): the arrow's animation is fb-gone, from full strength to none, over
+    0.5 seconds after a delay of 2.5, ease-out, and it stays gone (forwards) until the page takes
+    the marks off, MARK_MS on: 3,100 ms, the margin of 100 the 1.3 seconds had over the 1.2."""
+    css = _component_file("bundle.css")
+    block = css[css.index("/* fairband: the end signal (spec 2026-11-23 refresh experience") :]
+    animation = _declared(block, ".fb-screen__move")["animation"].split()
+    name, duration, timing, delay, fill = animation
+    assert (name, timing, fill) == ("fb-gone", "ease-out", "forwards")
+    assert (duration, delay) == ("0.5s", "2.5s")
+    assert "@keyframes fb-gone { from { opacity: 1; } to { opacity: 0; } }" in block
+    assert node("MARK_MS", []) == 3100
+
+
+def test_the_coloured_tint_of_a_price_is_gone() -> None:
+    """4.6 point 3 (the founder, 2026-11-28: "I don't like the background color change when a
+    price is updated (teal or terracotta)"): the two coloured keyframes and their rules leave the
+    bundle, and no rule tints a cell from a chart fill; the arrow and the Day figure keep the two
+    text tokens, and the grey tint stays for every other changed figure."""
+    css = _component_file("bundle.css")
+    for gone in ("fb-changed-up", "fb-changed-down", "td.fb-changed.fb-up", "38%"):
+        assert gone not in css, gone
+    for rule in (
+        ".fb-screen__move.fb-up { color: var(--move-up); }",
+        ".fb-screen__move.fb-down { color: var(--move-down); }",
+        ".fb-day--up { color: var(--move-up); }",
+        ".fb-day--down { color: var(--move-down); }",
+        ".fb-day--flat { color: var(--ink-muted); }",
+        ".fb-changed { animation: fb-changed 1.2s ease-out; }",
+    ):
+        assert css.count(rule) == 1, rule
+
+
+def test_the_live_box_s_rules() -> None:
+    """4.6 point 11 (the founder, 2026-11-28, the mockup's version A): the box is one geometry,
+    painted or not, its padding given back by a margin of the same size, so no figure and no
+    column moves as it comes and goes; painted where its cell carries fb-live, the ink at 10%; it
+    comes and leaves at once, with no transition and no animation. Where it is painted the arrow
+    stands 4px before the box, 10px before the figure, and the Price cell's left padding, 18px in
+    place of 12px whatever the row, holds the arrow inside the cell at the widest price. The
+    patch names the spec."""
+    css = _component_file("bundle.css")
+    assert _declared(css, ".fb-screen__box") == {
+        "display": "inline-block",
+        "padding": "1px 6px",
+        "margin": "-1px -6px",
+        "border-radius": "var(--radius-sm)",
+    }
+    assert _declared(css, ".fb-live .fb-screen__box") == {
+        "background": "color-mix(in srgb, var(--ink) 10%, transparent)"
+    }
+    assert _declared(css, ".fb-live .fb-screen__move") == {"text-indent": "10px"}
+    assert _declared(css, ".fb-screen .fb-table td.fb-screen__price") == {"padding-left": "18px"}
+    plain = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    rules = re.findall(r"([^{}]*fb-(?:screen__box|live)[^{}]*)\{([^}]*)\}", plain)
+    assert [" ".join(selector.split()) for selector, _ in rules] == [
+        ".fb-screen__box",
+        ".fb-live .fb-screen__box",
+        ".fb-live .fb-screen__move",
+    ]
+    for _, body in rules:
+        assert "transition" not in body and "animation" not in body
+    patch = css[: css.index("\n.fb-screen__box {")]
+    patch = " ".join(patch[patch.rindex("/* fairband:") :].split())
+    assert "spec 2026-11-27 automatic refresh, 4.6 point 11" in patch
 
 
 def test_the_screen_s_header_lies_over_a_row_s_arrow() -> None:

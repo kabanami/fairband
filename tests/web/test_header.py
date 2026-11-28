@@ -660,8 +660,9 @@ def test_a_whole_run_that_ended_done_adds_its_count(
 
 def test_the_rows_a_run_changed_are_marked_until_the_marks_are_taken_off() -> None:
     """4.2: the rows that land after a run ended are marked against those the page held, by
-    ticker, a new row not at all; 1.3 seconds on (MARK_MS), past the tint's 1.2, the marks are
-    taken off in one draw. A read of the rows that is not a run's end (a sort) marks nothing."""
+    ticker, a new row not at all; 3.1 seconds on (MARK_MS), past the arrow's 3 (spec 2026-11-27
+    automatic refresh, 4.6 point 3; the founder, 2026-11-28), the marks are taken off in one
+    draw. A read of the rows that is not a run's end (a sort) marks nothing."""
     before = [{"ticker": t, "price": 10.0, "watchlists": []} for t in ("AAA", "BBB")]
     after = [
         {"ticker": "AAA", "price": 10.0, "watchlists": []},
@@ -683,7 +684,7 @@ def test_the_rows_a_run_changed_are_marked_until_the_marks_are_taken_off() -> No
         ]
     )
     assert landed["marked"] == [["BBB", -1]]
-    assert landed["waits"] == [30000, 1300, 1300]  # the marks, then the count's tint
+    assert landed["waits"] == [30000, 3100, 3100]  # the marks, then the count's tint
     assert ticked["marked"] == [] and ticked["waits"] == []
     assert sorted_["marked"] == [] and sorted_["waits"] == []
 
@@ -856,7 +857,7 @@ def test_live_with_no_price_yet_blanks_nothing(body: dict[str, Any]) -> None:
         extra=PRICES_JS,
     )
     assert landed["rows"] == [["AAA", 10.0], ["BBB", 10.0], ["CCC", 10.0]]
-    assert landed["marked"] == [] and 1300 not in landed["waits"]
+    assert landed["marked"] == [] and 3100 not in landed["waits"]
     assert 10000 in landed["waits"]
 
 
@@ -1141,6 +1142,129 @@ def test_the_list_s_own_rows_follow_the_prices() -> None:
     assert own["rows"] == [["BBB", 10.0], ["AAA", 10.0]]
     assert landed["rows"] == [["BBB", 9.5], ["AAA", 10.0]]
     assert landed["marked"] == [["BBB", -1]]
+
+
+# The live box (spec 2026-11-27 automatic refresh, 4.6 point 11; the founder, 2026-11-28: "I want
+# the price and day columns to be highlighted during trading, and the highlight going away after
+# the close"): while the page's last price answer has live prices on, each row it quoted carries
+# livePrice, which ScreenTable draws as a grey box behind the Price and the Day figure.
+
+
+def test_a_live_answer_puts_each_row_it_quoted_on_the_box() -> None:
+    """Every row the answer quoted carries livePrice, AAA too, whose price did not move, from the
+    moment the answer lands; CCC, which it gave no quote, keeps its record's price and carries
+    none. The key stays as the marks come off. A later answer that quotes BBB alone leaves AAA
+    off the box: the box follows the last answer."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            _prices(prices={"AAA": [10.0, 0.0], "BBB": [9.5, -0.5]}),
+            TICK,
+            _prices(prices={"BBB": [9.4, -0.6]}),
+        ],
+        extra=PRICES_JS,
+    )
+    read, landed, ticked, later = trace[1], trace[2], trace[3], trace[4]
+    assert read["live"] == []
+    assert landed["live"] == ["AAA", "BBB"] and landed["marked"] == [["BBB", -1]]
+    assert ticked["marked"] == [] and ticked["live"] == ["AAA", "BBB"]
+    assert later["live"] == ["BBB"]
+    assert later["rows"] == [["AAA", 10.0], ["BBB", 9.4], ["CCC", 10.0]]
+
+
+def test_the_box_holds_through_a_read_of_the_rows_and_a_sort() -> None:
+    """A read of the rows that lands after the answer keeps the key on the rows it quoted: a sort's
+    read served at older prices, laid with the last answer (atLastPrices), and one served at the
+    server's newer prices; the marks taken off leave it. A read of the records, served at no held
+    prices, as at the day's record, stands at the records: no row carries the key."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            {"do": "sort", "column": "ticker"},
+            _prices(),
+            _screen_at(_priced(), EARLIER, DESC),
+            TICK,
+            {"do": "sort", "column": "ticker"},
+            _screen_at(_priced(BBB=9.4)[::-1], LATER),
+            {"do": "sort", "column": "ticker"},
+            _screen_at(_priced(), None, DESC),
+        ],
+        extra=PRICES_JS,
+    )
+    priced, older, ticked, newer, records = trace[3], trace[4], trace[5], trace[7], trace[9]
+    assert priced["live"] == ["BBB"]
+    assert older["rows"] == [["CCC", 10.0], ["BBB", 9.5], ["AAA", 10.0]]
+    assert older["live"] == ["BBB"]
+    assert ticked["live"] == ["BBB"]
+    assert newer["rows"] == [["AAA", 10.0], ["BBB", 9.4], ["CCC", 10.0]]
+    assert newer["live"] == ["BBB"]
+    assert records["rows"] == [["CCC", 10.0], ["BBB", 10.0], ["AAA", 10.0]]
+    assert records["live"] == []
+
+
+def test_a_run_s_end_read_at_newer_prices_keeps_the_box() -> None:
+    """A run's end read served at live prices newer than the last answer, whose baseline is
+    re-priced at its own prices (atLandingPrices): B, quoted, keeps the key, and the marks taken
+    off leave it."""
+    landed = _revalue_ends_at(_newer(False))
+    assert landed["rows"] == [["A", 10.0], ["B", 9.4], ["C", 10.0]]
+    assert landed["live"] == ["B"]
+
+
+def test_the_box_leaves_with_the_live_prices() -> None:
+    """An answer that turns live prices off reads the rows again once (prices.js); until that read
+    lands the rows hold the last prices laid and their box, and from then, at the records, no row
+    carries the key, nor after the next answer with live prices off."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(PRICED),
+            _prices(live=True),
+            TICK,
+            _prices(live=False),
+            _screen(PRICED),
+            TICK,
+            _prices(live=False),
+        ],
+        extra=PRICES_JS,
+    )
+    live, off, landed, again = trace[2], trace[4], trace[5], trace[7]
+    assert live["live"] == ["BBB"]
+    assert off["reads"] == [SCREEN_URL] and off["live"] == ["BBB"]
+    assert landed["rows"][1] == ["BBB", 10.0] and landed["live"] == []
+    assert again["live"] == []
+
+
+def test_the_list_s_own_rows_take_the_box_by_the_same_rule() -> None:
+    """The watchlist page's list in a sort of its own holds rows of its own (spec 2026-11-22 7.1):
+    an answer puts its quoted row on the box, the marks taken off leave it, and the list's own
+    read at a run's end, served at newer live prices, keeps it."""
+    lists = [{"id": 1, "name": "Core", "symbols": [{"symbol": "AAA"}, {"symbol": "BBB"}]}]
+    rows = [{"ticker": t, "price": 10.0, "watchlists": [1]} for t in ("BBB", "AAA")]
+    newer = [row | {"price": 9.4} if row["ticker"] == "BBB" else row for row in rows]
+    trace = _trace(
+        [
+            LANDED,
+            _screen(rows[::-1]),
+            {"do": "answer", "url": "/api/watchlists", "status": 200, "body": lists},
+            _show("watchlists"),
+            {"do": "list", "id": 1},
+            {"do": "sort", "column": "ticker"},
+            _screen(rows, DESC),
+            _prices(),
+            TICK,
+            _idle(_run(67, "revalue"), RUN_66),
+            _screen_at(newer, LATER, DESC),
+        ],
+        extra=PRICES_JS,
+    )
+    own, priced, ticked, landed = trace[6], trace[7], trace[8], trace[10]
+    assert own["live"] == []
+    assert priced["rows"] == [["BBB", 9.5], ["AAA", 10.0]] and priced["live"] == ["BBB"]
+    assert ticked["live"] == ["BBB"]
+    assert landed["rows"] == [["BBB", 9.4], ["AAA", 10.0]] and landed["live"] == ["BBB"]
 
 
 # The header, the status line and the fade while live prices run (spec 2026-11-27 automatic

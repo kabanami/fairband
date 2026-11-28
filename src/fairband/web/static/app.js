@@ -56,11 +56,14 @@
   var OPEN_NOTE = 'Preliminary estimate only. To ask an agent for a reviewed valuation, click ' +
     'Request research.';
   /* The figures a row shows that a run's end compares, by their keys (spec 2026-11-23 refresh
-     experience, 4.2), and how long a changed figure stays marked: past its tint's 1.2-second
-     fade, so the marks are taken off once it has ended. */
+     experience, 4.2), and how long a changed figure stays marked: past the 3 seconds of a moved
+     price's arrow, at full strength for 2.5 and fading in 0.5 (spec 2026-11-27 automatic
+     refresh, 4.6 point 3; the founder, 2026-11-28), and so past every other figure's 1.2-second
+     grey tint, with the margin of 100 ms it had, so the marks are taken off once both have
+     ended. */
   var CHANGE_KEYS = ['price', 'fairValue', 'fairLow', 'fairHigh', 'buyLevel', 'trimLevel',
     'priceToValue', 'designation', 'reviewed', 'mechanical', 'phase'];
-  var MARK_MS = 1300;
+  var MARK_MS = 3100;
 
   var mount = document.getElementById('screen');
   var root = ReactDOM.createRoot(mount);
@@ -368,12 +371,14 @@
   };
 
   /* The screen's rows in the Screen's sort; only the newest read lands, and takes the last price
-     answer where that is newer than the prices it was read at (atLastPrices), before any mark.
-     The list follows every reload (loadList). With `mark` true, a run's end (controls.js), the
-     rows that land are marked (marks) against the baseline, the rows held as the run was first
-     seen alive, where one is held, else against those the page holds (against); the count of what
-     changed goes to onChanged, which controls.js sets, where there were rows to count against,
-     and the marks come off after MARK_MS (unmarkLater; spec 2026-11-23 refresh experience, 4.2).
+     answer where that is newer than the prices it was read at (atLastPrices), before any mark,
+     and each row the answer quoted stands on the live box where the read was served at held
+     prices (boxed). The list follows every reload (loadList). With `mark` true, a run's end
+     (controls.js), the rows that land are marked (marks) against the baseline, the rows held as
+     the run was first seen alive, where one is held, else against those the page holds
+     (against); the count of what changed goes to onChanged, which controls.js sets, where there
+     were rows to count against, and the marks come off after MARK_MS (unmarkLater; spec
+     2026-11-23 refresh experience, 4.2).
      A marked read that a newer read overtakes (a sort just after the run's end) hands its mark
      on: the next rows to land are marked. Any other argument marks nothing of its own. */
   function load(mark) {
@@ -383,7 +388,8 @@
       .then(function (body) {
         if (request !== latest) return;
         var held = state.rows;
-        state.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort);
+        state.rows = boxed(atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort),
+          body.pricesAt != null);
         var base = marking.screen ? against('screen', held) : null;
         if (base) {
           var got = marks(state.rows, atLandingPrices(base, state.rows, body.pricesAt));
@@ -407,12 +413,13 @@
      page shows and its sort differs from the Screen's. While the two agree the list is drawn from
      the Screen's rows (listSource): nothing is read, a read still out is dropped and a failed
      one's sentence goes. The newest read lands in list.rows, with the last price answer laid on
-     it as on the Screen's (atLastPrices); a failed one's sentence stands in list.error, which
-     the list shows in its table's place and the Screen never does, until a later read lands
-     (onList reads again as the page shows again). With `mark` true, a run's end,
-     the rows that land are marked against the baseline's list rows, else the list's rows held, as
-     the Screen's are (load), and a marked read overtaken hands its mark on. Where no read of its
-     own goes, the list drawn from the Screen's rows or not shown, its mark and its baseline go. */
+     it and its quoted rows on the live box as on the Screen's (atLastPrices, boxed); a failed
+     one's sentence stands in list.error, which the list shows in its table's place and the
+     Screen never does, until a later read lands (onList reads again as the page shows again).
+     With `mark` true, a run's end, the rows that land are marked against the baseline's list
+     rows, else the list's rows held, as the Screen's are (load), and a marked read overtaken
+     hands its mark on. Where no read of its own goes, the list drawn from the Screen's rows or
+     not shown, its mark and its baseline go. */
   function loadList(mark) {
     var list = state.list;
     if (mark === true) marking.list = true;
@@ -431,7 +438,8 @@
       .then(function (body) {
         if (request !== latestList) return;
         var held = list.rows;
-        list.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, list.sort);
+        list.rows = boxed(atLastPrices(body.rows.map(localRow), body.pricesAt, list.sort),
+          body.pricesAt != null);
         var base = marking.list ? against('list', held) : null;
         if (base) {
           list.rows = marks(list.rows, atLandingPrices(base, list.rows, body.pricesAt)).rows;
@@ -462,11 +470,12 @@
   /* The rows `fresh` marked against the rows `held`, by ticker, on the figures a row shows
      (CHANGE_KEYS; spec 2026-11-23 refresh experience, 4.2), each compared as the row holds it: a
      fresh row whose ticker `held` has and that differs on any of them is a copy that carries
-     `changed`, those keys each true, which ScreenTable tints, and, where its price moved between
-     two numbers, `priceMove`, 1 up or -1 down, the arrow before it. A row that is new, or the
-     same, is the fresh row itself; a row gone is not there. `prices` counts the rows whose price
-     changed, `values` those whose fair value did. With nothing held, nothing is marked and both
-     are 0. Pure: neither list is changed. */
+     `changed`, those keys each true, which ScreenTable tints, all but the price's cell (spec
+     2026-11-27 automatic refresh, 4.6 point 3), and, where its price moved between two numbers,
+     `priceMove`, 1 up or -1 down, the arrow before it, which alone marks it. A row that is new,
+     or the same, is the fresh row itself; a row gone is not there. `prices` counts the rows
+     whose price changed, `values` those whose fair value did. With nothing held, nothing is
+     marked and both are 0. Pure: neither list is changed. */
   function marks(fresh, held) {
     var before = Object.create(null);
     (held || []).forEach(function (r) { before[r.ticker] = r; });
@@ -511,8 +520,9 @@
   }
 
   /* The marks a run's end set, taken off the Screen's rows and the list's MARK_MS after the last
-     rows landed, in one draw: the tint and the arrow have faded by then (spec 2026-11-23 refresh
-     experience, 4.2). */
+     rows landed, in one draw: the tint and the arrow have gone by then (spec 2026-11-23 refresh
+     experience, 4.2; the arrow's 3 seconds, spec 2026-11-27 automatic refresh, 4.6 point 3). The
+     live box stays: livePrice is no mark. */
   function unmarkLater() {
     clearTimeout(markTimer);
     markTimer = setTimeout(function () {
@@ -523,8 +533,9 @@
     }, MARK_MS);
   }
 
-  /* `rows` without their marks, `changed` and `priceMove`, once their tint has faded (spec
-     2026-11-23 refresh experience, 4.2); a row that carries none stays as it is. Null for null. */
+  /* `rows` without their marks, `changed` and `priceMove`, once their tint and their arrow have
+     gone (spec 2026-11-23 refresh experience, 4.2); a row that carries none stays as it is. Null
+     for null. */
   function unmarked(rows) {
     return rows && rows.map(function (r) {
       if (!r.changed) return r;
@@ -737,17 +748,19 @@
      and counts what the run changed against the figures last shown, live ones included. A row
      whose price moved is marked on its price alone (changed.price), with the arrow of its move
      (priceMove), and the marks come off after MARK_MS (unmarkLater); a table sorted by a column
-     that follows the price takes its new order (liveOrder). It reads no rows and compares no
-     run's end, so no count moves. An answer with no price changes nothing: live prices off, or
-     none read yet by a server restarted inside a session. The answer laid is kept for the reads
-     that land after it (lastPrices); one with live prices off drops the one kept. */
+     that follows the price takes its new order (liveOrder). Each row the answer quoted stands
+     on the live box, and no other (boxed). It reads no rows and compares no run's end, so no
+     count moves. An answer with no price changes nothing: live prices off, or none read yet by
+     a server restarted inside a session. The answer laid is kept for the reads that land after
+     it (lastPrices); one with live prices off drops the one kept, and the rows prices.js reads
+     again then land with no box. */
   function applyPrices(body) {
     var quotes = body.prices || {};
     if (!body.live) lastPrices = null;
     if (!body.live || !Object.keys(quotes).length) return;
     lastPrices = body;
-    state.rows = liveRows(state.rows, quotes, body.day, state.sort);
-    state.list.rows = liveRows(state.list.rows, quotes, body.day, state.list.sort);
+    state.rows = boxed(liveRows(state.rows, quotes, body.day, state.sort), true);
+    state.list.rows = boxed(liveRows(state.list.rows, quotes, body.day, state.list.sort), true);
     if (before !== null) {
       if (before.screen) before.screen = atQuotes(before.screen, quotes, body.day);
       if (before.list) before.list = atQuotes(before.list, quotes, body.day);
@@ -792,7 +805,7 @@
      the page's last price answer, or the page holds none (spec 2026-11-27 automatic refresh, 4.6
      point 14; the final review's second round): the server reads its prices ahead of the answers
      it gives, so such a read carries live moves the page has not laid yet, and a run's end counts
-     and tints what the run changed, never a live move. Row by row through priced, so a baseline
+     and marks what the run changed, never a live move. Row by row through priced, so a baseline
      row's price, price ÷ value, band word and P/Es are those at the landing price, its day's
      change the landing row's; a row at the landing price stays as it is, and a value, a level or
      a word the run changed still differs. A read that laid no held prices answers the records:
@@ -808,6 +821,29 @@
       if (!r || typeof r.price !== 'number' || r.price === was.price) return was;
       var row = priced(was, [r.price, 0], r.priceDate);
       return row === was ? was : Object.assign(row, { dayChange: r.dayChange });
+    });
+  }
+
+  /* `rows` with the key livePrice, true, on each row whose company the page's last price answer
+     quoted (lastPrices), and on no other, where `live` says the rows stand at live prices: laid
+     at that answer, or read from the server at the prices it held (pricesAt). Rows of the
+     records, read at no held prices, carry it on none. ScreenTable draws the Price and the Day
+     figure of a row that carries it on the grey box (spec 2026-11-27 automatic refresh, 4.6
+     point 11; the founder, 2026-11-28: "I want the price and day columns to be highlighted
+     during trading, and the highlight going away after the close"): so the box holds through a
+     read of the rows, a sort, a filter and the marks taken off, and leaves with the live prices,
+     as the rows of the records land. A row FMP gave no quote keeps its own figures and no box.
+     Pure: a row whose key changes is a copy; null for null. */
+  function boxed(rows, live) {
+    if (!rows) return rows;
+    var quotes = live && lastPrices ? lastPrices.prices : {};
+    return rows.map(function (r) {
+      var on = Object.prototype.hasOwnProperty.call(quotes, r.ticker);
+      if (on === (r.livePrice === true)) return r;
+      var row = Object.assign({}, r);
+      if (on) row.livePrice = true;
+      else delete row.livePrice;
+      return row;
     });
   }
 

@@ -8,9 +8,10 @@ several series and keeps its rule against two scales on one plot; and the brand 
 
 The two text colours of a price's move (spec 2026-11-27 automatic refresh, 4.6 points 3 and 4):
 ``move-up`` and ``move-down`` stand after ``stance-trim``, each reads at 4.5:1 or more on a row's
-three grounds in both themes, and the price in ink reads at 7:1 or more on its tint, the fill at
-38% over the surface; the brand book, ``ScreenTable.md``, ``ValueCell.md`` and the archive's
-README say what changed with them."""
+three grounds in both themes, and on the live box over each of them, the ink at 10% (4.6 point
+11; the founder, 2026-11-28), as the price's ``ink`` and a flat change's ``ink-muted`` do; the
+brand book, ``ScreenTable.md``, ``ValueCell.md`` and the archive's README say what changed with
+them."""
 
 import json
 import re
@@ -208,8 +209,8 @@ def contrast(one: str, other: str) -> float:
 
 
 def mix(fill: str, ground: str, share: float) -> str:
-    """``fill`` at ``share`` over ``ground``, as ``color-mix(in srgb, fill 38%, transparent)``
-    paints on it at a share of 0.38: each channel ``share`` of the fill's and the rest of the
+    """``fill`` at ``share`` over ``ground``, as ``color-mix(in srgb, fill 10%, transparent)``
+    paints on it at a share of 0.10: each channel ``share`` of the fill's and the rest of the
     ground's."""
     parts = zip(_channels(fill), _channels(ground), strict=True)
     return "#" + "".join(f"{round((f * share + g * (1 - share)) * 255):02x}" for f, g in parts)
@@ -224,22 +225,37 @@ def test_a_price_s_move_reads_at_4_5_on_a_row_s_three_grounds(
     assert contrast(value(token, theme), value(ground, theme)) >= 4.5
 
 
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize("token", ["move-up", "move-down", "ink", "ink-muted"])
+@pytest.mark.parametrize("ground", ["surface", "surface-hover", "surface-selected"])
+def test_a_live_figure_reads_at_4_5_on_its_box(theme: str, token: str, ground: str) -> None:
+    """4.6 point 11 (the founder, 2026-11-28): while live prices are shown the Price and the Day
+    figure stand on a grey box, the ink at 10% over the row's ground, ``color-mix(in srgb,
+    var(--ink) 10%, transparent)``. The day's change in either tone, the price in ink and a flat
+    change in muted ink each read at 4.5:1 or more on it, on a plain, a hovered and a selected
+    row, in both themes."""
+    box = mix(value("ink", theme), value(ground, theme), 0.10)
+    assert contrast(value(token, theme), box) >= 4.5
+
+
 def test_the_two_colours_and_their_usage() -> None:
     """Teal and terracotta, the brand book's pair, stepped from ``chart-pos-3`` and
-    ``chart-neg-3`` until each reads as text on a hovered or a selected row (4.6 point 4). They
-    follow ``stance-trim`` in tokens.json, and tokens.css declares each in its three blocks: the
-    dark value in the dark root, the light value in the light theme and the light preference."""
-    assert value("move-up", "dark") == "#1aa391" and value("move-up", "light") == "#007a65"
-    assert value("move-down", "dark") == "#d3704e" and value("move-down", "light") == "#a34524"
+    ``chart-neg-3`` until each reads as text on a hovered or a selected row (4.6 point 4), then
+    once more in lightness, so each reads on the live box too (point 11; the founder,
+    2026-11-28). They follow ``stance-trim`` in tokens.json, and tokens.css declares each in its
+    three blocks: the dark value in the dark root, the light value in the light theme and the
+    light preference."""
+    assert value("move-up", "dark") == "#1db5a1" and value("move-up", "light") == "#006b58"
+    assert value("move-down", "dark") == "#dc8c71" and value("move-down", "light") == "#9f4323"
     assert usage("move-up") == (
         "A price that is up on the day: the day's change, the arrow before a price that moved. "
         "Reads above 4.5:1 as text on `surface`, `surface-hover` and `surface-selected` in both "
-        "themes. Says nothing about value."
+        "themes, and on the live box over each. Says nothing about value."
     )
     assert usage("move-down") == (
         "A price that is down on the day: the day's change, the arrow before a price that moved. "
         "Reads above 4.5:1 as text on `surface`, `surface-hover` and `surface-selected` in both "
-        "themes. Says nothing about value."
+        "themes, and on the live box over each. Says nothing about value."
     )
     names = list(_colours())
     at = names.index("stance-trim")
@@ -251,13 +267,6 @@ def test_the_two_colours_and_their_usage() -> None:
         declared = re.findall(rf"^\s*--{token}: (\S+);$", css, re.MULTILINE)
         assert declared == [dark_value, light_value, light_value], token
         assert css.index(f"  --{token}: {dark_value};") < light, token
-
-
-@pytest.mark.parametrize("theme", ["dark", "light"])
-@pytest.mark.parametrize("fill", ["chart-pos-3", "chart-neg-3"])
-def test_the_price_in_ink_reads_on_its_tint(theme: str, fill: str) -> None:
-    tint = mix(value(fill, theme), value("surface", theme), 0.38)
-    assert contrast(value("ink", theme), tint) >= 7.0
 
 
 def test_the_brand_book_names_the_day_s_change_the_number_and_the_two_colours() -> None:

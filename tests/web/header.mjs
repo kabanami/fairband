@@ -112,7 +112,9 @@
 // them and whether its menu is open, whether the run's bar is drawn, and the notice;
 // then the FIND and the filters of the table the screen's root last drew and its rows a run's end
 // or a price update marked, each [ticker, priceMove], its rows in their order, each [ticker,
-// price], and its columns (each null before it draws one), the Statistics table's names, each
+// price], the tickers of its rows that carry livePrice, in their order, the rows whose Price and
+// Day figures stand on the live box (spec 2026-11-27 automatic refresh, 4.6 point 11), and its
+// columns (each null before it draws one), the Statistics table's names, each
 // [name, the link's href, or null for plain text] (null before it draws one), and, on a press of a
 // link, whether the press kept the browser from following it, on a key whether a listener
 // prevented its default. Then what the refresh layer's root draws (spec 2026-11-23 refresh
@@ -702,6 +704,7 @@ for (const step of steps) {
     marked: drawn ? drawn.props.rows.filter((r) => r.changed).map((r) => [r.ticker, r.priceMove])
       : null,
     rows: drawn ? drawn.props.rows.map((r) => [r.ticker, r.price]) : null,
+    live: drawn ? drawn.props.rows.filter((r) => r.livePrice).map((r) => r.ticker) : null,
     columns: drawn ? drawn.props.columns : null,
     statistics: cells && cells.map((cell) => {
       const [link] = [...elements(cell)].filter((e) => e.type === 'a');

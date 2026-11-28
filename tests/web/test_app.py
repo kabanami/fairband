@@ -1641,7 +1641,10 @@ def test_page_hands_the_design_system_local_time() -> None:
     assert "localIso: localIso" in app  # on window.FairbandPage, for controls.js
     assert "var local = localIso(iso);" in app  # when(): the inputs table's observed and entered
     # the table's Entered cell
-    assert "state.rows = atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort);" in app
+    assert (
+        "state.rows = boxed(atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort),"
+        in app
+    )
     assert "{ enteredAt: localIso(r.enteredAt) }" in app
     controls = _static_file("controls.js")
     assert "engineRanAt: ran ? P.localIso(ran) : null" in controls
@@ -3888,7 +3891,11 @@ def test_bundle_day_column_follows_the_price() -> None:
     assert "if (v == null || isNaN(Number(v))) return noFigureCell();" in day
     assert "var shown = Math.abs(Number(v)).toFixed(2);" in day
     assert "var sign = dir === 'up' ? '+' : dir === 'down' ? '−' : '';" in day
-    assert "className: 'fb-num figure fb-day--' + dir }, sign + shown + '%');" in day
+    # the figure in its live box, painted while the row's price is live (4.6 point 11)
+    assert (
+        "return h('td', { className: cx('fb-num figure fb-day--' + dir, r.livePrice && 'fb-live') },"
+        "\n          liveBox(sign + shown + '%'));" in day
+    )
     declarations = _component_file("index.d.ts")
     row = re.search(r"export interface ScreenRow \{\n(.*?)\n\}", declarations, re.DOTALL)
     assert row is not None
@@ -4311,24 +4318,14 @@ def test_bundle_catalog_has_the_route_columns() -> None:
 
 def test_bundle_css_colours_a_price_s_move() -> None:
     """Spec 2026-11-27 automatic refresh, 4.6 points 3 and 4: a price that moved takes the colour
-    of its move, teal up and terracotta down, never red against green. Its cell's tint fades from
-    the fill at 38% in 1.2 seconds, as the grey does, which stays for every other changed cell
-    and wins over neither; its arrow and the Day column's figure take the two text tokens, which
+    of its move, teal up and terracotta down, never red against green, on its arrow alone: its
+    cell takes no tint, coloured or grey (the founder, 2026-11-28), and the grey stays for every
+    other changed cell. The arrow and the Day column's figure take the two text tokens, which
     both themes define, and a day's change of 0.00% the muted ink. The price vs value word's chip
     has no rule left."""
     css = _component_file("bundle.css")
     block = css[css.index("/* fairband: a price's move in its colour (spec 2026-11-27 automatic") :]
     for rule in (
-        (
-            "@keyframes fb-changed-up { from { background-color: color-mix(in srgb, "
-            "var(--chart-pos-3) 38%, transparent); } to { background-color: transparent; } }"
-        ),
-        (
-            "@keyframes fb-changed-down { from { background-color: color-mix(in srgb, "
-            "var(--chart-neg-3) 38%, transparent); } to { background-color: transparent; } }"
-        ),
-        "td.fb-changed.fb-up { animation: fb-changed-up 1.2s ease-out; }",
-        "td.fb-changed.fb-down { animation: fb-changed-down 1.2s ease-out; }",
         ".fb-screen__move.fb-up { color: var(--move-up); }",
         ".fb-screen__move.fb-down { color: var(--move-down); }",
         ".fb-day--up { color: var(--move-up); }",
@@ -4337,7 +4334,7 @@ def test_bundle_css_colours_a_price_s_move() -> None:
     ):
         assert rule in block, rule
     assert ".fb-changed { animation: fb-changed 1.2s ease-out; }" in css  # the grey stays
-    assert css.index(".fb-changed {") < css.index("td.fb-changed.fb-up {")
+    assert "td.fb-changed.fb-up" not in css and "td.fb-changed.fb-down" not in css
     assert ".fb-designation" not in css
     tokens = (
         resources.files("fairband.web")
@@ -4680,6 +4677,25 @@ def test_index_d_ts_declares_the_designation() -> None:
         in meter.group(1)
     )
     assert "export declare const DESIGNATION: Record<Designation, string>;" in declarations
+
+
+def test_index_d_ts_declares_the_live_price() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 11 (the founder, 2026-11-28): the row's
+    ``livePrice``, true or absent, which the page alone sets and ScreenTable reads to paint the
+    live box on the Price and the Day figure, a ``fairband:`` patch naming the spec; and the note
+    on ``changed`` and ``priceMove`` says that the price's cell takes no tint and its arrow stays
+    3 seconds."""
+    declarations = _component_file("index.d.ts")
+    row = re.search(r"export interface ScreenRow \{\n(.*?)\n\}", declarations, re.DOTALL)
+    assert row is not None
+    assert "\n  livePrice?: true;" in row.group(1)
+    note = row.group(1)[: row.group(1).index("  livePrice?: true;")]
+    note = " ".join(note[note.rindex("/**") :].replace("*", " ").split())
+    assert "fairband:" in note and "spec 2026-11-27 automatic refresh, 4.6 point 11" in note
+    marks = row.group(1)[: row.group(1).index("  changed?: { [key: string]: true };")]
+    marks = " ".join(marks[marks.rindex("/**") :].replace("*", " ").split())
+    assert "takes no tint" in marks and "3 seconds" in marks
+    assert "which fades with the tint" not in marks
 
 
 def test_index_d_ts_declares_the_margin_keys() -> None:

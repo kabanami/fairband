@@ -433,11 +433,12 @@ UNMARKED = {"changed": False, "move": None}
 
 def test_the_head_marks_a_price_that_a_run_changed() -> None:
     """Spec 2026-11-23 refresh experience, 4.2: a run's end reads the page again, and where the page
-    held the same company's detail at another price, the head's price takes the tint and the arrow
-    of its direction, ▼ lower, ▲ higher, for 1.3 seconds (MARK_MS), then neither. The same price
-    marks nothing; a read again with no mark (a note taken, the moat box's write), or with any
-    other argument than true, marks nothing; nor does a run's end that lands on another company
-    than the page held."""
+    held the same company's detail at another price, the head's price takes the arrow of its
+    direction, ▼ lower, ▲ higher, for 3.1 seconds (MARK_MS), then none, and no tint at any time
+    (spec 2026-11-27 automatic refresh, 4.6 points 3 and 13; the founder, 2026-11-28). The same
+    price marks nothing; a read again with no mark (a note taken, the moat box's write), or with
+    any other argument than true, marks nothing; nor does a run's end that lands on another
+    company than the page held."""
     trace = _drive(
         OPEN
         + [
@@ -469,13 +470,13 @@ def test_the_head_marks_a_price_that_a_run_changed() -> None:
     assert trace[2]["priceMark"] == UNMARKED and trace[2]["waits"] == []  # a first open
     lower, ticked = trace[5], trace[6]
     assert lower["page"]["price"] == "▼$180.10"
-    assert lower["priceMark"] == {"changed": True, "move": "▼"}
-    assert lower["waits"] == [1300]
+    assert lower["priceMark"] == {"changed": False, "move": "▼"}
+    assert lower["waits"] == [3100]
     assert ticked["page"]["price"] == "$180.10"
     assert (ticked["priceMark"], ticked["waits"]) == (UNMARKED, [])
     same, higher = trace[9], trace[12]
     assert (same["priceMark"], same["waits"]) == (UNMARKED, [])
-    assert higher["priceMark"] == {"changed": True, "move": "▲"}
+    assert higher["priceMark"] == {"changed": False, "move": "▲"}
     plain, other = trace[16], trace[19]
     assert plain["page"]["price"] == "$186.00" and plain["priceMark"] == UNMARKED
     assert other["page"]["price"] == "$187.00" and other["priceMark"] == UNMARKED
@@ -485,9 +486,9 @@ def test_the_head_marks_a_price_that_a_run_changed() -> None:
 
 
 def test_the_head_s_arrow_takes_the_colour_of_its_move() -> None:
-    """Spec 2026-11-27 automatic refresh, 4.6 point 3: the arrow before a price a run's end
-    changed is teal for up and terracotta for down, fb-up or fb-down; the head's own tint stays
-    the grey of a changed figure."""
+    """Spec 2026-11-27 automatic refresh, 4.6 points 3 and 13: the arrow before a price a run's
+    end changed is teal for up and terracotta for down, fb-up or fb-down; the head's price takes
+    no tint, neither a colour nor the grey: the arrow alone marks it (the founder, 2026-11-28)."""
     trace = _drive(
         OPEN
         + [
@@ -502,10 +503,10 @@ def test_the_head_s_arrow_takes_the_colour_of_its_move() -> None:
     )
     lower, ticked, higher = trace[5], trace[6], trace[9]
     assert lower["quote"]["arrow"] == "fb-screen__move fb-down"
-    assert lower["priceMark"] == {"changed": True, "move": "▼"}
+    assert lower["priceMark"] == {"changed": False, "move": "▼"}
     assert ticked["quote"]["arrow"] is None
     assert higher["quote"]["arrow"] == "fb-screen__move fb-up"
-    assert higher["priceMark"] == {"changed": True, "move": "▲"}
+    assert higher["priceMark"] == {"changed": False, "move": "▲"}
 
 
 BEHIND = "Quotes run up to 15 minutes behind the market."

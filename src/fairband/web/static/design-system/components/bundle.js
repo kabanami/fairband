@@ -1297,6 +1297,13 @@
   function noFigureCell() {
     return h('td', { className: 'fb-num figure' }, h('span', { className: 'fb-screen__none' }, '—'));
   }
+  // fairband: the live box (spec 2026-11-27 automatic refresh, 4.6 point 11; the founder,
+  // 2026-11-28): the text of a Price or a Day figure in a span of its own, always, so the figure
+  // keeps its place whether the box is painted or not; the cell carries fb-live, which paints it,
+  // while the row's price is live (`livePrice`).
+  function liveBox(text) {
+    return h('span', { className: 'fb-screen__box' }, text);
+  }
   function wordCell(text) { return h('td', { className: 'body' }, text == null ? '—' : text); }
   function dateCell(iso) {
     return h('td', { className: 'fb-num figure' }, h(DateText, { value: iso }));
@@ -1418,23 +1425,32 @@
             title: 'Expired early' }, FRESHNESS.expired.mark) : null);
       } },
     // fairband: a price that moved between two numbers, `priceMove` 1 or -1, has ▲ or ▼ before
-    // it, which fades with the cell's tint (spec 2026-11-23 refresh experience, 4.2).
-    // fairband: the cell and the arrow carry fb-up or fb-down, so the arrow takes the move's
-    // colour, teal or terracotta, and so does the tint of a changed price as it fades, whether a
-    // price update or a run's end marked it; the figure stays in ink (spec 2026-11-27 automatic
-    // refresh, 4.6 point 3).
+    // it (spec 2026-11-23 refresh experience, 4.2).
+    // fairband: the arrow carries fb-up or fb-down, so it takes the move's colour, teal or
+    // terracotta, whether a price update or a run's end marked it; it alone marks the move: the
+    // cell takes no tint, and the arrow stays 3 seconds (spec 2026-11-27 automatic refresh, 4.6
+    // point 3; the founder, 2026-11-28).
+    // fairband: the figure stands in the live box, before which the arrow stands, painted where
+    // the row's price is live; a row with no price, an em dash, has no box (4.6 point 11). The
+    // cell's class fb-screen__price gives it the left padding the arrow needs beside a box.
     { key: 'price', head: 'Price', num: true, locked: true,
       cell: function (r) {
-        var dir = r.priceMove ? (r.priceMove > 0 ? 'fb-up' : 'fb-down') : null;
-        return h('td', { className: cx('fb-num figure', dir) },
-          r.priceMove ? h('span', { className: cx('fb-screen__move', dir), 'aria-hidden': 'true' },
-            r.priceMove > 0 ? '▲' : '▼') : null,
-          money(r.price));
+        var figure = r.price != null && !isNaN(Number(r.price));
+        return h('td', {
+          className: cx('fb-num figure fb-screen__price', figure && r.livePrice && 'fb-live')
+        },
+          r.priceMove ? h('span', {
+            className: cx('fb-screen__move', r.priceMove > 0 ? 'fb-up' : 'fb-down'),
+            'aria-hidden': 'true'
+          }, r.priceMove > 0 ? '▲' : '▼') : null,
+          figure ? liveBox(money(r.price)) : money(r.price));
       } },
     // fairband: the Day column (spec 2026-11-27 automatic refresh, 4.6 point 4): the day's change
     // in percent, two decimals with its sign and U+2212 for a minus, `+0.82%`, `−1.25%`, in
     // move-up above zero and move-down below; a change that reads 0.00% is flat, in ink-muted,
     // whatever its sign. An em dash where the row has none.
+    // fairband: the figure stands in the live box, painted where the row's price is live; the em
+    // dash has none (spec 2026-11-27 automatic refresh, 4.6 point 11).
     { key: 'dayChange', head: 'Day', num: true,
       cell: function (r) {
         var v = r.dayChange;
@@ -1442,7 +1458,8 @@
         var shown = Math.abs(Number(v)).toFixed(2);
         var dir = shown === '0.00' ? 'flat' : Number(v) > 0 ? 'up' : 'down';
         var sign = dir === 'up' ? '+' : dir === 'down' ? '−' : '';
-        return h('td', { className: 'fb-num figure fb-day--' + dir }, sign + shown + '%');
+        return h('td', { className: cx('fb-num figure fb-day--' + dir, r.livePrice && 'fb-live') },
+          liveBox(sign + shown + '%'));
       } },
     // fairband: price ÷ value as a number, `0.85x`, two decimals always, with the multiple's
     // suffix as the P/E columns write theirs, right-aligned: no chip, no mark and no colour. The
@@ -1585,9 +1602,11 @@
   // fairband: Price vs value's for its number, `priceToValue`, or its word, `designation`, as the
   // Fair band's reads both its ends: the cell shows the ratio now, its word in the hover (spec
   // 2026-11-27 automatic refresh, 4.6 points 3 and 5; the refresh experience design, 4.2).
+  // fairband: never the Price cell's: a changed price is marked by its arrow alone, at a price
+  // update and after a run's end (4.6 point 3; the founder, 2026-11-28).
   function tinted(cell, r, key) {
     var changed = r.changed;
-    if (!changed || !cell || cell.type !== 'td') return cell;
+    if (!changed || !cell || cell.type !== 'td' || key === 'price') return cell;
     var marked = key === 'band' ? changed.fairLow || changed.fairHigh
       : key === 'designation' ? changed.priceToValue || changed.designation : changed[key];
     if (!marked) return cell;
