@@ -25,7 +25,9 @@ What the bar of choices held, and what the founder chose:
 
 - **The highlight of a price that moved.** A, no colour, as approved on 2026-11-23; B, teal and
   terracotta on the Day figure and the arrow; C, on the tint too; D, on the price figure too.
-  Chosen: C.
+  Chosen: C. On 2026-11-28, looking at the built Screen, the founder took the tint off the price
+  and kept the arrow alone, 3 seconds, and chose a grey box behind the Price and the Day figure
+  while live prices are shown (the design, 4.6 points 3 and 11).
 - **The Price vs value cell.** The chip of today; a dial with the number; the number alone; the
   number in bold, with the word or with a dot where the price is under the buy level. Earlier
   builds held a dot, a bar and steps, and a needle. Chosen: the number alone.
@@ -61,11 +63,23 @@ fetch one it lacks from FMP's image host, so the look calls no vendor. It runs i
 under the reduced-motion setting, with the scrollbars shown, at 1,600 and 1,366px wide, prints ok
 or FAIL for each check and exits 1 on a FAIL. It checks:
 
-- a price update tints the price cells that moved in the move's colour, with the arrow in its
-  token; 1.6 seconds on no tint and no arrow is left; no other cell tints; the status line counts
-  nothing, begins `prices HH:MM · ` and has the hover;
-- no row's height and no column's place changes as the arrows come and go, and the arrow of a row
-  scrolled under the header draws under it;
+- a price update draws an arrow alone before each price that moved, in its move's token, at full
+  strength for 2.5 seconds, then fading in 0.5 and staying gone; no cell takes a tint, the price's
+  least of all; 3.4 seconds on no arrow is left; the status line counts nothing, begins
+  `prices HH:MM · ` and has the hover (the founder's decision of 2026-11-28, the design's 4.6
+  point 3);
+- the live box (4.6 point 11): the Price and the Day figure of every quoted row stand on it, the
+  ink at 10%, and no other row's, on a plain, a hovered and a selected row; it stays as the
+  arrows go, leaves every row but one at an answer that quotes one company, and comes back with
+  the next; the rows of the records, read with `live` false or at a run's end on the scratch
+  server, stand on none;
+- the arrow of the row with the widest price stands inside its Price cell, also at the column's
+  narrowest, 4px before the box, the cell's left padding 18px;
+- after a run's end (the read controls.js makes, `FairbandPage.reload(true)`) a moved price takes
+  its arrow and no tint, and Price vs value the grey tint of 1.2 seconds where its number changed;
+- no row's height and no column's place changes as the arrows or the boxes come and go, nor
+  between boxes with arrows and neither, and the arrow of a row scrolled under the header draws
+  under it;
 - the Day column stands right after Price, by default and once in a browser with a list of columns
   saved before it, and stays hidden after the reader hides it;
 - Price vs value reads `0.85x`, two decimals, right-aligned, with the band's word on hover, and
@@ -110,6 +124,11 @@ prices can land before its rows, which the scratch server reads at the records; 
 gives them at its prices, so the script asks once more as each page loads. With the fix, all 140
 checks passed. After the final review's fixes it ran again, with one check more in each of its
 four passes (with `live` false the page reads its rows again, the Screen shows the record's
-prices and the header has Refresh prices): all 144 checks passed.
+prices and the header has Refresh prices): all 144 checks passed. After the founder's two
+changes of 2026-11-28, the live box and the arrow alone, its Screen pass checks the box, the
+arrow's 3 seconds, the arrow's place beside the box at the widest price and a run's end read with
+no tint on a price, and the old checks of the coloured tint and its 1.2 seconds are gone: all 216
+checks passed. At 1,600 and 1,366px the widest price's arrow stood 1.97px inside the Price cell
+at the column's narrowest, 4px before the box.
 
 Where the design and these files disagree, the design is right.

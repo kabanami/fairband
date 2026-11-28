@@ -18,7 +18,9 @@
    FairbandPage.prices.ask, and reads the page once the answer is drawn. The Settings block's
    saves go to the scratch server's schedule.json, and the last check puts both values back.
    LOOK_ONLY names the parts to run, by commas (screen, columns, company, settings); all of them
-   without it. */
+   without it. Since the founder's decisions of 2026-11-28 (spec 4.6 points 3, 4 and 11) it
+   checks the live box behind the Price and the Day figure of each quoted row, and that a price
+   that moved takes its arrow alone, 3 seconds, and no tint. */
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
@@ -50,11 +52,18 @@ fs.mkdirSync(OUT, { recursive: true });
 const HIGH = 800;
 const COMBOS = [['dark', 1600], ['light', 1600], ['dark', 1366], ['light', 1366]];
 const BEHIND = 'Quotes run up to 15 minutes behind the market.';
-/* The two text tokens of a price's move (spec 4.6 point 4), as the browser computes them. */
+/* The two text tokens of a price's move (spec 4.6 point 4, stepped for the live box on
+   2026-11-28), as the browser computes them. */
 const MOVE = {
-  dark: { up: 'rgb(26, 163, 145)', down: 'rgb(211, 112, 78)' },
-  light: { up: 'rgb(0, 122, 101)', down: 'rgb(163, 69, 36)' }
+  dark: { up: 'rgb(29, 181, 161)', down: 'rgb(220, 140, 113)' },
+  light: { up: 'rgb(0, 107, 88)', down: 'rgb(159, 67, 35)' }
 };
+/* Past the page's MARK_MS, 3,100 ms: the arrows of an update and the tints of a run's end are
+   gone and the marks taken off. */
+const MARK_WAIT = 3400;
+/* The arrow's animation as the browser computes it: name, duration, delay, timing, fill. */
+const ARROW = 'fb-gone 0.5s 2.5s ease-out forwards';
+const BARE = 'rgba(0, 0, 0, 0)';
 const WORDS = ['Well below', 'Below', 'Near', 'Above', 'Well above'];
 
 const failures = [];
@@ -85,9 +94,11 @@ function localDay(date) {
 
 /* The invented market: each company starts within 2.5% of its record's price, and each ask moves
    it 0.3% up, 0.3% down or not at all, by its ticker and the ask's number. The day's change is
-   against the record's price, the previous close. `live` false answers no prices. */
+   against the record's price, the previous close. `live` false answers no prices; `hold` true
+   moves no price; `only`, a list of tickers, quotes those alone; `force`, a ticker, moves that
+   one 0.3% up at the next ask whatever its turn. */
 function market() {
-  const m = { asks: 0, live: true, at: null, now: {} };
+  const m = { asks: 0, live: true, at: null, now: {}, hold: false, only: null, force: null };
   Object.entries(CLOSES).forEach(([t, close]) => {
     m.now[t] = close * (1 + ((hash(t) % 501) - 250) / 10000);
   });
@@ -96,10 +107,13 @@ function market() {
     if (!m.live) return { live: false, at: null, day: null, interval: 10, prices: {} };
     const prices = {};
     Object.entries(CLOSES).forEach(([t, close]) => {
-      m.now[t] *= 1 + (((hash(t) + m.asks) % 3) - 1) * 0.003;
+      if (m.only && m.only.indexOf(t) === -1) return;
+      if (t === m.force) m.now[t] *= 1.003;
+      else if (!m.hold) m.now[t] *= 1 + (((hash(t) + m.asks) % 3) - 1) * 0.003;
       const price = Math.round(m.now[t] * 100) / 100;
       prices[t] = [price, Math.round((price - close) * 100) / 100];
     });
+    m.force = null;
     const now = new Date();
     m.at = now.toISOString();
     return { live: true, at: m.at, day: localDay(now), interval: 10, prices };
@@ -141,7 +155,7 @@ async function ready(page, hash = '') {
     FairbandPage.onPrices = function () { drawn(); window.lookPriced += 1; };
   });
   await ask(page);
-  await wait(1600);
+  await wait(MARK_WAIT);
 }
 
 /* One ask of the prices, now, and its answer drawn. */
@@ -159,7 +173,7 @@ async function shot(page, name, options = {}) {
   return file;
 }
 
-/* The rows' CSS animations held at their start, so a screenshot shows the tint and the arrow at
+/* The rows' CSS animations held at their start, so a screenshot shows the tints and the arrows at
    full strength, and let go again. */
 async function freeze(page) {
   await page.evaluate(() => document.getAnimations().forEach((a) => {
@@ -178,35 +192,128 @@ function heads(page) {
     .map((th) => th.getAttribute('data-key')));
 }
 
-/* The marks on the Screen: the tinted cells, by their column's key, with their direction and
-   animation; the arrows and their colours; the status line. */
+/* The marks on the Screen: the cells that take the grey tint, by their column's key, and whether
+   each fades as the grey does, 1.2 s, ease-out; the price cells that take any tint, any
+   animation or a direction's class (none should); the arrows, whether each stands in a price
+   cell, their colours, their animations and their opacities now; the status line. */
 function marks(page) {
   return page.evaluate(() => {
     const keys = Array.from(document.querySelectorAll('#screen thead th'))
       .map((th) => th.getAttribute('data-key'));
+    const at = keys.indexOf('price');
     const tinted = Array.from(document.querySelectorAll('#screen td.fb-changed'));
+    const prices = Array.from(document.querySelectorAll('#screen tbody tr'))
+      .map((tr) => tr.children[at]);
     const arrows = Array.from(document.querySelectorAll('#screen .fb-screen__move'));
     const line = document.querySelector('#controls .app-status');
     return {
       tinted: tinted.length,
       columns: Array.from(new Set(tinted.map((td) => keys[td.cellIndex]))),
-      directed: tinted.every((td) => {
-        const dir = td.classList.contains('fb-up') ? 'fb-up'
-          : td.classList.contains('fb-down') ? 'fb-down' : null;
-        const arrow = td.querySelector('.fb-screen__move');
+      grey: tinted.every((td) => {
         const style = getComputedStyle(td);
-        return dir && arrow && arrow.classList.contains(dir) &&
-          style.animationName === (dir === 'fb-up' ? 'fb-changed-up' : 'fb-changed-down') &&
-          style.animationDuration === '1.2s' && style.animationTimingFunction === 'ease-out';
+        return style.animationName === 'fb-changed' && style.animationDuration === '1.2s' &&
+          style.animationTimingFunction === 'ease-out';
       }),
+      priceTinted: prices.filter((td) => ['fb-changed', 'fb-up', 'fb-down']
+        .some((name) => td.classList.contains(name)) ||
+        getComputedStyle(td).animationName !== 'none').length,
       arrows: arrows.length,
+      inPrice: arrows.every((a) => a.closest('td') && a.closest('td').cellIndex === at),
       colours: Array.from(new Set(arrows.map((a) =>
         (a.classList.contains('fb-up') ? 'up ' : 'down ') + a.textContent + ' ' +
         getComputedStyle(a).color))).sort(),
+      timing: Array.from(new Set(arrows.map((a) => {
+        const s = getComputedStyle(a);
+        return [s.animationName, s.animationDuration, s.animationDelay,
+          s.animationTimingFunction, s.animationFillMode].join(' ');
+      }))),
+      opacity: Array.from(new Set(arrows.map((a) => getComputedStyle(a).opacity))),
       line: line ? line.textContent : null,
       lineTinted: !!document.querySelector('#controls .fb-changed')
     };
   });
+}
+
+/* The live box on the Screen (spec 4.6 point 11): the rows the page holds with livePrice, the
+   Price and Day cells painted (fb-live), the drawn rows whose cells disagree with their row's key
+   (a figure with no box, a box on an em dash, a painted cell on a row not live or a live figure
+   unpainted), and the grounds of the painted boxes and of the unpainted ones, as the browser
+   computes them. */
+function boxes(page) {
+  return page.evaluate(() => {
+    const keys = Array.from(document.querySelectorAll('#screen thead th'))
+      .map((th) => th.getAttribute('data-key'));
+    const columns = [keys.indexOf('price'), keys.indexOf('dayChange')];
+    const byTicker = {};
+    FairbandPage.rows().forEach((r) => { byTicker[r.ticker] = r; });
+    const wrong = [];
+    const grounds = new Set();
+    const bare = new Set();
+    let painted = 0;
+    document.querySelectorAll('#screen tbody tr').forEach((tr) => {
+      const t = tr.querySelector('.fb-screen__company').textContent;
+      const r = byTicker[t];
+      const on = r.livePrice === true;
+      columns.forEach((i, n) => {
+        const figure = n === 0 ? typeof r.price === 'number' : r.dayChange != null;
+        const td = tr.children[i];
+        const box = td.querySelector('.fb-screen__box');
+        const lit = td.classList.contains('fb-live');
+        if (!!box !== figure || lit !== (on && figure)) wrong.push(t + ' ' + keys[i]);
+        if (box) (lit ? grounds : bare).add(getComputedStyle(box).backgroundColor);
+        if (lit) painted += 1;
+      });
+    });
+    return {
+      live: FairbandPage.rows().filter((r) => r.livePrice === true).length,
+      painted, wrongs: wrong.length, wrong: wrong.slice(0, 5),
+      grounds: Array.from(grounds), bare: Array.from(bare)
+    };
+  });
+}
+
+/* Whether the grounds of the painted boxes are one, the ink at 10%, and the unpainted bare. */
+function inkAtTen(found) {
+  return found.grounds.length === 1 && /\/ 0\.1\)$/.test(found.grounds[0]) &&
+    found.bare.every((g) => g === BARE);
+}
+
+/* The drawn row `index` of the Screen: its ground, the ground its state takes (the hovered row's
+   or the selected row's token, as rgb), whether it is selected, and its Price and Day boxes'
+   grounds and whether their cells are painted. */
+function rowAt(page, index, token) {
+  return page.evaluate(([index, token]) => {
+    const keys = Array.from(document.querySelectorAll('#screen thead th'))
+      .map((th) => th.getAttribute('data-key'));
+    const tr = document.querySelectorAll('#screen tbody tr')[index];
+    const hex = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+    const n = parseInt(hex.slice(1), 16);
+    const cell = (key) => {
+      const td = tr.children[keys.indexOf(key)];
+      const box = td.querySelector('.fb-screen__box');
+      return { lit: td.classList.contains('fb-live'),
+        ground: box ? getComputedStyle(box).backgroundColor : null };
+    };
+    return {
+      ticker: tr.querySelector('.fb-screen__company').textContent,
+      ground: getComputedStyle(tr).backgroundColor,
+      want: 'rgb(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ')',
+      selected: tr.classList.contains('is-selected'),
+      price: cell('price'), day: cell('dayChange')
+    };
+  }, [index, token]);
+}
+
+/* The centre of the Price cell of the drawn row `index`, scrolled into view. */
+function priceCentre(page, index) {
+  return page.evaluate((index) => {
+    const keys = Array.from(document.querySelectorAll('#screen thead th'))
+      .map((th) => th.getAttribute('data-key'));
+    const tr = document.querySelectorAll('#screen tbody tr')[index];
+    tr.scrollIntoView({ block: 'center' });
+    const r = tr.children[keys.indexOf('price')].getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, index);
 }
 
 /* The left edges of the column heads and of every cell of the rows of `tickers`, the top and the
@@ -255,11 +362,16 @@ function clockOf(iso) {
 
 /* ------------------------------------------------------------------ the Screen */
 
-/* A price update on the Screen: the price cells tinted in their move's colours with their
-   arrows, no other cell, the line counting nothing and naming the prices' time; 1.6 seconds on
-   nothing left; no head, cell or row moved as the arrows went. Then Price vs value, the filter
-   by its word, Refresh prices against `live`, the rows read again at the records once `live`
-   turns false, and the order of a table sorted by Day. */
+/* A price update on the Screen: an arrow alone before each price that moved, in its move's
+   colour, 2.5 seconds at full strength then fading in 0.5, and no cell tinted, the price's least
+   of all; the live box behind the Price and the Day figure of every quoted row; the line counting
+   nothing and naming the prices' time. 3.4 seconds on no arrow is left and the boxes stay; the
+   boxes go with an answer that quotes one company and come back with the next; on a hovered and
+   a selected row the box is painted the same; the arrow of the widest price stands inside its
+   cell, 4px before the box; no head, cell or row moves as the arrows or the boxes come and go.
+   A run's end read leaves the price cells untinted, its other changed cells grey. Then Price vs
+   value, the filter by its word, Refresh prices against `live`, the rows read again at the
+   records once `live` turns false, with no box, and the order of a table sorted by Day. */
 async function screen(scheme, width) {
   const tag = scheme + '-' + width;
   const { page, m, context } = await open(scheme, width);
@@ -271,22 +383,30 @@ async function screen(scheme, width) {
 
   await ask(page);
   const at1Marks = await marks(page);
+  const at1Boxes = await boxes(page);
   const watched = await page.evaluate(() => Array.from(document.querySelectorAll('#screen tbody tr'))
     .slice(0, 40).map((tr) => tr.querySelector('.fb-screen__company').textContent));
   const at1 = await edges(page, watched);
   await freeze(page);
-  const tintShot = await shot(page, tag + '-update');
+  const updateShot = await shot(page, tag + '-update');
   await thaw(page);
-  check(tag + ': an update tints the price cells that moved', at1Marks.tinted > 0,
-    at1Marks.tinted + ' cells');
-  check(tag + ': no other cell tints', at1Marks.columns.length === 1 &&
-    at1Marks.columns[0] === 'price', at1Marks.columns);
-  check(tag + ': each tinted cell fades in its move\'s colour, 1.2 s, with its arrow',
-    at1Marks.directed);
-  check(tag + ': the arrows take the move\'s tokens', at1Marks.arrows === at1Marks.tinted &&
-    at1Marks.colours.length === 2 &&
+  check(tag + ': an update draws an arrow before each price that moved, in the Price cell',
+    at1Marks.arrows > 0 && at1Marks.inPrice, at1Marks.arrows + ' arrows');
+  check(tag + ': no price cell takes a tint, a direction\'s class or an animation',
+    at1Marks.priceTinted === 0, at1Marks.priceTinted + ' cells');
+  check(tag + ': no cell tints at an update', at1Marks.tinted === 0, at1Marks.columns);
+  check(tag + ': the arrows take the move\'s tokens', at1Marks.colours.length === 2 &&
     at1Marks.colours[0] === 'down ▼ ' + MOVE[scheme].down &&
     at1Marks.colours[1] === 'up ▲ ' + MOVE[scheme].up, at1Marks.colours);
+  check(tag + ': each arrow stays 2.5 s at full strength, then fades in 0.5 s and stays gone',
+    at1Marks.timing.length === 1 && at1Marks.timing[0] === ARROW &&
+    at1Marks.opacity.length === 1 && at1Marks.opacity[0] === '1',
+    [at1Marks.timing, at1Marks.opacity]);
+  check(tag + ': the box stands behind the Price and the Day figure of every quoted row, and no ' +
+    'other', at1Boxes.live > 1000 && at1Boxes.wrongs === 0 && at1Boxes.painted >= at1Boxes.live,
+  at1Boxes);
+  check(tag + ': the box is the ink at 10%, the unpainted bare', inkAtTen(at1Boxes),
+    [at1Boxes.grounds, at1Boxes.bare]);
   check(tag + ': the status line counts nothing', !/changed/.test(at1Marks.line) &&
     !at1Marks.lineTinted, at1Marks.line);
   check(tag + ': the status line begins prices HH:MM · ',
@@ -297,22 +417,154 @@ async function screen(scheme, width) {
   });
   check(tag + ': the time\'s hover says the quotes run behind', hover === BEHIND, hover);
 
-  await wait(1600);
+  await wait(1000);
+  const held = await marks(page);
+  check(tag + ': a second on the arrows still stand at full strength',
+    held.arrows === at1Marks.arrows && held.opacity.length === 1 && held.opacity[0] === '1',
+    [held.arrows, held.opacity]);
+  await wait(MARK_WAIT - 1000);
   const at2Marks = await marks(page);
+  const at2Boxes = await boxes(page);
   const at2 = await edges(page, watched);
-  check(tag + ': 1.6 seconds on no tint and no arrow is left',
-    at2Marks.tinted === 0 && at2Marks.arrows === 0, at2Marks);
+  check(tag + ': 3.4 seconds on no arrow and no tint is left, and the boxes stay',
+    at2Marks.tinted === 0 && at2Marks.arrows === 0 && at2Boxes.live === at1Boxes.live &&
+    at2Boxes.wrongs === 0, [at2Marks.arrows, at2Boxes.live]);
   const went = shift(at1, at2);
   check(tag + ': no row\'s height and no column\'s place changes as the arrows go', still(went),
     went);
   await shot(page, tag + '-after');
-  /* the arrows' coming: the rows with none, then the next update's with theirs */
+
+  /* the boxes go: an answer that quotes one company alone, at the prices shown, then come back
+     with an answer of every company at the same prices: no arrow either time */
+  m.hold = true;
+  m.only = [watched[0]];
   await ask(page);
+  const fewBoxes = await boxes(page);
+  const few = await edges(page, watched);
+  await shot(page, tag + '-one-box');
+  check(tag + ': an answer that quotes one company leaves the box on its row alone',
+    fewBoxes.live === 1 && fewBoxes.wrongs === 0, fewBoxes);
+  const bare = shift(at2, few);
+  check(tag + ': no row\'s height and no column\'s place changes as the boxes go', still(bare),
+    bare);
+  const plain = shift(at1, few);
+  check(tag + ': no column\'s place changes between boxes with arrows and neither', still(plain),
+    plain);
+  m.only = null;
+  await ask(page);
+  const backBoxes = await boxes(page);
+  const back = await edges(page, watched);
+  const backMarks = await marks(page);
+  check(tag + ': the next answer puts the boxes back, and no arrow at the same prices',
+    backBoxes.live === at1Boxes.live && backBoxes.wrongs === 0 && backMarks.arrows === 0,
+    [backBoxes.live, backMarks.arrows]);
+  const boxedAgain = shift(few, back);
+  check(tag + ': no row\'s height and no column\'s place changes as the boxes come',
+    still(boxedAgain), boxedAgain);
+
+  /* the box on a hovered and on a selected row, the ink at 10% over that row's ground */
+  const ground = at1Boxes.grounds[0];
+  const over = await priceCentre(page, 2);
+  await page.mouse.move(over.x, over.y);
+  await wait(200);
+  const hovered = await rowAt(page, 2, '--surface-hover');
+  await shot(page, tag + '-hovered');
+  check(tag + ': on a hovered row the box is painted the same',
+    hovered.ground === hovered.want && hovered.price.lit && hovered.day.lit &&
+    hovered.price.ground === ground && hovered.day.ground === ground, hovered);
+  const point = await priceCentre(page, 4);
+  await page.mouse.click(point.x, point.y);
+  await page.waitForSelector('.app-drawer .fb-band__head');
+  await page.mouse.move(0, 0);
+  await wait(300);
+  const selected = await rowAt(page, 4, '--surface-selected');
+  await shot(page, tag + '-selected');
+  check(tag + ': on a selected row the box is painted the same',
+    selected.selected && selected.ground === selected.want && selected.price.lit &&
+    selected.day.lit && selected.price.ground === ground && selected.day.ground === ground,
+  selected);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#screen tbody tr.is-selected'));
+  m.hold = false;
+
+  /* the arrow of the widest price: inside its cell, 4px before the box, the cell's padding 18px */
+  const widest = await page.evaluate(() => {
+    let best = null;
+    document.querySelectorAll('#screen tbody tr').forEach((tr) => {
+      const box = tr.querySelector('td.fb-screen__price .fb-screen__box');
+      const w = box ? box.getBoundingClientRect().width : 0;
+      if (box && (!best || w > best[1])) best = [tr.querySelector('.fb-screen__company').textContent, w];
+    });
+    return best[0];
+  });
+  m.force = widest;
+  await ask(page);
+  const placed = await page.evaluate((t) => {
+    const round = (x) => Math.round(x * 100) / 100;
+    const tr = Array.from(document.querySelectorAll('#screen tbody tr'))
+      .find((x) => x.querySelector('.fb-screen__company').textContent === t);
+    const td = tr.querySelector('td.fb-screen__price');
+    const arrow = td.querySelector('.fb-screen__move');
+    const box = td.querySelector('.fb-screen__box');
+    if (!arrow) return { ticker: t, arrow: false };
+    const range = document.createRange();
+    range.selectNodeContents(arrow);
+    const glyph = range.getBoundingClientRect();
+    range.selectNodeContents(box);
+    const figure = range.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const c = td.getBoundingClientRect();
+    const padding = getComputedStyle(td).paddingLeft;
+    /* the room left of the arrow in the cell as it stands, and in the cell at its narrowest, the
+       column as wide as its widest figure: the figure's left less the cell's padding */
+    return { ticker: t, arrow: true, text: td.textContent, live: td.classList.contains('fb-live'),
+      cell: round(c.left), glyph: [round(glyph.left), round(glyph.right)], box: round(b.left),
+      figure: round(figure.left), gap: round(b.left - glyph.right),
+      inside: round(glyph.left - c.left),
+      narrowest: round(glyph.left - (figure.left - parseFloat(padding))), padding };
+  }, widest);
+  await freeze(page);
+  await shot(page, tag + '-widest');
+  await thaw(page);
+  check(tag + ': the arrow of the widest price stands inside its Price cell, also at the ' +
+    'column\'s narrowest', placed.arrow && placed.inside >= 0 && placed.narrowest >= 0, placed);
+  check(tag + ': where the box is painted the arrow stands 4px before it',
+    placed.arrow && placed.live && Math.abs(placed.gap - 4) < 1, placed);
+  check(tag + ': the Price cell\'s left padding is 18px', placed.padding === '18px', placed);
+  /* the arrows' coming: the rows with none, then the next update's with theirs */
+  await wait(MARK_WAIT);
   const at3 = await edges(page, watched);
-  const came = shift(at2, at3);
+  await ask(page);
+  const at4 = await edges(page, watched);
+  const came = shift(at3, at4);
   check(tag + ': no row\'s height and no column\'s place changes as the arrows come', still(came),
     came);
-  await wait(1600);
+  await wait(MARK_WAIT);
+
+  /* a run's end read (the read controls.js makes as a run ends, marked against the rows shown):
+     the scratch server answers the records, at no held prices, so every price laid moves back.
+     Each moved price takes its arrow and no tint; Price vs value takes the grey where its number
+     changed; the rows of the records stand on no box */
+  await page.evaluate(() => FairbandPage.reload(true));
+  await page.waitForFunction(() => FairbandPage.rows().some((r) => r.changed), null,
+    { timeout: 10000 });
+  await page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const ended = await marks(page);
+  const endedBoxes = await boxes(page);
+  await freeze(page);
+  await shot(page, tag + '-run-end');
+  await thaw(page);
+  check(tag + ': after a run\'s end a moved price takes its arrow and no tint',
+    ended.arrows > 0 && ended.inPrice && ended.priceTinted === 0, [ended.arrows,
+      ended.priceTinted]);
+  check(tag + ': after a run\'s end the other changed figures take the grey, 1.2 s',
+    ended.tinted > 0 && ended.grey && ended.columns.indexOf('price') === -1, ended.columns);
+  check(tag + ': the rows of the records stand on no box', endedBoxes.live === 0 &&
+    endedBoxes.painted === 0 && endedBoxes.wrongs === 0, endedBoxes);
+  await wait(MARK_WAIT);
+  await ask(page);
+  await wait(MARK_WAIT);
 
   /* the header over the arrow of a row scrolled under it: what the page shows at the arrow's
      glyph is the Price head, not the arrow */
@@ -337,7 +589,7 @@ async function screen(scheme, width) {
       });
       return found;
     });
-    if (!under.length) await wait(1600);
+    if (!under.length) await wait(MARK_WAIT);
   }
   await freeze(page);
   await shot(page, tag + '-scrolled');
@@ -345,7 +597,7 @@ async function screen(scheme, width) {
   check(tag + ': the arrow of a row scrolled under the header draws under it',
     under.length > 0 && under.every((x) => x === 'under the head'), under);
   await page.evaluate(() => { document.querySelector('.app-main').scrollTop = 0; });
-  await wait(1600);
+  await wait(MARK_WAIT);
 
   /* Price vs value: 0.85x, right-aligned, the word in its hover, the row's own figures */
   const ratio = await page.evaluate(() => {
@@ -442,10 +694,15 @@ async function screen(scheme, width) {
   check(tag + ': with live false the Screen shows the record\'s prices and the header has ' +
     'Refresh prices again', reread && record.drawn > 0 && record.wrong.length === 0 &&
     record.live === 0 && record.refresh === 1, record);
+  const offBoxes = await boxes(page);
+  check(tag + ': with live false no row stands on the box', offBoxes.live === 0 &&
+    offBoxes.painted === 0 && offBoxes.wrongs === 0 && offBoxes.grounds.length === 0 &&
+    offBoxes.bare.every((g) => g === BARE), offBoxes);
   await shot(page, tag + '-header-off', { clip: { x: 0, y: 0, width, height: 120 } });
+  await shot(page, tag + '-live-off');
   m.live = true;
   await ask(page);
-  await wait(1600);
+  await wait(MARK_WAIT);
 
   /* a table sorted by Day keeps its order true after an update, ascending then descending */
   for (const direction of ['asc', 'desc']) {
@@ -491,7 +748,7 @@ async function screen(scheme, width) {
   await page.click('#screen thead th[data-key="ticker"]');
   await wait(1500);
   await context.close();
-  return tintShot;
+  return updateShot;
 }
 
 /* ------------------------------------------------------------------ the saved list of columns */
