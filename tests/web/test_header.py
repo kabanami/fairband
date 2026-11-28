@@ -1240,7 +1240,8 @@ def test_the_box_leaves_with_the_live_prices() -> None:
 def test_the_list_s_own_rows_take_the_box_by_the_same_rule() -> None:
     """The watchlist page's list in a sort of its own holds rows of its own (spec 2026-11-22 7.1):
     an answer puts its quoted row on the box, the marks taken off leave it, and the list's own
-    read at a run's end, served at newer live prices, keeps it."""
+    read at a run's end, served at newer live prices, keeps it. An answer that turns live prices
+    off reads the list's own rows again too, and they land at the records with no box."""
     lists = [{"id": 1, "name": "Core", "symbols": [{"symbol": "AAA"}, {"symbol": "BBB"}]}]
     rows = [{"ticker": t, "price": 10.0, "watchlists": [1]} for t in ("BBB", "AAA")]
     newer = [row | {"price": 9.4} if row["ticker"] == "BBB" else row for row in rows]
@@ -1257,6 +1258,8 @@ def test_the_list_s_own_rows_take_the_box_by_the_same_rule() -> None:
             TICK,
             _idle(_run(67, "revalue"), RUN_66),
             _screen_at(newer, LATER, DESC),
+            _prices(live=False),
+            _screen_at(rows, None, DESC),
         ],
         extra=PRICES_JS,
     )
@@ -1265,6 +1268,9 @@ def test_the_list_s_own_rows_take_the_box_by_the_same_rule() -> None:
     assert priced["rows"] == [["BBB", 9.5], ["AAA", 10.0]] and priced["live"] == ["BBB"]
     assert ticked["live"] == ["BBB"]
     assert landed["rows"] == [["BBB", 9.4], ["AAA", 10.0]] and landed["live"] == ["BBB"]
+    off, records = trace[11], trace[12]
+    assert DESC in off["reads"] and off["live"] == ["BBB"]
+    assert records["rows"] == [["BBB", 10.0], ["AAA", 10.0]] and records["live"] == []
 
 
 # The header, the status line and the fade while live prices run (spec 2026-11-27 automatic

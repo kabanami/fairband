@@ -371,7 +371,13 @@ def test_the_coloured_tint_of_a_price_is_gone() -> None:
     bundle, and no rule tints a cell from a chart fill; the arrow and the Day figure keep the two
     text tokens, and the grey tint stays for every other changed figure."""
     css = _component_file("bundle.css")
-    for gone in ("fb-changed-up", "fb-changed-down", "td.fb-changed.fb-up", "38%"):
+    for gone in (
+        "fb-changed-up",
+        "fb-changed-down",
+        "td.fb-changed.fb-up",
+        "var(--chart-pos-3) 38%",
+        "var(--chart-neg-3) 38%",
+    ):
         assert gone not in css, gone
     for rule in (
         ".fb-screen__move.fb-up { color: var(--move-up); }",
@@ -382,6 +388,21 @@ def test_the_coloured_tint_of_a_price_is_gone() -> None:
         ".fb-changed { animation: fb-changed 1.2s ease-out; }",
     ):
         assert css.count(rule) == 1, rule
+
+
+def test_the_price_s_patch_notes_name_the_spec() -> None:
+    """Each ``// fairband:`` note on the Price column and on the tint's helper names its spec, as
+    every patch to the bundle does (the plan's constraints), those of 2026-11-28 among them."""
+    bundle = _component_file("bundle.js")
+    for start, end in (
+        ("// fairband: a price that moved between two numbers", "{ key: 'price',"),
+        ("// fairband: the cell `cell` of the column `key`", "function tinted("),
+    ):
+        block = bundle[bundle.index(start) : bundle.index(end)]
+        notes = [" ".join(n.replace("//", " ").split()) for n in block.split("// fairband:")[1:]]
+        assert len(notes) == 3, start
+        for note in notes:
+            assert "(spec 2026-" in note, note
 
 
 def test_the_live_box_s_rules() -> None:

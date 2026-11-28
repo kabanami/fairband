@@ -613,7 +613,8 @@ export interface ScreenRow {
    * 4.6 point 3).
    * fairband: the price's cell takes no tint, neither a colour nor the grey, even where
    * `changed.price` is set: its arrow alone marks a price that moved, at full strength for 2.5
-   * seconds, then fading in 0.5, so it stays 3 seconds (the founder, 2026-11-28).
+   * seconds, then fading in 0.5, so it stays 3 seconds (spec 2026-11-27 automatic refresh, 4.6
+   * point 3; the founder, 2026-11-28).
    */
   changed?: { [key: string]: true };
   priceMove?: 1 | -1;

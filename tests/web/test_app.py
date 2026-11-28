@@ -4696,6 +4696,11 @@ def test_index_d_ts_declares_the_live_price() -> None:
     marks = " ".join(marks[marks.rindex("/**") :].replace("*", " ").split())
     assert "takes no tint" in marks and "3 seconds" in marks
     assert "which fades with the tint" not in marks
+    # each patch names the spec: the note on the price's cell too
+    assert (
+        "stays 3 seconds (spec 2026-11-27 automatic refresh, 4.6 point 3; the founder, "
+        "2026-11-28)." in marks
+    )
 
 
 def test_index_d_ts_declares_the_margin_keys() -> None:

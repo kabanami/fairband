@@ -447,11 +447,13 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     Price and the Day figure of each row the page's last price answer quoted stand on one grey
     box, the ink at 10% over the row's ground, on a plain, a hovered and a selected row in both
     themes (the founder, 2026-11-28, the mockup's version A: one grey box for both columns, none
-    in the change's colour). It means that the figure is live: it holds through an update, a
-    read of the rows, a sort, a filter and the marks taken off, also on a row whose price did not
-    move, and it leaves with the live prices, as the rows of the records land once the day's
-    record is stored or the switch is turned off. A row FMP gave no quote keeps its record's
-    price and has no box, and an em dash has none. The box keeps one geometry painted or not and
+    in the change's colour). It means that the figure is a live quote: it holds through an
+    update, a read of the rows served at the server's live prices, a sort, a filter and the
+    marks taken off, also on a row whose price did not move, and it leaves with the live prices,
+    at a read of the records, served at no held prices (`pricesAt` null): once the day's record
+    is stored, once the switch is turned off, and after a restart of the server inside a
+    session until its first read of the prices; the next answer of live prices brings it back.
+    A row FMP gave no quote keeps its record's price and has no box, and an em dash has none. The box keeps one geometry painted or not and
     comes and leaves at once, with no motion, so no figure and no column moves; where it is
     painted the arrow stands 4px before it, 10px before the figure, and the Price cell's left
     padding is 18px in place of 12px on every row, so the arrow stays inside the cell at the
@@ -801,7 +803,10 @@ price is updated (teal or terracotta), just use the up and down arrows, and incr
 stays slightly." The tint of the move's colour left the price's cell, at a live update and after
 a run's end, and so did the grey there; the arrow stays 3 seconds, at full strength for 2.5 and
 fading in 0.5, on the Screen, a watchlist and the company page's head, and every other changed
-figure keeps the grey tint of 1.2 seconds (points 3 and 13).
+figure keeps the grey tint of 1.2 seconds (points 3 and 13). As built, the box leaves at any read
+of the records, served at no held prices, the restart of the server inside a session included,
+and comes back with the next answer of live prices: the task review found the brief's rule, every
+row the last live answer quoted, too wide for a figure that is no longer a live quote (B-334).
 Part 1's acceptance in a regular session with the founder (7, point 1) is still to run, with the
 measurements it takes.
 

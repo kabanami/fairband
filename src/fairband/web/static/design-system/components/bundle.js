@@ -1431,8 +1431,9 @@
     // cell takes no tint, and the arrow stays 3 seconds (spec 2026-11-27 automatic refresh, 4.6
     // point 3; the founder, 2026-11-28).
     // fairband: the figure stands in the live box, before which the arrow stands, painted where
-    // the row's price is live; a row with no price, an em dash, has no box (4.6 point 11). The
-    // cell's class fb-screen__price gives it the left padding the arrow needs beside a box.
+    // the row's price is live; a row with no price, an em dash, has no box (spec 2026-11-27
+    // automatic refresh, 4.6 point 11). The cell's class fb-screen__price gives it the left
+    // padding the arrow needs beside a box.
     { key: 'price', head: 'Price', num: true, locked: true,
       cell: function (r) {
         var figure = r.price != null && !isNaN(Number(r.price));
@@ -1603,7 +1604,8 @@
   // Fair band's reads both its ends: the cell shows the ratio now, its word in the hover (spec
   // 2026-11-27 automatic refresh, 4.6 points 3 and 5; the refresh experience design, 4.2).
   // fairband: never the Price cell's: a changed price is marked by its arrow alone, at a price
-  // update and after a run's end (4.6 point 3; the founder, 2026-11-28).
+  // update and after a run's end (spec 2026-11-27 automatic refresh, 4.6 point 3; the founder,
+  // 2026-11-28).
   function tinted(cell, r, key) {
     var changed = r.changed;
     if (!changed || !cell || cell.type !== 'td' || key === 'price') return cell;

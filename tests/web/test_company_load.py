@@ -73,7 +73,7 @@ def _drive(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return trace
 
 
-def _detail(price: float, symbol: str = "LFOX") -> dict[str, Any]:
+def _detail(price: float | None, symbol: str = "LFOX") -> dict[str, Any]:
     """The company's detail as ``GET /api/companies/{symbol}`` answers it, at ``price``."""
     found = answers.detail()
     found["result"] |= {"symbol": symbol, "price": price}
@@ -507,6 +507,29 @@ def test_the_head_s_arrow_takes_the_colour_of_its_move() -> None:
     assert ticked["quote"]["arrow"] is None
     assert higher["quote"]["arrow"] == "fb-screen__move fb-up"
     assert higher["priceMark"] == {"changed": False, "move": "▲"}
+
+
+def test_a_price_that_changed_to_none_or_from_none_marks_nothing() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 points 3 and 13 (the founder, 2026-11-28): a run's
+    end that takes the head's price to none, or from none to a number, moved it in no direction,
+    so the head draws no arrow, and since the arrow alone marks a price it marks nothing: no
+    tint, and no timer to take a mark off."""
+    trace = _drive(
+        OPEN
+        + [
+            MARKED,
+            _answer(LFOX, _detail(None)),
+            _answer(OVERVIEW, _tab("overview 2")),
+            MARKED,
+            _answer(LFOX, _detail(185.0)),
+            _answer(OVERVIEW, _tab("overview 3")),
+        ]
+    )
+    to_none, from_none = trace[5], trace[8]
+    assert to_none["page"]["price"] == "—"
+    assert (to_none["priceMark"], to_none["waits"]) == (UNMARKED, [])
+    assert from_none["page"]["price"] == "$185.00"
+    assert (from_none["priceMark"], from_none["waits"]) == (UNMARKED, [])
 
 
 BEHIND = "Quotes run up to 15 minutes behind the market."
