@@ -453,13 +453,14 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     at a read of the records, served at no held prices (`pricesAt` null): once the day's record
     is stored, once the switch is turned off, and after a restart of the server inside a
     session until its first read of the prices; the next answer of live prices brings it back.
-    A row FMP gave no quote keeps its record's price and has no box, and an em dash has none. The box keeps one geometry painted or not and
-    comes and leaves at once, with no motion, so no figure and no column moves; where it is
-    painted the arrow stands 4px before it, 10px before the figure, and the Price cell's left
-    padding is 18px in place of 12px on every row, so the arrow stays inside the cell at the
-    widest price. It is `ScreenTable`'s, so it stands on the Screen and on a watchlist's table,
-    not in the drawer or on the company page's head. The page alone sets a row key for it,
-    `livePrice`; the server sends nothing new. No columns are held together.
+    A row FMP gave no quote keeps its record's price and has no box, and an em dash has none.
+    The box keeps one geometry painted or not and comes and leaves at once, with no motion, so
+    no figure and no column moves; where it is painted the arrow stands 4px before it, 10px
+    before the figure, and the Price cell's left padding is 18px in place of 12px on every row,
+    so the arrow stays inside the cell at the widest price. It is `ScreenTable`'s, so it stands
+    on the Screen and on a watchlist's table, not in the drawer or on the company page's head.
+    The page alone sets a row key for it, `livePrice`; the server sends nothing new. No columns
+    are held together.
 12. **The status line names the prices' time.** While live prices are shown, in the session and
     after it until the day's record is stored (4.2), it begins `prices 14:32 · `, the time the
     server last read them in the reader's local time, before the last run's line. Its hover
