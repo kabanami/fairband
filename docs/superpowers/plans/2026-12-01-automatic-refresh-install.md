@@ -56,16 +56,20 @@ before the build.
 8. **macOS and a Linux with no systemd user session get no start at login**; setup says so and
    does every other step.
 
-Three questions on the acceptance (section 7, point 3), which only the founder can answer:
+Three questions on the acceptance (section 7, point 3), with the founder's answers of
+2026-12-01:
 
 - **A clean account.** The design asks for a clean user account on each system. On his own
-  account the store is full, so the first pull is not seen. This plan accepts the first pull on
-  scratch folders and the start at login on his real account. Is that enough?
-- **Native Windows** needs Python, uv, a clone and his key on the Windows side, and a first pull
-  of about 45,000 calls into a second store. Does he want that run?
-- **Native Linux**: he has no such machine in this work so far. The unit is the same one WSL
-  uses; this plan tests it on WSL's systemd and on the CI's doubles, and says in the README that
-  native Linux is not tried.
+  account the store is full, so the first pull is not seen. The first pull is accepted on
+  scratch folders and the start at login on his real account ("ok option B"); a real new
+  Windows user is for later, before other people are told to install.
+- **Native Windows** is run ("yes"): a clone on the Windows side, his key typed there by him,
+  and a first pull of about 45,000 calls into a second store. Of the Windows test of
+  2026-11-24, uv and its Python 3.13 are still on the Windows side; the clone, in `%TEMP%`, was
+  deleted that day, and no key or data folder stands there.
+- **Native Linux** is not tried, and that is accepted ("no need to test on a Linux box"): the
+  unit is the same one WSL uses; it is tested on WSL's systemd and on the CI's doubles, and the
+  README says so. "The focus now is covering windows in its 2 flavors."
 
 ## Global Constraints
 
