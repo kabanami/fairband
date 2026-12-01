@@ -17,17 +17,21 @@ the one command of a new user's install, which puts the install's pieces togethe
 2. **The start at login**, on a yes, where the system has one. One it cannot set is said, and the
    server starts in this terminal. Where the key comes from the environment it is not offered: a
    server started at login does not see the variable, and the server starts in this terminal.
+   Where the system has no start at login, that alone is said, the environment's key or not.
 3. **The server.** Where the start at login ran a server before setup began, it is started again
    only where the keys file was written in this run, so that it reads the new key; else it keeps
    running, and no refresh under way is cut. A registration made in this run has started its
    server itself. Else the server starts as this terminal's child, its output in ``server.log``
    in the data folder, so that the terminal shows setup's lines alone. Setup then waits up to 60
    seconds for the port to answer, the port and not the registration, since a unit reads as
-   active before its server has checked its port. It reads the refresh's state once: a server
-   that holds no FMP key (``fmpKey`` false; an answer without the word counts as a key held)
-   downloads nothing, which is said, and setup ends with 1. Then it opens the page.
-4. **Claude Code**, before the download's long wait, which a user with the start at login may
-   leave by closing the terminal. Where the clone's folder is known, the two commands that
+   active before its server has checked its port. It reads the refresh's state: a server that
+   holds no FMP key (``fmpKey`` false) downloads nothing, which is said, and setup ends with 1.
+   Where that read fails or the answer does not carry the word, the progress looks for it in each
+   answer it reads until one does. Then it opens the page.
+4. **Claude Code**, before the download's long wait, which a user may not stay for: where the
+   start at login runs the server, the download goes on with the terminal closed on Windows,
+   while the user stays logged in on Linux, and while one WSL terminal stays open on WSL; the
+   server in this terminal stops with it. Where the clone's folder is known, the two commands that
    register Fairband's tools and link the research playbook carry its path; they run on a yes
    where ``claude`` is on the path, the link's folder made first where it is missing, and are
    printed otherwise, the line that makes that folder before the link's. A registration or a
@@ -42,16 +46,18 @@ the one command of a new user's install, which puts the install's pieces togethe
    runs the server, the first full run seen says what becomes of the download on this platform:
    on Windows it goes on with the terminal closed; on Linux while the user stays logged in, as
    systemd stops a user's services at the last logout where no linger keeps them; on WSL while
-   one of its terminals stays open, as WSL stops the distribution once its last terminal closes
-   until its next full start reads ``.wslconfig``.
+   one of its terminals stays open, as WSL stops the distribution once its last terminal closes.
+   What the next start of Windows does on WSL is said by the registration's own sentences, which
+   know what was changed (``.wslconfig``, linger, the Run value); the flow cannot tell.
 6. Where the server is this terminal's child, setup waits for it and answers its code, and says
    how to start it again.
 
 Ctrl-C or the end of the input at any question ends setup with 130. Once the server is started
 the sentence says what becomes of it: one started at login goes on running, on Linux while the
 user stays logged in and on WSL while one of its terminals stays open, and the child stops with
-the terminal's Ctrl-C, which reaches it too; setup waits for it to end. Wherever setup waits for
-the child after a failure, the sentence says that Ctrl-C stops it.
+the terminal's Ctrl-C, which reaches it too; setup waits for it to end and says how to start it
+again. Wherever setup waits for the child after a failure, the sentence says that Ctrl-C stops
+it.
 
 ``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
 left behind is taken away too. It asks nothing and touches no key.
@@ -154,14 +160,12 @@ _NO_KEY = (
     "key."
 )
 # What becomes of the download where the start at login runs the server, by platform: WSL stops
-# the distribution once its last terminal closes, until its next full start reads .wslconfig, and
-# systemd stops a user's services at the last logout, where no linger keeps them.
+# the distribution once its last terminal closes, and systemd stops a user's services at the last
+# logout, where no linger keeps them. What the next start of Windows does on WSL is said by the
+# registration's own sentences, which know what was changed.
 _DOWNLOAD = {
     "linux": "The download goes on while you stay logged in to this computer.",
-    "wsl": (
-        "Keep one WSL terminal open until the download ends. From the next start of Windows, "
-        "Fairband starts by itself with no terminal open."
-    ),
+    "wsl": "Keep one WSL terminal open until the download ends.",
     "windows": "The download goes on if you close this terminal.",
 }
 # The same at a Ctrl-C, for the server.
@@ -177,6 +181,8 @@ _STOPPED = "Setup stopped."
 _STOPPED_WITH_CHILD = "Setup stopped, and so does the server it started in this terminal."
 _FAIRBAND_STOPPED = "Fairband stopped."
 _AGAIN = "Start it again with: uv run fairband serve"
+# What the progress answers where a state says the server holds no key: no run's status.
+_KEYLESS = "<no key>"
 _PRESS_CTRL_C = "Press Ctrl-C to stop it."
 _NOTHING_TO_REMOVE = (
     "Fairband cannot start at login on this system, so there is nothing to take away."
@@ -357,6 +363,9 @@ def run_setup(parts: Parts) -> int:
                 )
             )
             return _after(child, 1)
+        if status == _KEYLESS:
+            console.say(_waiting(_NO_KEY, child))
+            return _after(child, 1)
         if status == _DONE:
             console.say(_READY)
         else:
@@ -372,6 +381,7 @@ def run_setup(parts: Parts) -> int:
             return 130
         console.say(_STOPPED_WITH_CHILD)
         child()
+        console.say(_AGAIN)
         return 130
     if child is None:
         return 0
@@ -463,13 +473,13 @@ def _the_start_at_login(parts: Parts, offered: bool) -> bool:
     from the environment, which a server started at login does not see: that is said, and the
     rest is as on a no."""
     console, login = parts.console, parts.login
-    if not offered:
-        console.say(_NO_LOGIN_FOR_ENVIRONMENT)
-        if login is not None and login.registered():
-            console.say(_STILL_AT_LOGIN)
-        return False
     if login is None:
         console.say(_NO_LOGIN)
+        return False
+    if not offered:
+        console.say(_NO_LOGIN_FOR_ENVIRONMENT)
+        if login.registered():
+            console.say(_STILL_AT_LOGIN)
         return False
     if not confirm(console, _LOGIN_QUESTION):
         if login.registered():
@@ -498,10 +508,12 @@ def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str 
     """Step 5's progress from ``answer``, the state read as the server answered, and how it
     ended: the status of the newest full run on record once no run is alive after a full one was
     seen; ``"done"`` where none came in ``NO_RUN_S`` seconds; ``None`` where the server answered
-    nothing for ``SILENT_S`` seconds. ``apart``: the server runs apart from this terminal, so the
-    first full run seen says what becomes of the download on this platform."""
+    nothing for ``SILENT_S`` seconds; ``_KEYLESS`` where an answer says the server holds no key,
+    each answer being looked at for it until one carries the word. ``apart``: the server runs
+    apart from this terminal, so the first full run seen says what becomes of the download on this
+    platform."""
     console = parts.console
-    seen = False
+    seen = key_said = False
     elapsed = silent = 0
     printed_at: int | None = None
     while True:
@@ -511,6 +523,10 @@ def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str 
                 return None
         else:
             silent = 0
+            if not key_said and "fmpKey" in answer:
+                key_said = True
+                if answer["fmpKey"] is False:
+                    return _KEYLESS
             run = answer.get("refresh")
             if isinstance(run, Mapping) and run.get("kind") == "full":
                 becomes = _DOWNLOAD.get(parts.system.platform)

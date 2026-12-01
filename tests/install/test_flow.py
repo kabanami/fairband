@@ -44,10 +44,8 @@ LATER = "To connect Claude Code to Fairband later, run these commands:"
 # What becomes of the download, and of the server at a Ctrl-C, where the start at login runs it.
 DOWNLOAD = {
     "linux": "The download goes on while you stay logged in to this computer.",
-    "wsl": (
-        "Keep one WSL terminal open until the download ends. From the next start of Windows, "
-        "Fairband starts by itself with no terminal open."
-    ),
+    # What the next start of Windows does is the registration's own sentences to say.
+    "wsl": "Keep one WSL terminal open until the download ends.",
     "windows": "The download goes on if you close this terminal.",
 }
 GOES_ON = {
@@ -380,6 +378,7 @@ def test_what_becomes_of_the_download_follows_the_platform(
     assert [line for line in parts.printed if "download goes on" in line or "Keep one" in line] == [
         DOWNLOAD[platform]
     ]
+    assert "start of Windows" not in parts.said() and "by itself" not in parts.said()
 
 
 def test_a_setup_with_the_server_here_says_its_sentences_in_order(
@@ -597,6 +596,21 @@ def test_a_key_in_the_environment_is_not_asked(parts: Setup, machine: Machine) -
     assert KEY not in repr(machine.ran) and KEY not in repr(machine.run_key.values)
 
 
+def test_a_key_in_the_environment_on_a_system_with_no_start_at_login_says_there_is_none(
+    parts: Setup, machine: Machine
+) -> None:
+    machine.platform = "other"
+    machine.environ["FAIRBAND_FMP_KEY"] = KEY
+    parts.login_here = None
+    parts.console_answers("n")
+    assert run_setup(parts.build()) == 0
+    assert parts.printed[:2] == [
+        "FAIRBAND_FMP_KEY holds your FMP key, so setup asks for none.",
+        "Fairband cannot start at login on this system.",
+    ]
+    assert "unset it" not in parts.said() and parts.started_here == 1
+
+
 # ----------------------------------------------------------------------------- the start at login
 
 
@@ -725,6 +739,16 @@ def test_a_state_with_no_word_of_the_key_counts_as_a_key_held(parts: Setup) -> N
     parts.plays([{"refresh": None}])
     assert run_setup(parts.build()) == 0
     assert parts.printed[-1] == READY
+
+
+def test_a_first_read_that_fails_leaves_the_key_to_the_next_answer_that_says(
+    parts: Setup,
+) -> None:
+    parts.console_answers(KEY, "", "y", "n")  # the first read fails: Claude Code is asked
+    parts.plays([None, {"refresh": None}, {"refresh": None, "fmpKey": False}])
+    assert run_setup(parts.build()) == 1
+    assert parts.printed[-1] == NO_KEY
+    assert READY not in parts.printed and parts.drawn == []
 
 
 def test_the_newest_full_run_is_read_past_a_run_of_another_kind(parts: Setup) -> None:
@@ -865,7 +889,22 @@ def test_ctrl_c_while_following_stops_the_server_in_this_terminal(parts: Setup) 
     parts.plays([full_at(0, 10), KeyboardInterrupt()])
     assert run_setup(parts.build()) == 130
     assert parts.drawn == ["fetching 0 of 10"]
-    assert parts.printed[-1] == "Setup stopped, and so does the server it started in this terminal."
+    assert parts.printed[-2:] == [
+        "Setup stopped, and so does the server it started in this terminal.",
+        AGAIN,
+    ]
+    assert parts.waited == 1
+
+
+def test_ctrl_c_at_the_question_of_claude_code_with_the_server_here_says_how_to_start_it(
+    parts: Setup,
+) -> None:
+    parts.console_answers(KEY, "", "n", KeyboardInterrupt())
+    assert run_setup(parts.build()) == 130
+    assert parts.printed[-2:] == [
+        "Setup stopped, and so does the server it started in this terminal.",
+        AGAIN,
+    ]
     assert parts.waited == 1
 
 
