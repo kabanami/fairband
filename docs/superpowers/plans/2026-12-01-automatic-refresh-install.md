@@ -1057,36 +1057,57 @@ git commit -m "Add fairband setup, which asks for the key, registers the start a
      on port 8470: setup refuses to go on while a server it did not register answers there.
   2. **Setup on scratch folders, WSL2.** In a WSL terminal, `FAIRBAND_DATA_DIR` and
      `XDG_CONFIG_HOME` set to two empty folders, then `uv run fairband setup`, the answer no to
-     the start at login. Expect: the key asked hidden and checked with one call; the keys file
-     his alone (mode 600) in the scratch config folder; the server started in the terminal, its
-     log in the scratch data folder; the page opened on Windows with the first pull's sentence;
-     the Claude Code question, where `claude` is on the path; the progress; the table at the
-     end and setup's end sentence. About 45,000 calls and 1.2 GB. Ctrl-C ends it. The key shows
-     nowhere in the terminal.
+     the start at login, and the answer no to the Claude Code question: a yes acts on his real
+     home (`claude mcp add --scope user` and the link in `~/.claude/skills`), whatever the
+     scratch folders. Expect: the key asked hidden and checked with one call; the keys file his
+     alone (mode 600) in the scratch config folder; the server started in the terminal, its log
+     in the scratch data folder; the page opened on Windows with the first pull's sentence; the
+     Claude Code question, where `claude` is on the path, and on the no the commands printed;
+     the progress; the table at the end and setup's end sentence. About 45,000 calls and 1.2 GB.
+     Ctrl-C ends it. The key shows nowhere in the terminal.
   3. **The start at login on his real account, WSL2.** The two variables unset,
      `uv run fairband setup`: his keys file kept on a no to replacing its key; the unit
-     registered and its server answering; linger on; `.wslconfig` gaining its two lines,
-     `[general]` and `instanceIdleTimeout=-1`, on his yes, every other line kept; the Run value
-     read back as it was put. His store holds its data, so no download starts, and setup says
-     ready after 90 seconds.
+     registered and its server answering, the unit's sentence naming the interpreter it starts;
+     linger on; `.wslconfig`, on his yes, gaining a blank line, `[general]` and
+     `instanceIdleTimeout=-1` at its end, since his file has no `[general]` (where one is there,
+     the one line alone, under it), every other line kept; the Run value read back as it was
+     put, and its sentence saying that it starts the distribution from WSL's next full start. On
+     a no, no Run value is put and the sentences say that Fairband runs while a WSL terminal is
+     open. His store holds its data, so where no full refresh is due no download starts and
+     setup says ready after 90 seconds; where one is due (the design, 4.5), the server starts it
+     at its first tick and setup follows it to its end.
   4. **A restart of Windows**, or `wsl --shutdown` in a Windows terminal (which closes every WSL
      window) and a sign-out, since the Run value runs at a logon alone; then a logon, **no
      terminal opened**: the page loads within a few minutes, and still loads ten minutes later.
      Only this step shows that the distribution stays up with no terminal: before WSL's next
-     full start it stops after its last terminal closes, as setup's own sentence says.
+     full start it stops after its last terminal closes, as setup's own sentence says. Then, in
+     a terminal opened after those ten minutes, `systemctl --user status fairband.service`
+     (active since the logon, no restart in its log) and `wsl.exe --version`, both recorded.
+     With the unit's server running, press **Test** in the Agents section of the Settings page
+     (or **Request research** on a company page): the research window opens, which shows that
+     the unit carries the `PATH` and `WSL_DISTRO_NAME` the server finds `wt.exe` by. If it does
+     not open, the readout says so and the design documents the limit.
   5. **`uv run fairband setup --remove`:** the unit and the Run value are gone and the unit's
      server stopped; linger and the line in `.wslconfig` are left, as the sentence says.
   6. **Native Windows**, where he answered yes to the question at the head of this plan, with no
      server answering on port 8470: a server inside WSL answers on Windows' localhost too, so
      every WSL server is stopped first. A clone, `uv sync` and `uv run fairband setup` in a
-     Windows terminal, a yes to the start at login. Expect: the key asked hidden; the Run value;
-     no console window that stays; `server.log` growing in the data folder; the first pull to
-     its end, about 45,000 calls into a second store; after a sign-out and a sign-in the page
-     loads with no terminal; then `--remove` takes the Run value away and its sentence says how
-     to stop the server that still runs: check that what it says works in Task Manager.
+     Windows terminal, a yes to the start at login. Expect: the key asked hidden; the Run value,
+     its sentence naming the `pythonw.exe` it starts; no console window that stays;
+     `server.log` growing in the data folder; in the middle of the first download, the terminal
+     closed: `server.log` keeps growing and the page still answers, which shows the server
+     outlives the terminal and `uv`; the first pull to its end, about 45,000 calls into a second
+     store; the server still answering after setup has ended; after a sign-out and a sign-in the
+     page loads with no terminal; then `--remove` takes the Run value away and its sentence says
+     how to stop the server that still runs: check that what it says works in Task Manager.
   7. **The state he keeps.** He chooses whether Fairband starts at login on his real account.
-     After steps 5 and 6 nothing is registered, so setup is run once more where he wants it;
-     where not, his server is started by hand as before step 1.
+     After steps 5 and 6 nothing is registered, so setup is run once more where he wants it,
+     **from the main checkout after the merge**: the unit and the Run value name the
+     interpreter of the clone that ran setup, and a worktree deleted later would leave a start
+     that fails. Where he keeps no start at login, his server is started by hand as before
+     step 1, and he may undo what `--remove` leaves: linger with `loginctl disable-linger`, and
+     the line `instanceIdleTimeout=-1` (with `[general]`, where setup added it) taken out of
+     `.wslconfig` by hand, which WSL reads at its next full start.
   8. Write what each step showed into the design's decision log as the readout, the WSL
      version and the Windows build with it, and into the memory note.
 

@@ -111,7 +111,8 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
      call to FMP and saves both in `~/.config/fairband/keys.toml`, outside the repo.
    - It asks whether Fairband should start when you log in, and sets that up for your system. On
      WSL2 a second question, no by default, adds the line to `.wslconfig` without which WSL stops
-     Fairband with its last terminal.
+     Fairband with its last terminal. WSL reads that line at its next full start (a restart of
+     Windows), and only with it does Fairband start when you log on to Windows.
    - It starts the server, in that terminal until Ctrl-C where it does not start at login, and
      opens http://127.0.0.1:8470 in your browser.
    - It offers to connect Claude Code (step 3), then follows the first download in the terminal
@@ -142,7 +143,8 @@ Each hour it finds the companies that filed new results and refreshes them, and 
 Click **Refresh all** after you change a universe setting. Start the server with
 `uv run fairband serve --no-schedule` to turn all of this off, the first download included; where
 Fairband starts at login, turn **Automatic updates** off on the Settings page instead, since a
-second server ends at once while that one runs.
+second server ends at once while that one runs. The switch stops what would start after it; a
+download already under way is stopped with **Cancel** in the page's header.
 
 By hand, with no setup, write your key and plan to `~/.config/fairband/keys.toml` (outside the
 repo):
@@ -161,6 +163,14 @@ that terminal is open and starts the first download by itself.
 `uv run fairband setup --remove` takes the start at login away; your keys file and your data stay.
 The start at login is built for Linux with systemd, for Windows and for WSL2, and has not yet been
 tried on a real machine on any of them. macOS has none yet: there setup does every other step.
+
+After a `git pull`, restart the server that starts at login so it runs the new code: on Linux and
+WSL2 with `systemctl --user restart fairband.service`; on Windows end `pythonw.exe` in Task
+Manager, then sign in again or start it by hand. A `uv run fairband serve` of your own ends at once
+(code 3) while that server runs. Where the clone that ran setup is gone, take the start at login
+away by hand: on Linux and WSL2 run `systemctl --user disable --now fairband.service` and delete
+`~/.config/systemd/user/fairband.service`; on Windows and WSL2 delete the value `Fairband` under
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` (Registry Editor).
 
 See [docs/agents.md](docs/agents.md) for configuring automatic terminal launching from the UI,
 agent identity, and connecting other MCP hosts.
