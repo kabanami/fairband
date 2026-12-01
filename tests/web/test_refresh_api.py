@@ -838,14 +838,19 @@ class Handed:
 
 
 def serve_handing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key: str | None, ticks: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    key: str | None,
+    ticks: bool = False,
+    listed: bool = True,
 ) -> Handed:
     """Point ``serve`` at a temporary store whose universe admits ACME and BOLT, ACME alone with a
     snapshot, on the clock ``SESSION``, with ``key`` as the FMP key, and its FMP clients on a mock
-    transport that answers the quotes and no holidays. Its uvicorn asks ``/api/prices`` twice,
-    the read the first starts joined between them, from a client that enters no lifespan, so no
-    scheduler thread starts; with ``ticks`` it then runs one tick of the scheduler on the test's
-    thread."""
+    transport that answers the quotes, no holidays and no filings. The full refresh that listed
+    the universe ended at ``SESSION``, so with the default seven days none is due on any computer's
+    clock. Its uvicorn asks ``/api/prices`` twice, the read the first starts joined between them,
+    from a client that enters no lifespan, so no scheduler thread starts; with ``ticks`` it then
+    runs one tick of the scheduler on the test's thread. Without ``listed`` the store is empty."""
     monkeypatch.setenv("FAIRBAND_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     if key is None:
@@ -856,19 +861,20 @@ def serve_handing(
     monkeypatch.setattr(cli, "utcnow", lambda: SESSION)
     with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
         migrate(conn)
-        listed = create_refresh(
-            conn, "full", None, "fairband-policy-v1", METHOD_VERSION, NOW, EMPTY_SETTINGS_HASH
-        )
-        insert_companies(
-            conn,
-            [
-                universe_row("ACME", listed, "Acme", Decimal(2_000_000_000)),
-                universe_row("BOLT", listed, "Bolt", Decimal(2_000_000_000)),
-            ],
-        )
-        refused = refusal_result("ACME", "no universe deciles yet", load_policy(), NOW.date())
-        insert_snapshot(conn, refused, listed, clock=lambda: NOW)
-        finish_refresh(conn, listed, "done", NOW)
+        if listed:
+            run = create_refresh(
+                conn, "full", None, "fairband-policy-v1", METHOD_VERSION, NOW, EMPTY_SETTINGS_HASH
+            )
+            insert_companies(
+                conn,
+                [
+                    universe_row("ACME", run, "Acme", Decimal(2_000_000_000)),
+                    universe_row("BOLT", run, "Bolt", Decimal(2_000_000_000)),
+                ],
+            )
+            refused = refusal_result("ACME", "no universe deciles yet", load_policy(), NOW.date())
+            insert_snapshot(conn, refused, run, clock=lambda: NOW)
+            finish_refresh(conn, run, "done", SESSION)
     handed = Handed()
     real_build, real_create = cli.build_fmp, cli.create_app
 
@@ -882,7 +888,7 @@ def serve_handing(
             handed.asked.append((place, path, request.url.params.get("symbols")))
             if path.endswith("/batch-quote-short"):
                 return httpx.Response(200, json=QUOTE_ROWS)
-            if path.endswith("/holidays-by-exchange"):
+            if path.endswith(("/holidays-by-exchange", "/sec-filings-financials")):
                 return httpx.Response(200, json=[])
             return httpx.Response(404)
 
@@ -905,7 +911,9 @@ def serve_handing(
             handed.prices.append(response.json())
             join_runs()  # the read the ask started
         if ticks:
-            assert handed.kwargs["scheduler"].tick() is None  # inside the session: none is due
+            # The full refresh is not due and the record is not, inside the session: the tick
+            # runs the results check, which finds no filing and starts nothing.
+            assert handed.kwargs["scheduler"].tick() is None
 
     monkeypatch.setattr(cli, "build_fmp", build_fmp)
     monkeypatch.setattr(cli, "create_app", create_app)
@@ -921,7 +929,8 @@ def test_serve_with_a_key_hands_the_app_live_prices_and_a_scheduler(
     first ask brought, for the latest universe's companies that hold a snapshot. The live
     prices' client makes one attempt, on the server's own limiter, so a 429 on a price read takes
     no hold that stalls a running refresh. The scheduler alone asks FMP for the holidays, on the
-    pass-through's client; no request does. Both clients close as the server stops."""
+    pass-through's client; no request does. Its results check asks for the filings on the live
+    prices' client (4.4). Both clients close as the server stops."""
     handed = serve_handing(monkeypatch, tmp_path, KEY, ticks=True)
     assert cli.main(["serve"]) == 0
     assert isinstance(handed.kwargs["scheduler"], Scheduler)
@@ -946,6 +955,7 @@ def test_serve_with_a_key_hands_the_app_live_prices_and_a_scheduler(
     assert handed.asked == [
         (1, "/stable/batch-quote-short", "ACME"),  # BOLT holds no snapshot
         (0, "/stable/holidays-by-exchange", None),  # the scheduler's tick
+        (1, "/stable/sec-filings-financials", None),  # and its results check
     ]
     assert handed.closed == [0, 1]
 
@@ -955,20 +965,57 @@ def test_serve_s_live_reads_write_no_info_line_and_httpx_logs_warnings_alone(
 ) -> None:
     """A read of the live prices every few seconds would fill the server's log (spec 2026-11-27
     automatic refresh, 4.2; the final review): ``serve`` builds the live prices' client quiet, so
-    a read that answers writes no INFO line, and sets httpx's and httpcore's loggers to WARNING,
-    so neither writes its own request line. The pass-through's client, built as a refresh's,
-    still logs its try at INFO: the scheduler's ask of the holidays, once."""
+    a read that answers writes no INFO line, nor does a call of the results check, which reads on
+    it (4.4), and sets httpx's and httpcore's loggers to WARNING, so neither writes its own
+    request line. The pass-through's client, built as a refresh's, still logs its try at INFO: the
+    scheduler's ask of the holidays, once."""
     handed = serve_handing(monkeypatch, tmp_path, KEY, ticks=True)
     with caplog.at_level(logging.INFO):
         assert cli.main(["serve"]) == 0
     assert handed.prices[1]["prices"] == {"ACME": [47.1, -0.9]}  # the read ran and answered
+    assert [path for _, path, _ in handed.asked].count("/stable/sec-filings-financials") == 1
     lines = [(r.name, r.getMessage()) for r in caplog.records if r.levelno >= logging.INFO]
-    assert [line for line in lines if "batch-quote-short" in line[1]] == []
+    quiet = ("batch-quote-short", "sec-filings-financials")
+    assert [line for line in lines if any(route in line[1] for route in quiet)] == []
     holidays = [name for name, message in lines if "holidays-by-exchange" in message]
     assert holidays == ["fairband.vendors"]
     for name in ("httpx", "httpcore"):
         assert logging.getLogger(name).level == logging.WARNING, name
     assert KEY not in caplog.text
+
+
+def test_serve_on_an_empty_store_starts_the_first_pull_at_the_first_tick(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fmp: Fmp, gate: Gate
+) -> None:
+    """A new install has no full refresh on record: the first tick of the scheduler ``serve``
+    builds starts one as its own (spec 2026-11-27 automatic refresh, 4.5), whose progress says so
+    while it runs, on any computer's clock. The run reads the tests' FMP double, and its universe
+    stage waits on the gate, as a fetch does."""
+    handed = serve_handing(monkeypatch, tmp_path, KEY, listed=False)
+
+    def clients(
+        keys: Keys, policy: Policy, *, limiter: RateLimiter | None = None
+    ) -> tuple[Fmp, tuple[str, ...]]:
+        return fmp, (KEY,)
+
+    monkeypatch.setattr(cli, "build_clients", clients)
+    monkeypatch.setattr(run_module, "build_universe", gate.holding(run_module.build_universe))
+    seen: list[Any] = []
+
+    def run_app(app: Any, **kwargs: Any) -> None:
+        client = TestClient(app, base_url=HOST)  # no ``with``: no lifespan, no scheduler thread
+        seen.append(handed.kwargs["scheduler"].tick())
+        gate.wait_entered(1)
+        seen.append(current(client)["refresh"])
+        gate.release.set()
+        join_runs()
+
+    monkeypatch.setattr(uvicorn, "run", run_app)
+    assert cli.main(["serve"]) == 0
+    tick, alive = seen
+    assert tick == "full"
+    assert (alive["id"], alive["kind"], alive["automatic"]) == (1, "full", True)
+    assert handed.asked == [(0, "/stable/holidays-by-exchange", None)]  # the tick's calendar
 
 
 @pytest.mark.parametrize(

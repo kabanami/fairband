@@ -43,6 +43,7 @@ from fairband.refresh.passthrough import Passthrough
 from fairband.refresh.run import KINDS, UNCLASSIFIED, Progress, Refresh
 from fairband.refresh.worker import RefreshWorker
 from fairband.schedule.prices import LivePrices
+from fairband.schedule.results import ResultsCheck
 from fairband.schedule.scheduler import Scheduler
 from fairband.schedule.session import Sessions
 from fairband.schedule.values import ScheduleFile, read_schedule_file
@@ -269,7 +270,10 @@ def _schedule(
     so no request asks FMP for it. The live prices read on ``live_fmp``, a 429 waiting the
     policy's ``rate_limit_hold_s``, for the latest universe's admitted companies that hold a
     snapshot, read at each read, and give way to the store's record of the prices
-    (``_recorded_after``). Both read ``schedule.json`` at each call."""
+    (``_recorded_after``). The scheduler's results check (4.4) reads on ``live_fmp`` too: one
+    try, and quiet, so a check writes no line for each call that answers. The scheduler reads the
+    full refresh's time of day on the computer's clock. Both read ``schedule.json`` at each
+    call."""
     sessions = Sessions(fmp, utcnow)
 
     def values() -> ScheduleFile:
@@ -290,8 +294,11 @@ def _schedule(
         utcnow,
         policy.refresh.rate_limit_hold_s,
     )
+    results = ResultsCheck(live_fmp, worker, conn_factory, utcnow)
     # A server with no key builds no scheduler: this one holds a key.
-    scheduler = Scheduler(worker, conn_factory, sessions.calendar, values, utcnow, has_key=True)
+    scheduler = Scheduler(
+        worker, conn_factory, sessions.calendar, values, utcnow, has_key=True, results=results
+    )
     return live, scheduler
 
 
