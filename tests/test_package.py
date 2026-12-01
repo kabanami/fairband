@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import fairband
 from fairband.__main__ import parse_args
@@ -28,6 +29,11 @@ def test_serve_port_defaults_to_8470() -> None:
 def test_serve_takes_no_schedule() -> None:
     assert parse_args(["serve"]).no_schedule is False
     assert parse_args(["serve", "--no-schedule"]).no_schedule is True
+
+
+def test_serve_takes_a_log_file() -> None:
+    assert parse_args(["serve", "--log-file", "x.log"]).log_file == Path("x.log")
+    assert parse_args(["serve"]).log_file is None
 
 
 def test_refresh_with_symbols_defaults_to_scoped() -> None:

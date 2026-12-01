@@ -4,6 +4,7 @@
 import argparse
 import logging
 import signal
+import socket
 import sqlite3
 import sys
 import threading
@@ -62,6 +63,7 @@ logger = logging.getLogger("fairband")
 
 _HOST = "127.0.0.1"  # the screen is for this machine only (D11)
 _PRIVATE_BITS = 0o077  # group and other
+_PORT_ASK_S = 0.5  # how long ``port_taken`` waits for a listener to answer
 _WAY_OUT = "Start the server, or run migrate, to mark an interrupted refresh."
 
 
@@ -82,6 +84,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-schedule",
         action="store_true",
         help="start no scheduled run and read no live price: the server calls FMP only when asked",
+    )
+    serve.add_argument(
+        "--log-file",
+        type=Path,
+        help="append the server's output to this file, for a server started with no console",
     )
 
     refresh = commands.add_parser("refresh", help="fetch, classify and value companies")
@@ -158,6 +165,17 @@ def make_refresh(
     )
 
 
+def port_taken(host: str, port: int) -> bool:
+    """Whether a listener answers a connection on ``host`` and ``port`` within half a second.
+    It asks by connecting, since a bind would itself hold the port for a moment, and never
+    raises: a connection refused, timed out or failed is a port no one listens on."""
+    try:
+        with socket.create_connection((host, port), timeout=_PORT_ASK_S):
+            return True
+    except OSError:
+        return False
+
+
 def _serve(args: argparse.Namespace) -> int:
     """Apply the pending migrations, then serve the screen on 127.0.0.1 until interrupted. The
     server runs refreshes on its worker; each run reads the effective policy and builds its
@@ -186,7 +204,18 @@ def _serve(args: argparse.Namespace) -> int:
     every few seconds while a page is shown, writes no INFO line; one that fails still does. With
     the flag, or with no key, the app holds neither: nothing ticks, no live price is read, and the
     server calls FMP only when a reader or an agent asks. httpx's and httpcore's loggers are set to
-    WARNING first, so no request writes their line of its URL beside the client's own."""
+    WARNING first, so no request writes their line of its URL beside the client's own.
+
+    Before all of it the server asks whether a listener answers on ``--port`` (``port_taken``):
+    where one does, it logs so at ERROR and ends with 3 before the data folder is made, the store
+    is opened or migrated or a refresh is marked interrupted, which a second server would
+    otherwise do to the first's run before it failed to bind."""
+    if port_taken(_HOST, args.port):
+        logger.error(
+            "port %d is taken: a Fairband server, or another program, already listens there",
+            args.port,
+        )
+        return 3
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
     settings = load_settings()
@@ -549,8 +578,27 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
 }
 
 
+def _write_output_to(path: Path) -> None:
+    """Make the file at ``path`` this process's standard output and standard error: opened for
+    appending, in UTF-8, line buffered, its folder made where missing. The streams themselves are
+    replaced: a server started at login on Windows runs under ``pythonw.exe``, where both are
+    ``None`` and no descriptor exists to duplicate onto. Raises ``OSError`` when the folder or the
+    file cannot be made."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Left open for the life of the process. A character UTF-8 cannot encode is escaped, as
+    # Python's own standard error does, so no line is lost to it.
+    log = path.open("a", encoding="utf-8", errors="backslashreplace", buffering=1)
+    sys.stdout = sys.stderr = log
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.command == "serve" and args.log_file is not None:
+        # Before logging is set up, so its handler writes to the file from the first line.
+        try:
+            _write_output_to(args.log_file)
+        except OSError as exc:
+            return _usage(f"cannot write the log file {args.log_file}: {exc}")
     # Once per process; a no-op when logging is configured already. The scrubbing filters of
     # fairband.vendors.http keep the keys out of httpx's and httpcore's records.
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")

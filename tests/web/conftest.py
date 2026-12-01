@@ -6,7 +6,9 @@ valuation and an agent's moat verdict on each company's snapshot for the tests t
 report. And from ``support.vendor``, the vendor double, a ``Passthrough`` over FMP on it and a
 client of an app with that pass-through; a module's own fixture of one of these names (an
 ``fmp``) stands for it in that module. After each test the levels of httpx's and httpcore's
-loggers are put back, since ``serve``, which several tests run, sets them to WARNING."""
+loggers are put back, since ``serve``, which several tests run, sets them to WARNING; and while
+it runs, ``serve`` finds its port free whatever listens on the machine, since uvicorn's ``run`` is
+replaced in each of those tests and nothing binds the port."""
 
 import logging
 from collections.abc import Iterator
@@ -24,6 +26,8 @@ from support.web_app import (  # noqa: F401
     verdicts,
 )
 
+import fairband.__main__ as cli
+
 QUIETED = ("httpx", "httpcore")
 
 
@@ -34,3 +38,10 @@ def quieted_loggers() -> Iterator[None]:
     yield
     for name, level in levels.items():
         logging.getLogger(name).setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def serve_s_port_is_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``serve``'s check of its port answers free: the tests of ``serve`` do not depend on what
+    listens on the machine that runs them, such as a live server on the default port."""
+    monkeypatch.setattr(cli, "port_taken", lambda host, port: False)
