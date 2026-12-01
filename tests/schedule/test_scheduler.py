@@ -9,7 +9,7 @@ import logging
 import sqlite3
 import threading
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +67,20 @@ class Check:
         return self.answer
 
 
+class ComputerZone(tzinfo):
+    """The computer's zone as ``astimezone()`` reads it: each moment on the fixed offset of that
+    moment, ``offset``, which a test moves by an hour between two ticks, as a clock change does."""
+
+    def __init__(self, offset: timedelta) -> None:
+        self.offset = timezone(offset)
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        return self.offset.utcoffset(dt)
+
+    def fromutc(self, dt: datetime) -> datetime:
+        return dt.replace(tzinfo=self.offset) + self.offset.utcoffset(dt)
+
+
 def _full_done(conn: sqlite3.Connection) -> None:
     """A full refresh that ended ``done`` the day before ``CLOSE``: the full refresh is not due
     again before 2 December, and the run is no record of ``CLOSE``'s prices."""
@@ -98,10 +112,11 @@ def _scheduler(
     has_key: bool = True,
     **more: Any,
 ) -> Scheduler:
-    """A scheduler over the fake worker, which stands in for a ``RefreshWorker``, on ``ZONE``,
-    with ``more`` keywords (``tick_s``, ``results``)."""
+    """A scheduler over the fake worker, which stands in for a ``RefreshWorker``, on ``ZONE``
+    where ``more`` gives no ``zone``, with ``more`` keywords (``tick_s``, ``results``, ``zone``)."""
     fake: Any = worker
-    return Scheduler(fake, conn_factory, calendar, values, clock, has_key, zone=ZONE, **more)
+    keywords = {"zone": ZONE} | more
+    return Scheduler(fake, conn_factory, calendar, values, clock, has_key, **keywords)
 
 
 @pytest.fixture
@@ -489,6 +504,30 @@ def test_three_failed_tries_wait_for_the_next_time_of_day(
     clock.now += timedelta(days=1)
     assert scheduler.tick() == "full"
     assert len(worker.started) == 4
+
+
+def test_a_clock_change_does_not_start_the_count_of_tries_again(
+    scheduler_with: Callable[..., Scheduler],
+    worker: Worker,
+    clock: Clock,
+    conn: sqlite3.Connection,
+) -> None:
+    """The computer's clock reads each moment at the offset of that moment: after a clock change
+    the last 02:00 is another instant on the new offset, and still the same time of day, so the
+    three tries made since it stand until the next 02:00."""
+    zone = ComputerZone(timedelta(hours=3))
+    scheduler = scheduler_with(zone=zone)
+    for _ in range(3):
+        assert scheduler.tick() == "full"
+        add_run(conn, "full", started=clock.now, status="failed")
+        clock.now += timedelta(minutes=61)
+    zone.offset = timezone(timedelta(hours=2))  # the clocks go back an hour
+    assert scheduler.tick() != "full"  # 20:03 on the new offset
+    clock.now = at("2026-11-25T23:59:00")  # 01:59 on it
+    assert scheduler.tick() != "full"
+    clock.now = at("2026-11-26T00:00:00")  # 02:00: the next time of day
+    assert scheduler.tick() == "full"
+    assert [kind for kind, _, _ in worker.started].count("full") == 4
 
 
 def test_a_run_alive_is_no_try_of_the_full_refresh_and_a_refusal_is_one_logged_once(

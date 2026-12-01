@@ -35,7 +35,10 @@ starts a tick:
 
 **The tries** of the full refresh and of the price record are counted in memory, the full
 refresh's for one last ``full_time`` at a time and the price record's for one close at a time, so
-the next ``full_time`` or close, and a restart, start the count again. A start that a running run
+the next ``full_time`` or close, and a restart, start the count again. The last ``full_time`` is
+kept as a wall time, a date and time with no offset: the computer's clock reads each moment at the
+offset of that moment, so after a clock change the same ``full_time`` is another instant, and is
+still the same time of day, whose tries stand. A start that a running run
 refused (``RefreshRunning``) is no try; a refusal before any record (a ``ValueError``: stored
 settings the policy refuses) is one, and is logged once for that ``full_time`` or that close.
 
@@ -120,7 +123,10 @@ class Scheduler:
         self._close: datetime | None = None
         self._tries = 0
         self._refusal_logged = False
-        # The same for the full refresh: the last time of day the tries count since.
+        # The same for the full refresh: the last time of day the tries count since, kept as a
+        # wall time (a naive date and time). The computer's clock reads each moment at the offset
+        # of that moment, so after a clock change the same 02:00 is another instant, and is still
+        # the same time of day: compared as instants, it would start the count again.
         self._full_since: datetime | None = None
         self._full_tries = 0
         self._full_refusal_logged = False
@@ -189,7 +195,7 @@ class Scheduler:
             if not full_refresh_due(conn, values["full_days"], at, local):
                 return False
             newest = latest_of_kind(conn, "full")
-        since = last_time(at, local)
+        since = last_time(at, local).replace(tzinfo=None)  # a wall time: see ``_full_since``
         if self._full_since != since:
             self._full_since, self._full_tries, self._full_refusal_logged = since, 0, False
         return self._full_tries < TRIES and not full_held_back(newest, at, local)
