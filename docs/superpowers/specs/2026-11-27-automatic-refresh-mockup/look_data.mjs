@@ -1,6 +1,7 @@
 /* The look in a browser of part 2 of the automatic refresh, the data (spec 2026-11-27 automatic
-   refresh, 4.5 and 4.6 points 15 and 16; its plan's Task 8, Step 3): the branch's page on an
-   empty scratch database, served with --no-schedule and no FMP key, so no vendor call is possible.
+   refresh, 4.5 and 4.6 points 15 and 16; its plan's Task 8, Step 3), and of part 3's no-key
+   sentence (4.6 point 15; the install plan's Task 8, Step 3): the branch's page on an empty
+   scratch database, served with --no-schedule and no FMP key, so no vendor call is possible.
    In both themes, under the reduced-motion setting, with the scrollbars shown, at 1,600 and
    1,366px wide. Each check prints ok or FAIL; the script exits 1 on any FAIL. Each state is saved
    as a screenshot in the folder given, which must lie outside the repository.
@@ -10,9 +11,10 @@
    The server is the branch's on the scratch database, at LOOK_BASE (http://127.0.0.1:8497); the
    script refuses the live server's port, 8470. The Settings block's saves go to the scratch
    server's schedule.json, and each pass puts the two values of the full refresh back. The
-   Screen's run is the server's own answer, none, and then a full run alive that the scheduler
-   started, answered here in place of GET /api/refresh/current, and that run's end. LOOK_ONLY
-   names the parts to run, by commas (settings, screen); both without it. */
+   Screen's run is the server's own answer, none and no key, then answers made here in place of
+   GET /api/refresh/current: none with a key; a full run alive with no key; a full run alive that
+   the scheduler started with a key, and that run's end. LOOK_ONLY names the parts to run, by
+   commas (settings, screen); both without it. */
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
@@ -43,10 +45,13 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const HIGH = 800;
 const COMBOS = [['dark', 1600], ['light', 1600], ['dark', 1366], ['light', 1366]];
-/* The Screen's two sentences where it holds no snapshot (spec 4.6 point 15), word for word. */
+/* The Screen's three sentences where it holds no snapshot (spec 4.6 point 15), word for word as
+   the reader reads them; the no-key one names its command in a code element, in the code font. */
 const FIRST_PULL = 'Fairband is downloading the data of every company. The first download takes ' +
   'about 20 to 30 minutes on FMP\'s Ultimate plan and about 70 on Premium. The Screen fills ' +
   'when it ends.';
+const NO_KEY = 'Fairband has no FMP key. Run fairband setup.';
+const COMMAND = 'fairband setup';
 const NO_SNAPSHOT = 'No snapshots yet. Run a refresh.';
 /* The block's four rows as the page should draw them (spec 4.5): label, unit, default, range. */
 const ROWS = [
@@ -65,14 +70,18 @@ const NEW = [
   { name: 'full_time', saved: '03:30', held: '03:30', wrong: '25:00', fallback: '02:00',
     sentence: 'full_time: must be a time as HH:MM, from 00:00 to 23:59' }
 ];
-/* A full run alive that the scheduler started, as GET /api/refresh/current answers it, and the
-   answer once it has ended cancelled with no company valued. */
+/* GET /api/refresh/current as a server with a key answers it: no run alive and none on record; a
+   full run alive that the scheduler started; and the answer once that run has ended cancelled
+   with no company valued. And a full run alive with no key, which no server starts, answered so
+   that the first pull's sentence is seen to stand before the no-key one. */
+const KEYED = { refresh: null, fmpKey: true, last: null, shown: null, error: null, recent: [] };
 const ALIVE = { refresh: { id: 1, kind: 'full', symbols: null, stage: 'fetch', done: 120,
-  failed: 0, remaining: 1438, current: 'AAA', automatic: true } };
+  failed: 0, remaining: 1438, current: 'AAA', automatic: true }, fmpKey: true };
+const ALIVE_NO_KEY = Object.assign({}, ALIVE, { fmpKey: false });
 const ENDED_RUN = { id: 1, kind: 'full', symbols: null, status: 'cancelled', stage: 'fetch',
   startedAt: '2026-12-01T02:00:05+00:00', finishedAt: '2026-12-01T02:09:41+00:00',
   message: null, calibration: null };
-const ENDED = { refresh: null, last: ENDED_RUN, shown: ENDED_RUN, error: null,
+const ENDED = { refresh: null, fmpKey: true, last: ENDED_RUN, shown: ENDED_RUN, error: null,
   recent: [{ id: 1, kind: 'full', symbols: null, status: 'cancelled' }] };
 
 const failures = [];
@@ -228,15 +237,26 @@ async function settings(scheme, width) {
 
 /* -------------------------------------------------------------------------- the Screen */
 
-/* The Screen as drawn: its sentence, its tables, the status line's run bar and where it stands,
-   the panels that fade, the refresh layer, and the body's children that are inert. */
+/* The Screen as drawn: its sentence, the code element in it with its font and the sentence's own,
+   the code font's token and whether that font is loaded, its tables, the status line's run bar and
+   where it stands, the panels that fade, the refresh layer, and the body's children that are
+   inert. */
 function screenState(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
     const note = document.querySelector('#screen p.app-note');
+    const code = note ? note.querySelector('code') : null;
     const bar = document.querySelector('#controls .app-status .fb-run__track');
     const box = (e) => (e ? e.getBoundingClientRect().toJSON() : null);
+    const font = (e) => getComputedStyle(e).fontFamily.replace(/'/g, '"').replace(/\s+/g, ' ');
     return {
       note: note ? note.textContent : null,
+      code: code ? { text: code.textContent, font: font(code) } : null,
+      noteFont: note ? font(note) : null,
+      mono: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim()
+        .replace(/'/g, '"').replace(/\s+/g, ' '),
+      monoLoaded: Array.from(document.fonts).some((f) =>
+        f.family.replace(/["']/g, '') === 'IBM Plex Mono' && f.status === 'loaded'),
       tables: document.querySelectorAll('#screen table').length,
       bar: bar ? { box: box(bar), label: bar.getAttribute('aria-label') } : null,
       noteBox: box(note),
@@ -258,18 +278,56 @@ async function noteReads(page, words) {
   } catch (e) { /* the check that follows says what stands */ }
 }
 
+/* A page whose GET /api/refresh/current is answered here with `answer`, loaded on the Screen
+   until its sentence reads `words`, and its state then. */
+async function stubbed(scheme, width, answer, words) {
+  const opened = await open(scheme, width);
+  await opened.page.route('**/api/refresh/current', (r) => r.fulfill({ json: answer }));
+  await opened.page.goto(BASE + '/');
+  await noteReads(opened.page, words);
+  await wait(500);
+  return Object.assign(opened, { state: await screenState(opened.page) });
+}
+
+/* The scratch server's own answer of the refresh's state: no run alive and no FMP key. Once, as
+   it is the server's and no theme's. */
+async function serverAnswer() {
+  const body = await (await fetch(BASE + '/api/refresh/current')).json();
+  check('GET /api/refresh/current on the scratch server answers fmpKey false and no run',
+    body.fmpKey === false && body.refresh === null, { fmpKey: body.fmpKey, refresh: body.refresh });
+}
+
 async function screen(scheme, width) {
   const tag = scheme + '-' + width;
   const plain = await open(scheme, width);
   await plain.page.goto(BASE + '/');
-  await noteReads(plain.page, NO_SNAPSHOT);
+  await noteReads(plain.page, NO_KEY);
   const empty = await screenState(plain.page);
-  check(tag + ': the empty store\'s Screen draws "' + NO_SNAPSHOT + '" and no table',
-    empty.note === NO_SNAPSHOT && empty.tables === 0 && empty.bar === null, empty);
-  await plain.page.screenshot({ path: path.join(OUT, tag + '-screen-empty.png') });
-  check(tag + ': the empty Screen writes no console error', plain.errors.length === 0,
+  check(tag + ': the empty store with no key draws "' + NO_KEY + '" and no table',
+    empty.note === NO_KEY && empty.tables === 0 && empty.bar === null,
+    { note: empty.note, tables: empty.tables, bar: empty.bar });
+  check(tag + ': "' + COMMAND + '" stands in a code element in the code font, loaded, and the ' +
+    'rest of the sentence in another', empty.code !== null && empty.code.text === COMMAND &&
+    empty.code.font === empty.mono && empty.noteFont !== empty.mono && empty.monoLoaded,
+    { code: empty.code, note: empty.noteFont, mono: empty.mono, loaded: empty.monoLoaded });
+  await plain.page.screenshot({ path: path.join(OUT, tag + '-screen-no-key.png') });
+  check(tag + ': the empty Screen with no key writes no console error', plain.errors.length === 0,
     plain.errors);
   await plain.context.close();
+
+  const keyed = await stubbed(scheme, width, KEYED, NO_SNAPSHOT);
+  check(tag + ': with the answer stubbed to fmpKey true the Screen draws "' + NO_SNAPSHOT +
+    '" and no table', keyed.state.note === NO_SNAPSHOT && keyed.state.tables === 0 &&
+    keyed.state.bar === null, { note: keyed.state.note, tables: keyed.state.tables });
+  await keyed.page.screenshot({ path: path.join(OUT, tag + '-screen-empty.png') });
+  await keyed.context.close();
+
+  const keyless = await stubbed(scheme, width, ALIVE_NO_KEY, FIRST_PULL);
+  check(tag + ': with a full run alive and fmpKey false the Screen draws the first pull\'s ' +
+    'sentence, not the no-key one, and no table', keyless.state.note === FIRST_PULL &&
+    keyless.state.tables === 0, keyless.state.note);
+  await keyless.page.screenshot({ path: path.join(OUT, tag + '-screen-first-pull-no-key.png') });
+  await keyless.context.close();
 
   const stub = await open(scheme, width);
   let answer = ALIVE;
@@ -294,8 +352,9 @@ async function screen(scheme, width) {
   check(tag + ': a first pull that ends with no snapshot ends on the old sentence, no bar',
     ended.note === NO_SNAPSHOT && ended.tables === 0 && ended.bar === null,
     { note: ended.note, status: ended.status });
-  check(tag + ': the Screen under the first pull writes no console error',
-    stub.errors.length === 0, stub.errors);
+  const stubErrors = [...keyed.errors, ...keyless.errors, ...stub.errors];
+  check(tag + ': the Screen on the three stubbed pages writes no console error',
+    stubErrors.length === 0, stubErrors);
   await stub.context.close();
 }
 
@@ -307,6 +366,7 @@ if (before.full_days !== 7 || before.full_time !== '02:00') {
     JSON.stringify(before));
   process.exit(2);
 }
+if (ONLY.includes('screen')) await serverAnswer();
 for (const [scheme, width] of COMBOS) {
   for (const part of ONLY) await PARTS[part](scheme, width);
 }

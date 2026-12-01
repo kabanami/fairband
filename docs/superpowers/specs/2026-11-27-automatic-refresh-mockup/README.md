@@ -19,7 +19,7 @@ value cell. The meter sheet is a second file, three meters drawn as SVG.
 | `meters_build.py`, `meters.js`, `meters.css` | The sheet of three meters with the band's word: a needle, blocks and a dial |
 | `look.mjs` | Opens the built page in the cached Chromium, in both themes, under the reduced-motion setting, with the scrollbars shown; checks each version and saves a screenshot of each; with `LOOK_TIME=1` it times one update |
 | `look_page.mjs` | The look at the built page of part 1, on the branch's server (below) |
-| `look_data.mjs` | The look at the built page of part 2, on an empty scratch store (below) |
+| `look_data.mjs` | The look at the built page of parts 2 and 3, on an empty scratch store (below) |
 | `add_company.py` | Copies one company's stored vendor answers into the look's scratch database, from the live store opened read-only, so its company page's Overview loads |
 
 What the bar of choices held, and what the founder chose:
@@ -151,7 +151,8 @@ checks:
   value each refuses, at Tab, with the server's sentence on that row alone and the saved value
   shown again; Reset puts both defaults back; no console error on the page but the browser's line
   for each of the two refused saves' 400s;
-- with the store empty, the Screen draws "No snapshots yet. Run a refresh." and no table;
+- with the store empty, the Screen draws "No snapshots yet. Run a refresh." and no table (since
+  part 3, with that answer stubbed to `fmpKey` true; below);
 - with `GET /api/refresh/current` answered by the script with a `full` run alive that the
   scheduler started (`automatic` true), the Screen draws the first pull's sentence word for word
   and no table, the status line's run bar above it, nothing faded, no layer over the page and
@@ -180,5 +181,29 @@ reloads the page. And the browser writes a console error for each answer of 400,
 refused saves give on purpose; the script now counts those apart. With both mended, all 76
 checks passed. The time field's right edge stood at the number fields' to the pixel at both
 widths, and the run bar stood above the first pull's sentence.
+
+## The look at part 3
+
+Part 3's page is one sentence, the Screen's with no FMP key (the design, 4.6 point 15), so its
+checks join `look_data.mjs`'s Screen pass rather than a script of their own: the smaller change,
+and the pass's first check needed it, since its scratch server holds no key and so draws that
+sentence where part 2 saw the old one. On the same scratch server the script now also checks:
+
+- `GET /api/refresh/current` answers `fmpKey` false and no run, once;
+- with the store empty and the server's own answers, the Screen draws "Fairband has no FMP key.
+  Run fairband setup." and no table, `fairband setup` in a `code` element in the code font, IBM
+  Plex Mono loaded, the rest of the sentence in another font; no console error;
+- with that answer stubbed to `fmpKey` true and no run, "No snapshots yet. Run a refresh.";
+- with it stubbed to a `full` run alive and `fmpKey` false, the first pull's sentence, not the
+  no-key one; the stubs of part 2's run carry `fmpKey` true, as a server with a key answers.
+
+It ran on 2026-12-01 at the end of part 3's build, on port 8496 (`LOOK_BASE`), from a start
+script as above on that port: all 89 checks passed, 12 of the Settings block and 10 of the Screen
+in each of the four passes, and the server's answer once. The same start script's way, with the
+null device as its standard input, ran `fairband setup` once on scratch folders: it said "Run
+fairband setup in a terminal: it asks for your FMP key.", ended with 2 and wrote nothing. A real
+run of `fairband setup`, or of `--remove`, can act on the machine's systemd, linger, registry and
+`.wslconfig` whatever its folders, so it is no part of a look: the acceptance runs it, on the
+founder's word (the design, 7 point 3).
 
 Where the design and these files disagree, the design is right.
