@@ -61,10 +61,18 @@ class Values:
     def __init__(self) -> None:
         self.automatic = True
         self.price_seconds = 10
+        self.full_days = 7
+        self.full_time = "02:00"
 
     def __call__(self) -> ScheduleFile:
         return ScheduleFile(
-            {"automatic": self.automatic, "price_seconds": self.price_seconds}, None
+            {
+                "automatic": self.automatic,
+                "price_seconds": self.price_seconds,
+                "full_days": self.full_days,
+                "full_time": self.full_time,
+            },
+            None,
         )
 
 

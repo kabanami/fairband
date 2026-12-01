@@ -46,6 +46,23 @@ def test_the_read_gives_each_field_with_its_default(client: TestClient) -> None:
                 "default": 10,
                 "range": "5 to 300",
             },
+            {
+                "name": "full_days",
+                "label": "Days between full refreshes",
+                "help": "A full refresh reads every company's data again.",
+                "value": 7,
+                "default": 7,
+                "range": "1 to 30",
+            },
+            {
+                "name": "full_time",
+                "label": "Time of day of the full refresh",
+                "help": "By the computer's clock. "
+                "A server that was off at that time runs it at its next start.",
+                "value": "02:00",
+                "default": "02:00",
+                "range": "00:00 to 23:59",
+            },
         ],
     }
 
@@ -63,11 +80,17 @@ def test_a_value_out_of_range_is_refused_in_its_own_words(client: TestClient) ->
     assert put.json()["detail"] == "price_seconds: must be a whole number from 5 to 300"
 
 
+def test_a_time_off_the_clock_is_refused_in_its_own_words(client: TestClient) -> None:
+    put = client.put("/api/schedule", json={"changes": {"full_time": "25:00"}}, headers=HEADER)
+    assert put.status_code == 400
+    assert put.json()["detail"] == "full_time: must be a time as HH:MM, from 00:00 to 23:59"
+
+
 def test_a_broken_file_is_named_and_the_defaults_shown(client: TestClient, config: Path) -> None:
     (config / "schedule.json").write_text("{not json", encoding="utf-8")
     body = client.get("/api/schedule").json()
     assert body["fileError"] == "schedule.json could not be read: the defaults apply."
-    assert [f["value"] for f in body["fields"]] == [True, 10]
+    assert [f["value"] for f in body["fields"]] == [True, 10, 7, "02:00"]
 
 
 def test_a_write_without_the_request_header_is_a_403_and_writes_nothing(

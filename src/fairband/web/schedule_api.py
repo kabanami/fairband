@@ -29,6 +29,7 @@ from pydantic import BaseModel
 
 from fairband.schedule.values import (
     DEFAULTS,
+    FULL_DAYS_RANGE,
     NAMES,
     PRICE_SECONDS_RANGE,
     ScheduleFile,
@@ -48,8 +49,20 @@ _FIELDS: dict[str, tuple[str, str]] = {
         "Seconds between price updates",
         "How often the page asks for new prices while it is shown in trading hours.",
     ),
+    "full_days": (
+        "Days between full refreshes",
+        "A full refresh reads every company's data again.",
+    ),
+    "full_time": (
+        "Time of day of the full refresh",
+        "By the computer's clock. A server that was off at that time runs it at its next start.",
+    ),
 }
-_RANGES = {"price_seconds": "{} to {}".format(*PRICE_SECONDS_RANGE)}
+_RANGES = {
+    "price_seconds": "{} to {}".format(*PRICE_SECONDS_RANGE),
+    "full_days": "{} to {}".format(*FULL_DAYS_RANGE),
+    "full_time": "00:00 to 23:59",
+}
 
 
 class SchedulePut(BaseModel):

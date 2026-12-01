@@ -4,8 +4,11 @@ the ``settings`` table, whose rows overlay the policy and feed the settings hash
 moves no value and admits no company.
 
 The file is one JSON object: ``automatic``, true or false, the switch that stops every automatic
-call to FMP; and ``price_seconds``, a whole number from 5 to 300, the seconds between the page's
-price updates. A name left out has its default, and no file is every default.
+call to FMP; ``price_seconds``, a whole number from 5 to 300, the seconds between the page's price
+updates; ``full_days``, a whole number from 1 to 30, the days between full refreshes; and
+``full_time``, the full refresh's time of day by the computer's clock, text of ``HH:MM`` from
+``00:00`` to ``23:59``, which ``time_of_day`` reads. A name left out has its default, and no file
+is every default: a file written before the last two names were added reads with their defaults.
 
 ``read_schedule_file`` reads the file at each call and keeps no copy, so a change takes effect at
 once, and it never raises. A file the server cannot use answers every default and one sentence,
@@ -21,18 +24,27 @@ missing. A change it refuses writes nothing.
 
 import json
 import os
+import re
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
 from typing import Any
 
 FILE_NAME = "schedule.json"
 # The file's order and the form's.
-NAMES = ("automatic", "price_seconds")
-DEFAULTS: dict[str, Any] = {"automatic": True, "price_seconds": 10}
+NAMES = ("automatic", "price_seconds", "full_days", "full_time")
+DEFAULTS: dict[str, Any] = {
+    "automatic": True,
+    "price_seconds": 10,
+    "full_days": 7,
+    "full_time": "02:00",
+}
 # The seconds between price updates: the least and the most, both kept.
 PRICE_SECONDS_RANGE = (5, 300)
+# The days between full refreshes: the least and the most, both kept.
+FULL_DAYS_RANGE = (1, 30)
 
 _BROKEN = f"{FILE_NAME} could not be read: the defaults apply."
 
@@ -77,6 +89,12 @@ def write_schedule_file(config_dir: Path, changes: Mapping[str, Any]) -> Schedul
             raise ValueError(f"{name}: {rule}")
     _replace(config_dir, _file_text(values).encode("utf-8"))
     return ScheduleFile(values=values, error=None)
+
+
+def time_of_day(text: str) -> time:
+    """The time of a ``full_time`` that ``check_value`` passed, ``HH:MM``."""
+    hours, minutes = text.split(":")
+    return time(int(hours), int(minutes))
 
 
 def _read_values(path: Path) -> dict[str, Any] | None:
@@ -126,15 +144,31 @@ def _switch(value: object) -> str | None:
     return None if isinstance(value, bool) else "must be true or false"
 
 
-def _price_seconds(value: object) -> str | None:
-    least, most = PRICE_SECONDS_RANGE
+def _whole_number(value: object, least: int, most: int) -> str | None:
     # A bool is an int to Python; here it is no whole number.
     if isinstance(value, int) and not isinstance(value, bool) and least <= value <= most:
         return None
     return f"must be a whole number from {least} to {most}"
 
 
+def _price_seconds(value: object) -> str | None:
+    return _whole_number(value, *PRICE_SECONDS_RANGE)
+
+
+def _full_days(value: object) -> str | None:
+    return _whole_number(value, *FULL_DAYS_RANGE)
+
+
+def _full_time(value: object) -> str | None:
+    # Two ASCII digits each side and nothing more: no space, no seconds, no line's end.
+    if isinstance(value, str) and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        return None
+    return "must be a time as HH:MM, from 00:00 to 23:59"
+
+
 _RULES: dict[str, Callable[[object], str | None]] = {
     "automatic": _switch,
     "price_seconds": _price_seconds,
+    "full_days": _full_days,
+    "full_time": _full_time,
 }
