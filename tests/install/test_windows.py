@@ -10,6 +10,7 @@ import subprocess
 import uuid
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
+from typing import Self
 
 import pytest
 from support.install import Machine, MemoryRunKey
@@ -154,6 +155,54 @@ def test_register_starts_the_command_it_put_and_says_so(machine: Machine) -> Non
         f"The server writes its log to {words[5]}.",
         "Task Manager's Startup apps can turn this start off.",
     ]
+
+
+VARIABLES = (
+    "Windows starts Fairband at logon with your account's own variables: set {} there too "
+    "(Settings, 'Edit environment variables for your account'), or the server will open another "
+    "store."
+)
+
+
+def test_register_names_no_variable_where_setup_s_environment_names_no_folder(
+    machine: Machine,
+) -> None:
+    machine.windows()
+    machine.environ |= {
+        "XDG_DATA_HOME": "",
+        "FAIRBAND_FMP_KEY": "SECRET",
+        "FAIRBAND_FMP_PLAN": "premium",
+        "PATH": r"C:\Windows",
+    }
+    said = run_on(machine).register(machine.settings())
+    assert len(said) == 3 and not any("variables" in s for s in said)
+
+
+@pytest.mark.parametrize(
+    ("environ", "names"),
+    [
+        ({"FAIRBAND_DATA_DIR": r"D:\store one"}, "FAIRBAND_DATA_DIR"),
+        (
+            {"XDG_CONFIG_HOME": r"D:\config two", "XDG_DATA_HOME": r"D:\data three"},
+            "XDG_DATA_HOME and XDG_CONFIG_HOME",
+        ),
+        (
+            {"XDG_CONFIG_HOME": r"D:\c", "XDG_DATA_HOME": r"D:\d", "FAIRBAND_DATA_DIR": r"D:\f"},
+            "FAIRBAND_DATA_DIR and XDG_DATA_HOME and XDG_CONFIG_HOME",
+        ),
+    ],
+)
+def test_register_names_the_folders_variables_the_account_must_hold_too(
+    machine: Machine, environ: dict[str, str], names: str
+) -> None:
+    # A Run value is one command line with no environment; the server at logon reads the
+    # account's own variables. The sentence names the variables, never their values.
+    machine.windows()
+    machine.environ |= environ
+    said = run_on(machine).register(machine.settings())
+    assert said[3:] == [VARIABLES.format(names)]
+    value = machine.run_key.values[RUN_NAME]
+    assert not any(name in value for name in ("FAIRBAND_DATA_DIR", "XDG_DATA_HOME", "XDG_CONFIG"))
 
 
 def test_register_where_a_server_answers_puts_the_value_and_starts_none(machine: Machine) -> None:
@@ -314,7 +363,9 @@ def test_a_fault_of_the_registry_is_not_available_and_names_its_class(
     def refuse(*_: object) -> None:
         raise PermissionError(13, "denied")
 
+    # Both openers refuse, so no act of the test reaches the real Run key.
     monkeypatch.setattr(winreg, "OpenKey", refuse)
+    monkeypatch.setattr(winreg, "CreateKeyEx", refuse)
     key = WinregRunKey()
     acts: list[Callable[[], object]] = [
         lambda: key.get("FairbandTest"),
@@ -325,6 +376,46 @@ def test_a_fault_of_the_registry_is_not_available_and_names_its_class(
         with pytest.raises(NotAvailable, match=r"\(PermissionError\)") as raised:
             act()
         assert "denied" not in str(raised.value)
+
+
+@needs_windows
+def test_a_profile_with_no_run_key_reads_none_and_makes_the_key_to_put(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import winreg
+
+    from fairband.install.windows import WinregRunKey
+
+    made: list[tuple[object, ...]] = []
+    written: list[tuple[object, ...]] = []
+
+    class MadeKey:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+    def no_key(*_: object) -> None:
+        raise FileNotFoundError(2, "no key")
+
+    def create(*args: object) -> MadeKey:
+        made.append(args)
+        return MadeKey()
+
+    def set_value(*args: object) -> None:
+        written.append(args[1:])
+
+    # Every function of winreg an act reaches is a double: nothing reaches the real Run key.
+    monkeypatch.setattr(winreg, "OpenKey", no_key)
+    monkeypatch.setattr(winreg, "CreateKeyEx", create)
+    monkeypatch.setattr(winreg, "SetValueEx", set_value)
+    key = WinregRunKey()
+    assert key.get("FairbandTest") is None and key.delete("FairbandTest") is False
+    key.put("FairbandTest", "x")
+    run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    assert made == [(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE)]
+    assert written == [("FairbandTest", 0, winreg.REG_SZ, "x")]
 
 
 @needs_windows

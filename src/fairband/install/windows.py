@@ -9,9 +9,15 @@ under it the standard output and standard error are ``None``, so the server writ
 ``server.log`` in the data folder (``serve --log-file``). ``pythonw.exe`` is looked for through
 ``System.which`` by its whole path, as ``shutil.which`` answers a program given by its path where
 it stands there. A program of the Run key does not start in the folder setup runs in, so a data
-folder named by a relative path is made absolute against setup's folder. The value carries no
-environment: the server started at logon finds its folders and its key in the user's own
-environment and keys file. Paths are read as Windows paths whatever system reads them.
+folder named by a relative path is made absolute against setup's folder. Paths are read as
+Windows paths whatever system reads them.
+
+The value carries no variable: a Run value is one command line with no environment, and a wrapper
+that set one would open a console window. The server started at logon reads the account's own
+variables, and its key from the keys file. So where setup's environment names a folder of
+Fairband's (``FAIRBAND_DATA_DIR``, ``XDG_DATA_HOME``, ``XDG_CONFIG_HOME``, each where it is not
+empty), ``register`` says, after its other sentences, to set those variables for the account too,
+or the server at logon would open another store; the sentence names them, never their values.
 
 The words are written as one command line that Windows reads back word for word
 (``subprocess.list2cmdline``). A value of the Run key holds a command of 260 characters at most,
@@ -42,6 +48,8 @@ RUN_LIMIT = 260
 
 _PYTHONW = "pythonw.exe"
 _LOG = "server.log"
+# The variables from which the server finds its folders, in the order the sentence names them.
+_FOLDER_VARIABLES = ("FAIRBAND_DATA_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME")
 _CANNOT_REGISTER = "Fairband cannot start at login here"
 _NOT_SET = "Fairband was not set to start at login."
 _REGISTERED = (
@@ -121,11 +129,20 @@ class WindowsRun(StartAtLogin):
     def register(self, settings: Settings) -> list[str]:
         """Make the command and its value, put it under ``Fairband`` over any value there, then
         start that command where no server answers. A command that cannot be made raises
-        ``NotAvailable`` before anything is put."""
+        ``NotAvailable`` before anything is put. Where setup's environment names a folder of
+        Fairband's, the last sentence says to set those variables for the account too."""
         words = launch_command(self._system, settings)
         self._key.put(RUN_NAME, run_value(words))
         self._start(words)
-        return [_REGISTERED, f"The server writes its log to {_printable(words[-1])}.", _TURN_OFF]
+        said = [_REGISTERED, f"The server writes its log to {_printable(words[-1])}.", _TURN_OFF]
+        named = [name for name in _FOLDER_VARIABLES if self._system.environ.get(name)]
+        if named:
+            said.append(
+                "Windows starts Fairband at logon with your account's own variables: set "
+                f"{' and '.join(named)} there too (Settings, 'Edit environment variables for your "
+                "account'), or the server will open another store."
+            )
+        return said
 
     def restart(self) -> None:
         """Start the command of the system's own settings where no server answers; where one
@@ -171,8 +188,9 @@ if sys.platform == "win32":
 
     class WinregRunKey:
         """The user's Run key through ``winreg``: a value is put as ``REG_SZ``, a string that
-        Windows reads as it stands. ``get`` answers ``None`` and ``delete`` false where the value
-        is not there."""
+        Windows reads as it stands, in the key opened with ``CreateKeyEx``, which makes it where a
+        profile has none yet. ``get`` answers ``None`` and ``delete`` false where the value, or
+        the key, is not there."""
 
         def get(self, name: str) -> str | None:
             try:
@@ -186,7 +204,9 @@ if sys.platform == "win32":
 
         def put(self, name: str, command: str) -> None:
             try:
-                with _open_run_key(winreg.KEY_SET_VALUE) as key:
+                with winreg.CreateKeyEx(
+                    winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_SET_VALUE
+                ) as key:
                     winreg.SetValueEx(key, name, 0, winreg.REG_SZ, command)
             except (OSError, ValueError) as fault:
                 raise _not_available(
