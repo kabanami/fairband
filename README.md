@@ -109,11 +109,13 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
 
    - It asks for your FMP key, with the input hidden, and for your plan, checks the key with one
      call to FMP and saves both in `~/.config/fairband/keys.toml`, outside the repo.
-   - It asks whether Fairband should start when you log in, and sets that up for your system.
+   - It asks whether Fairband should start when you log in, and sets that up for your system. On
+     WSL2 a second question, no by default, adds the line to `.wslconfig` without which WSL stops
+     Fairband with its last terminal.
    - It starts the server, in that terminal until Ctrl-C where it does not start at login, and
      opens http://127.0.0.1:8470 in your browser.
-   - It offers the two commands that connect Claude Code (step 3), then follows the first download
-     in the terminal until it ends.
+   - It offers to connect Claude Code (step 3), then follows the first download in the terminal
+     until it ends.
 
 3. Connect Claude Code. Setup does this for you on a yes where `claude` is on your path, and
    prints these commands otherwise, with your clone's absolute path in place of `<repo>` (on
@@ -138,7 +140,9 @@ After each close the server runs one price refresh by itself, which stores the d
 Each hour it finds the companies that filed new results and refreshes them, and every 7 days at
 02:00 by your computer's clock it runs a full refresh; the days and the time are settings too.
 Click **Refresh all** after you change a universe setting. Start the server with
-`uv run fairband serve --no-schedule` to turn all of this off, the first download included.
+`uv run fairband serve --no-schedule` to turn all of this off, the first download included; where
+Fairband starts at login, turn **Automatic updates** off on the Settings page instead, since a
+second server ends at once while that one runs.
 
 By hand, with no setup, write your key and plan to `~/.config/fairband/keys.toml` (outside the
 repo):

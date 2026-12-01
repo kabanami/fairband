@@ -117,6 +117,7 @@ report, step by step, starting with `identify`. For Claude Code and Claude Deskt
 `~/.claude/skills/`:
 
 ```
+mkdir -p ~/.claude/skills
 ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research
 ```
 

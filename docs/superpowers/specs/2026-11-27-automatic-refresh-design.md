@@ -702,9 +702,9 @@ appends its output to that file, for a server with no console. The sentence of a
 the server's log at its start, from `fairband refresh` and in a refused refresh's notice, names
 `fairband setup` first.
 
-A server started by hand needs none of it: what is due runs at its start. None of it has run on a
-real machine yet: its tests run on doubles of the system, and the acceptance (7, point 3) is to
-come.
+A server started by hand needs none of it: what is due runs at its start. The start at login has
+not run on a real machine yet: its tests run on doubles of the system, and the acceptance (7,
+point 3) is to come.
 
 ### 4.8 What stays as it is
 
@@ -784,16 +784,30 @@ live one.
    starts one at the first tick. That
    last run costs about 45,000 calls and 1 GB, so it runs once, with the founder's word.
 3. **Install**, on the founder's machine by his own hands, as he answered the plan's three
-   questions on 2026-12-01. On WSL2, `fairband setup` with a scratch config folder and a scratch
-   data folder reaches a valued Screen with no press on the page: the first pull, about 45,000
-   calls, is seen there, since his own store is full ("ok option B"). On his own account on WSL2
-   the start at login is registered (the unit, linger, the line of `.wslconfig` on his second yes,
-   the Run value); the server answers a minute after he closes every terminal, and after a
-   restart of Windows and a logon with no terminal opened; `--remove` takes the unit and the Run
-   value away. On native Windows ("yes"), a clone, `uv sync` and `fairband setup` in a Windows
-   terminal: no console window stays, `server.log` grows, and the page loads after a logoff and a
-   logon. Native Linux is not tried ("no need to test on a Linux box"): the unit is the one WSL
-   uses. A clean new Windows user is for later, before other people are told to install.
+   questions on 2026-12-01, in the order of the plan's Task 8, step 4. First the machine's state
+   is read and the server he runs by hand on port 8470 is stopped, since setup refuses to go on
+   while a server it did not register answers there. On WSL2, `fairband setup` with
+   `FAIRBAND_DATA_DIR` and `XDG_CONFIG_HOME` set to two empty folders and a no to the start at
+   login reaches a valued Screen with no press on the page: the key asked hidden and checked, the
+   keys file his alone in the scratch folder, the server in the terminal with its log in the
+   scratch data folder, the page opened on Windows on the first pull's sentence, the progress,
+   then the table and setup's end sentence; the first pull, about 45,000 calls and 1.2 GB, is
+   seen there, since his own store is full ("ok option B"). Then on his own account, the two
+   variables unset, setup keeps his keys file, registers the unit, whose server answers, turns
+   linger on, adds the two lines of `.wslconfig` on his yes and puts the Run value, read back.
+   A restart of Windows, or `wsl --shutdown` and a sign-out, then a logon with no terminal
+   opened: the page loads within a few minutes and still loads ten minutes later. Only that step
+   shows the distribution staying up with no terminal: before WSL's next full start it stops
+   after its last terminal closes, as setup says. `--remove` then takes the unit and the Run
+   value away and stops the unit's server, and leaves linger and `.wslconfig`. On native Windows
+   ("yes"), with every server in WSL stopped, since one answers on Windows' localhost too: a
+   clone, `uv sync` and `fairband setup` in a Windows terminal with a yes to the start at login;
+   the key asked hidden, the Run value, no console window that stays, `server.log` growing, the
+   first pull to its end in a second store, the page loading after a sign-out and a sign-in with
+   no terminal, and `--remove`, whose way to stop the server that still runs is tried in Task
+   Manager. Last, he chooses the state he keeps. Native Linux is not tried ("no need to test on a
+   Linux box"): the unit is the one WSL uses. A clean new Windows user is for later, before other
+   people are told to install.
 
 ## 8. Left to the builder
 
@@ -871,12 +885,13 @@ live one.
   `wslg.exe` starts a program of a distribution with no console window. Microsoft's, of Windows:
   a logon task of the Task Scheduler for any user needs an administrator's rights, while a value
   in the user's own Run key needs none and shows in Task Manager's Startup apps, where the user
-  can turn it off; a shortcut in the Startup folder made from Python needs the script host's COM
-  object, whose future under the removal of VBScript Microsoft does not state. systemd's
-  `loginctl enable-linger`, with no user named, needs no root, and the user's manager then starts
-  as the system boots. Python's: `pythonw.exe` opens no console, and a program under it has no
-  standard output. None of it has run on a real machine: the build of part 3 tests it on doubles,
-  and its acceptance (7, point 3) is to come.
+  can turn it off. systemd's `loginctl enable-linger`, with no user named, needs no root, and the
+  user's manager then starts as the system boots. Python's: `pythonw.exe` opens no console, and a
+  program under it has no standard output. The plan's own reasoning, not a vendor's statement,
+  set aside a shortcut in the Startup folder: made from Python, it needs the script host's COM
+  object, whose future under the removal of VBScript Microsoft does not state. The start at login
+  has not run on a real machine: the build of part 3 tests it on doubles, and its acceptance (7,
+  point 3) is to come.
 
 ### 10.4 The mockup's measures (headless Chromium on the founder's machine, 2026-11-27)
 
@@ -1185,8 +1200,9 @@ WSL2 that value runs `wslg.exe`, which opens no console. (3) `instanceIdleTimeou
 `[general]` of `.wslconfig`, from WSL 2.5.4, on a second yes, and setup never runs
 `wsl --shutdown`. (4) Setup checks the key with one call before it writes it, so a wrong key does
 not show as three failed downloads. (5) Setup refuses to go on where a server it did not register
-answers: the server reads its key once, at its start, and a second server would mark the first
-one's refresh interrupted before it failed. (6) `--remove` takes the unit and the Run value away
+answers: the server reads its key once, at its start, so it would not read the new one; and a
+second server would have marked the first one's refresh interrupted before it failed, which
+`serve`'s check of its port now prevents (4.7). (6) `--remove` takes the unit and the Run value away
 and leaves linger and `.wslconfig`, settings of the system, the second shared by every
 distribution, and says so. (7) A server with no console writes `server.log` in the data folder.
 (8) macOS and a Linux with no systemd user session get no start at login, and setup does every
@@ -1215,9 +1231,13 @@ at its next full start. Where the key comes from `FAIRBAND_FMP_KEY` the start at
 offered, since a server started at login cannot read that variable and a key is never written into
 a unit or a Run value; and where the server's state says it holds no key, setup says so and does
 not say ready. On Windows setup refuses to go on where any server answers, since Windows gives no
-way to tell whose it is or to stop it. The acceptance of part 3 (7, point 3) is still to run with
-the founder, by his own hands, since it changes his machine and a full stop of WSL ends every
-terminal.
+way to tell whose it is or to stop it. The task review found that the acceptance as first written
+expected the server on WSL to answer a minute after every terminal closed, before any restart,
+which the build itself says fails until WSL's next full start, and did not stop the server run by
+hand, which setup refuses to run beside; 7, point 3 and the plan's Task 8, step 4 now stop that
+server first and look for a server with no terminal only after a restart of Windows and a logon.
+The acceptance of part 3 (7, point 3) is still to run with the founder, by his own hands, since it
+changes his machine and a full stop of WSL ends every terminal.
 
 ## 12. The mockup
 

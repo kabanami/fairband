@@ -152,7 +152,7 @@ checks:
   shown again; Reset puts both defaults back; no console error on the page but the browser's line
   for each of the two refused saves' 400s;
 - with the store empty, the Screen draws "No snapshots yet. Run a refresh." and no table (since
-  part 3, with that answer stubbed to `fmpKey` true; below);
+  part 3, with `GET /api/refresh/current` stubbed to `fmpKey` true; below);
 - with `GET /api/refresh/current` answered by the script with a `full` run alive that the
   scheduler started (`automatic` true), the Screen draws the first pull's sentence word for word
   and no table, the status line's run bar above it, nothing faded, no layer over the page and
@@ -193,7 +193,8 @@ sentence where part 2 saw the old one. On the same scratch server the script now
 - with the store empty and the server's own answers, the Screen draws "Fairband has no FMP key.
   Run fairband setup." and no table, `fairband setup` in a `code` element in the code font, IBM
   Plex Mono loaded, the rest of the sentence in another font; no console error;
-- with that answer stubbed to `fmpKey` true and no run, "No snapshots yet. Run a refresh.";
+- with `GET /api/refresh/current` stubbed to `fmpKey` true and no run, "No snapshots yet. Run a
+  refresh.";
 - with it stubbed to a `full` run alive and `fmpKey` false, the first pull's sentence, not the
   no-key one; the stubs of part 2's run carry `fmpKey` true, as a server with a key answers.
 
