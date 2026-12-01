@@ -26,10 +26,12 @@ from fairband.plans import PLAN_NAMES, ULTIMATE, Plan, plan_named
 type Vendor = Literal["fmp"]
 
 DEFAULT_PORT = 8470
+# The variable whose FMP key overrides the keys file's.
+FMP_KEY_ENV = "FAIRBAND_FMP_KEY"
 
 _KEYS_FILE = "keys.toml"
 _KEYS_FILE_HINT = "~/.config/fairband/keys.toml ($XDG_CONFIG_HOME/fairband/keys.toml when set)"
-_KEY_ENV_VARS: dict[Vendor, str] = {"fmp": "FAIRBAND_FMP_KEY"}
+_KEY_ENV_VARS: dict[Vendor, str] = {"fmp": FMP_KEY_ENV}
 _PLAN_ENV_VAR = "FAIRBAND_FMP_PLAN"
 
 

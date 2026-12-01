@@ -50,5 +50,10 @@ def test_refresh_kind_given_wins() -> None:
     assert parse_args(["refresh", "--kind", "price"]).kind == "price"
 
 
+def test_setup_takes_remove() -> None:
+    assert parse_args(["setup"]).remove is False
+    assert parse_args(["setup", "--remove"]).remove is True
+
+
 def test_migrate_registered() -> None:
     assert parse_args(["migrate"]).command == "migrate"

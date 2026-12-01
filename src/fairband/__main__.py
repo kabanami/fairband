@@ -1,5 +1,5 @@
-"""Command line: ``python -m fairband serve | refresh | migrate | mcp | launch``, or ``fairband``
-(the console script)."""
+"""Command line: ``python -m fairband serve | refresh | migrate | mcp | launch | setup``, or
+``fairband`` (the console script)."""
 
 import argparse
 import logging
@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import FrameType
 from typing import Any
@@ -33,6 +34,15 @@ from fairband.config import (
 )
 from fairband.engine.levels import moat_of, standing_for
 from fairband.engine.types import PHASE_NUMBER
+from fairband.install.flow import Parts, confirm, login_for, run_remove, run_setup, server_log
+from fairband.install.real import (
+    check_key,
+    open_page,
+    refresh_state,
+    start_server,
+    terminal_console,
+)
+from fairband.install.system import this_system
 from fairband.launch.command import system_opener
 from fairband.launch.run import run_launcher
 from fairband.mcp.server import main as run_mcp
@@ -119,6 +129,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     launch.add_argument("port", type=int, help="the server's port")
     launch.add_argument("launch_id", type=int, help="the launch's id")
+
+    setup = commands.add_parser(
+        "setup",
+        help="ask for the FMP key, start Fairband at login, start the server, follow the first "
+        "download and connect Claude Code",
+    )
+    setup.add_argument(
+        "--remove",
+        action="store_true",
+        help="take the start at login away; the keys file and the data stay",
+    )
     return parser
 
 
@@ -572,12 +593,56 @@ def _launch(args: argparse.Namespace) -> int:
     return run_launcher(args.port, args.launch_id)
 
 
+def _setup(args: argparse.Namespace) -> int:
+    """``fairband setup``, or with ``--remove`` the start at login taken away
+    (``fairband.install.flow``; spec 2026-11-27 automatic refresh, 4.7), on this machine's parts
+    (``_setup_parts``). httpx's and httpcore's loggers are set to WARNING first, so the reads of
+    the refresh's state write no line in the terminal."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    parts = _setup_parts()
+    return run_remove(parts) if args.remove else run_setup(parts)
+
+
+def _setup_parts() -> Parts:
+    """This machine's parts for setup: the system, the terminal, the folders, the start at login
+    of this system, whose questions go through the terminal, the key's check with FMP, the port
+    asked on 127.0.0.1, the refresh's state read over loopback, the server started as this
+    terminal's child with its log in the data folder, the browser, the clock's sleep, and the
+    clone's folder (``_clone``)."""
+    system = this_system()
+    settings = load_settings(env=system.environ, home=system.home)
+    console = terminal_console(sys.stdin, sys.stdout)
+    serving = partial(port_taken, _HOST, DEFAULT_PORT)
+    return Parts(
+        system=system,
+        console=console,
+        settings=settings,
+        login=login_for(system, partial(confirm, console), serving),
+        check_key=check_key,
+        serving=serving,
+        current=partial(refresh_state, DEFAULT_PORT),
+        start_here=partial(start_server, system.python, server_log(settings)),
+        open_page=partial(open_page, system),
+        sleep=time.sleep,
+        repo=_clone(),
+    )
+
+
+def _clone() -> Path | None:
+    """The clone's folder, two above the package, where it holds the research playbook;
+    ``None`` for a Fairband installed with no clone."""
+    root = Path(__file__).resolve().parents[2]
+    return root if (root / "playbook" / "fairband-research").is_dir() else None
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "serve": _serve,
     "refresh": _refresh,
     "migrate": _migrate,
     "mcp": _mcp,
     "launch": _launch,
+    "setup": _setup,
 }
 
 

@@ -1,0 +1,544 @@
+"""``fairband setup`` and ``fairband setup --remove`` (spec 2026-11-27 automatic refresh, 4.7):
+the one command of a new user's install, which puts the install's pieces together.
+
+``run_setup`` acts in this order:
+
+0. Where the standard input is no terminal it asks nothing and ends with 2. Where a server
+   already answers on the port and it is not the one the start at login runs, it ends with 1
+   before any question: a second server would fail on the port, and the first would not read the
+   new key. Windows gives no way to tell whose server answers, so there it is always one to stop.
+1. **The key.** Where ``FAIRBAND_FMP_KEY`` holds one, it asks none. Else, where the keys file
+   holds a key, it asks before it replaces it, and a no keeps the file. Else, or on a yes, it asks
+   for the key with the input hidden and for the plan, and asks FMP for one company's profile
+   with that key: a key FMP refuses is asked again, three times at most; a key that could not be
+   checked is taken. The key is written to the keys file alone: no sentence, question, command,
+   log line or error carries it. A keys file that cannot be read or written ends setup with 1,
+   before anything else is changed.
+2. **The start at login**, on a yes, where the system has one. One it cannot set is said, and the
+   server starts in this terminal.
+3. **The server.** Where the start at login ran a server before setup began, it is started again,
+   so that it reads the keys file as it is now. A registration made in this run has started its
+   server itself. Else the server starts as this terminal's child, its output in ``server.log``
+   in the data folder, so that the terminal shows setup's lines alone.
+4. **The progress and the page.** Setup waits up to 60 seconds for the port to answer, the port
+   and not the registration, since a unit reads as active before its server has checked its port.
+   Then it opens the page and reads the refresh's state every 2 seconds: a full run alive is
+   drawn as one line, written again in place on a terminal and printed every 30 seconds
+   elsewhere, until no full run is alive after one was seen, or none came in 90 seconds (the
+   store holds its data already). A state that cannot be read keeps the last line and is read
+   again; a server that answers nothing for a minute ends setup with 1.
+5. **Claude Code.** Where the clone's folder is known, the two commands that register
+   Fairband's tools and link the research playbook carry its path; they run on a yes where
+   ``claude`` is on the path, and are printed otherwise. A registration or a link already there
+   is said, and is no failure.
+6. Where the server is this terminal's child, setup waits for it and answers its code.
+
+Ctrl-C or the end of the input at any question ends setup with 130. In steps 3 to 5 the sentence
+says what becomes of the server: one started at login goes on running, and the child stops with
+the terminal's Ctrl-C, which reaches it too; setup waits for it to end.
+
+``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
+left behind is taken away too. It asks nothing and touches no key.
+
+A yes or a no (``confirm``): a question that ends ``[Y/n]: `` takes an empty answer as a yes, any
+other an empty answer as a no; ``y`` and ``yes``, ``n`` and ``no`` in any case are read, and any
+other answer asks again.
+
+The flow acts on the machine through ``Parts`` alone, every one of which a test doubles.
+"""
+
+import shlex
+import subprocess
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from fairband.config import DEFAULT_PORT, FMP_KEY_ENV, Settings, keys_path, load_keys
+from fairband.install.keys_file import write_keys_file
+from fairband.install.login import NotAvailable, StartAtLogin
+from fairband.install.system import System
+from fairband.install.systemd import UNIT, SystemdUnit
+from fairband.install.windows import WindowsRun
+from fairband.install.wsl import WslStart
+from fairband.plans import plan_named
+
+ADDRESS = f"http://127.0.0.1:{DEFAULT_PORT}"
+LOG = "server.log"
+
+# What FMP said of a key: it answered with it, refused it, or could not be reached.
+type KeyCheck = Literal["answered", "refused", "unreached"]
+
+# The words of each stage of a run, as the page's run bar says them (controls.js, STAGE_WORDS).
+STAGE_WORDS = {
+    "universe": "reading the universe",
+    "deciles": "ranking",
+    "fetch": "fetching",
+    "rates": "fetching exchange rates",
+    "backfill": "reading stored statements",
+    "value": "valuing",
+    "quotes": "fetching prices",
+    "fx": "quoting exchange rates",
+    "reprice": "repricing",
+    "moat": "reading the moat table",
+    "done": "finishing",
+}
+# The stages in which the server counts every symbol done while none is: the page counts none.
+_NOTHING_DONE = ("universe", "deciles")
+_COUNTS = ("done", "failed", "remaining")
+
+KEY_TRIES = 3
+ANSWER_WAIT_S = 60  # how long the port is waited for, asked every second
+READ_EVERY_S = 2  # the refresh's state is read this often
+NO_RUN_S = 90  # with no full run seen by then, the store holds its data already
+SILENT_S = 60  # a server that answers nothing this long has stopped
+PRINT_EVERY_S = 30  # where the output is no terminal, the progress is printed this often
+
+_YES = ("y", "yes")
+_NO = ("n", "no")
+_DEFAULT_YES = "[Y/n]: "
+
+_NOT_A_TERMINAL = "Run fairband setup in a terminal: it asks for your FMP key."
+_BUSY = f"A server already answers on port {DEFAULT_PORT}. Stop it, then run fairband setup again."
+_BUSY_ON_WINDOWS = (
+    f"A server already answers on port {DEFAULT_PORT}. Stop it (in Task Manager, end the process "
+    "pythonw.exe), then run fairband setup again."
+)
+_KEY_IN_ENVIRONMENT = (
+    f"{FMP_KEY_ENV} holds your FMP key, so setup asks for none; a server that starts at login "
+    "reads the keys file, not this variable."
+)
+_KEY_QUESTION = "FMP API key (the input is hidden): "
+_PLAN_QUESTION = "Your FMP plan, ultimate or premium [ultimate]: "
+_DEFAULT_PLAN = "ultimate"
+_REFUSED = "FMP refused this key."
+_UNREACHED = "FMP could not be reached, so the key was not checked."
+_THREE_REFUSED = "FMP refused three keys, so setup stops here; nothing was changed."
+_MEND = "Mend the keys file or move it away, then run fairband setup again."
+_NO_LOGIN = "Fairband cannot start at login on this system."
+_LOGIN_QUESTION = "Start Fairband when you log in? [Y/n]: "
+_STILL_AT_LOGIN = (
+    "Fairband still starts at login, as set before; `uv run fairband setup --remove` takes that "
+    "away."
+)
+_RESTARTED = "Fairband's server was started again, so it reads the keys file as it is now."
+_BY_HAND = f"Start the server by hand with `uv run fairband serve`, then open {ADDRESS}."
+_HERE = "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband."
+_OPEN = f"Open {ADDRESS} in your browser."
+_DOWNLOAD = "The download from FMP has started; it goes on if you close this terminal."
+_READY = f"Fairband is ready at {ADDRESS}"
+_STOPPED = "Setup stopped."
+_STOPPED_GOES_ON = f"Setup stopped; Fairband's server goes on running at {ADDRESS}."
+_STOPPED_WITH_CHILD = "Setup stopped, and so does the server it started in this terminal."
+_FAIRBAND_STOPPED = "Fairband stopped."
+_NOTHING_TO_REMOVE = (
+    "Fairband cannot start at login on this system, so there is nothing to take away."
+)
+_CLAUDE_QUESTION = "Register Fairband's tools and its research playbook in Claude Code now? [Y/n]: "
+_NO_CLAUDE = (
+    "Claude Code was not found on the path. Once it is installed, run these two commands to "
+    "connect it to Fairband:"
+)
+_LATER = "To connect Claude Code to Fairband later, run these two commands:"
+_NO_CLONE = (
+    "To connect Claude Code to Fairband, run these two commands, with <repo> the absolute path "
+    "of your clone of Fairband:"
+)
+_TOOLS_REGISTERED = "Fairband's tools are registered in Claude Code for your user."
+_TOOLS_THERE = (
+    "Claude Code already has Fairband's tools registered, so that registration is left as it is."
+)
+_ALREADY = "already exists"  # what ``claude mcp add`` says of a name it holds
+_INDENT = "    "
+# The README's two lines and docs/agents.md's junction, for a Fairband with no clone.
+_MCP_LINE = "claude mcp add --scope user fairband -- uv run --directory <repo> fairband mcp"
+_LINK_LINE = "ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research"
+_JUNCTION_LINE = (
+    r"mklink /J %USERPROFILE%\.claude\skills\fairband-research <repo>\playbook\fairband-research"
+)
+
+
+@dataclass(frozen=True)
+class Console:
+    """The terminal setup talks through. ``say`` writes one line; ``ask`` asks one line, echoed,
+    and ``ask_hidden`` one line not echoed; each raises ``KeyboardInterrupt`` on Ctrl-C and
+    ``EOFError`` at the end of the input. ``interactive``: the standard input is a terminal.
+    ``draw`` writes a line in place of the last line drawn; ``None`` where the standard output is
+    no terminal."""
+
+    say: Callable[[str], None]
+    ask: Callable[[str], str]
+    ask_hidden: Callable[[str], str]
+    interactive: bool
+    draw: Callable[[str], None] | None
+
+
+@dataclass(frozen=True)
+class Parts:
+    """What the flow needs from outside, every one doubled in tests. ``login``: the start at
+    login, ``None`` where the system has none. ``check_key(key, plan)``: what FMP says of the
+    key. ``serving``: a server answers on the port. ``current``: the answer of
+    ``GET /api/refresh/current``, ``None`` on a fault. ``start_here``: start the server as this
+    terminal's child, writing its output to ``server_log``; it answers the wait for it, which
+    answers its code, 130 where Ctrl-C ended it. ``open_page``: whether the browser opened the
+    address. ``repo``: the clone's folder, where it holds the research playbook."""
+
+    system: System
+    console: Console
+    settings: Settings
+    login: StartAtLogin | None
+    check_key: Callable[[str, str], KeyCheck]
+    serving: Callable[[], bool]
+    current: Callable[[], Mapping[str, Any] | None]
+    start_here: Callable[[], Callable[[], int]]
+    open_page: Callable[[str], bool]
+    sleep: Callable[[float], None]
+    repo: Path | None
+
+
+def server_log(settings: Settings) -> Path:
+    """The log of a server that has no terminal of its own: ``server.log`` in the data folder."""
+    return settings.data_dir / LOG
+
+
+def login_for(
+    system: System, confirm: Callable[[str], bool], serving: Callable[[], bool]
+) -> StartAtLogin | None:
+    """The start at login of ``system``: a systemd user unit on Linux, a value of the Run key on
+    Windows, both pieces and more on WSL, whose questions ``confirm`` asks; ``None`` elsewhere.
+    ``serving`` tells the Windows start whether a server answers already."""
+    if system.platform == "linux":
+        return SystemdUnit(system)
+    if system.platform == "wsl":
+        return WslStart(system, confirm)
+    if system.platform == "windows" and sys.platform == "win32":
+        from fairband.install.windows import WinregRunKey, spawn_detached
+
+        return WindowsRun(system, WinregRunKey(), spawn_detached, serving)
+    return None
+
+
+def confirm(console: Console, question: str) -> bool:
+    """Ask ``question`` until its answer is a yes or a no, as the module's text says."""
+    while True:
+        answer = console.ask(question).strip().lower()
+        if not answer:
+            return question.endswith(_DEFAULT_YES)
+        if answer in _YES:
+            return True
+        if answer in _NO:
+            return False
+
+
+def progress_line(refresh: Mapping[str, Any]) -> str:
+    """The stage's words and the count of a run's ``refresh`` state, as the page's run bar counts:
+    ``fetching 461 of 1,570``, the symbols done or failed of all the stage's; the words alone where
+    the stage counts none. In the universe and deciles stages none is done."""
+    stage = str(refresh.get("stage") or "")
+    words = STAGE_WORDS.get(stage, stage)
+    done, failed, remaining = (int(refresh.get(name) or 0) for name in _COUNTS)
+    total = done + failed + remaining
+    if total == 0:
+        return words
+    if stage in _NOTHING_DONE:
+        done = 0
+    return f"{words} {done + failed:,} of {total:,}"
+
+
+def run_setup(parts: Parts) -> int:
+    """The setup of the module's text: 0 once done, or the code of the server started in this
+    terminal; 1 where setup could not finish, 2 with no terminal, 130 on Ctrl-C."""
+    console, login = parts.console, parts.login
+    if not console.interactive:
+        console.say(_NOT_A_TERMINAL)
+        return 2
+    ran_before = login is not None and login.serves()
+    if parts.serving() and not ran_before:
+        console.say(_BUSY_ON_WINDOWS if parts.system.platform == "windows" else _BUSY)
+        return 1
+    try:
+        if not _the_key(parts):
+            return 1
+        registered = _the_start_at_login(parts)
+    except (KeyboardInterrupt, EOFError):
+        console.say(_STOPPED)
+        return 130
+    child: Callable[[], int] | None = None
+    try:
+        if ran_before and login is not None:
+            try:
+                login.restart()
+            except NotAvailable as refused:
+                console.say(str(refused))
+                console.say(_BY_HAND)
+                return 1
+            console.say(_RESTARTED)
+        elif not registered:
+            child = parts.start_here()
+            console.say(_HERE)
+        if not _answers(parts):
+            console.say(
+                f"The server did not answer on port {DEFAULT_PORT} within {ANSWER_WAIT_S} "
+                f"seconds; {_log_place(parts, child)}."
+            )
+            return _after(child, 1)
+        if not parts.open_page(ADDRESS):
+            console.say(_OPEN)
+        if not _follow(parts, apart=child is None):
+            console.say(
+                f"The server stopped answering on port {DEFAULT_PORT} for a minute; "
+                f"{_log_place(parts, child)}."
+            )
+            return _after(child, 1)
+        console.say(_READY)
+        _claude_code(parts)
+    except (KeyboardInterrupt, EOFError):
+        if child is None:
+            console.say(_STOPPED_GOES_ON)
+            return 130
+        console.say(_STOPPED_WITH_CHILD)
+        child()
+        return 130
+    if child is None:
+        return 0
+    log = server_log(parts.settings)
+    console.say(f"Fairband runs in this terminal until Ctrl-C; its server writes its log to {log}.")
+    code = child()
+    if code in (0, 130):
+        console.say(_FAIRBAND_STOPPED)
+    else:
+        console.say(f"Fairband's server ended with code {code}; its log is in {log}.")
+    return code
+
+
+def run_remove(parts: Parts) -> int:
+    """Take the start at login away and say what was done: 0, or 1 where it could not be."""
+    if parts.login is None:
+        parts.console.say(_NOTHING_TO_REMOVE)
+        return 0
+    try:
+        said = parts.login.remove()
+    except NotAvailable as refused:
+        parts.console.say(str(refused))
+        return 1
+    for line in said:
+        parts.console.say(line)
+    return 0
+
+
+def _the_key(parts: Parts) -> bool:
+    """Step 1; false where setup ends with 1."""
+    console, settings = parts.console, parts.settings
+    path = keys_path(settings)
+    if parts.system.environ.get(FMP_KEY_ENV, "").strip():
+        console.say(_KEY_IN_ENVIRONMENT)
+        return True
+    try:
+        held = load_keys(settings, env={}).fmp is not None
+    except (ValueError, TypeError) as fault:  # each names the file and no value
+        console.say(f"{fault}. {_MEND}")
+        return False
+    except OSError as fault:
+        console.say(f"The keys file {path} could not be read ({type(fault).__name__}). {_MEND}")
+        return False
+    question = f"A keys file is already at {path}. Replace its FMP key? [y/N]: "
+    if held and not confirm(console, question):
+        return True
+    for _ in range(KEY_TRIES):
+        key, plan = _ask_key(console), _ask_plan(console)
+        check = parts.check_key(key, plan)
+        if check == "refused":
+            console.say(_REFUSED)
+            continue
+        if check == "unreached":
+            console.say(_UNREACHED)
+        try:
+            written = write_keys_file(settings, key, plan)
+        except ValueError as fault:  # names no value
+            console.say(f"The keys file {path} was not written: {fault}.")
+            return False
+        except OSError as fault:
+            console.say(f"The keys file {path} could not be written ({type(fault).__name__}).")
+            return False
+        console.say(f"Your FMP key is saved in {written}.")
+        return True
+    console.say(_THREE_REFUSED)
+    return False
+
+
+def _ask_key(console: Console) -> str:
+    """The key, its spaces at its ends stripped; a blank one is asked again."""
+    while True:
+        key = console.ask_hidden(_KEY_QUESTION).strip()
+        if key:
+            return key
+
+
+def _ask_plan(console: Console) -> str:
+    """The plan's name; an empty answer is Ultimate, and a word that names no plan is asked
+    again."""
+    while True:
+        plan = plan_named(console.ask(_PLAN_QUESTION).strip() or _DEFAULT_PLAN)
+        if plan is not None:
+            return plan.name
+
+
+def _the_start_at_login(parts: Parts) -> bool:
+    """Step 2: whether the start at login was registered now."""
+    console, login = parts.console, parts.login
+    if login is None:
+        console.say(_NO_LOGIN)
+        return False
+    if not confirm(console, _LOGIN_QUESTION):
+        if login.registered():
+            console.say(_STILL_AT_LOGIN)
+        return False
+    try:
+        said = login.register(parts.settings)
+    except NotAvailable as refused:
+        console.say(str(refused))
+        return False
+    for line in said:
+        console.say(line)
+    return True
+
+
+def _answers(parts: Parts) -> bool:
+    """Whether the port answers within ``ANSWER_WAIT_S`` seconds, asked every second."""
+    for _ in range(ANSWER_WAIT_S):
+        if parts.serving():
+            return True
+        parts.sleep(1)
+    return parts.serving()
+
+
+def _follow(parts: Parts, apart: bool) -> bool:
+    """Step 4's progress; false where the server answered nothing for ``SILENT_S`` seconds.
+    ``apart``: the server runs apart from this terminal, so the first full run seen says that it
+    goes on without it."""
+    console = parts.console
+    seen = False
+    elapsed = silent = 0
+    printed_at: int | None = None
+    while True:
+        answer = parts.current()
+        if answer is None:
+            silent += READ_EVERY_S
+            if silent >= SILENT_S:
+                return False
+        else:
+            silent = 0
+            run = answer.get("refresh")
+            if isinstance(run, Mapping) and run.get("kind") == "full":
+                if not seen and apart:
+                    console.say(_DOWNLOAD)
+                seen = True
+                line = progress_line(run)
+                if console.draw is not None:
+                    console.draw(line)
+                elif printed_at is None or elapsed - printed_at >= PRINT_EVERY_S:
+                    console.say(line)
+                    printed_at = elapsed
+            elif seen:
+                return True
+        if not seen and elapsed >= NO_RUN_S:
+            return True
+        parts.sleep(READ_EVERY_S)
+        elapsed += READ_EVERY_S
+
+
+def _log_place(parts: Parts, child: Callable[[], int] | None) -> str:
+    """Where the server's log is: its file, for the child and on Windows; else systemd's
+    journal."""
+    if child is not None or parts.system.platform == "windows":
+        return f"its log is in {server_log(parts.settings)}"
+    return f"`journalctl --user -u {UNIT}` shows its log"
+
+
+def _after(child: Callable[[], int] | None, code: int) -> int:
+    """``code``, once the server started in this terminal, where there is one, has ended."""
+    if child is not None:
+        child()
+    return code
+
+
+def _claude_code(parts: Parts) -> None:
+    """Step 5."""
+    console, system, repo = parts.console, parts.system, parts.repo
+    windows = system.platform == "windows"
+    if repo is None:
+        console.say(_NO_CLONE)
+        for line in (_MCP_LINE, _JUNCTION_LINE if windows else _LINK_LINE):
+            console.say(_INDENT + line)
+        return
+    target = repo / "playbook" / "fairband-research"
+    link = system.home / ".claude" / "skills" / "fairband-research"
+    register = [
+        *("claude", "mcp", "add", "--scope", "user", "fairband", "--"),
+        *("uv", "run", "--directory", str(repo), "fairband", "mcp"),
+    ]
+    linking = (
+        ["cmd.exe", "/c", "mklink", "/J", str(link), str(target)]
+        if windows
+        else ["ln", "-s", str(target), str(link)]
+    )
+    shown = [_shown(words, windows) for words in (register, linking)]
+    claude = system.which("claude")
+    if claude is None or not confirm(console, _CLAUDE_QUESTION):
+        console.say(_NO_CLAUDE if claude is None else _LATER)
+        for line in shown:
+            console.say(_INDENT + line)
+        return
+    # Windows starts no .cmd file by its bare name, so claude runs there by the path found.
+    ran = system.run([claude, *register[1:]] if windows else register, None)
+    if ran.code == 0:
+        console.say(_TOOLS_REGISTERED)
+    elif _ALREADY in ran.out.lower():
+        console.say(_TOOLS_THERE)
+    else:
+        console.say(
+            f"The command `{shown[0]}` ended with code {ran.code}, so Fairband's tools are not "
+            "registered in Claude Code; run it by hand to see why."
+        )
+    console.say(_linked(system, linking, shown[1], link, target))
+
+
+def _linked(system: System, linking: list[str], shown: str, link: Path, target: Path) -> str:
+    """Link the research playbook at ``link`` with the command ``linking``, where nothing is
+    there yet, and answer the sentence of what was done."""
+    if link.is_symlink() or link.exists():
+        if _leads_to(link, target):
+            return f"The research playbook is already linked at {link}."
+        return (
+            f"{link} is already there and does not lead to this clone's playbook, so it is left "
+            "as it is."
+        )
+    try:
+        link.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as fault:
+        return (
+            f"The folder {link.parent} could not be made ({type(fault).__name__}), so the "
+            "research playbook is not linked."
+        )
+    ran = system.run(linking, None)
+    if ran.code == 0:
+        return f"The research playbook is linked at {link}."
+    return (
+        f"The command `{shown}` ended with code {ran.code}, so the research playbook is not "
+        "linked; run it by hand to see why."
+    )
+
+
+def _leads_to(link: Path, target: Path) -> bool:
+    """Whether ``link`` leads to the folder ``target``."""
+    try:
+        return link.resolve() == target.resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
+def _shown(words: list[str], windows: bool) -> str:
+    """``words`` as one command line a user types: in Windows' quoting there, else a POSIX
+    shell's."""
+    return subprocess.list2cmdline(words) if windows else shlex.join(words)
