@@ -1277,7 +1277,7 @@ hand, which setup refuses to run beside; 7, point 3 and the plan's Task 8, step 
 server first and look for a server with no terminal only after a restart of Windows and a logon.
 
 The final review of the branch, the same day, found three important faults and a list of small ones,
-corrected in one wave (d2933fb, 6,387 tests, then the documents); each is in the body (4.7). (1) On
+corrected in one wave (cf3a41c, 6,387 tests, then the documents); each is in the body (4.7). (1) On
 WSL the Run value is put only where `instanceIdleTimeout=-1` stands in `.wslconfig` after its step,
 and one an earlier setup left is deleted otherwise, since without the line the distribution started
 at logon stops about 15 seconds later and can cut a refresh its first tick began; each case's
