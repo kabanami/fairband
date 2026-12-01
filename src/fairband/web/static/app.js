@@ -64,6 +64,15 @@
   var CHANGE_KEYS = ['price', 'fairValue', 'fairLow', 'fairHigh', 'buyLevel', 'trimLevel',
     'priceToValue', 'designation', 'reviewed', 'mechanical', 'phase'];
   var MARK_MS = 3100;
+  /* The refusal of a placeholder row, a company admitted and not yet valued (rows.py,
+     placeholder_row), and the Screen's two sentences where it holds no snapshot (noSnapshot):
+     the first pull's, while a full refresh runs, and the old one (spec 2026-11-27 automatic
+     refresh, 4.6 point 15). */
+  var NOT_YET_VALUED = 'not yet valued';
+  var FIRST_PULL = 'Fairband is downloading the data of every company. The first download ' +
+    'takes about 20 to 30 minutes on FMP\'s Ultimate plan and about 70 on Premium. The Screen ' +
+    'fills when it ends.';
+  var NO_SNAPSHOT = 'No snapshots yet. Run a refresh.';
 
   var mount = document.getElementById('screen');
   var root = ReactDOM.createRoot(mount);
@@ -276,7 +285,10 @@
   /* What controls.js uses: the screen's reload when a refresh ends, reload(true), which marks what
      the run changed and hands its count to onChanged, which controls.js sets, and baseline, which
      keeps the rows as a run is first seen alive for the marks of its end (spec 2026-11-23 refresh
-     experience, 4.2), the write helpers and a refused write's sentence and its reason
+     experience, 4.2); redraw, the screen's draw with no read, and noSnapshot, by which it draws
+     the Screen again as a run is first seen and as it leaves where the rows hold no snapshot, so
+     the Screen's sentence follows the run's kind (runningKind; spec 2026-11-27 automatic refresh,
+     4.6 point 15), the write helpers and a refused write's sentence and its reason
      (refusalDetail), the GET helper, the local-time helper, whether a launch is followed
      (following), the phase numbers, a work item's open states and
      filterScreen, by which the Statistics view opens the Screen on a group's filter; and the
@@ -299,7 +311,8 @@
      page holds through applyPrices and adds prices, the last answer's state and the next ask, and
      calls onPrices after each answer, which controls.js sets (spec 2026-11-27 automatic refresh,
      4.2). messages.js adds messages, the owner's messages as the page
-     keeps them; controls.js adds show, onShow, section, inboxTab, running and countInbox,
+     keeps them; controls.js adds show, onShow, section, inboxTab, running, runningKind and
+     countInbox,
      inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox, and
      agents.js adds agents, the Settings view's Agents section; a view
      drawn from the rows or the lists sets onRender, which runs after each draw of the screen, so it
@@ -338,6 +351,7 @@
      4.2 and 4.6 point 8; tests/web/test_prices_page.py). */
   window.FairbandPage = {
     reload: load, marks: marks, MARK_MS: MARK_MS, baseline: baseline,
+    redraw: render, noSnapshot: noSnapshot,
     band: band, priced: priced, liveOrder: liveOrder, applyPrices: applyPrices,
     api: api, refusal: refusal, refusalDetail: refusalDetail, getJson: getJson,
     localIso: localIso, following: following,
@@ -932,6 +946,22 @@
 
   function note(text) { return h('p', { className: 'body app-note' }, text); }
 
+  /* Whether the Screen's rows hold no snapshot at all: no row, or only placeholder rows, whose
+     refusal says the company is not yet valued. A row with a snapshot is one, valued or refused by
+     the engine. Such a Screen draws one sentence in its table's place, so a first pull shows no
+     table of rows that read "not yet valued" (spec 2026-11-27 automatic refresh, 4.6 point 15). */
+  function noSnapshot(rows) {
+    return rows.every(function (r) { return r.refusal === NOT_YET_VALUED; });
+  }
+
+  /* The sentence of a Screen that holds no snapshot: the first pull's while a full refresh runs
+     (FairbandPage.runningKind, which controls.js sets), which on such a store is the first
+     download of every company's data; else the old one, a refresh to run. */
+  function emptySentence() {
+    var page = window.FairbandPage;
+    return page.runningKind && page.runningKind() === 'full' ? FIRST_PULL : NO_SNAPSHOT;
+  }
+
   /* ------------------------------------------------------- the watchlist page's list */
 
   /* A list's rows (spec 2026-11-22 7.1): those of `rows`, the screen's, whose ticker is in
@@ -1295,11 +1325,12 @@
      that shows (shown()), on `all`, its rows before its FIND and filters narrow them: on the
      Screen the screen's, on the watchlist page the selected list's (listed), whose Filters menu
      has no WATCHLISTS section, since the page's selector chooses the list (spec 2026-11-22 7.1).
-     The list draws nothing while the lists or the rows are out or no list is selected. A failed
-     load of the Screen's rows shows its sentence on both views; a failed read of the list's own,
-     on the list alone (loadList). The key mounts the table afresh as the view changes, which puts
-     it at its place in the one scroller (Screen): the list at its top, the Screen where the list
-     found it. */
+     The list draws nothing while the lists or the rows are out or no list is selected, and a
+     sentence of its own where it holds no company. The Screen draws one sentence and no table
+     where its rows hold no snapshot (noSnapshot, emptySentence). A failed load of the Screen's
+     rows shows its sentence on both views; a failed read of the list's own, on the list alone
+     (loadList). The key mounts the table afresh as the view changes, which puts it at its place
+     in the one scroller (Screen): the list at its top, the Screen where the list found it. */
   function render() {
     var d = state.drawer;
     var view = shown();
@@ -1309,9 +1340,10 @@
       main = note(state.error);
     } else if (state.onList && state.list.error) {
       main = note(state.list.error);
-    } else if (all && all.length === 0) {
-      main = state.onList ? note('No companies on this list yet.')
-        : note('No snapshots yet. Run a refresh.');
+    } else if (state.onList && all && all.length === 0) {
+      main = note('No companies on this list yet.');
+    } else if (!state.onList && all && noSnapshot(all)) {
+      main = note(emptySentence());
     } else if (all) {
       /* A narrowing that leaves no row still draws the table: its bar says 0 of the total and
          offers Clear. The drawer stays open when its row is narrowed away. */

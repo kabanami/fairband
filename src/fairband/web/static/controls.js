@@ -138,9 +138,10 @@
      the answer before, the run is first seen, and the rows are kept as its baseline
      (FairbandPage.baseline), against which its end is marked (4.2); where it is the page's first
      answer, the rows were read under the run before, so the run's end is followed. An
-     answer with none alive follows the runs that ended (followRuns). A read that fails keeps the
-     run it knew, and so the lock, with Keep reading in the layer (keeps) until a read answers
-     again (4.1). */
+     answer with none alive follows the runs that ended (followRuns). As the kind of the run
+     alive changes, as a run is first seen and as it leaves among them, the Screen is drawn again
+     where it holds no snapshot (screenOnKind). A read that fails keeps the run it knew, and so
+     the lock, with Keep reading in the layer (keeps) until a read answers again (4.1). */
   function poll(atLoad) {
     clearTimeout(timer);
     if (document.hidden && atLoad !== true) return;
@@ -149,6 +150,7 @@
       .then(function (body) {
         if (request !== latestPoll) return;
         var alive = state.running !== null; /* a run was alive at the answer before */
+        var kind = runningKind(); /* and its kind */
         state.statusFailed = false;
         if (state.notice && state.notice.fromPoll) state.notice = null; /* it answers again */
         state.running = body.refresh;
@@ -164,6 +166,7 @@
           state.last = body.shown;
           followRuns(body, alive);
         }
+        if (runningKind() !== kind) screenOnKind();
         timer = setTimeout(poll, body.refresh !== null ? POLL_MS : IDLE_MS);
         render();
       })
@@ -182,6 +185,24 @@
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) poll();
   });
+
+  /* The kind of the run alive, 'price', 'full', 'revalue' or 'scoped', or null while none is
+     (FairbandPage.runningKind): the Screen that holds no snapshot says the first pull's sentence
+     while a full refresh runs (app.js, emptySentence; spec 2026-11-27 automatic refresh, 4.6
+     point 15). */
+  function runningKind() {
+    return state.running !== null ? state.running.kind : null;
+  }
+
+  /* The Screen drawn again, with no read, where its rows hold no snapshot, as the kind of the run
+     alive changes: a run first seen, a run that leaves, or a run of another kind alive in its
+     place. Its sentence follows the kind (4.6 point 15), and nothing else would draw it before
+     the rows' next read; a Screen with snapshots is not drawn again, which would cost a draw of
+     every row for nothing. */
+  function screenOnKind() {
+    var rows = P.rows();
+    if (rows && P.noSnapshot(rows)) P.redraw();
+  }
 
   /* The runs an answer with none alive gives to follow, whoever started them (spec 2026-11-23
      refresh experience, 4.3): those of `recent` newer than state.seen, the run the rows were read
@@ -973,7 +994,8 @@
      Investor relations tab; listId is the list's id the address names, a number or null, which
      the watchlist page sets too as the reader chooses a list; inboxTab is the Inbox view's tab
      the address names, 'messages' or 'queue'; running() is true
-     while a refresh runs; followRefresh(id) follows a refresh another view started (the Settings
+     while a refresh runs, and runningKind() is its kind, or null (spec 2026-11-27 automatic
+     refresh, 4.6 point 15); followRefresh(id) follows a refresh another view started (the Settings
      view's revalue) as the header follows its own: the run bar while it runs, the rows loaded
      again when it ends; `id`, the run its answer gave, is the page's own, which locks the page
      where it is a run of the whole screen, and with none, after a 409, the run is followed with no
@@ -993,6 +1015,7 @@
   P.section = null;
   P.company = null;
   P.running = function () { return state.running !== null; };
+  P.runningKind = runningKind;
   P.followRefresh = function (id) {
     started = true;
     if (id != null) keepMine(id);

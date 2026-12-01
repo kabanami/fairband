@@ -1,15 +1,17 @@
 /* The Automatic updates block of the Settings view (spec 2026-11-27 automatic refresh, 4.5),
    loaded after agents.js and before settings.js, which draws it after the valuation settings and
    before the Agents section and loads it as the view opens. One form from GET /api/schedule, the
-   values of schedule.json in the config folder: the switch Automatic updates, which stops every
-   automatic call to FMP, and the Seconds between price updates. Each row is laid out as a
+   values of schedule.json in the config folder, in the file's order: the switch Automatic
+   updates, which stops every automatic call to FMP, the Seconds between price updates, the Days
+   between full refreshes and the Time of day of the full refresh. Each row is laid out as a
    valuation setting's: the label, the server's line of help and the default at the left; at the
-   right Reset while the value is not the default, the page's own checkbox or a number field with
-   its unit, the range, and a refused save's sentence. A change is saved as it is made, with no
-   Save: a tick of the box, a number field's change, Reset; each by PUT /api/schedule with that one
-   name, after the saves made before it. A refusal's sentence stands under the field, which shows
-   again what the server holds. The block redraws through the Settings view's render, which
-   settings.js hands to load and section. */
+   right Reset while the value is not the default, the control with its unit, the range, and a
+   refused save's sentence. The control follows the type of the field's default: the page's own
+   checkbox for a true or false, a number field for a number, a text field for a text, the time.
+   A change is saved as it is made, with no Save: a tick of the box, a field's change, Reset; each
+   by PUT /api/schedule with that one name, after the saves made before it. A refusal's sentence
+   stands under the field, which shows again what the server holds. The block redraws through the
+   Settings view's render, which settings.js hands to load and section. */
 (function () {
   'use strict';
 
@@ -17,7 +19,8 @@
   var F = Fairband;
   var P = FairbandPage;
   var ROUTE = '/api/schedule';
-  var UNITS = { price_seconds: ' seconds' }; /* a number field's unit, a word as settings.js's */
+  /* a number field's unit, a word as settings.js's */
+  var UNITS = { price_seconds: ' seconds', full_days: ' days' };
   var WHOLE = /^\d+$/;
   var AGAIN = 'Reload the page to try again.';
 
@@ -25,7 +28,7 @@
     form: null, /* the form as GET /api/schedule serves it, or as the last save answered it */
     failed: null, /* why the form did not load */
     pending: {}, /* by name, { value } of the newest save in flight, shown until it answers */
-    text: {}, /* by name, a number field's text as typed and not yet saved */
+    text: {}, /* by name, a field's text as typed and not yet saved */
     error: {} /* by name, a refused save's sentence */
   };
   var latest = 0;
@@ -103,15 +106,18 @@
     });
   }
 
-  /* A number field's change, as the field is left or Enter is pressed: the text as typed is
-     saved, a whole number as its figure and any other text as it stands, so the server's rule
-     refuses it in its own words. A text that reads as the value shown is no change. */
+  /* A field's change, as the field is left or Enter is pressed: the text as typed is saved, the
+     spaces at its ends taken off; in a number field a whole number as its figure, and any other
+     text as it stands, a time's always, even one that reads as a whole number, so the server's
+     rule refuses a wrong one in its own words. A text that reads as the value shown is no
+     change. */
   function commit(held, field, redraw) {
     if (!(field.name in held.text)) return;
     var typed = held.text[field.name].trim();
+    var number = typeof field.default === 'number';
     delete held.text[field.name];
     if (typed === String(shown(held, field))) redraw();
-    else save(held, field, WHOLE.test(typed) ? Number(typed) : typed, redraw);
+    else save(held, field, number && WHOLE.test(typed) ? Number(typed) : typed, redraw);
   }
 
   /* Reset: the default saved at once. Focus goes to the row's control, since Reset goes as the
@@ -132,8 +138,11 @@
   }
 
   /* A row's control, its help and a refused save's sentence tied to it, with the unit's slot
-     after it: the page's own checkbox for the switch, ticked as the value shown; else a number
-     field, which holds the text as typed and saves it at its change. */
+     after it, chosen by the type of the field's default: the page's own checkbox for the switch,
+     ticked as the value shown; else a text field, which holds the text as typed and saves it at
+     its change, with the numeric keyboard for a number and none for a text, the time, whose
+     colon that keyboard lacks. The field takes the number fields' style either way, so the
+     fields' right edges line up. */
   function control(held, field, id, error, redraw) {
     var described = id + '-help' + (error ? ' ' + id + '-error' : '');
     var invalid = error ? 'true' : null;
@@ -148,10 +157,11 @@
         end(''));
     }
     var typed = held.text[field.name];
+    var number = typeof field.default === 'number';
     return h('span', { className: 'app-set__part' },
       h('input', {
-        type: 'text', inputMode: 'numeric', autoComplete: 'off', spellCheck: false, id: id,
-        className: 'control app-field app-set__num', 'aria-describedby': described,
+        type: 'text', inputMode: number ? 'numeric' : null, autoComplete: 'off', spellCheck: false,
+        id: id, className: 'control app-field app-set__num', 'aria-describedby': described,
         'aria-invalid': invalid,
         value: typed !== undefined ? typed : String(shown(held, field)),
         onChange: function (event) {

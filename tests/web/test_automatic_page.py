@@ -1,6 +1,7 @@
 """The Automatic updates block of the Settings page (spec 2026-11-27 automatic refresh, 4.5): the
-form of ``GET /api/schedule``, the switch Automatic updates and the Seconds between price updates,
-each saved as it is made by ``PUT /api/schedule``. ``automatic.js``'s block runs in node
+form of ``GET /api/schedule``, the switch Automatic updates, the Seconds between price updates, the
+Days between full refreshes and the Time of day of the full refresh, each saved as it is made by
+``PUT /api/schedule``. ``automatic.js``'s block runs in node
 (``support.page``) on a state the test gives, and the tests read the tree it draws; its writes
 are driven in node too, through ``tests/web/automatic.mjs``, which answers each save as a step
 says, and read from the file; settings.js's wiring and the page's script order are read from the
@@ -47,6 +48,28 @@ FORM: dict[str, Any] = {
         },
     ],
 }
+# The full refresh's two values (spec 2026-11-27 automatic refresh, 4.5), after the first two in
+# the file's order, and the form with all four, as the server answers it now.
+FULL_FIELDS: list[dict[str, Any]] = [
+    {
+        "name": "full_days",
+        "label": "Days between full refreshes",
+        "help": "…",
+        "value": 7,
+        "default": 7,
+        "range": "1 to 30",
+    },
+    {
+        "name": "full_time",
+        "label": "Time of day of the full refresh",
+        "help": "…",
+        "value": "02:00",
+        "default": "02:00",
+        "range": "00:00 to 23:59",
+    },
+]
+FOUR: dict[str, Any] = FORM | {"fields": FORM["fields"] + FULL_FIELDS}
+TIME_REFUSED = "full_time: must be a time as HH:MM, from 00:00 to 23:59"
 
 
 def _state(form: dict[str, Any] | None, **given: Any) -> dict[str, Any]:
@@ -173,6 +196,54 @@ def test_each_row_is_laid_out_as_a_valuation_setting_s() -> None:
     assert [text(button) for button in classed(number, "app-set__reset")] == ["Reset"]
 
 
+def test_the_block_draws_four_rows_in_the_file_s_order() -> None:
+    """The full refresh's two values follow the first two, in the file's order: the days a field
+    with its unit, the time a field with none, each with its default beside it and its range."""
+    tree = _section(FOUR)
+    rows = _rows(tree)
+    assert [row["label"] for row in rows] == [
+        "Automatic updates",
+        "Seconds between price updates",
+        "Days between full refreshes",
+        "Time of day of the full refresh",
+    ]
+    assert rows[2:] == [
+        {
+            "label": "Days between full refreshes",
+            "control": "text",
+            "value": "7",
+            "meta": "default 7",
+            "range": "1 to 30",
+            "reset": False,
+        },
+        {
+            "label": "Time of day of the full refresh",
+            "control": "text",
+            "value": "02:00",
+            "meta": "default 02:00",
+            "range": "00:00 to 23:59",
+            "reset": False,
+        },
+    ]
+    _, _, days, time = classed(tree, "app-set__row")
+    [unit] = _find(days, "span.control.app-set__unit")
+    assert text(unit).strip() == "days"
+    assert text(_find(time, "span.app-set__end")) == ""
+
+
+def test_the_time_is_a_text_field_and_not_a_numeric_one() -> None:
+    """The control follows the type of the field's default: the time's, text, is a text field
+    with no numeric keyboard, in the fields' style so their right edges line up; the seconds and
+    the days, numbers, keep theirs."""
+    _, seconds, days, time = classed(_section(FOUR), "app-set__row")
+    for row in (seconds, days):
+        [field] = _find(row, "input.control.app-field.app-set__num")
+        assert (field["props"]["type"], field["props"]["inputMode"]) == ("text", "numeric")
+    [field] = _find(time, "input.control.app-field.app-set__num")
+    assert field["props"]["type"] == "text"
+    assert field["props"].get("inputMode") is None
+
+
 def test_a_broken_file_is_said_once_above_the_rows() -> None:
     tree = _section({**FORM, "fileError": BROKEN})
     assert _text(tree, "p.app-status--caution") == BROKEN
@@ -237,19 +308,24 @@ def test_nothing_is_drawn_before_the_form_and_a_failed_load_says_why() -> None:
 
 
 def test_a_change_is_saved_as_it_is_made_with_its_one_name() -> None:
-    """A tick of the box saves at once; a number field's text is held as typed and saved at its
-    change, as the field is left or Enter pressed: a whole number as its figure, any other text
-    as it stands, for the server's rule to refuse in its own words. Each save puts the one name
-    and its value, after the saves made before it, so a quick second change never lands first;
-    taken, the form is the answer and the prices are asked for at once; refused, the sentence
-    stands under the field and the value in flight goes, so the field shows the server's."""
+    """A tick of the box saves at once; a text field's text is held as typed and saved at its
+    change, as the field is left or Enter pressed, the spaces at its ends taken off: in a number
+    field a whole number as its figure, and any other text as it stands, a time's always, for the
+    server's rule to refuse in its own words. The control follows the type of the field's
+    default: a number's field takes the numeric keyboard, a time's none. Each save puts the one
+    name and its value, after the saves made before it, so a quick second change never lands
+    first; taken, the form is the answer and the prices are asked for at once; refused, the
+    sentence stands under the field and the value in flight goes, so the field shows the
+    server's."""
     script = _static_file("automatic.js")
     control = _function(script, "control")
     _in_order(
         control,
+        "if (typeof field.default === 'boolean') {",
         "type: 'checkbox',",
         "onChange: function (event) { save(held, field, event.target.checked, redraw); }",
-        "type: 'text', inputMode: 'numeric',",
+        "var number = typeof field.default === 'number';",
+        "type: 'text', inputMode: number ? 'numeric' : null,",
         "held.text[field.name] = event.target.value;",
         "onBlur: function () { commit(held, field, redraw); },",
         "if (event.key === 'Enter') commit(held, field, redraw);",
@@ -258,10 +334,12 @@ def test_a_change_is_saved_as_it_is_made_with_its_one_name() -> None:
     _in_order(
         commit,
         "var typed = held.text[field.name].trim();",
+        "var number = typeof field.default === 'number';",
         "delete held.text[field.name];",
         "if (typed === String(shown(held, field))) redraw();",
-        "else save(held, field, WHOLE.test(typed) ? Number(typed) : typed, redraw);",
+        "else save(held, field, number && WHOLE.test(typed) ? Number(typed) : typed, redraw);",
     )
+    assert "var UNITS = { price_seconds: ' seconds', full_days: ' days' };" in script
     assert "var WHOLE = /^\\d+$/;" in script
     save = _function(script, "save")
     _in_order(
@@ -401,6 +479,83 @@ def test_a_tick_saves_its_one_name_and_a_taken_save_asks_for_the_prices() -> Non
     assert ticked["rows"]["automatic"]["shows"] is False and ticked["asks"] == 0
     assert taken["rows"]["automatic"] == {
         "shows": False,
+        "invalid": None,
+        "error": None,
+        "reset": True,
+    }
+    assert taken["asks"] == 1
+
+
+def _four(**values: Any) -> dict[str, Any]:
+    """The form of all four values as the server answers it, with ``values`` over FOUR's."""
+    return FOUR | {
+        "fields": [
+            field | ({"value": values[field["name"]]} if field["name"] in values else {})
+            for field in FOUR["fields"]
+        ]
+    }
+
+
+def _loaded_four() -> list[dict[str, Any]]:
+    """The view opens and the form of all four values lands, the full refresh's at their
+    defaults."""
+    return [{"do": "load"}, {"do": "answer", "status": 200, "body": FOUR}]
+
+
+@pytest.mark.parametrize(("typed", "sent"), [(" 03:30 ", "03:30"), ("0330", "0330")])
+def test_a_time_is_saved_as_text_when_the_reader_leaves_the_field(typed: str, sent: str) -> None:
+    """The time is saved as typed, the spaces at its ends taken off, as the field is left: as
+    text, even where it reads as a whole number, which the server's rule then refuses as a time
+    in its own words. The value sent shows while its save is in flight."""
+    trace = _drive(
+        _loaded_four()
+        + [
+            {"do": "type", "name": "full_time", "text": typed},
+            {"do": "leave", "name": "full_time"},
+        ]
+    )
+    typing, left = trace[2], trace[3]
+    assert typing["fetched"] == [] and typing["rows"]["full_time"]["shows"] == typed
+    assert (left["fetched"], left["inFlight"]) == ([_put("full_time", sent)], 1)
+    assert left["rows"]["full_time"]["shows"] == sent
+
+
+def test_a_refused_time_shows_the_server_s_sentence() -> None:
+    """A time the server refuses: its sentence stands under the time's field alone, marked, and
+    the field shows what the server holds, as a number's refusal does."""
+    trace = _drive(
+        _loaded_four()
+        + [
+            {"do": "type", "name": "full_time", "text": "25:00"},
+            {"do": "enter", "name": "full_time"},
+            {"do": "answer", "status": 400, "body": {"detail": TIME_REFUSED}},
+        ]
+    )
+    entered, refused = trace[3], trace[4]
+    assert entered["fetched"] == [_put("full_time", "25:00")]
+    assert refused["rows"]["full_time"] == {
+        "shows": "02:00",
+        "invalid": "true",
+        "error": TIME_REFUSED,
+        "reset": False,
+    }
+    for name in ("automatic", "price_seconds", "full_days"):
+        assert (refused["rows"][name]["error"], refused["rows"][name]["invalid"]) == (None, None)
+
+
+def test_the_days_are_saved_as_a_whole_number() -> None:
+    trace = _drive(
+        _loaded_four()
+        + [
+            {"do": "type", "name": "full_days", "text": "14"},
+            {"do": "enter", "name": "full_days"},
+            {"do": "answer", "status": 200, "body": _four(full_days=14)},
+        ]
+    )
+    entered, taken = trace[3], trace[4]
+    assert entered["fetched"] == [_put("full_days", 14)]
+    assert taken["rows"]["full_days"] == {
+        "shows": "14",
         "invalid": None,
         "error": None,
         "reset": True,

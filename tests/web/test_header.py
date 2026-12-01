@@ -1354,6 +1354,112 @@ def test_an_agent_s_whole_run_still_fades_the_tables(kind: str) -> None:
     assert alive["recomputing"] is True
 
 
+def test_an_automatic_full_run_and_scoped_run_fade_and_lock_nothing() -> None:
+    """4.6 point 1, which part 1 built and tested on a price run, under the scheduler's other two
+    runs: its full refresh, then its scoped refresh of the companies with new results. On a
+    Screen of rows that hold snapshots, the table stays drawn in its ink, no layer is drawn,
+    nothing is inert and the header shows Cancel, under each."""
+    trace = _trace(
+        [
+            LANDED,
+            _screen(VALUED),
+            TICK,
+            _alive(67, "full", None, automatic=True),
+            TICK,
+            _idle(_run(67, "full"), RUN_66),
+            _screen(VALUED),
+            TICK,
+            _alive(68, "scoped", ["A"], automatic=True),
+        ]
+    )
+    for alive in (trace[3], trace[8]):
+        assert alive["recomputing"] is False and alive["rows"] is not None
+        assert alive["run"] is True and alive["actions"] == ["Cancel"]
+        assert alive["layer"]["on"] is False and alive["inert"] == FREE
+
+
+# The first pull (spec 2026-11-27 automatic refresh, 4.6 point 15): a store with no snapshot, whose
+# rows are the placeholders of the companies admitted and not yet valued (rows.placeholder_row).
+FIRST_PULL = (
+    "Fairband is downloading the data of every company. The first download takes about 20 to 30 "
+    "minutes on FMP's Ultimate plan and about 70 on Premium. The Screen fills when it ends."
+)
+NO_SNAPSHOTS = "No snapshots yet. Run a refresh."
+PLACEHOLDERS = [
+    {"ticker": t, "name": f"{t} Co", "refusal": "not yet valued", "watchlists": []}
+    for t in ("AAA", "BBB", "CCC")
+]
+# The refresh's state on a store where no refresh has run yet.
+NONE_RAN = {
+    "do": "answer",
+    "url": CURRENT,
+    "status": 200,
+    "body": {"refresh": None, "last": None, "shown": None, "error": None, "recent": []},
+}
+
+
+def test_the_first_pull_draws_its_sentence_and_no_table() -> None:
+    """The scheduler's full refresh on a store with no snapshot, alive as the page loads: the
+    Screen draws the first pull's sentence and no table, so no rows that read "not yet valued",
+    over the status line's run bar; the scheduler's run fades nothing and no layer locks the
+    page (4.6 point 1)."""
+    *_, landed = _trace([_alive(1, "full", None, automatic=True), _screen(PLACEHOLDERS)])
+    assert (landed["screenNote"], landed["rows"]) == (FIRST_PULL, None)
+    assert landed["run"] is True and landed["recomputing"] is False
+    assert landed["layer"]["on"] is False and landed["inert"] == FREE
+
+
+def test_the_sentence_comes_as_the_run_is_first_seen_and_goes_as_rows_land() -> None:
+    """With no run, the old sentence. The next answer of the refresh's state holds the full run:
+    the Screen is drawn again, with no read, and says the first pull's sentence. The answer where
+    the run has left draws it again, and reads the rows: until they land, no run is alive and the
+    Screen holds no snapshot, so it says the old sentence; the rows read at the run's end hold
+    snapshots and draw the table."""
+    trace = _trace(
+        [
+            _screen(PLACEHOLDERS),
+            NONE_RAN,
+            TICK,
+            _alive(1, "full", None, automatic=True),
+            TICK,
+            _idle(_run(1, "full")),
+            _screen(VALUED),
+        ]
+    )
+    none, seen, ended, landed = trace[1], trace[3], trace[5], trace[6]
+    assert (none["screenNote"], none["rows"]) == (NO_SNAPSHOTS, None)
+    assert seen["reads"] == []
+    assert (seen["screenNote"], seen["rows"]) == (FIRST_PULL, None)
+    assert ended["reads"] == [SCREEN_URL]
+    assert (ended["screenNote"], ended["rows"]) == (NO_SNAPSHOTS, None)
+    assert landed["screenNote"] is None
+    assert landed["rows"] == [["A", 10.0], ["B", 10.0], ["C", 10.0]]
+
+
+def test_placeholders_with_no_run_draw_no_table() -> None:
+    """A store with no snapshot and no run alive, before the refresh's state answers and after:
+    the old sentence and no table."""
+    landed, answered = _trace([_screen(PLACEHOLDERS), NONE_RAN])
+    for step in (landed, answered):
+        assert (step["screenNote"], step["rows"]) == (NO_SNAPSHOTS, None)
+
+
+def test_a_list_keeps_its_own_sentence() -> None:
+    """On the watchlist page a list with no company keeps its own sentence, while the Screen holds
+    no snapshot and the first pull runs."""
+    lists = [{"id": 1, "name": "Core", "symbols": []}]
+    *_, listed = _trace(
+        [
+            _alive(1, "full", None, automatic=True),
+            _screen(PLACEHOLDERS),
+            {"do": "answer", "url": "/api/watchlists", "status": 200, "body": lists},
+            _show("watchlists"),
+            {"do": "list", "id": 1},
+        ]
+    )
+    assert (listed["screenNote"], listed["rows"]) == ("No companies on this list yet.", None)
+
+
 def test_the_statistics_read_the_live_figures() -> None:
     """4.2: the Statistics view asks for its groups with live=1, so its medians and shares are
     the Screen's at the live prices."""

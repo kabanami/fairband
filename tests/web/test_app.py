@@ -2196,6 +2196,24 @@ def test_the_gap_is_two_decimals_always(ratio: float | None, text: str) -> None:
     assert node("gapText", [ratio, "the reviewed value"]) == text
 
 
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_no_snapshot_is_no_row_or_placeholders_alone() -> None:
+    """Spec 2026-11-27 automatic refresh, 4.6 point 15: the Screen holds no snapshot at all where
+    it has no row, or where every row is a placeholder of a company not yet valued
+    (``rows.placeholder_row``); one row with a snapshot, refused by the engine or not, is a
+    snapshot."""
+    placeholders = [
+        {"ticker": "AAA", "refusal": "not yet valued"},
+        {"ticker": "BBB", "refusal": "not yet valued"},
+    ]
+    assert node("noSnapshot", [[]]) is True
+    assert node("noSnapshot", [placeholders]) is True
+    valued = [placeholders[0], placeholders[1] | {"refusal": None}]
+    assert node("noSnapshot", [valued]) is False
+    refused = [placeholders[0], placeholders[1] | {"refusal": "no positive trailing earnings"}]
+    assert node("noSnapshot", [refused]) is False
+
+
 def test_app_js_normalises_a_saved_column_list() -> None:
     """A saved list keeps its order; a list saved under method 0.5 names the Stance column,
     and Price vs value takes its place, where `stance` stood. The list normalised gains the Day

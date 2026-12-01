@@ -114,7 +114,9 @@
 // or a price update marked, each [ticker, priceMove], its rows in their order, each [ticker,
 // price], the tickers of its rows that carry livePrice, in their order, the rows whose Price and
 // Day figures stand on the live box (spec 2026-11-27 automatic refresh, 4.6 point 11), and its
-// columns (each null before it draws one), the Statistics table's names, each
+// columns (each null before it draws one); the sentence the screen's root last drew in a table's
+// place, its p.app-note's words, null for none (`screenNote`; spec 2026-11-27 automatic refresh,
+// 4.6 point 15); the Statistics table's names, each
 // [name, the link's href, or null for plain text] (null before it draws one), and, on a press of a
 // link, whether the press kept the browser from following it, on a key whether a listener
 // prevented its default. Then what the refresh layer's root draws (spec 2026-11-23 refresh
@@ -669,6 +671,7 @@ for (const step of steps) {
   const [changes] = [...elements(status)].filter((e) => e.props.key === 'changes');
   const [notice] = bar.filter((e) => e.type === 'p');
   const drawn = table();
+  const [screenNote] = [...elements(rootOn('screen').drawn)].filter((e) => hasClass(e, 'app-note'));
   const cells = names();
   const focused = mount();
   const drawnLayer = layer();
@@ -706,6 +709,7 @@ for (const step of steps) {
     rows: drawn ? drawn.props.rows.map((r) => [r.ticker, r.price]) : null,
     live: drawn ? drawn.props.rows.filter((r) => r.livePrice).map((r) => r.ticker) : null,
     columns: drawn ? drawn.props.columns : null,
+    screenNote: screenNote ? textOf(screenNote) : null,
     statistics: cells && cells.map((cell) => {
       const [link] = [...elements(cell)].filter((e) => e.type === 'a');
       return [textOf(cell), link ? link.props.href : null];
