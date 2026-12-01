@@ -280,6 +280,27 @@ def test_a_stop_ends_the_probes(check: ResultsCheck, fmp: Filings) -> None:
     assert _statements(fmp) == []
 
 
+def test_a_stop_before_the_start_starts_no_refresh(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    """A stop that comes once the probes are done: the confirmed company stays confirmed with no
+    refresh, and the check is recorded."""
+    fmp.pages = [FILED[:1]]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    assert check.run(stopped=lambda: bool(_statements(fmp))) is None  # yes once ACME is probed
+    assert worker.started == []
+    (row,) = candidates(conn, "confirmed")
+    assert row.symbol == "ACME" and row.refresh_id is None
+    checked = last_check(conn)
+    assert checked is not None
+    assert (checked.probed, checked.confirmed, checked.refresh_id, checked.error) == (
+        1,
+        1,
+        None,
+        None,
+    )
+
+
 def test_answers_of_no_list_and_rows_of_no_object_raise_nothing(
     check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
 ) -> None:

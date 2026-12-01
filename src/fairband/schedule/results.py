@@ -5,13 +5,17 @@ clock, are the functions beside it.
 
 The check is due when none is on record or ``CHECK_EVERY`` (60 minutes) passed since the last one
 ended (``ResultsCheck.due``). It asks FMP's ``sec-filings-financials`` for New York's dates from
-the day the last check ended, at most ``DAYS_BACK`` (7) days back, to today (``window``), in pages
-of ``PAGE_ROWS`` (1,000) rows from page 0 until a page holds fewer or is no list, ``MAX_PAGES``
-(40) at most. Each row names a symbol in FMP's form (``BRK-B``, which the store holds as
-``BRK.B``), a form and ``acceptedDate``, the time the SEC accepted the filing on New York's clock,
-``YYYY-MM-DD HH:MM:SS``, whose text order is its time order. A company of the latest universe whose
-newest filing was accepted later than the newest one already handled for it is a candidate, with
-that filing (``new_candidates``); a row with no symbol, no form or no such time is passed over.
+the day before the day the last check ended, at most ``DAYS_BACK`` (7) days back, to today
+(``window``): FMP lists a filing up to an hour after the SEC accepts it, under the day of
+acceptance, so the day before holds one accepted late in the evening and listed after midnight,
+and those a check after midnight missed when its call failed. It asks in pages of ``PAGE_ROWS``
+(1,000) rows from page 0 until a page holds fewer or is no list, ``MAX_PAGES`` (40) at most. Each
+row names a symbol in FMP's form (``BRK-B``, which the store holds as ``BRK.B``), a form and
+``acceptedDate``, the time the SEC accepted the filing on New York's clock, ``YYYY-MM-DD
+HH:MM:SS``, whose text order is its time order. A company of the latest universe whose newest
+filing was accepted later than the newest one already handled for it is a candidate, with that
+filing (``new_candidates``), so a filing asked again makes no candidate again; a row with no
+symbol, no form or no such time is passed over.
 
 A filing is not yet a statement: FMP builds the statements from it within a day and writes the
 period again when the 10-Q follows. So the check probes a candidate with the newest
@@ -32,15 +36,18 @@ The checks and the candidates are stored (``fairband.store.results``), so a rest
 **A run** (``ResultsCheck.run``), in order: it settles the confirmed rows by how their refresh
 ended, so a failed one sends its companies again; reads the pages; adds the candidates; probes, a
 company once, asking ``stopped`` before each and ending the probes on a yes; drops the probed rows
-past their drop; and starts the scoped refresh as the scheduler's own (``automatic``). It stores
-nothing but its own two tables: no vendor answer and no fact. It opens a connection for each step
-and closes it after, so none is held across a vendor call. A ``VendorError`` ends the reading or
-the probes; a ``RefreshRunning`` or a ``ValueError`` from the start leaves the companies confirmed
-with no refresh, for the next check. Either way the steps after it run on what the store holds, the
-row of the check names the first fault's class alone, since its words could carry a key, and
-``run`` raises none of these. An answer that is no list, or a row that is no object, raises nothing
-either. A run records one row at its end and answers the id of the refresh it started, or ``None``;
-it logs one line where it started one, with the refresh's id and the number of companies.
+past their drop; and starts the scoped refresh as the scheduler's own (``automatic``). It asks
+``stopped`` once more before the start: once it has answered yes, no refresh starts, as the
+scheduler starts no run after its stop, and the confirmed rows stay confirmed for the next check;
+the check is still recorded. It stores nothing but its own two tables: no vendor answer and no
+fact. It opens a connection for each step and closes it after, so none is held across a vendor
+call. A ``VendorError`` ends the reading or the probes; a ``RefreshRunning`` or a ``ValueError``
+from the start leaves the companies confirmed with no refresh, for the next check. Either way the
+steps after it run on what the store holds, the row of the check names the first fault's class
+alone, since its words could carry a key, and ``run`` raises none of these. An answer that is no
+list, or a row that is no object, raises nothing either. A run records one row at its end and
+answers the id of the refresh it started, or ``None``; it logs one line where it started one, with
+the refresh's id and the number of companies.
 """
 
 import json
@@ -97,14 +104,15 @@ _ACCEPTED = "%Y-%m-%d %H:%M:%S"
 
 
 def window(last: CheckRow | None, now: datetime) -> tuple[date, date]:
-    """New York's first and last dates the check at ``now`` asks FMP for: from the day the
-    ``last`` check ended, or ``DAYS_BACK`` days back where there is none or it ended before that,
-    to today."""
+    """New York's first and last dates the check at ``now`` asks FMP for: from the day before the
+    day the ``last`` check ended, or ``DAYS_BACK`` days back where there is none or that day is
+    earlier, to today."""
     today = now.astimezone(NEW_YORK).date()
     earliest = today - timedelta(days=DAYS_BACK)
     if last is None:
         return earliest, today
-    return max(last.finished_at.astimezone(NEW_YORK).date(), earliest), today
+    day_before = last.finished_at.astimezone(NEW_YORK).date() - timedelta(days=1)
+    return max(day_before, earliest), today
 
 
 def new_candidates(
@@ -220,7 +228,8 @@ class ResultsCheck:
         probed, confirmed, fault = self._probe(now, stopped)
         with closing(self._conn_factory()) as conn:
             drop(conn, _past_drop(candidates(conn, "waiting"), now))
-        refresh_id, refusal = self._start()
+        # A stop starts no refresh: the confirmed rows wait for the next check.
+        refresh_id, refusal = (None, None) if stopped() else self._start()
         check = CheckRow(
             id=0,  # not read: the store gives the row its id
             started_at=now,

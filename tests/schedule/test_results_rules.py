@@ -21,9 +21,16 @@ def test_the_first_check_asks_seven_days_back() -> None:
     assert window(None, NOW) == (date(2026, 11, 24), date(2026, 12, 1))
 
 
-def test_a_check_asks_from_new_york_s_day_of_the_last_one() -> None:
+def test_a_check_asks_from_the_day_before_new_york_s_day_of_the_last_one() -> None:
+    """FMP lists a filing up to an hour after the SEC accepts it, under the day of acceptance: the
+    day before covers one accepted late on it and listed after midnight."""
     late = datetime(2026, 12, 1, 3, 30, tzinfo=UTC)  # 22:30 on 30 Nov in New York
-    assert window(_check(late), NOW) == (date(2026, 11, 30), date(2026, 12, 1))
+    assert window(_check(late), NOW) == (date(2026, 11, 29), date(2026, 12, 1))
+
+
+def test_the_day_before_the_last_check_is_capped_at_seven_days_back() -> None:
+    last = datetime(2026, 11, 24, 15, 0, tzinfo=UTC)  # 10:00 on 24 Nov in New York
+    assert window(_check(last), NOW) == (date(2026, 11, 24), date(2026, 12, 1))
 
 
 def test_a_server_off_for_a_month_asks_seven_days_back() -> None:
