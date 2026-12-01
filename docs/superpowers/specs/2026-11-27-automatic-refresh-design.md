@@ -13,10 +13,10 @@ the chip, and a table that sorts again at each update. Every other choice below 
 marked *my call* where it is more than a reading of those decisions, and can be overturned as any
 other. Backlog item B-332. The founder approved the design on 2026-11-27, after a second
 reader's corrections (section 11). Part 1, the prices, is live since 2026-12-01. Part 2, the data,
-is built on the branch `worktree-automatic-refresh-data` from the plan
-`docs/superpowers/plans/2026-12-01-automatic-refresh-data.md` and not merged; its acceptance (7,
-point 2) ran on 2026-12-01 and passed, and where the build departed from this document the
-body now says what was built (the decision log, section 11). Part 3, the install, is not started.
+built from the plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`, is live since
+the same day; its acceptance (7, point 2) passed, and where the build departed from this document
+the body now says what was built (the decision log, section 11). Part 3, the install, is not
+started.
 
 No valuation moves. Nothing here changes the engine, the classifier, the universe rule or a policy
 value, so the method version stays `fairband-mechanical/1.10` and the policy `fairband-policy-v19`.
@@ -638,8 +638,7 @@ Three plans, in this order. Each ends with the page live and the founder's word 
    `docs/superpowers/plans/2026-11-27-automatic-refresh-prices.md`; live since 2026-12-01.
 2. **Data.** The results check (4.4), the full refresh on a schedule with the first pull (4.5),
    the block's two other settings, the page's point 15 but its no-key sentence, schema 013. The
-   plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`; built on the branch
-   `worktree-automatic-refresh-data`, not merged, its acceptance (7, point 2) passed.
+   plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`; live since 2026-12-01.
 3. **Install.** `fairband setup`, the start at login on Linux, Windows and WSL2 (4.7), the
    README's Quickstart written again around it, and the Screen's no-key sentence of 4.6 point 15,
    which names the command. Not started.
@@ -1055,7 +1054,12 @@ then drew its sentence within 8 seconds, over the run bar. The pull took 19 minu
 about 45,500 calls and 1.2 GB; the sentence stood through it and for 3 seconds after its end, until
 the read of the rows landed with 1,570 rows, 1,330 of them valued. The tick after it ran that
 store's first check: 54 companies probed, none confirmed, no refresh. No line of either
-server's log held the key unhidden, and the copy's page logged no error.
+server's log held the key unhidden, and the copy's page logged no error. On his word, "merge and
+push", the live server restarted on the merged code the same day, took its store to schema 013,
+and started the full refresh in the second it answered, its last one having ended on
+2026-11-18: 23 minutes 17 seconds, 1,567 of 1,570 companies valued and 3 failed. The tick after
+its end ran the live store's first results check, which probed 54 companies, confirmed none and
+started nothing.
 
 ## 12. The mockup
 
