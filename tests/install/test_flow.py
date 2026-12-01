@@ -41,7 +41,31 @@ CONTROLS = Path(__file__).parents[2] / "src" / "fairband" / "web" / "static" / "
 NO_RUN: dict[str, Any] = {"refresh": None, "fmpKey": True}
 CLAUDE_QUESTION = "Register Fairband's tools and its research playbook in Claude Code now? [Y/n]: "
 LATER = "To connect Claude Code to Fairband later, run these commands:"
-DOWNLOAD = "The download from FMP has started; it goes on if you close this terminal."
+# What becomes of the download, and of the server at a Ctrl-C, where the start at login runs it.
+DOWNLOAD = {
+    "linux": "The download goes on while you stay logged in to this computer.",
+    "wsl": (
+        "Keep one WSL terminal open until the download ends. From the next start of Windows, "
+        "Fairband starts by itself with no terminal open."
+    ),
+    "windows": "The download goes on if you close this terminal.",
+}
+GOES_ON = {
+    "linux": (
+        f"Setup stopped; Fairband's server goes on running at {ADDRESS} while you stay logged in "
+        "to this computer."
+    ),
+    "wsl": (
+        f"Setup stopped; Fairband's server goes on running at {ADDRESS} while a WSL terminal "
+        "stays open."
+    ),
+    "windows": f"Setup stopped; Fairband's server goes on running at {ADDRESS}.",
+}
+NO_KEY = (
+    "The server holds no FMP key, so it downloads nothing. Run fairband setup again and give the "
+    "key."
+)
+AGAIN = "Start it again with: uv run fairband serve"
 MKDIR = "    mkdir -p ~/.claude/skills"
 
 
@@ -334,11 +358,28 @@ def test_a_whole_setup_says_its_sentences_in_order(parts: Setup, machine: Machin
         "    " + shlex.join(mcp_add(parts.repo)),
         MKDIR,
         "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
-        DOWNLOAD,
+        DOWNLOAD["linux"],
         "fetching 0 of 10",
         READY,
     ]
     assert parts.opened == [ADDRESS]
+
+
+@pytest.mark.parametrize("platform", ["linux", "wsl", "windows"])
+def test_what_becomes_of_the_download_follows_the_platform(
+    parts: Setup, machine: Machine, platform: str
+) -> None:
+    if platform == "wsl":
+        machine.wsl()
+    elif platform == "windows":
+        machine.windows()
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    assert after(parts, DOWNLOAD[platform], 2) == ["fetching 0 of 10", READY]
+    assert [line for line in parts.printed if "download goes on" in line or "Keep one" in line] == [
+        DOWNLOAD[platform]
+    ]
 
 
 def test_a_setup_with_the_server_here_says_its_sentences_in_order(
@@ -359,6 +400,7 @@ def test_a_setup_with_the_server_here_says_its_sentences_in_order(
         READY,
         "Fairband runs in this terminal until Ctrl-C.",
         "Fairband stopped.",
+        AGAIN,
     ]
 
 
@@ -405,6 +447,32 @@ def test_a_registration_made_in_this_run_is_not_started_again(parts: Setup) -> N
     assert parts.login.calls == ["register"] and parts.started_here == 0
 
 
+KEEPS_RUNNING = "Fairband's server keeps running, as the keys file is unchanged."
+
+
+def test_a_kept_key_with_a_server_of_the_registration_running_restarts_nothing(
+    parts: Setup, machine: Machine
+) -> None:
+    write_keys_file(machine.settings(), "old-key", "ultimate")
+    machine.serving, parts.login.is_serving, parts.login.is_registered = True, True, True
+    parts.console_answers("", "n", "n")  # keep the key, no new login, no Claude
+    assert run_setup(parts.build()) == 0
+    assert parts.login.calls == [] and parts.started_here == 0
+    assert KEEPS_RUNNING in parts.printed
+    assert "Fairband's server was started again" not in parts.said()
+
+
+def test_a_key_from_the_environment_with_a_server_of_the_registration_restarts_nothing(
+    parts: Setup, machine: Machine
+) -> None:
+    machine.environ["FAIRBAND_FMP_KEY"] = KEY
+    machine.serving, parts.login.is_serving, parts.login.is_registered = True, True, True
+    parts.console_answers("n")
+    assert run_setup(parts.build()) == 0
+    assert parts.login.calls == [] and parts.started_here == 0
+    assert KEEPS_RUNNING in parts.printed
+
+
 def test_a_restart_that_fails_says_how_to_start_by_hand_and_ends_with_1(
     parts: Setup, machine: Machine
 ) -> None:
@@ -437,7 +505,10 @@ def test_three_keys_fmp_refuses_end_setup_with_nothing_written(
     parts.check_key_answers("refused")
     parts.console_answers("one", "", "two", "", "three", "")
     assert run_setup(parts.build()) == 1
-    assert parts.printed[-1] == "FMP refused three keys, so setup stops here; nothing was changed."
+    assert parts.printed[-1] == (
+        "FMP refused three keys, so setup stops here; nothing was changed. Check the key and your "
+        "plan at financialmodelingprep.com, then run fairband setup again."
+    )
     assert not keys_path(machine.settings()).exists() and parts.login.calls == []
 
 
@@ -508,14 +579,22 @@ def test_a_keys_file_the_writer_does_not_keep_ends_setup_naming_its_path(
 
 def test_a_key_in_the_environment_is_not_asked(parts: Setup, machine: Machine) -> None:
     machine.environ["FAIRBAND_FMP_KEY"] = KEY
-    parts.console_answers("n", "n")
+    parts.console_answers("n")  # Claude Code alone: no start at login is offered
     assert run_setup(parts.build()) == 0
     assert parts.hidden_questions == [] and KEY not in parts.said()
-    assert parts.printed[0] == (
-        "FAIRBAND_FMP_KEY holds your FMP key, so setup asks for none; a server that starts at "
-        "login reads the keys file, not this variable."
-    )
+    assert parts.printed[:4] == [
+        "FAIRBAND_FMP_KEY holds your FMP key, so setup asks for none.",
+        (
+            "A server that starts at login cannot read that variable: to start Fairband at login, "
+            "unset it and run fairband setup again, which saves the key in the keys file."
+        ),
+        "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband.",
+        f"The server's log is in {machine.settings().data_dir / 'server.log'}.",
+    ]
+    assert parts.asked == [CLAUDE_QUESTION]
+    assert parts.login.calls == [] and parts.started_here == 1
     assert not keys_path(machine.settings()).exists()
+    assert KEY not in repr(machine.ran) and KEY not in repr(machine.run_key.values)
 
 
 # ----------------------------------------------------------------------------- the start at login
@@ -608,15 +687,44 @@ def test_with_the_server_here_a_download_that_failed_still_waits_for_it(
     parts.plays([full_at(5, 5), ended(("full", "failed"))])
     parts.child_exits_with(0)
     assert run_setup(parts.build()) == 0
-    assert parts.printed[-3:] == [
+    assert parts.printed[-4:] == [
         (
             f"The first download ended failed. Open {ADDRESS}: the status line says why. "
             "Fairband tries again by itself."
         ),
         "Fairband runs in this terminal until Ctrl-C.",
         "Fairband stopped.",
+        AGAIN,
     ]
     assert parts.waited == 1
+
+
+def test_a_server_with_no_fmp_key_ends_setup_with_no_progress_and_no_ready(
+    parts: Setup,
+) -> None:
+    parts.console_answers(KEY, "", "y")
+    parts.plays([{"refresh": None, "fmpKey": False}])
+    assert run_setup(parts.build()) == 1
+    assert parts.printed[-1] == NO_KEY
+    assert READY not in parts.printed and parts.drawn == [] and parts.slept == 0
+    assert CLAUDE_QUESTION not in parts.asked
+
+
+def test_a_server_here_with_no_fmp_key_says_how_to_stop_it_and_is_waited_for(
+    parts: Setup,
+) -> None:
+    parts.console_answers(KEY, "", "n")
+    parts.plays([{"refresh": None, "fmpKey": False}])
+    assert run_setup(parts.build()) == 1
+    assert parts.printed[-1] == f"{NO_KEY} Press Ctrl-C to stop it."
+    assert parts.waited == 1 and READY not in parts.printed
+
+
+def test_a_state_with_no_word_of_the_key_counts_as_a_key_held(parts: Setup) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([{"refresh": None}])
+    assert run_setup(parts.build()) == 0
+    assert parts.printed[-1] == READY
 
 
 def test_the_newest_full_run_is_read_past_a_run_of_another_kind(parts: Setup) -> None:
@@ -696,7 +804,8 @@ def test_a_server_here_that_never_answers_names_its_log_and_is_waited_for(
     assert run_setup(parts.build()) == 1
     log = machine.settings().data_dir / "server.log"
     assert parts.printed[-1] == (
-        f"The server did not answer on port 8470 within 60 seconds; its log is in {log}."
+        f"The server did not answer on port 8470 within 60 seconds; its log is in {log}. Press "
+        "Ctrl-C to stop it."
     )
     assert parts.waited == 1
 
@@ -720,20 +829,42 @@ def test_a_server_that_stops_answering_for_a_minute_ends_with_1(parts: Setup) ->
     )
 
 
+def test_a_server_here_that_stops_answering_says_how_to_stop_it_and_is_waited_for(
+    parts: Setup, machine: Machine
+) -> None:
+    parts.console_answers(KEY, "", "n", "n")
+    parts.plays([full_at(5, 5), None])
+    assert run_setup(parts.build()) == 1
+    log = machine.settings().data_dir / "server.log"
+    assert parts.printed[-1] == (
+        f"The server stopped answering on port 8470 for a minute; its log is in {log}. Press "
+        "Ctrl-C to stop it."
+    )
+    assert parts.waited == 1
+
+
 # -------------------------------------------------------------------------------------- Ctrl-C
 
 
-def test_ctrl_c_while_following_leaves_a_registered_server_running(parts: Setup) -> None:
+@pytest.mark.parametrize("platform", ["linux", "wsl", "windows"])
+def test_ctrl_c_while_following_leaves_a_registered_server_running(
+    parts: Setup, machine: Machine, platform: str
+) -> None:
+    if platform == "wsl":
+        machine.wsl()
+    elif platform == "windows":
+        machine.windows()
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(1, 9), KeyboardInterrupt()])
     assert run_setup(parts.build()) == 130
-    assert parts.printed[-1] == f"Setup stopped; Fairband's server goes on running at {ADDRESS}."
+    assert parts.printed[-1] == GOES_ON[platform]
 
 
 def test_ctrl_c_while_following_stops_the_server_in_this_terminal(parts: Setup) -> None:
     parts.console_answers(KEY, "", "n", "n")
-    parts.plays([KeyboardInterrupt()])
+    parts.plays([full_at(0, 10), KeyboardInterrupt()])
     assert run_setup(parts.build()) == 130
+    assert parts.drawn == ["fetching 0 of 10"]
     assert parts.printed[-1] == "Setup stopped, and so does the server it started in this terminal."
     assert parts.waited == 1
 
@@ -741,7 +872,7 @@ def test_ctrl_c_while_following_stops_the_server_in_this_terminal(parts: Setup) 
 def test_ctrl_c_at_the_question_of_claude_code_ends_with_130(parts: Setup) -> None:
     parts.console_answers(KEY, "", "y", KeyboardInterrupt())
     assert run_setup(parts.build()) == 130
-    assert parts.printed[-1] == f"Setup stopped; Fairband's server goes on running at {ADDRESS}."
+    assert parts.printed[-1] == GOES_ON["linux"]
 
 
 def test_ctrl_c_at_the_key_stops_setup_and_changes_nothing(parts: Setup, machine: Machine) -> None:
@@ -767,9 +898,10 @@ def test_the_server_here_is_waited_for_and_its_code_answered(
     parts.child_exits_with(1)
     assert run_setup(parts.build()) == 1
     log = machine.settings().data_dir / "server.log"
-    assert parts.printed[-2:] == [
+    assert parts.printed[-3:] == [
         "Fairband runs in this terminal until Ctrl-C.",
         f"Fairband's server ended with code 1; its log is in {log}.",
+        AGAIN,
     ]
 
 
@@ -777,7 +909,7 @@ def test_a_server_here_stopped_by_ctrl_c_says_fairband_stopped(parts: Setup) -> 
     parts.console_answers(KEY, "", "n", "n")
     parts.child_exits_with(130)
     assert run_setup(parts.build()) == 130
-    assert parts.printed[-1] == "Fairband stopped."
+    assert parts.printed[-2:] == ["Fairband stopped.", AGAIN]
 
 
 # ---------------------------------------------------------------------------------- Claude Code

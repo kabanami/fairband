@@ -12,16 +12,20 @@ the one command of a new user's install, which puts the install's pieces togethe
    for the key with the input hidden and for the plan, and asks FMP for one company's profile
    with that key: a key FMP refuses is asked again, three times at most; a key that could not be
    checked is taken. The key is written to the keys file alone: no sentence, question, command,
-   log line or error carries it. A keys file that cannot be read or written ends setup with 1,
-   before anything else is changed.
+   log line or error carries it, and the environment's key is never copied there by itself. A
+   keys file that cannot be read or written ends setup with 1, before anything else is changed.
 2. **The start at login**, on a yes, where the system has one. One it cannot set is said, and the
-   server starts in this terminal.
-3. **The server.** Where the start at login ran a server before setup began, it is started again,
-   so that it reads the keys file as it is now. A registration made in this run has started its
+   server starts in this terminal. Where the key comes from the environment it is not offered: a
+   server started at login does not see the variable, and the server starts in this terminal.
+3. **The server.** Where the start at login ran a server before setup began, it is started again
+   only where the keys file was written in this run, so that it reads the new key; else it keeps
+   running, and no refresh under way is cut. A registration made in this run has started its
    server itself. Else the server starts as this terminal's child, its output in ``server.log``
    in the data folder, so that the terminal shows setup's lines alone. Setup then waits up to 60
    seconds for the port to answer, the port and not the registration, since a unit reads as
-   active before its server has checked its port, and opens the page.
+   active before its server has checked its port. It reads the refresh's state once: a server
+   that holds no FMP key (``fmpKey`` false; an answer without the word counts as a key held)
+   downloads nothing, which is said, and setup ends with 1. Then it opens the page.
 4. **Claude Code**, before the download's long wait, which a user with the start at login may
    leave by closing the terminal. Where the clone's folder is known, the two commands that
    register Fairband's tools and link the research playbook carry its path; they run on a yes
@@ -34,12 +38,20 @@ the one command of a new user's install, which puts the install's pieces togethe
    it ended. One that ended ``done``, or none that came in 90 seconds (the store holds its data
    already), and Fairband is ready; one that did not end ``done`` is said, and setup ends with 1
    where the server runs apart. A state that cannot be read keeps the last line and is read
-   again; a server that answers nothing for a minute ends setup with 1.
-6. Where the server is this terminal's child, setup waits for it and answers its code.
+   again; a server that answers nothing for a minute ends setup with 1. Where the start at login
+   runs the server, the first full run seen says what becomes of the download on this platform:
+   on Windows it goes on with the terminal closed; on Linux while the user stays logged in, as
+   systemd stops a user's services at the last logout where no linger keeps them; on WSL while
+   one of its terminals stays open, as WSL stops the distribution once its last terminal closes
+   until its next full start reads ``.wslconfig``.
+6. Where the server is this terminal's child, setup waits for it and answers its code, and says
+   how to start it again.
 
 Ctrl-C or the end of the input at any question ends setup with 130. Once the server is started
-the sentence says what becomes of it: one started at login goes on running, and the child stops
-with the terminal's Ctrl-C, which reaches it too; setup waits for it to end.
+the sentence says what becomes of it: one started at login goes on running, on Linux while the
+user stays logged in and on WSL while one of its terminals stays open, and the child stops with
+the terminal's Ctrl-C, which reaches it too; setup waits for it to end. Wherever setup waits for
+the child after a failure, the sentence says that Ctrl-C stops it.
 
 ``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
 left behind is taken away too. It asks nothing and touches no key.
@@ -73,6 +85,8 @@ LOG = "server.log"
 
 # What FMP said of a key: it answered with it, refused it, or could not be reached.
 type KeyCheck = Literal["answered", "refused", "unreached"]
+# What the key's step did: wrote the keys file, kept it, or left the key to the environment.
+type _KeyStep = Literal["written", "kept", "environment"]
 
 # The words of each stage of a run, as the page's run bar says them (controls.js, STAGE_WORDS).
 STAGE_WORDS = {
@@ -109,16 +123,20 @@ _BUSY_ON_WINDOWS = (
     f"A server already answers on port {DEFAULT_PORT}. Stop it (in Task Manager, end the process "
     "pythonw.exe), then run fairband setup again."
 )
-_KEY_IN_ENVIRONMENT = (
-    f"{FMP_KEY_ENV} holds your FMP key, so setup asks for none; a server that starts at login "
-    "reads the keys file, not this variable."
+_KEY_IN_ENVIRONMENT = f"{FMP_KEY_ENV} holds your FMP key, so setup asks for none."
+_NO_LOGIN_FOR_ENVIRONMENT = (
+    "A server that starts at login cannot read that variable: to start Fairband at login, unset "
+    "it and run fairband setup again, which saves the key in the keys file."
 )
 _KEY_QUESTION = "FMP API key (the input is hidden): "
 _PLAN_QUESTION = "Your FMP plan, ultimate or premium [ultimate]: "
 _DEFAULT_PLAN = "ultimate"
 _REFUSED = "FMP refused this key."
 _UNREACHED = "FMP could not be reached, so the key was not checked."
-_THREE_REFUSED = "FMP refused three keys, so setup stops here; nothing was changed."
+_THREE_REFUSED = (
+    "FMP refused three keys, so setup stops here; nothing was changed. Check the key and your plan "
+    "at financialmodelingprep.com, then run fairband setup again."
+)
 _MEND = "Mend the keys file or move it away, then run fairband setup again."
 _NO_LOGIN = "Fairband cannot start at login on this system."
 _LOGIN_QUESTION = "Start Fairband when you log in? [Y/n]: "
@@ -127,17 +145,39 @@ _STILL_AT_LOGIN = (
     "away."
 )
 _RESTARTED = "Fairband's server was started again, so it reads the keys file as it is now."
+_KEEPS_RUNNING = "Fairband's server keeps running, as the keys file is unchanged."
 _BY_HAND = f"Start the server by hand with `uv run fairband serve`, then open {ADDRESS}."
 _HERE = "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband."
 _OPEN = f"Open {ADDRESS} in your browser."
-_DOWNLOAD = "The download from FMP has started; it goes on if you close this terminal."
+_NO_KEY = (
+    "The server holds no FMP key, so it downloads nothing. Run fairband setup again and give the "
+    "key."
+)
+# What becomes of the download where the start at login runs the server, by platform: WSL stops
+# the distribution once its last terminal closes, until its next full start reads .wslconfig, and
+# systemd stops a user's services at the last logout, where no linger keeps them.
+_DOWNLOAD = {
+    "linux": "The download goes on while you stay logged in to this computer.",
+    "wsl": (
+        "Keep one WSL terminal open until the download ends. From the next start of Windows, "
+        "Fairband starts by itself with no terminal open."
+    ),
+    "windows": "The download goes on if you close this terminal.",
+}
+# The same at a Ctrl-C, for the server.
+_STOPPED_GOES_ON = f"Setup stopped; Fairband's server goes on running at {ADDRESS}"
+_GOES_ON_WHILE = {
+    "linux": " while you stay logged in to this computer",
+    "wsl": " while a WSL terminal stays open",
+}
 _READY = f"Fairband is ready at {ADDRESS}"
 _DONE = "done"  # the status of a run that ended well
 _STILL_HERE = "Fairband runs in this terminal until Ctrl-C."
 _STOPPED = "Setup stopped."
-_STOPPED_GOES_ON = f"Setup stopped; Fairband's server goes on running at {ADDRESS}."
 _STOPPED_WITH_CHILD = "Setup stopped, and so does the server it started in this terminal."
 _FAIRBAND_STOPPED = "Fairband stopped."
+_AGAIN = "Start it again with: uv run fairband serve"
+_PRESS_CTRL_C = "Press Ctrl-C to stop it."
 _NOTHING_TO_REMOVE = (
     "Fairband cannot start at login on this system, so there is nothing to take away."
 )
@@ -267,40 +307,54 @@ def run_setup(parts: Parts) -> int:
         console.say(_BUSY_ON_WINDOWS if parts.system.platform == "windows" else _BUSY)
         return 1
     try:
-        if not _the_key(parts):
+        key = _the_key(parts)
+        if key is None:
             return 1
-        registered = _the_start_at_login(parts)
+        registered = _the_start_at_login(parts, offered=key != "environment")
     except (KeyboardInterrupt, EOFError):
         console.say(_STOPPED)
         return 130
     child: Callable[[], int] | None = None
     try:
         if ran_before and login is not None:
-            try:
-                login.restart()
-            except NotAvailable as refused:
-                console.say(str(refused))
-                console.say(_BY_HAND)
-                return 1
-            console.say(_RESTARTED)
+            if key != "written":  # the server holds the key it would read again
+                console.say(_KEEPS_RUNNING)
+            else:
+                try:
+                    login.restart()
+                except NotAvailable as refused:
+                    console.say(str(refused))
+                    console.say(_BY_HAND)
+                    return 1
+                console.say(_RESTARTED)
         elif not registered:
             child = parts.start_here()
             console.say(_HERE)
             console.say(f"The server's log is in {server_log(parts.settings)}.")
         if not _answers(parts):
             console.say(
-                f"The server did not answer on port {DEFAULT_PORT} within {ANSWER_WAIT_S} "
-                f"seconds; {_log_place(parts, child)}."
+                _waiting(
+                    f"The server did not answer on port {DEFAULT_PORT} within {ANSWER_WAIT_S} "
+                    f"seconds; {_log_place(parts, child)}.",
+                    child,
+                )
             )
+            return _after(child, 1)
+        first = parts.current()
+        if isinstance(first, Mapping) and first.get("fmpKey") is False:
+            console.say(_waiting(_NO_KEY, child))
             return _after(child, 1)
         if not parts.open_page(ADDRESS):
             console.say(_OPEN)
         _claude_code(parts)
-        status = _follow(parts, apart=child is None)
+        status = _follow(parts, child is None, first)
         if status is None:
             console.say(
-                f"The server stopped answering on port {DEFAULT_PORT} for a minute; "
-                f"{_log_place(parts, child)}."
+                _waiting(
+                    f"The server stopped answering on port {DEFAULT_PORT} for a minute; "
+                    f"{_log_place(parts, child)}.",
+                    child,
+                )
             )
             return _after(child, 1)
         if status == _DONE:
@@ -314,7 +368,7 @@ def run_setup(parts: Parts) -> int:
                 return 1
     except (KeyboardInterrupt, EOFError):
         if child is None:
-            console.say(_STOPPED_GOES_ON)
+            console.say(f"{_STOPPED_GOES_ON}{_GOES_ON_WHILE.get(parts.system.platform, '')}.")
             return 130
         console.say(_STOPPED_WITH_CHILD)
         child()
@@ -328,6 +382,7 @@ def run_setup(parts: Parts) -> int:
         console.say(_FAIRBAND_STOPPED)
     else:
         console.say(f"Fairband's server ended with code {code}; its log is in {log}.")
+    console.say(_AGAIN)
     return code
 
 
@@ -346,24 +401,24 @@ def run_remove(parts: Parts) -> int:
     return 0
 
 
-def _the_key(parts: Parts) -> bool:
-    """Step 1; false where setup ends with 1."""
+def _the_key(parts: Parts) -> _KeyStep | None:
+    """Step 1: what it did with the key; ``None`` where setup ends with 1."""
     console, settings = parts.console, parts.settings
     path = keys_path(settings)
     if parts.system.environ.get(FMP_KEY_ENV, "").strip():
         console.say(_KEY_IN_ENVIRONMENT)
-        return True
+        return "environment"
     try:
         held = load_keys(settings, env={}).fmp is not None
     except (ValueError, TypeError) as fault:  # each names the file and no value
         console.say(f"{fault}. {_MEND}")
-        return False
+        return None
     except OSError as fault:
         console.say(f"The keys file {path} could not be read ({type(fault).__name__}). {_MEND}")
-        return False
+        return None
     question = f"A keys file is already at {path}. Replace its FMP key? [y/N]: "
     if held and not confirm(console, question):
-        return True
+        return "kept"
     for _ in range(KEY_TRIES):
         key, plan = _ask_key(console), _ask_plan(console)
         check = parts.check_key(key, plan)
@@ -376,14 +431,14 @@ def _the_key(parts: Parts) -> bool:
             written = write_keys_file(settings, key, plan)
         except ValueError as fault:  # names no value
             console.say(f"The keys file {path} was not written: {fault}.")
-            return False
+            return None
         except OSError as fault:
             console.say(f"The keys file {path} could not be written ({type(fault).__name__}).")
-            return False
+            return None
         console.say(f"Your FMP key is saved in {written}.")
-        return True
+        return "written"
     console.say(_THREE_REFUSED)
-    return False
+    return None
 
 
 def _ask_key(console: Console) -> str:
@@ -403,9 +458,16 @@ def _ask_plan(console: Console) -> str:
             return plan.name
 
 
-def _the_start_at_login(parts: Parts) -> bool:
-    """Step 2: whether the start at login was registered now."""
+def _the_start_at_login(parts: Parts, offered: bool) -> bool:
+    """Step 2: whether the start at login was registered now. Not ``offered`` where the key comes
+    from the environment, which a server started at login does not see: that is said, and the
+    rest is as on a no."""
     console, login = parts.console, parts.login
+    if not offered:
+        console.say(_NO_LOGIN_FOR_ENVIRONMENT)
+        if login is not None and login.registered():
+            console.say(_STILL_AT_LOGIN)
+        return False
     if login is None:
         console.say(_NO_LOGIN)
         return False
@@ -432,17 +494,17 @@ def _answers(parts: Parts) -> bool:
     return parts.serving()
 
 
-def _follow(parts: Parts, apart: bool) -> str | None:
-    """Step 5's progress, and how it ended: the status of the newest full run on record once no
-    run is alive after a full one was seen; ``"done"`` where none came in ``NO_RUN_S`` seconds;
-    ``None`` where the server answered nothing for ``SILENT_S`` seconds. ``apart``: the server
-    runs apart from this terminal, so the first full run seen says that it goes on without it."""
+def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str | None:
+    """Step 5's progress from ``answer``, the state read as the server answered, and how it
+    ended: the status of the newest full run on record once no run is alive after a full one was
+    seen; ``"done"`` where none came in ``NO_RUN_S`` seconds; ``None`` where the server answered
+    nothing for ``SILENT_S`` seconds. ``apart``: the server runs apart from this terminal, so the
+    first full run seen says what becomes of the download on this platform."""
     console = parts.console
     seen = False
     elapsed = silent = 0
     printed_at: int | None = None
     while True:
-        answer = parts.current()
         if answer is None:
             silent += READ_EVERY_S
             if silent >= SILENT_S:
@@ -451,8 +513,9 @@ def _follow(parts: Parts, apart: bool) -> str | None:
             silent = 0
             run = answer.get("refresh")
             if isinstance(run, Mapping) and run.get("kind") == "full":
-                if not seen and apart:
-                    console.say(_DOWNLOAD)
+                becomes = _DOWNLOAD.get(parts.system.platform)
+                if not seen and apart and becomes is not None:
+                    console.say(becomes)
                 seen = True
                 line = progress_line(run)
                 if console.draw is not None:
@@ -466,6 +529,7 @@ def _follow(parts: Parts, apart: bool) -> str | None:
             return _DONE
         parts.sleep(READ_EVERY_S)
         elapsed += READ_EVERY_S
+        answer = parts.current()
 
 
 def _ended(answer: Mapping[str, Any]) -> str:
@@ -484,6 +548,12 @@ def _log_place(parts: Parts, child: Callable[[], int] | None) -> str:
     if child is not None or parts.system.platform == "windows":
         return f"its log is in {server_log(parts.settings)}"
     return f"`journalctl --user -u {UNIT}` shows its log"
+
+
+def _waiting(sentence: str, child: Callable[[], int] | None) -> str:
+    """``sentence``, and how to stop the server started in this terminal where setup is about to
+    wait for it."""
+    return sentence if child is None else f"{sentence} {_PRESS_CTRL_C}"
 
 
 def _after(child: Callable[[], int] | None, code: int) -> int:
