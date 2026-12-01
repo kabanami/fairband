@@ -41,11 +41,15 @@ past their drop; and starts the scoped refresh as the scheduler's own (``automat
 scheduler starts no run after its stop, and the confirmed rows stay confirmed for the next check;
 the check is still recorded. It stores nothing but its own two tables: no vendor answer and no
 fact. It opens a connection for each step and closes it after, so none is held across a vendor
-call. A ``VendorError`` ends the reading or the probes; a ``RefreshRunning`` or a ``ValueError``
-from the start leaves the companies confirmed with no refresh, for the next check. Either way the
-steps after it run on what the store holds, the row of the check names the first fault's class
-alone, since its words could carry a key, and ``run`` raises none of these. An answer that is no
-list, or a row that is no object, raises nothing either. A run records one row at its end and
+call. A ``VendorError`` ends the reading of the pages. On a probe, one that is not tied to one
+company ends the probes: it has no status (a timeout, a transport fault) or is a 401, a 403 or a
+429, and would meet every company after it. Any other is the company's own: the company is probed
+and not confirmed, and the probes go on, so one company that keeps failing holds back no other
+and is dropped as any other is. A ``RefreshRunning`` or a ``ValueError`` from the start leaves the
+companies confirmed with no refresh, for the next check. In each case the steps after it run on
+what the store holds, the row of the check names the first fault's class alone, since its words
+could carry a key, and ``run`` raises none of these. An answer that is no list, a row that is no
+object, and a date that is no text raise nothing either. A run records one row at its end and
 answers the id of the refresh it started, or ``None``; it logs one line where it started one, with
 the refresh's id and the number of companies.
 """
@@ -101,6 +105,10 @@ PROBES_A_CHECK = 150
 
 # FMP's ``acceptedDate``: New York's clock.
 _ACCEPTED = "%Y-%m-%d %H:%M:%S"
+# The statuses of a probe's fault that is not tied to one company, which would meet every company
+# after it: a bad or revoked key, a forbidden account, too many requests. A fault with no status
+# (a timeout, a transport fault) is one too.
+_ENDS_PROBES = frozenset({401, 403, 429})
 
 
 def window(last: CheckRow | None, now: datetime) -> tuple[date, date]:
@@ -146,10 +154,11 @@ def confirms(probe: object, stored: Sequence[Mapping[str, Any]]) -> bool:
     store lacks over ``stored``, the rows of that statement it holds: a row whose ``date`` no
     stored row has, or whose ``filingDate`` or ``acceptedDate`` is later than that of the stored
     row of its ``date``, where both are text. An answer that is no list, and a row with no
-    ``date``, confirm nothing."""
+    ``date``, confirm nothing; a stored row whose ``date`` is no text is passed over, as a probe
+    row with none is."""
     if not isinstance(probe, list):
         return False
-    held = {row.get("date"): row for row in stored}
+    held = {row["date"]: row for row in stored if isinstance(row.get("date"), str)}
     for row in probe:
         if not isinstance(row, dict) or not isinstance(row.get("date"), str):
             continue
@@ -215,7 +224,10 @@ class ResultsCheck:
     def run(self, stopped: Callable[[], bool] = lambda: False) -> int | None:
         """Run the check, its steps in the module docstring's order, and record it: the id of
         the scoped refresh it started, or ``None``. It raises no ``VendorError``,
-        ``RefreshRunning`` or ``ValueError``."""
+        ``RefreshRunning`` or ``ValueError``. A ``VendorError`` ends the reading of the pages; on
+        a probe, one with no status or of 401, 403 or 429 ends the probes, and any other makes
+        its company probed and not confirmed and the probes go on. The row's ``error`` names
+        the first fault's class."""
         now = self._clock()
         with closing(self._conn_factory()) as conn:
             settle_refreshes(conn)
@@ -266,29 +278,37 @@ class ResultsCheck:
     def _probe(self, now: datetime, stopped: Callable[[], bool]) -> tuple[int, int, str | None]:
         """Probe the companies of the ``waiting`` rows in their stored order, ``PROBES_A_CHECK``
         at most, a company once, and write each probe at ``now``: the companies probed, those
-        confirmed, and the class of the ``VendorError`` that ended the probes, if one did. A yes
-        from ``stopped``, asked before each company, ends them."""
+        confirmed, and the class of the first ``VendorError``, if one came. A fault not tied to
+        one company (``_ENDS_PROBES``) ends the probes; any other is the company's own, which is
+        probed and not confirmed. A yes from ``stopped``, asked before each company, ends them."""
         with closing(self._conn_factory()) as conn:
             waiting = candidates(conn, "waiting")
         symbols = list(dict.fromkeys(row.symbol for row in waiting))[:PROBES_A_CHECK]
         probed = confirmed = 0
+        fault: str | None = None
         for symbol in symbols:
             if stopped():
                 break
+            new = False
             try:
                 quarter = self._fmp.statement(symbol, "income", "quarter", PROBE_ROWS).json
                 annual = self._fmp.statement(symbol, "income", "annual", PROBE_ROWS).json
             except VendorError as exc:
-                return probed, confirmed, type(exc).__name__
-            with closing(self._conn_factory()) as conn:
-                new = confirms(quarter, stored_rows(conn, symbol, "quarter")) or confirms(
-                    annual, stored_rows(conn, symbol, "annual")
-                )
-                mark_probed(conn, symbol, now, new)
+                fault = fault or type(exc).__name__
+                if exc.status is None or exc.status in _ENDS_PROBES:
+                    break
+                with closing(self._conn_factory()) as conn:  # the company's own fault
+                    mark_probed(conn, symbol, now, False)
+            else:
+                with closing(self._conn_factory()) as conn:
+                    new = confirms(quarter, stored_rows(conn, symbol, "quarter")) or confirms(
+                        annual, stored_rows(conn, symbol, "annual")
+                    )
+                    mark_probed(conn, symbol, now, new)
             probed += 1
             if new:
                 confirmed += 1
-        return probed, confirmed, None
+        return probed, confirmed, fault
 
     def _start(self) -> tuple[int | None, str | None]:
         """Start one scoped refresh of the companies of the ``confirmed`` rows that hold no

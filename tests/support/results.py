@@ -34,7 +34,8 @@ class Filings:
     """The FMP client's ``filings_with_financials`` and ``statement``. ``pages`` are the answers by
     page, an empty list past the last; ``statements`` the answers by symbol and period, an empty
     list where a test gives none. ``fail`` is raised by the method ``fail_on`` names
-    (``"filings"`` or ``"statement"``) at each call. ``asked`` keeps every call in order, as
+    (``"filings"`` or ``"statement"``) at each call, by ``statement`` for the symbol ``fail_for``
+    alone where a test names one. ``asked`` keeps every call in order, as
     ``("filings", start, end, page)`` or ``("statement", symbol, kind, period, limit)``."""
 
     def __init__(self) -> None:
@@ -42,6 +43,7 @@ class Filings:
         self.statements: dict[tuple[str, str], object] = {}
         self.fail: VendorError | None = None
         self.fail_on: str | None = None
+        self.fail_for: str | None = None
         self.asked: list[tuple[object, ...]] = []
 
     def filings_with_financials(self, start: date, end: date, page: int) -> VendorResponse:
@@ -53,7 +55,8 @@ class Filings:
 
     def statement(self, symbol: str, kind: str, period: str, limit: int) -> VendorResponse:
         self.asked.append(("statement", symbol, kind, period, limit))
-        if self.fail is not None and self.fail_on == "statement":
+        failing = self.fail_for is None or self.fail_for == symbol
+        if self.fail is not None and self.fail_on == "statement" and failing:
             raise self.fail
         answer = self.statements.get((symbol, period), [])
         return VendorResponse(200, answer, "", "income-statement", NOW, 1)

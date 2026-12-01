@@ -207,8 +207,8 @@ def test_a_candidate_is_not_dropped_before_its_first_probe(
     check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, clock: Clock
 ) -> None:
     fmp.pages = [[{"symbol": "BOLT", "formType": "8-K", "acceptedDate": "2026-11-27 07:00:00"}]]
-    fmp.fail, fmp.fail_on = VendorError("500", 500, True), "statement"
-    check.run()  # the probe failed: BOLT was not probed
+    fmp.fail, fmp.fail_on = VendorError("timed out", None, True), "statement"
+    check.run()  # the fault ended the probes: BOLT was not probed
     assert [c.symbol for c in candidates(conn, "waiting")] == ["BOLT"]
     fmp.fail = None
     clock.now += timedelta(hours=1)
@@ -240,6 +240,74 @@ def test_a_vendor_fault_ends_its_step_and_is_recorded_by_its_class(
     row = last_check(conn)
     assert row is not None
     assert row.error == "VendorError" and "key" not in (row.error or "")
+
+
+def test_a_company_s_own_fault_leaves_the_probes_to_go_on(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    """A fault tied to one company (a 404 here) makes it probed and not confirmed; the next
+    company is probed and refreshed, and the check names the fault's class."""
+    fmp.pages = [FILED]
+    fmp.fail, fmp.fail_on, fmp.fail_for = VendorError("404", 404, False), "statement", "ACME"
+    fmp.statements[("BOLT", "quarter")] = NEW_QUARTER
+    assert check.run() is not None
+    assert worker.started == [("scoped", ["BOLT"], True)]
+    (acme,) = candidates(conn, "waiting")
+    assert acme.symbol == "ACME" and acme.last_probed_at == NOW
+    row = last_check(conn)
+    assert row is not None
+    assert (row.probed, row.confirmed, row.error) == (2, 1, "VendorError")
+
+
+def test_a_company_that_keeps_failing_holds_back_no_other_and_is_dropped(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, clock: Clock
+) -> None:
+    """ACME's filing, 71 hours old at the first check, sorts first; its probe fails with a 500 at
+    both checks, and BOLT behind it is probed at each. ACME is dropped at 72 hours."""
+    fmp.pages = [
+        [
+            {"symbol": "ACME", "formType": "10-Q", "acceptedDate": "2026-11-28 11:00:00"},
+            {"symbol": "BOLT", "formType": "8-K", "acceptedDate": "2026-12-01 07:30:00"},
+        ]
+    ]
+    fmp.fail, fmp.fail_on, fmp.fail_for = VendorError("500", 500, True), "statement", "ACME"
+    check.run()
+    assert [c.symbol for c in candidates(conn, "waiting")] == ["ACME", "BOLT"]
+    clock.now += timedelta(hours=1)
+    check.run()
+    assert [c.symbol for c in candidates(conn, "dropped")] == ["ACME"]
+    assert [c.symbol for c in candidates(conn, "waiting")] == ["BOLT"]
+    bolt = [call for call in _statements(fmp) if call[1] == "BOLT"]
+    assert len(bolt) == 4  # two calls at each check
+
+
+@pytest.mark.parametrize("status", [429, 401, None])
+def test_a_fault_not_tied_to_a_company_ends_the_probes(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, status: int | None
+) -> None:
+    """A 429, a refused key or a fault with no answer would meet every company: the probes end,
+    and neither the company nor those behind it are marked probed."""
+    fmp.pages = [FILED]
+    fmp.fail, fmp.fail_on, fmp.fail_for = VendorError("fault", status, True), "statement", "ACME"
+    assert check.run() is None
+    assert _probed(fmp) == ["ACME"]
+    waiting = candidates(conn, "waiting")
+    assert [(c.symbol, c.last_probed_at) for c in waiting] == [("ACME", None), ("BOLT", None)]
+    row = last_check(conn)
+    assert row is not None
+    assert (row.probed, row.error) == (0, "VendorError")
+
+
+def test_a_stored_row_with_a_date_of_no_text_raises_nothing(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    """A stored row the refresh's parser passed over, a ``date`` that is a list, is passed over
+    here too: the check confirms ACME on the rows it can read."""
+    store_statement(conn, "ACME", "quarter", [{"date": ["2026-09-30"]}, *STORED])
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    assert check.run() is not None
+    assert worker.started == [("scoped", ["ACME"], True)]
 
 
 def test_a_fault_in_the_filings_leaves_the_probes_to_run(

@@ -3,6 +3,7 @@ FMP for, the filings that make a company a candidate, the probe that confirms on
 candidate not confirmed is dropped. Each is a pure function of its arguments; the time is given."""
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 from support.results import STORED
@@ -79,6 +80,26 @@ def test_a_filing_no_later_than_the_newest_handled_makes_none() -> None:
 )
 def test_a_probe_confirms_on_a_new_period_or_a_later_filing(probe: object, expected: bool) -> None:
     assert confirms(probe, STORED) is expected
+
+
+@pytest.mark.parametrize(
+    ("probe", "stored", "expected"),
+    [
+        # A stored row whose date is no text is passed over, as a probe row with none is.
+        ([{"date": "2026-12-31"}], [{"date": ["2026-09-30"]}, *STORED], True),
+        (STORED, [{"date": ["2026-09-30"]}, *STORED], False),
+        ([{"date": "2026-09-30"}], [{"date": {"y": 2026}}], True),
+        # A filing or accepted date that is no text, in a probe row or a stored one, is not
+        # compared.
+        ([STORED[0] | {"filingDate": ["2026-11-04"], "acceptedDate": 7}], STORED, False),
+        ([STORED[0]], [STORED[0] | {"filingDate": ["2026-10-01"], "acceptedDate": None}], False),
+        ([STORED[0] | {"filingDate": "2026-11-04"}], [STORED[0] | {"filingDate": 20261030}], False),
+    ],
+)
+def test_a_value_that_is_no_text_raises_nothing(
+    probe: object, stored: list[dict[str, Any]], expected: bool
+) -> None:
+    assert confirms(probe, stored) is expected
 
 
 def test_a_company_the_store_holds_nothing_of_is_confirmed_by_any_dated_row() -> None:
