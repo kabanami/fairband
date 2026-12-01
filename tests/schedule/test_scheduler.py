@@ -2,8 +2,9 @@
 in order, the full refresh first, then the day's price record, then the results check; when each
 starts, waits and gives up; and that a tick never raises. The store is a migrated database the
 tests write runs to, the worker a fake that records what it is asked to start, the results check a
-double, the clock one the test moves, the calendar the plain one (``support.live_prices``) and the
-full refresh's clock the fixed zone ``ZONE``, so no test reads the computer's."""
+double, or the real one on the doubles of ``support.results``, the clock one the test moves, the
+calendar the plain one (``support.live_prices``) and the full refresh's clock the fixed zone
+``ZONE``, so no test reads the computer's."""
 
 import logging
 import sqlite3
@@ -15,11 +16,16 @@ from typing import Any
 
 import pytest
 from support.live_prices import Clock, Values, add_run, at
+from support.results import NOW as DECEMBER_1
+from support.results import STORED, Filings, add_universe, store_statement
 
+from fairband.schedule.results import ResultsCheck
 from fairband.schedule.scheduler import THREAD_NAME, TICK_S, Scheduler, price_record_due
 from fairband.schedule.session import Calendar
 from fairband.store.db import connect
 from fairband.store.refreshes import Finished, RefreshRunning
+from fairband.store.results import candidates, last_check
+from fairband.vendors.http import VendorResponse
 
 CLOSE = at("2026-11-25T21:00:00")  # Wednesday's close, 16:00 in New York
 # The full refresh's clock in these tests: the clock of ``support.live_prices`` starts at 18:00 on
@@ -664,3 +670,51 @@ def test_the_check_asks_the_scheduler_s_own_stop_and_none_runs_after_it(
     scheduler.stop()
     assert check.stopped()
     assert scheduler.tick() is None and check.runs == 1
+
+
+def test_the_switch_turned_off_during_a_check_ends_its_probes_and_starts_no_refresh(
+    scheduler_with: Callable[..., Scheduler],
+    worker: Worker,
+    values: Values,
+    clock: Clock,
+    conn: sqlite3.Connection,
+    conn_factory: Callable[[], sqlite3.Connection],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Automatic updates turned off while a check is under way (4.1: the switch off, the scheduler
+    starts nothing): the check asks the switch with the scheduler's stop, so no company is probed
+    after it and no refresh starts. The company it confirmed waits for the next check, and the
+    check is recorded. The check is the real one, on FMP's two calls and a universe of two."""
+    add_universe(conn, ["ACME", "BOLT"])
+    for symbol in ("ACME", "BOLT"):
+        for period in ("quarter", "annual"):
+            store_statement(conn, symbol, period, STORED)
+    fmp = Filings()
+    fmp.pages = [
+        [
+            {"symbol": "ACME", "formType": "10-Q", "acceptedDate": "2026-12-01 07:00:00"},
+            {"symbol": "BOLT", "formType": "10-Q", "acceptedDate": "2026-12-01 07:30:00"},
+        ]
+    ]
+    for symbol in ("ACME", "BOLT"):
+        fmp.statements[(symbol, "quarter")] = [{"date": "2026-12-31", "filingDate": "2026-12-01"}]
+    probe = fmp.statement
+
+    def statement(symbol: str, kind: str, period: str, limit: int) -> VendorResponse:
+        answer = probe(symbol, kind, period, limit)
+        if period == "annual":  # ACME's probe is made: the reader turns the switch off
+            values.automatic = False
+        return answer
+
+    monkeypatch.setattr(fmp, "statement", statement)
+    clock.now = DECEMBER_1  # inside the session: neither the full refresh nor the record is due
+    stub: Any = fmp
+    fake: Any = worker
+    check = ResultsCheck(stub, fake, conn_factory, clock)
+    assert scheduler_with(results=check).tick() is None
+    assert [call[1] for call in fmp.asked if call[0] == "statement"] == ["ACME", "ACME"]
+    assert worker.started == []
+    assert [c.symbol for c in candidates(conn, "confirmed")] == ["ACME"]
+    row = last_check(conn)
+    assert row is not None
+    assert (row.probed, row.confirmed, row.refresh_id, row.error) == (1, 1, None, None)

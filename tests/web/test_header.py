@@ -1457,6 +1457,53 @@ def test_a_first_pull_that_ends_with_no_snapshot_ends_on_the_old_sentence(status
     assert (landed["screenNote"], landed["rows"]) == (NO_SNAPSHOTS, None)
 
 
+def test_a_draw_before_the_rows_land_keeps_the_first_pull_s_sentence() -> None:
+    """The first pull has left and the read of the rows at its end is out: a draw of the Screen in
+    that gap, with no run alive (FairbandPage.redraw, the Screen's draw with no read, as a price
+    answer or a view shown again draws it), keeps the first pull's sentence until the read lands
+    (spec 2026-11-27 automatic refresh, 4.6 point 15)."""
+    trace = _trace(
+        [
+            _alive(1, "full", None, automatic=True),
+            _screen(PLACEHOLDERS),
+            TICK,
+            _idle(_run(1, "full")),
+            {"do": "call", "helper": "redraw", "args": []},
+            _screen(VALUED),
+        ]
+    )
+    drawn, landed = trace[4], trace[5]
+    assert drawn["reads"] == []
+    assert (drawn["screenNote"], drawn["rows"]) == (FIRST_PULL, None)
+    assert landed["screenNote"] is None
+    assert landed["rows"] == [["A", 10.0], ["B", 10.0], ["C", 10.0]]
+
+
+def test_a_price_record_that_follows_the_first_pull_keeps_its_sentence() -> None:
+    """The first pull hands over to the day's price record inside one read of the refresh's
+    state, so no answer between them holds no run: the Screen keeps the first pull's sentence
+    through the price record, whose end is the first the page follows, and the table comes as
+    the read at that end lands (4.6 point 15)."""
+    trace = _trace(
+        [
+            _alive(1, "full", None, automatic=True),
+            _screen(PLACEHOLDERS),
+            TICK,
+            _alive(2, "price", None, automatic=True),
+            TICK,
+            _idle(_run(2, "price"), _run(1, "full")),
+            _screen(VALUED),
+        ]
+    )
+    price, ended, landed = trace[3], trace[5], trace[6]
+    assert price["reads"] == []
+    assert (price["screenNote"], price["rows"]) == (FIRST_PULL, None)
+    assert ended["reads"] == [SCREEN_URL]
+    assert (ended["screenNote"], ended["rows"]) == (FIRST_PULL, None)
+    assert landed["screenNote"] is None
+    assert landed["rows"] == [["A", 10.0], ["B", 10.0], ["C", 10.0]]
+
+
 def test_placeholders_with_no_run_draw_no_table() -> None:
     """A store with no snapshot and no run alive, before the refresh's state answers and after:
     the old sentence and no table."""

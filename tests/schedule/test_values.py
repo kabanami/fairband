@@ -1,7 +1,8 @@
 """The values of ``schedule.json`` (spec 2026-11-27 automatic refresh, 4.5): the switch
 ``automatic``, the seconds between price updates, the days between full refreshes and their time of
-day, their defaults and rules, the one sentence a file a hand broke reads as, and the write that
-lays changes over the file as it is now. Every file lives in a temporary config folder."""
+day, their defaults and rules, the sentence a file a hand broke reads as and the switch such a file
+keeps off, and the write that lays changes over the file as it is now. Every file lives in a
+temporary config folder."""
 
 import os
 from datetime import time
@@ -21,6 +22,7 @@ from fairband.schedule.values import (
 )
 
 BROKE = "schedule.json could not be read: the defaults apply."
+OFF = "schedule.json could not be read: the defaults apply, and automatic updates stay off."
 
 
 def test_the_names_and_their_defaults() -> None:
@@ -188,12 +190,38 @@ def test_a_file_a_hand_broke_gives_the_defaults_and_one_sentence(tmp_path: Path,
         '{"price_seconds": true}',
         '{"automatic": 1}',
         '{"automatic": null}',
-        '{"automatic": false, "price_second": 30}',  # a name the file does not know
+        '{"automatic": true, "price_second": 30}',  # a name the file does not know
         '{"price_seconds": ' + "1" * 5000 + "}",  # more digits than Python converts
         "[" * 100_000,  # nesting deeper than the decoder goes
     ],
 )
 def test_any_unusable_value_gives_every_default_and_the_sentence(tmp_path: Path, text: str) -> None:
+    (tmp_path / FILE_NAME).write_text(text, encoding="utf-8")
+    assert read_schedule_file(tmp_path) == ScheduleFile(DEFAULTS, BROKE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"automatic": false, "price_seconds": 30, "full_time": "2:00"}',
+        '{"automatic": false, "price_second": 30}',  # a name the file does not know
+    ],
+)
+def test_a_file_that_turns_the_switch_off_keeps_it_off_where_it_is_unusable(
+    tmp_path: Path, text: str
+) -> None:
+    """A file the server cannot use whose ``automatic`` is ``false``: the switch alone survives,
+    off, since the defaults would start a full refresh of every company, and its own sentence
+    says so."""
+    (tmp_path / FILE_NAME).write_text(text, encoding="utf-8")
+    assert read_schedule_file(tmp_path) == ScheduleFile(DEFAULTS | {"automatic": False}, OFF)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['{"automatic": "false", "price_seconds": 30}', '{"automatic": 0, "price_seconds": 30}'],
+)
+def test_a_switch_that_is_not_exactly_false_takes_every_default(tmp_path: Path, text: str) -> None:
     (tmp_path / FILE_NAME).write_text(text, encoding="utf-8")
     assert read_schedule_file(tmp_path) == ScheduleFile(DEFAULTS, BROKE)
 
@@ -209,9 +237,20 @@ def test_a_folder_in_the_files_place_gives_the_defaults_and_the_sentence(tmp_pat
 
 
 def test_a_write_over_a_broken_file_starts_from_the_defaults(tmp_path: Path) -> None:
-    (tmp_path / FILE_NAME).write_text('{"automatic": false, "price_seconds": 4}', encoding="utf-8")
+    (tmp_path / FILE_NAME).write_text('{"automatic": true, "price_seconds": 4}', encoding="utf-8")
     written = write_schedule_file(tmp_path, {"price_seconds": 30})
     assert written == ScheduleFile(DEFAULTS | {"price_seconds": 30}, None)
+    assert read_schedule_file(tmp_path) == written
+
+
+def test_a_write_over_a_broken_file_that_turned_the_switch_off_keeps_it_off(
+    tmp_path: Path,
+) -> None:
+    """The write lays its changes over what the read answers, so a save in the Settings block
+    after such a file writes the switch off."""
+    (tmp_path / FILE_NAME).write_text('{"automatic": false, "price_seconds": 4}', encoding="utf-8")
+    written = write_schedule_file(tmp_path, {"price_seconds": 30})
+    assert written == ScheduleFile(DEFAULTS | {"automatic": False, "price_seconds": 30}, None)
     assert read_schedule_file(tmp_path) == written
 
 

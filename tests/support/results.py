@@ -15,7 +15,7 @@ from fairband.refresh.fetch import STATEMENT_QUARTERS, STATEMENT_YEARS
 from fairband.store import inbox
 from fairband.store.companies import insert_companies
 from fairband.store.ledger import OWNER
-from fairband.store.refreshes import create_refresh, finish_refresh
+from fairband.store.refreshes import Finished, create_refresh, finish_refresh
 from fairband.store.vendor import record_response
 from fairband.vendors.fmp import Period
 from fairband.vendors.http import VendorError, VendorResponse
@@ -89,12 +89,15 @@ class Worker:
         return object() if self.alive else None
 
 
-def add_universe(conn: sqlite3.Connection, symbols: Sequence[str]) -> None:
-    """``symbols`` as the latest universe, written by a full refresh that ended ``done``."""
+def add_universe(
+    conn: sqlite3.Connection, symbols: Sequence[str], status: Finished = "done"
+) -> None:
+    """``symbols`` as the latest universe, written by a full refresh that ended ``status``, at
+    ``NOW``."""
     refresh_id = create_refresh(conn, "full", None, POLICY, METHOD, NOW, EMPTY_SETTINGS_HASH)
     cap = Decimal(5_000_000_000)
     insert_companies(conn, [universe_row(symbol, refresh_id, symbol, cap) for symbol in symbols])
-    finish_refresh(conn, refresh_id, "done", NOW)
+    finish_refresh(conn, refresh_id, status, NOW)
 
 
 def store_statement(conn: sqlite3.Connection, symbol: str, period: Period, rows: object) -> None:

@@ -13,7 +13,9 @@ starts a tick:
 
 1. **The full refresh** (``schedule.full``), read on the full refresh's clock, ``zone``, the
    computer's own where none is given: it is due (``full_refresh_due``, with ``full_days`` and
-   ``full_time`` of the schedule file); the newest ``full`` run does not hold it back
+   ``full_time`` of the schedule file: none that ended ``done`` is on record, or the clock has
+   reached ``full_time`` on the date of the last one's end plus ``full_days``, and it stays due
+   until one ends ``done``); the newest ``full`` run does not hold it back
    (``full_held_back``: it ended ``failed`` less than 60 minutes ago, or ``cancelled`` with no
    ``full_time`` since); and the scheduler made fewer than three tries since the last
    ``full_time`` (``last_time``). Then it starts a ``full`` run as its own (``automatic``). It
@@ -27,11 +29,14 @@ starts a tick:
    this close and ended ``cancelled``; and the scheduler makes three tries for one close. Then it
    starts a ``price`` run as its own.
 3. **The results check** (``schedule.results``), where the scheduler holds one: it is due
-   (``ResultsCheck.due``: none is on record, or 60 minutes passed since the last one ended). Then
-   it runs it, handing it the scheduler's own stop, and the check starts a ``scoped`` refresh as
-   the scheduler's own where it confirms a company. A check that raised is not run again for 60
-   minutes after its fault (``CHECK_EVERY``), held in memory, so a restart runs it again and a
-   fault at its last step repeats none of its calls at each tick.
+   (``ResultsCheck.due``: a ``full`` run that ended ``done`` is on record, and either no check is
+   or 60 minutes passed since the last one ended). Then it runs it, handing it a stop that
+   answers yes as the scheduler stops and once the switch is off, which the check asks before
+   each page, each probe and its start, so a check under way when the switch goes off calls FMP
+   no more and starts no refresh; the check starts a ``scoped`` refresh as the scheduler's own
+   where it confirms a company. A check that raised is not run again for 60 minutes after its fault
+   (``CHECK_EVERY``), held in memory, so a restart runs it again and a fault at its last step
+   repeats none of its calls at each tick.
 
 **The tries** of the full refresh and of the price record are counted in memory, the full
 refresh's for one last ``full_time`` at a time and the price record's for one close at a time, so
@@ -260,17 +265,22 @@ class Scheduler:
         return results.due(now)
 
     def _run_check(self, results: ResultsCheck) -> str | None:
-        """Run the results check with the scheduler's own stop: ``"scoped"`` where it started a
-        refresh, else ``None``. What it raises holds it back ``CHECK_EVERY`` from the fault, and
-        goes on to the tick, which logs it."""
+        """Run the results check with the scheduler's own stop, which also answers yes once the
+        switch is off: ``"scoped"`` where it started a refresh, else ``None``. What it raises holds
+        it back ``CHECK_EVERY`` from the fault, and goes on to the tick, which logs it."""
         if self._stopping.is_set():
             return None
         try:
-            refresh_id = results.run(self._stopping.is_set)
+            refresh_id = results.run(self._check_stopped)
         except Exception:
             self._check_raised_at = self._clock()
             raise
         return None if refresh_id is None else "scoped"
+
+    def _check_stopped(self) -> bool:
+        """The stop the results check asks before each page, each probe and its start: the
+        scheduler is stopping, or the switch ``automatic`` of the schedule file is off now."""
+        return self._stopping.is_set() or not self._values().values["automatic"]
 
 
 def _holds_back(newest: RefreshRow | None, close: datetime, now: datetime) -> bool:

@@ -3,19 +3,24 @@ companies of the universe with new results, found in FMP's list of filings and c
 of their statements. ``ResultsCheck`` runs it; the check's rules, which call nothing and read no
 clock, are the functions beside it.
 
-The check is due when none is on record or ``CHECK_EVERY`` (60 minutes) passed since the last one
-ended (``ResultsCheck.due``). It asks FMP's ``sec-filings-financials`` for New York's dates from
-the day before the day the last check ended, at most ``DAYS_BACK`` (7) days back, to today
-(``window``): FMP lists a filing up to an hour after the SEC accepts it, under the day of
-acceptance, so the day before holds one accepted late in the evening and listed after midnight,
-and those a check after midnight missed when its call failed. It asks in pages of ``PAGE_ROWS``
-(1,000) rows from page 0 until a page holds fewer or is no list, ``MAX_PAGES`` (40) at most. Each
-row names a symbol in FMP's form (``BRK-B``, which the store holds as ``BRK.B``), a form and
-``acceptedDate``, the time the SEC accepted the filing on New York's clock, ``YYYY-MM-DD
-HH:MM:SS``, whose text order is its time order. A company of the latest universe whose newest
-filing was accepted later than the newest one already handled for it is a candidate, with that
-filing (``new_candidates``), so a filing asked again makes no candidate again; a row with no
-symbol, no form or no such time is passed over.
+The check is due once a ``full`` run that ended ``done`` is on record, and then when no check is
+or ``CHECK_EVERY`` (60 minutes) passed since the last one ended (``ResultsCheck.due``): before
+that the store holds no statement and no deciles, so after a first pull cancelled or failed past
+its universe every company with a filing would be confirmed and refreshed to a refusal. A first
+check asks FMP's ``sec-filings-financials`` for New York's dates from ``DAYS_BACK`` (7) days back
+to today; a later one from the day before the day the last check ended, 7 days back at most
+(``window``). FMP lists a filing up to an hour after the SEC accepts it. As measured, a query whose
+last day was 6 November held rows accepted until 21:31 on that day, and one day's rows all carried
+that day as their ``filingDate``; whether ``from`` and ``to`` are read against the acceptance or
+the filing date was not separated. So the day before holds a filing accepted late in the evening
+and listed after midnight, and those a check after midnight missed when its call failed. It asks
+in pages of ``PAGE_ROWS`` (1,000) rows from page 0 until a page holds fewer or is no list,
+``MAX_PAGES`` (40) at most. Each row names a symbol in FMP's form (``BRK-B``, which the store
+holds as ``BRK.B``), a form and ``acceptedDate``, the time the SEC accepted the filing on New
+York's clock, ``YYYY-MM-DD HH:MM:SS``, whose text order is its time order. A company of the latest
+universe whose newest filing was accepted later than the newest one already handled for it is a
+candidate, with that filing (``new_candidates``), so a filing asked again makes no candidate
+again; a row with no symbol, no form or no such time is passed over.
 
 A filing is not yet a statement: FMP builds the statements from it within a day and writes the
 period again when the 10-Q follows. So the check probes a candidate with the newest
@@ -34,14 +39,17 @@ such a company stays confirmed and out of the refresh until its item is done, de
 The checks and the candidates are stored (``fairband.store.results``), so a restart loses none.
 
 **A run** (``ResultsCheck.run``), in order: it settles the confirmed rows by how their refresh
-ended, so a failed one sends its companies again; reads the pages; adds the candidates; probes, a
-company once, asking ``stopped`` before each and ending the probes on a yes; drops the probed rows
-past their drop; and starts the scoped refresh as the scheduler's own (``automatic``). It asks
-``stopped`` once more before the start: once it has answered yes, no refresh starts, as the
-scheduler starts no run after its stop, and the confirmed rows stay confirmed for the next check;
-the check is still recorded. It stores nothing but its own two tables: no vendor answer and no
-fact. It opens a connection for each step and closes it after, so none is held across a vendor
-call. A ``VendorError`` ends the reading of the pages. On a probe, one that is not tied to one
+ended, so a failed one sends its companies again; reads the pages, asking ``stopped`` before each
+and ending the reading on a yes; adds the candidates of the rows read; probes, a company once,
+asking ``stopped`` before each and ending the probes on a yes; drops the probed rows past their
+drop; and starts the scoped refresh as the scheduler's own (``automatic``). It asks ``stopped``
+once more before the start: once it has answered yes, no refresh starts, as the scheduler starts
+no run after its stop or with the switch off, and the confirmed rows stay confirmed for the next
+check; the check is still recorded. The scheduler's ``stopped`` answers yes as the server stops,
+which closes the client under the check, and once the switch ``automatic`` is off
+(``Scheduler``). It stores nothing but its own two tables: no vendor answer and no fact. It opens
+a connection for each step and closes it after, so none is held across a vendor call. A
+``VendorError`` ends the reading of the pages. On a probe, one that is not tied to one
 company ends the probes: it has no status (a timeout, a transport fault) or is a 401, a 403 or a
 429, and would meet every company after it. Any other is the company's own: the company is probed
 and not confirmed, and the probes go on, so one company that keeps failing holds back no other
@@ -67,7 +75,7 @@ from fairband.refresh.worker import RefreshWorker
 from fairband.schedule.session import NEW_YORK
 from fairband.store.companies import latest_companies
 from fairband.store.inbox import work_items
-from fairband.store.refreshes import RefreshRunning
+from fairband.store.refreshes import RefreshRunning, latest_full_refresh
 from fairband.store.results import (
     Candidate,
     CheckRow,
@@ -215,9 +223,11 @@ class ResultsCheck:
         self._clock = clock
 
     def due(self, now: datetime) -> bool:
-        """Whether a check is due at ``now``: none is on record, or ``now`` is ``CHECK_EVERY`` or
-        more after the last one's end."""
+        """Whether a check is due at ``now``: a ``full`` run that ended ``done`` is on record, and
+        either no check is or ``now`` is ``CHECK_EVERY`` or more after the last one's end."""
         with closing(self._conn_factory()) as conn:
+            if latest_full_refresh(conn) is None:
+                return False
             last = last_check(conn)
         return last is None or now - last.finished_at >= CHECK_EVERY
 
@@ -233,7 +243,7 @@ class ResultsCheck:
             settle_refreshes(conn)
             last = last_check(conn)
         asked_from, asked_to = window(last, now)
-        rows, error = self._filings(asked_from, asked_to)
+        rows, error = self._filings(asked_from, asked_to, stopped)
         with closing(self._conn_factory()) as conn:
             universe = [company.symbol for company in latest_companies(conn)]
             add_candidates(conn, new_candidates(rows, universe, newest_accepted(conn)), now)
@@ -258,12 +268,17 @@ class ResultsCheck:
             record_check(conn, check)
         return refresh_id
 
-    def _filings(self, start: date, end: date) -> tuple[list[object], str | None]:
+    def _filings(
+        self, start: date, end: date, stopped: Callable[[], bool]
+    ) -> tuple[list[object], str | None]:
         """FMP's rows of the filings from ``start`` to ``end``, read from page 0 until a page
         holds fewer than ``PAGE_ROWS``, ``MAX_PAGES`` at most; an answer that is no list ends the
-        reading. A ``VendorError`` ends it too: the rows read before it, and its class."""
+        reading, and so does a yes from ``stopped``, asked before each page. A ``VendorError``
+        ends it too: the rows read before it, and its class."""
         rows: list[object] = []
         for page in range(MAX_PAGES):
+            if stopped():
+                break
             try:
                 answer = self._fmp.filings_with_financials(start, end, page).json
             except VendorError as exc:

@@ -20,10 +20,11 @@ from fairband.policy import Policy
 from fairband.refresh import fetch as fetch_module
 from fairband.refresh.fetch import FetchOutcome, fetch_company
 from fairband.refresh.passthrough import Passthrough
+from fairband.schedule.results import stored_rows
 from fairband.store.facts import facts_for
 from fairband.store.observations import observations_for
 from fairband.store.vendor import record_response, response_payload
-from fairband.vendors.fmp import Fmp
+from fairband.vendors.fmp import Fmp, Period
 from fairband.vendors.normalize_fmp import price_closes
 
 # The company page's fourteen, fetched after the fifteen calls the engine reads: the ten of spec
@@ -186,6 +187,19 @@ def test_fetches_all_endpoints_and_stores(
     ]
     [adr] = [o for o in observations_for(conn, "ACME", "profile") if o.field == "is_adr"]
     assert adr.value == Decimal(0)
+
+
+@pytest.mark.parametrize("period", ["annual", "quarter"])
+def test_the_results_check_finds_the_income_statement_the_fetch_stored(
+    conn: sqlite3.Connection, clients: Clients, clock: Clock, policy: Policy, period: Period
+) -> None:
+    """The results check compares its probe with the income statement a refresh stored, which it
+    finds by the fetch's endpoint and params (spec 2026-11-27 automatic refresh, 4.4): a key that
+    drifted from the fetch's would find none, and every probe would confirm its company."""
+    fetch(conn, clients, policy, clock)
+    fixture = FIXTURES / "fmp" / f"income-statement.{period}.ACME.json"
+    rows = json.loads(fixture.read_text(encoding="utf-8"))
+    assert rows and stored_rows(conn, "ACME", period) == rows
 
 
 def test_reuses_within_24h(

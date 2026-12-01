@@ -187,7 +187,9 @@ steps, a needle and a dial, and set them aside for the number: "keeping things s
   step does not repeat every vendor call each minute; a restart runs it again.
 - Without an FMP key the scheduler starts nothing, as the worker refuses every kind but a revalue.
 - The switch **Automatic updates** (4.5) off: the scheduler starts nothing and no live price is
-  read.
+  read. A tick reads the switch as it begins; a results check under way asks it again before each
+  page of the list, each probe and its start, as it asks the server's stop (4.4), so a switch
+  turned off during a check ends its calls and starts no refresh.
 - The scheduler takes its clock and its wait as arguments, as the app takes `clock`, so a test
   runs it on a clock of its own.
 
@@ -303,17 +305,23 @@ newest quote, computed and not stored, and every other figure as the record hold
 
 ### 4.4 New results
 
-**The check.** Due when none is on record or 60 minutes passed since the last one ended. It asks
-`sec-filings-financials` (served on Premium and on Ultimate) for New York's dates from the day
-before the day the last check ended, at most 7 days back, to New York's today. FMP lists a filing
-up to an hour after the SEC accepts it, and the list is asked by the day of acceptance: from the
-day of the last check, a filing accepted late in the evening and listed after midnight would be
-missed, and so would a filing a first check after midnight missed when its call failed. It reads
-pages of 1,000 rows from page 0 until a page holds fewer, 40 pages at most. Each row names a
-symbol in FMP's form (`BRK-B` for the store's `BRK.B`), a form and the time the SEC accepted it,
-on New York's clock. A row for a company of the latest universe, accepted later than the newest
-filing already on record for that company, whatever its outcome, makes the company a
-**candidate**; a row with no symbol, no form or no such time is passed over.
+**The check.** Due once a `full` run that ended `done` is on record, and then when no check is on
+record or 60 minutes passed since the last one ended. Before that the store holds no statement and
+no deciles: after a first pull cancelled or failed past its universe, a check would confirm every
+company with a filing and refresh each one to the refusal "no universe deciles yet". The first
+check asks `sec-filings-financials` (served on Premium and on Ultimate) for New York's dates from
+7 days back to New York's today; a later one from the day before the day the last check ended, at
+most 7 days back. FMP lists a filing up to an hour after the SEC accepts it. As measured, a query
+whose last day was 6 November held rows accepted until 21:31 on that day, and one day's rows all
+carried that day as their `filingDate`; whether `from` and `to` are read against the acceptance
+or the filing date was not separated. So from the day of the last check, a filing accepted late
+in the evening and listed after midnight would be missed, and so would a filing a first check
+after midnight missed when its call failed. It reads pages of 1,000 rows from page 0 until a page
+holds fewer, 40 pages at most. Each row names a symbol in FMP's form (`BRK-B` for the store's
+`BRK.B`), a form and the time the SEC accepted it, on New York's clock. A row for a company of the
+latest universe, accepted later than the newest filing already on record for that company,
+whatever its outcome, makes the company a **candidate**; a row with no symbol, no form or no such
+time is passed over.
 
 **The probe.** A filing is not yet a statement: FMP builds the statements from it "within 24 hours
 of an earnings report" and writes the period again when the 10-Q follows. So each check probes
@@ -345,9 +353,11 @@ stored deciles. Nothing on the page fades under it, and the changed figures are 
 land, as after any scoped run; the status line names it as it names any scoped run, since the
 record holds no mark of who started a run (4.6 point 1). A refresh that ends `done` makes its
 companies `refreshed`; one that ends otherwise leaves them confirmed, and the next check sends
-them again. A check under way as the server stops asks the stop before each probe and once more
-before the start: it then starts no refresh, its confirmed companies wait for the next check, and
-its drop and its record still run.
+them again. A check under way as the server stops, which closes the client under it, or as the
+switch goes off (4.1), asks that before each page of the list, each probe and once more before the
+start: it then reads and probes no more and starts no refresh; the pages read before it give
+their candidates, its confirmed companies wait for the next check, and its drop and its record
+still run.
 
 **A company under research waits.** A refresh with new data makes an agent's report on the older
 data fail at its submit: "the review was made before the latest refresh: make it again"
@@ -372,12 +382,13 @@ full refresh brings those (4.5).
 
 ### 4.5 The full refresh on a schedule, and the settings
 
-**The rule.** A full refresh is due when no full refresh that ended `done` is on record, or when
-the computer's local date is at least the date of the last one's end plus **N days** and its
-local time is at or past **T**. Days are counted by the calendar, so a run that ends at 02:25 is
-due again at 02:00 seven dates later, not a day after that. A server that was off or asleep at T
-runs it at its next tick (the founder agreed to that rule, 2026-11-27): a laptop that sleeps each
-night would otherwise never run it. The newest `full` run, whoever started it, holds it back where
+**The rule.** A full refresh is due when no full refresh that ended `done` is on record, or once
+the computer's local clock has reached the time of day **T** on the date of the last one's end
+plus **N days**; from that moment it stays due until one ends `done`. Days are counted by the
+calendar, so a run that ends at 02:25 is due again at 02:00 seven dates later, not a day after
+that. A server that was off or asleep at T runs it at its next tick, whatever the time of day
+then (the founder agreed to that rule, 2026-11-27): a laptop that sleeps each night would
+otherwise never run it. The newest `full` run, whoever started it, holds it back where
 it ended `failed` less than 60 minutes ago, or ended `cancelled` and no T came since its end;
 one that ended `interrupted` holds nothing back (4.1).
 
@@ -414,7 +425,14 @@ the agent launch values are, in a file of the configuration folder,
 `~/.config/fairband/schedule.json`, read where they are used so a change takes effect at once,
 with `GET` and `PUT /api/schedule` for the page. They enter no settings hash. *My call.* Their
 names in the file are `automatic`, `price_seconds`, `full_days` and `full_time`; a file written
-before the last two were added reads with their defaults.
+before the last two were added reads with their defaults. A file the server cannot use (no JSON
+object, a name it does not know, a value that breaks a rule) reads as every default, and the
+block says "schedule.json could not be read: the defaults apply." The switch alone survives such
+a file: where it is a JSON object whose `automatic` is exactly `false`, every other value takes
+its default, the switch stays off and the block says "schedule.json could not be read: the
+defaults apply, and automatic updates stay off.", since the defaults would turn automatic updates
+on and start a due full refresh of every company. A save in the block lays its change over what
+that read answers, so it keeps the switch off.
 
 **Growth of the store.** A full refresh stores about 0.9 GB. One a week is less than the present
 habit: nine full refreshes ran in the 17 days to 18 Nov 2026.
@@ -558,7 +576,11 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     that leaves, whatever its end, is followed by a read of the rows, and that read draws the
     table, or the old sentence where it brings no snapshot. So the first pull's sentence stays
     until the read at the run's end lands, and no second of "Run a refresh" at the end of the
-    download reads as a failure. No new part, no lock. *My call.*
+    download reads as a failure. Once drawn, the first pull's sentence stays, whatever run is
+    alive, until a read of the rows lands or fails, so neither another draw before the read nor
+    a price record that follows the download inside one read of the refresh's state, whose end
+    is then the first the page follows, brings back "Run a refresh". No new part, no lock. *My
+    call.*
 16. **The Settings block** of 4.5. A tick of the switch is saved at once, and a field's value as the
     reader leaves the field or presses Enter; each row shows the result of its newest save alone.
     The time of day is a text field with the number fields' style, so its right edge lines up
@@ -666,9 +688,10 @@ live one.
    FMP's quote runs behind the market's clock, how often it changes, and the page's pause at an
    update in the founder's own browser.
 2. **Data:** a company with a filing that day is refreshed by the hourly check with no press, and
-   one with no new statement is not; on a copy whose last full refresh ended on an earlier date,
-   one day between full refreshes and a time of day two minutes ahead start a full refresh
-   then; a store with no full refresh and a key starts one at the first tick. That
+   one with no new statement is not; on a copy whose last full refresh ended the day before, one
+   day between full refreshes and a time of day two minutes ahead start a full refresh then (one
+   that ended on an earlier date is due at once, 4.5); a store with no full refresh and a key
+   starts one at the first tick. That
    last run costs about 45,000 calls and 1 GB, so it runs once, with the founder's word.
 3. **Install:** on a clean user account, `fairband setup` reaches a valued Screen with no press on
    the page; after a logoff and a logon the server answers with no terminal open, on Linux,
@@ -963,31 +986,52 @@ a quiet day and about 2,500 on a day of the November season; so a check asks for
 rows, 40 at most, room for 40,000 rows. The build then decided seven more things the plan did not
 say or said otherwise; each is in the body. A check asks from the day before New York's day of the
 last check's end, still 7 days back at most, not from the day of the last check: FMP lists a filing
-up to an hour after the SEC accepts it and the list is asked by the day of acceptance, so a filing
-accepted late in the evening and listed after midnight, or one a first check after midnight missed
-when its call failed, would be missed (4.4). A check under way as the server stops starts no
-refresh; its drop and its record still run, as the scheduler starts no run after its stop (4.4). A
-check that raised, and so recorded nothing, is not run again for 60 minutes, kept in memory, so a
-fault at its last step does not repeat every vendor call each minute (4.1). A vendor fault on a
-probe ends the probes of that check only where it is not tied to one company, with no status or a
-401, 403 or 429; any other status is that company's own, which is marked probed and not confirmed
-while the probes go on: as the plan wrote it, one company whose probe always fails stopped every
-later check's probes, since it was never marked probed, sorted first and was never dropped (4.4).
-The stored rows a probe is compared with pass over a row whose date is no text, and the two dates
-are compared only where both are text, so an odd stored row cannot stop a check at each tick (4.4).
-The scheduler reads the computer's clock as a fixed offset, not as a zone with rules, since the
-standard library gives no portable name of the computer's zone and no test may read it: in a zone
-with a clock change, in the week of the change, a refresh that ended within an hour of midnight can
-be due one date early or late, and a cancelled one can be held a day longer on the night of the
-change; the count of three tries is kept as a wall time, so a clock change does not start it again,
-which a review found it did as first built (4.5). And the Screen is drawn again as a run is first
-seen and not as it leaves, so the first pull's sentence stays until the read at the run's end lands:
-drawn again as the run left, as the plan had it, it showed "No snapshots yet. Run a refresh." for a
-moment at the end of the download, which reads as a failure (4.6 point 15). One fact for the merge:
-the live store's last full refresh ended on 2026-11-18, so the live server starts a full refresh at
-its first tick on this code, about 45,000 calls and 30 minutes. Part 2's acceptance (7, point 2) is
-still to run with the founder: each of its steps makes vendor calls with the schedule on, and waits
-for his word.
+up to an hour after the SEC accepts it, and a query whose last day was 6 November held rows
+accepted until 21:31 on that day while one day's rows all carried that day as their `filingDate`
+(whether `from` and `to` are read against the acceptance or the filing date was not separated), so
+a filing accepted late in the evening and listed after midnight, or one a first check after
+midnight missed when its call failed, would be missed (4.4). A check under way as the server stops
+starts no refresh; its drop and its record still run, as the scheduler starts no run after its stop
+(4.4). A check that raised, and so recorded nothing, is not run again for 60 minutes, kept in
+memory, so a fault at its last step does not repeat every vendor call each minute (4.1). A vendor
+fault on a probe ends the probes of that check only where it is not tied to one company, with no
+status or a 401, 403 or 429; any other status is that company's own, which is marked probed and not
+confirmed while the probes go on: as the plan wrote it, one company whose probe always fails
+stopped every later check's probes, since it was never marked probed, sorted first and was never
+dropped (4.4). The stored rows a probe is compared with pass over a row whose date is no text, and
+the two dates are compared only where both are text, so an odd stored row cannot stop a check at
+each tick (4.4). The scheduler reads the computer's clock as a fixed offset, not as a zone with
+rules, since the standard library gives no portable name of the computer's zone and no test may
+read it: in a zone with a clock change, where the change falls between the last refresh's end and
+the tick, a refresh that ended within an hour of midnight can be due one date early or late, and a
+cancelled one can be held a day longer on the night of the change; the count of three tries is kept
+as a wall time, so a clock change does not start it again, which a review found it did as first
+built (4.5). And the Screen is drawn again as a run is first seen and not as it leaves, so the
+first pull's sentence stays until the read at the run's end lands: drawn again as the run left, as
+the plan had it, it showed "No snapshots yet. Run a refresh." for a moment at the end of the
+download, which reads as a failure (4.6 point 15). One fact for the merge: the live store's last
+full refresh ended on 2026-11-18, so the live server starts a full refresh at its first tick on
+this code, about 45,000 calls and 30 minutes. Part 2's acceptance (7, point 2) is still to run with
+the founder: each of its steps makes vendor calls with the schedule on, and waits for his word.
+
+The final review of part 2, 2026-12-01, found six faults, corrected before the merge; each is in
+the body. (1) A full refresh is due once the clock has reached T on its due date, and stays due
+until one ends `done`: as built from the plan, it was due only in the part of each day at or after
+T, so a computer never on at 23:00 never ran one, against the rule the founder agreed (4.5). (2) No
+results check is due before a full refresh ended `done`: after a first pull the reader cancelled,
+or one that failed past its universe, a check confirmed every company with a filing and started
+scoped refreshes of up to 150 companies an hour, each refused for want of deciles (4.4). (3) A
+results check under way asks the switch with the server's stop: read once as the tick began, a
+switch turned off during a check still let its probes run and its refresh of up to 150 companies
+start, against 4.1's "the scheduler starts nothing" (4.1, 4.4). (4) A `schedule.json` the server
+cannot use keeps the switch off where it holds `automatic` as `false`: every value took its
+default, so a slip of the hand in another value turned automatic updates on and started a due full
+refresh of about 45,000 calls (4.5). (5) The Screen keeps the first pull's sentence, once drawn,
+until a read of the rows lands or fails: another draw before that read, or a price record that
+followed the download inside one read of the refresh's state, showed "No snapshots yet. Run a
+refresh." (4.6 point 15). (6) A check asks the stop before each page of FMP's list too: the server
+that stops closes the client under the check, and a page read on it then raised past the vendor's
+fault and logged a failed tick at the shutdown (4.4).
 
 ## 12. The mockup
 

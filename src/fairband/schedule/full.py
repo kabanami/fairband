@@ -3,10 +3,11 @@ reads no clock: the scheduler hands it ``now``, aware and on the computer's loca
 time of day ``at`` of the schedule file.
 
 **Due** (``full_refresh_due``): no ``full`` run that ended ``done`` is on record, so a new install's
-first tick starts the first pull; or ``now``'s date is at least the date of the last one's end plus
-the days between full refreshes, and ``now``'s time is at or past ``at``. Days are counted by the
-calendar, so a run that ended at 02:25 is due again at 02:00 seven dates later; a server that was
-off or asleep at ``at`` starts it at its next tick at or past ``at``.
+first tick starts the first pull; or the computer's local clock has reached the time of day ``at``
+on the date of the last one's end plus the days between full refreshes; from that moment it stays
+due until one ends ``done``. Days are counted by the calendar, so a run that ended at 02:25 is due
+again at 02:00 seven dates later; a server that was off or asleep at ``at`` starts it at its next
+tick, whatever the time of day then.
 
 **Held back** (``full_held_back``): the newest ``full`` run, whoever started it, ended ``failed``
 less than ``RETRY_AFTER`` (60 minutes) ago; or it ended ``cancelled`` and no ``at`` came since its
@@ -37,14 +38,14 @@ def last_time(at: time, now: datetime) -> datetime:
 
 def full_refresh_due(conn: sqlite3.Connection, days: int, at: time, now: datetime) -> bool:
     """Whether a full refresh is due at ``now``: none that ended ``done`` is on record; or
-    ``now``'s date is at least the date of the last one's end, read on ``now``'s clock, plus
-    ``days``, and ``now``'s time is at or past ``at``."""
+    ``now`` has reached ``at`` on the date of the last one's end, read on ``now``'s clock, plus
+    ``days``, and so stays due until one ends ``done``."""
     last = latest_full_refresh(conn)
     if last is None:
         return True
     end = last.finished_at or last.started_at  # a run that ended ``done`` has its end
     due_on = end.astimezone(now.tzinfo).date() + timedelta(days=days)
-    return now.date() >= due_on and now.time() >= at
+    return (now.date(), now.time()) >= (due_on, at)
 
 
 def full_held_back(newest: RefreshRow | None, at: time, now: datetime) -> bool:

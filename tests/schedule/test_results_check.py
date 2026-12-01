@@ -9,11 +9,11 @@ the test moves, at 10:00 in New York on Tuesday 1 December 2026."""
 import logging
 import sqlite3
 from collections.abc import Callable, Sequence
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from support.live_prices import Clock
+from support.live_prices import Clock, at
 from support.results import (
     NOW,
     STORED,
@@ -29,7 +29,7 @@ from fairband.schedule.results import PROBES_A_CHECK, ResultsCheck, stored_rows
 from fairband.store.refreshes import Finished, RefreshRunning, finish_refresh
 from fairband.store.results import candidates, last_check
 from fairband.vendors.fmp import Period
-from fairband.vendors.http import VendorError
+from fairband.vendors.http import VendorError, VendorResponse
 
 UNIVERSE = ["ACME", "BOLT", "BRK.B"]
 FILED = [
@@ -122,6 +122,25 @@ def test_no_check_on_record_is_due_and_the_next_is_due_an_hour_after_its_end(
     check.run()
     assert check.due(clock.now + timedelta(minutes=59)) is False
     assert check.due(clock.now + timedelta(minutes=60)) is True
+
+
+@pytest.mark.parametrize("status", ["cancelled", "failed"])
+def test_no_check_is_due_before_a_full_refresh_ended_done(
+    conn: sqlite3.Connection,
+    fmp: Filings,
+    worker: Worker,
+    conn_factory: Callable[[], sqlite3.Connection],
+    clock: Clock,
+    status: Finished,
+) -> None:
+    """A first pull cancelled or failed after its universe stage leaves a universe and no stored
+    statement: every company with a filing would be confirmed and refreshed on no deciles. No
+    check is due until a full refresh ends done."""
+    add_universe(conn, UNIVERSE, status=status)
+    check = _check(fmp, worker, conn_factory, clock)
+    assert check.due(clock.now) is False
+    add_universe(conn, UNIVERSE)
+    assert check.due(clock.now) is True
 
 
 def test_a_confirmed_company_is_refreshed_and_one_with_no_new_statement_is_not(
@@ -239,7 +258,68 @@ def test_a_vendor_fault_ends_its_step_and_is_recorded_by_its_class(
     assert check.run() is None
     row = last_check(conn)
     assert row is not None
-    assert row.error == "VendorError" and "key" not in (row.error or "")
+    assert row.error == "VendorError"
+
+
+def test_a_check_that_met_a_fault_is_followed_by_the_next_an_hour_after_its_end(
+    check: ResultsCheck, fmp: Filings, clock: Clock
+) -> None:
+    fmp.fail, fmp.fail_on = VendorError("500", 500, True), "filings"
+    check.run()
+    assert check.due(clock.now + timedelta(minutes=59)) is False
+    assert check.due(clock.now + timedelta(minutes=60)) is True
+
+
+def test_a_fault_on_a_later_page_keeps_the_candidates_of_the_pages_before_it(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = {"symbol": "ZZZZ", "formType": "8-K", "acceptedDate": "2026-12-01 07:00:00"}
+    fmp.pages = [[FILED[0], *[other] * 999], FILED[1:]]
+    read = fmp.filings_with_financials
+
+    def filings(start: date, end: date, page: int) -> VendorResponse:
+        if page == 1:
+            raise VendorError("500", 500, True)
+        return read(start, end, page)
+
+    monkeypatch.setattr(fmp, "filings_with_financials", filings)
+    check.run()
+    assert [c.symbol for c in candidates(conn, "waiting")] == ["ACME"]
+    row = last_check(conn)
+    assert row is not None
+    assert (row.filings, row.probed, row.error) == (1000, 1, "VendorError")
+
+
+def test_a_check_reads_40_full_pages_at_most(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection
+) -> None:
+    full = [{"symbol": "ZZZZ", "formType": "8-K", "acceptedDate": "2026-12-01 07:00:00"}] * 1000
+    fmp.pages = [full] * 41
+    check.run()
+    assert [call[-1] for call in fmp.asked if call[0] == "filings"] == list(range(40))
+    row = last_check(conn)
+    assert row is not None
+    assert (row.filings, row.error) == (40_000, None)
+
+
+def test_a_check_asks_seven_days_back_then_from_the_day_before_the_last_one_s_day(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, clock: Clock
+) -> None:
+    """The first check asks FMP for New York's dates from 7 days back to today; the next, from the
+    day before New York's day of the last check's end. Each records the dates it asked for. The
+    second runs at 23:30 in New York, already 2 December in UTC."""
+    check.run()
+    first = last_check(conn)
+    clock.now = at("2026-12-02T04:30:00")
+    check.run()
+    second = last_check(conn)
+    assert first is not None and second is not None
+    assert [call[1:3] for call in fmp.asked if call[0] == "filings"] == [
+        (date(2026, 11, 24), date(2026, 12, 1)),
+        (date(2026, 11, 30), date(2026, 12, 1)),
+    ]
+    assert (first.asked_from, first.asked_to) == (date(2026, 11, 24), date(2026, 12, 1))
+    assert (second.asked_from, second.asked_to) == (date(2026, 11, 30), date(2026, 12, 1))
 
 
 def test_a_company_s_own_fault_leaves_the_probes_to_go_on(
@@ -346,6 +426,22 @@ def test_a_stop_ends_the_probes(check: ResultsCheck, fmp: Filings) -> None:
     fmp.pages = [FILED]
     check.run(stopped=lambda: True)
     assert _statements(fmp) == []
+
+
+def test_a_stop_ends_the_reading_of_the_pages_and_the_rows_read_are_used(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection
+) -> None:
+    """The stop is asked before each page too: the server stopping closes the client under a
+    check, so a stop between two pages ends the reading, and the rows of the pages read before it
+    make their candidates."""
+    other = {"symbol": "ZZZZ", "formType": "8-K", "acceptedDate": "2026-12-01 07:00:00"}
+    fmp.pages = [[FILED[0], *[other] * 999], FILED[1:]]
+    check.run(stopped=lambda: any(call[0] == "filings" for call in fmp.asked))
+    assert [call[-1] for call in fmp.asked if call[0] == "filings"] == [0]
+    assert [c.symbol for c in candidates(conn, "waiting")] == ["ACME"]
+    row = last_check(conn)
+    assert row is not None
+    assert (row.filings, row.probed, row.error) == (1000, 0, None)
 
 
 def test_a_stop_before_the_start_starts_no_refresh(

@@ -98,7 +98,8 @@
 //   {"do": "call", "helper", "args"}             FairbandPage[helper](...args), as the drawer and
 //                                                the company page call app.js's parts (meter,
 //                                                sections) on the rows and the prices the page
-//                                                holds
+//                                                holds, or as a draw of the Screen with no read
+//                                                calls redraw
 // After each step and the work it sets off, the trace on stdout gains the urls fetched since the
 // step before (the reads the scripts start as they load are not counted), whether a view's panel
 // holds is-recomputing, the delays of the scripts' pending timers, the view the
@@ -149,8 +150,8 @@
 // words, or null for none (`line`); the panel's other sentences, each p's words (`sentences`);
 // the Messages tab's rows, each [symbol, whether it holds the unread mark] (`messages`); and the
 // Work queue's rows, each its symbol (`queue`). And what a call step's helper returned, through
-// JSON, which leaves out an element's type where it is a component (`called`; null for any other
-// step).
+// JSON, which leaves out an element's type where it is a component (`called`; null where it
+// returned nothing, as redraw, and for any other step).
 //
 //   node header.mjs <bundle.js> <app.js> <finder.js> <messages.js> <controls.js> [<script.js> ...]
 //     < steps.json  > trace.json
@@ -661,7 +662,10 @@ for (const step of steps) {
     pressInbox(step.name);
   } else if (step.do === 'inboxField') typeInbox(step.name, step.value);
   else if (step.do === 'inboxSubmit') submitInbox();
-  else if (step.do === 'call') called = JSON.parse(JSON.stringify(P[step.helper](...step.args)));
+  else if (step.do === 'call') {
+    const returned = P[step.helper](...step.args);
+    called = returned === undefined ? null : JSON.parse(JSON.stringify(returned));
+  }
   else throw new Error('no step ' + step.do);
   await new Promise((done) => later(done, 0));
   const header = rootOn('header').drawn;

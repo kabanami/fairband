@@ -93,6 +93,20 @@ def test_a_broken_file_is_named_and_the_defaults_shown(client: TestClient, confi
     assert [f["value"] for f in body["fields"]] == [True, 10, 7, "02:00"]
 
 
+def test_a_broken_file_that_turned_the_switch_off_shows_it_off(
+    client: TestClient, config: Path
+) -> None:
+    """A file the server cannot use whose ``automatic`` is ``false`` keeps the switch off, and
+    the form's sentence says so."""
+    text = '{"automatic": false, "price_seconds": 30, "full_time": "2:00"}'
+    (config / "schedule.json").write_text(text, encoding="utf-8")
+    body = client.get("/api/schedule").json()
+    assert body["fileError"] == (
+        "schedule.json could not be read: the defaults apply, and automatic updates stay off."
+    )
+    assert [f["value"] for f in body["fields"]] == [False, 10, 7, "02:00"]
+
+
 def test_a_write_without_the_request_header_is_a_403_and_writes_nothing(
     client: TestClient, tmp_path: Path
 ) -> None:

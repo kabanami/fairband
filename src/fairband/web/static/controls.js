@@ -197,12 +197,14 @@
 
   /* The Screen drawn again, with no read, where its rows hold no snapshot, as a run is first seen
      or a run of another kind is alive in its place: its sentence follows the kind (4.6 point
-     15), and nothing else would draw it before the rows' next read. Not as a run leaves (the
-     same point): every run that leaves is followed by a read of the rows, whatever its end
-     (followRuns), and that read draws the table, or the old sentence where it brings no
-     snapshot, so the first pull's sentence, "The Screen fills when it ends", stays until then
-     and no second of "Run a refresh" reads as a failure. A Screen with snapshots is not drawn
-     again, which would cost a draw of every row for nothing. */
+     15), and nothing else would draw it before the rows' next read; but once it says the first
+     pull's it keeps it, whatever run is alive, until a read of the rows lands or fails (app.js,
+     emptySentence). Not as a run leaves (the same point): every run that leaves is followed by
+     a read of the rows, whatever its end (followRuns), and that read draws the table, or the
+     old sentence where it brings no snapshot, so the first pull's sentence, "The Screen fills
+     when it ends", stays until then and no second of "Run a refresh" reads as a failure. A
+     Screen with snapshots is not drawn again, which would cost a draw of every row for
+     nothing. */
   function screenOnKind() {
     var rows = P.rows();
     if (rows && P.noSnapshot(rows)) P.redraw();

@@ -36,7 +36,7 @@ def test_a_failed_first_pull_does_not_count_as_one(conn: sqlite3.Connection) -> 
         ("2026-12-08T01:59", False),
         ("2026-12-08T02:00", True),
         ("2026-12-07T23:00", False),
-        ("2026-12-09T01:00", False),
+        ("2026-12-09T01:00", True),  # 02:00 of 8 December has passed: due until one ends done
         ("2026-12-09T02:00", True),
         ("2026-12-20T14:00", True),
     ],
@@ -52,6 +52,31 @@ def test_a_refresh_that_ended_at_02_25_is_due_seven_dates_later_at_02_00(
         finished=local("2026-12-01T02:25"),
     )
     assert full_refresh_due(conn, 7, T, local(now)) is due
+
+
+@pytest.mark.parametrize(
+    ("now", "due"),
+    [
+        ("2026-11-25T09:00", False),
+        ("2026-11-25T18:00", False),
+        ("2026-11-25T22:00", False),
+        ("2026-11-26T09:00", True),
+        ("2026-11-30T18:00", True),
+    ],
+)
+def test_a_server_that_is_off_at_the_time_of_day_starts_it_the_morning_after(
+    conn: sqlite3.Connection, now: str, due: bool
+) -> None:
+    """A computer that is on in the day alone, with the time of day at 23:00: the moment 23:00 of
+    the due date passed while it was off, so the refresh is due at its first tick after it."""
+    add_run(
+        conn,
+        "full",
+        started=local("2026-11-18T23:00"),
+        status="done",
+        finished=local("2026-11-18T23:25"),
+    )
+    assert full_refresh_due(conn, 7, time(23, 0), local(now)) is due
 
 
 def test_the_end_s_date_is_read_on_the_local_clock(conn: sqlite3.Connection) -> None:

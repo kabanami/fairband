@@ -66,8 +66,8 @@
   var MARK_MS = 3100;
   /* The refusal of a placeholder row, a company admitted and not yet valued (rows.py,
      placeholder_row), and the Screen's two sentences where it holds no snapshot (noSnapshot):
-     the first pull's, while a full refresh runs, and the old one (spec 2026-11-27 automatic
-     refresh, 4.6 point 15). */
+     the first pull's, while a full refresh runs and until the rows are read again, and the old
+     one (spec 2026-11-27 automatic refresh, 4.6 point 15). */
   var NOT_YET_VALUED = 'not yet valued';
   var FIRST_PULL = 'Fairband is downloading the data of every company. The first download ' +
     'takes about 20 to 30 minutes on FMP\'s Ultimate plan and about 70 on Premium. The Screen ' +
@@ -104,6 +104,9 @@
                   is open */
   };
   var latest = 0;
+  /* The Screen drew the first pull's sentence, which it keeps until a read of the rows lands or
+     fails (emptySentence, load). */
+  var firstPull = false;
   var latestList = 0;
   var latestDetail = 0;
   var markTimer = null; /* takes off the marks a run's end set (unmarkLater) */
@@ -287,9 +290,10 @@
      keeps the rows as a run is first seen alive for the marks of its end (spec 2026-11-23 refresh
      experience, 4.2); redraw, the screen's draw with no read, and noSnapshot, by which it draws
      the Screen again as a run is first seen where the rows hold no snapshot, so the Screen's
-     sentence follows the run's kind (runningKind; spec 2026-11-27 automatic refresh, 4.6 point
-     15), and not as it leaves, whose read at the end draws it (the same point), the write helpers
-     and a refused write's sentence and its reason (refusalDetail), the GET helper, the
+     sentence follows the run's kind until it says the first pull's (runningKind; spec 2026-11-27
+     automatic refresh, 4.6 point 15), and not as it leaves, whose read at the end draws it (the
+     same point), the write helpers and a refused write's sentence and its reason
+     (refusalDetail), the GET helper, the
      local-time helper, whether a launch is followed (following), the phase numbers, a work
      item's open states and
      filterScreen, by which the Statistics view opens the Screen on a group's filter; and the
@@ -402,6 +406,7 @@
     getJson(screenPath(state.sort))
       .then(function (body) {
         if (request !== latest) return;
+        firstPull = false; /* the rows that land say what the Screen draws */
         var held = state.rows;
         state.rows = boxed(atLastPrices(body.rows.map(localRow), body.pricesAt, state.sort),
           body.pricesAt != null);
@@ -418,6 +423,7 @@
       })
       .catch(function (err) {
         if (request !== latest) return;
+        firstPull = false;
         state.error = 'The screen did not load: ' + err.message + '. Reload the page to try again.';
         render();
       });
@@ -957,10 +963,15 @@
 
   /* The sentence of a Screen that holds no snapshot: the first pull's while a full refresh runs
      (FairbandPage.runningKind, which controls.js sets), which on such a store is the first
-     download of every company's data; else the old one, a refresh to run. */
+     download of every company's data, and once drawn, whatever run is alive, until a read of the
+     rows lands or fails (firstPull, which load clears); else the old one, a refresh to run. So
+     a draw before the read at the download's end, or a price record that follows the download
+     inside one read of the refresh's state, draws no "Run a refresh" (spec 2026-11-27 automatic
+     refresh, 4.6 point 15). */
   function emptySentence() {
     var page = window.FairbandPage;
-    return page.runningKind && page.runningKind() === 'full' ? FIRST_PULL : NO_SNAPSHOT;
+    if (page.runningKind && page.runningKind() === 'full') firstPull = true;
+    return firstPull ? FIRST_PULL : NO_SNAPSHOT;
   }
 
   /* ------------------------------------------------------- the watchlist page's list */
