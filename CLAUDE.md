@@ -44,6 +44,10 @@ Package in `src/fairband/`; tests in `tests/`, mirroring the package.
   invented companies.
 - Keys live in `~/.config/fairband/keys.toml`, outside the repository.
 - Data lives in `~/.local/share/fairband`.
+- A server started for a check or a test, on a scratch store or a copy of the live one, runs
+  with `fairband serve --no-schedule`. Without the flag the server starts a full refresh by
+  itself where one is due: about 45,000 FMP calls on an empty store with a key (the founder,
+  2026-12-01).
 
 ## Checks
 
