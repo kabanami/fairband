@@ -39,12 +39,31 @@ ADDRESS = "http://127.0.0.1:8470"
 READY = f"Fairband is ready at {ADDRESS}"
 CONTROLS = Path(__file__).parents[2] / "src" / "fairband" / "web" / "static" / "controls.js"
 NO_RUN: dict[str, Any] = {"refresh": None, "fmpKey": True}
+CLAUDE_QUESTION = "Register Fairband's tools and its research playbook in Claude Code now? [Y/n]: "
+LATER = "To connect Claude Code to Fairband later, run these commands:"
+DOWNLOAD = "The download from FMP has started; it goes on if you close this terminal."
+MKDIR = "    mkdir -p ~/.claude/skills"
 
 
 def full_at(done: int, remaining: int, stage: str = "fetch") -> dict[str, Any]:
     """The refresh state's answer while a full run is alive at ``stage``."""
     run = {"kind": "full", "stage": stage, "done": done, "failed": 0, "remaining": remaining}
     return {"refresh": run, "fmpKey": True}
+
+
+def ended(*runs: tuple[str, str]) -> dict[str, Any]:
+    """The refresh state's answer with no run alive, its newest runs on record each a kind and a
+    status, the newest first: ``last`` and ``recent``, as the server answers."""
+    records = [
+        {"id": 9 - n, "kind": kind, "status": status} for n, (kind, status) in enumerate(runs)
+    ]
+    return {"refresh": None, "fmpKey": True, "last": records[0], "recent": records}
+
+
+def after(parts: "Setup", line: str, count: int) -> list[str]:
+    """The ``count`` lines said after ``line``, where it is first said."""
+    at = parts.printed.index(line)
+    return parts.printed[at + 1 : at + 1 + count]
 
 
 class Login:
@@ -298,23 +317,48 @@ def test_a_whole_setup_keeps_the_key_in_the_keys_file_alone(parts: Setup, machin
     assert parts.opened == [ADDRESS]
 
 
-def test_a_whole_setup_says_its_sentences_in_order(parts: Setup) -> None:
+def test_a_whole_setup_says_its_sentences_in_order(parts: Setup, machine: Machine) -> None:
     parts.console_answers(KEY, "", "y", "n")
-    parts.plays([full_at(0, 10), NO_RUN])
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    path = keys_path(parts.machine.settings())
-    assert parts.printed[:6] == [
+    assert parts.repo is not None
+    target = parts.repo / "playbook" / "fairband-research"
+    assert parts.printed == [
         "FMP API key (the input is hidden): ",
         "Your FMP plan, ultimate or premium [ultimate]: ",
-        f"Your FMP key is saved in {path}.",
+        f"Your FMP key is saved in {keys_path(machine.settings())}.",
         "Start Fairband when you log in? [Y/n]: ",
         "Fairband will start at login.",
-        "The download from FMP has started; it goes on if you close this terminal.",
-    ]
-    assert parts.printed[6:9] == [
+        CLAUDE_QUESTION,
+        LATER,
+        "    " + shlex.join(mcp_add(parts.repo)),
+        MKDIR,
+        "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
+        DOWNLOAD,
         "fetching 0 of 10",
         READY,
-        "Register Fairband's tools and its research playbook in Claude Code now? [Y/n]: ",
+    ]
+    assert parts.opened == [ADDRESS]
+
+
+def test_a_setup_with_the_server_here_says_its_sentences_in_order(
+    parts: Setup, machine: Machine
+) -> None:
+    parts.console_answers(KEY, "", "n", "y")
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    log = machine.settings().data_dir / "server.log"
+    assert parts.printed[3:] == [
+        "Start Fairband when you log in? [Y/n]: ",
+        "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband.",
+        f"The server's log is in {log}.",
+        CLAUDE_QUESTION,
+        "Fairband's tools are registered in Claude Code for your user.",
+        f"The research playbook is linked at {skills_link(machine)}.",
+        "fetching 0 of 10",
+        READY,
+        "Fairband runs in this terminal until Ctrl-C.",
+        "Fairband stopped.",
     ]
 
 
@@ -536,6 +580,54 @@ def test_a_store_that_holds_its_data_is_ready_after_90_seconds_with_no_run(parts
     assert parts.slept >= 90 and READY in parts.printed and parts.drawn == []
 
 
+def test_a_first_download_that_ended_done_is_ready(parts: Setup) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(5, 5), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    assert parts.printed[-1] == READY
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled", "interrupted"])
+def test_a_first_download_that_did_not_end_done_says_so_and_ends_with_1(
+    parts: Setup, status: str
+) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(5, 5), ended(("full", status))])
+    assert run_setup(parts.build()) == 1
+    assert parts.printed[-1] == (
+        f"The first download ended {status}. Open {ADDRESS}: the status line says why. Fairband "
+        "tries again by itself."
+    )
+    assert READY not in parts.printed
+
+
+def test_with_the_server_here_a_download_that_failed_still_waits_for_it(
+    parts: Setup, machine: Machine
+) -> None:
+    parts.console_answers(KEY, "", "n", "n")
+    parts.plays([full_at(5, 5), ended(("full", "failed"))])
+    parts.child_exits_with(0)
+    assert run_setup(parts.build()) == 0
+    assert parts.printed[-3:] == [
+        (
+            f"The first download ended failed. Open {ADDRESS}: the status line says why. "
+            "Fairband tries again by itself."
+        ),
+        "Fairband runs in this terminal until Ctrl-C.",
+        "Fairband stopped.",
+    ]
+    assert parts.waited == 1
+
+
+def test_the_newest_full_run_is_read_past_a_run_of_another_kind(parts: Setup) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    price = {"refresh": {"kind": "price", "stage": "quotes", "done": 1, "failed": 0}}
+    parts.plays([full_at(5, 5), price, ended(("price", "done"), ("full", "interrupted"))])
+    assert run_setup(parts.build()) == 1
+    assert parts.printed[-1].startswith("The first download ended interrupted.")
+    assert parts.drawn == ["fetching 5 of 10"]
+
+
 def test_a_run_of_another_kind_is_not_drawn(parts: Setup) -> None:
     parts.console_answers(KEY, "", "y", "n")
     price = {
@@ -619,7 +711,7 @@ def test_on_windows_a_registered_server_s_log_is_its_file(parts: Setup, machine:
 
 
 def test_a_server_that_stops_answering_for_a_minute_ends_with_1(parts: Setup) -> None:
-    parts.console_answers(KEY, "", "y")
+    parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(5, 5), None])
     assert run_setup(parts.build()) == 1
     assert parts.printed[-1] == (
@@ -632,14 +724,14 @@ def test_a_server_that_stops_answering_for_a_minute_ends_with_1(parts: Setup) ->
 
 
 def test_ctrl_c_while_following_leaves_a_registered_server_running(parts: Setup) -> None:
-    parts.console_answers(KEY, "", "y")
+    parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(1, 9), KeyboardInterrupt()])
     assert run_setup(parts.build()) == 130
     assert parts.printed[-1] == f"Setup stopped; Fairband's server goes on running at {ADDRESS}."
 
 
 def test_ctrl_c_while_following_stops_the_server_in_this_terminal(parts: Setup) -> None:
-    parts.console_answers(KEY, "", "n")
+    parts.console_answers(KEY, "", "n", "n")
     parts.plays([KeyboardInterrupt()])
     assert run_setup(parts.build()) == 130
     assert parts.printed[-1] == "Setup stopped, and so does the server it started in this terminal."
@@ -676,7 +768,7 @@ def test_the_server_here_is_waited_for_and_its_code_answered(
     assert run_setup(parts.build()) == 1
     log = machine.settings().data_dir / "server.log"
     assert parts.printed[-2:] == [
-        f"Fairband runs in this terminal until Ctrl-C; its server writes its log to {log}.",
+        "Fairband runs in this terminal until Ctrl-C.",
         f"Fairband's server ended with code 1; its log is in {log}.",
     ]
 
@@ -697,13 +789,15 @@ def test_the_two_commands_carry_the_clone_s_path_and_run_on_a_yes(
     machine.found["claude"] = "/usr/bin/claude"
     parts.console_answers(KEY, "", "n", "y")
     parts.child_exits_with(0)
+    link = skills_link(machine)
+    assert not (machine.home / ".claude").exists()
     run_setup(parts.build())
     assert parts.repo is not None
     assert mcp_add(parts.repo) in machine.ran
-    link = skills_link(machine)
     target = parts.repo / "playbook" / "fairband-research"
     assert ["ln", "-s", str(target), str(link)] in machine.ran
-    assert link.parent.is_dir()
+    assert link.parent.is_dir()  # made with its parents before the link
+    assert not any(words[0] == "mkdir" for words in machine.ran)
     assert "Fairband's tools are registered in Claude Code for your user." in parts.printed
     assert f"The research playbook is linked at {link}." in parts.printed
 
@@ -716,13 +810,16 @@ def test_without_claude_on_the_path_the_two_commands_are_printed(
     assert run_setup(parts.build()) == 0
     assert parts.repo is not None
     target = parts.repo / "playbook" / "fairband-research"
-    assert parts.printed[-3:] == [
-        (
-            "Claude Code was not found on the path. Once it is installed, run these two commands "
-            "to connect it to Fairband:"
-        ),
+    intro = (
+        "Claude Code was not found on the path. Once it is installed, run these commands to "
+        "connect it to Fairband:"
+    )
+    assert after(parts, "Fairband will start at login.", 5) == [
+        intro,
         "    " + shlex.join(mcp_add(parts.repo)),
+        MKDIR,
         "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
+        READY,
     ]
     assert not any(words[0] in ("claude", "ln") for words in machine.ran)
 
@@ -732,7 +829,8 @@ def test_on_a_no_the_two_commands_are_printed_and_nothing_runs(
 ) -> None:
     parts.console_answers(KEY, "", "y", "n")
     assert run_setup(parts.build()) == 0
-    assert parts.printed[-3] == "To connect Claude Code to Fairband later, run these two commands:"
+    assert after(parts, CLAUDE_QUESTION, 1) == [LATER]
+    assert after(parts, LATER, 3)[1] == MKDIR
     assert not any(words[0] in ("claude", "ln") for words in machine.ran)
     assert not skills_link(machine).parent.exists()
 
@@ -741,15 +839,33 @@ def test_with_no_clone_the_readme_s_two_lines_are_printed(parts: Setup, machine:
     parts.repo = None
     parts.console_answers(KEY, "", "y")
     assert run_setup(parts.build()) == 0
-    assert parts.printed[-3:] == [
+    assert after(parts, "Fairband will start at login.", 5) == [
         (
-            "To connect Claude Code to Fairband, run these two commands, with <repo> the absolute "
+            "To connect Claude Code to Fairband, run these commands, with <repo> the absolute "
             "path of your clone of Fairband:"
         ),
         "    claude mcp add --scope user fairband -- uv run --directory <repo> fairband mcp",
+        MKDIR,
         "    ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research",
+        READY,
     ]
     assert not any(words[0] in ("claude", "ln") for words in machine.ran)
+
+
+def test_on_windows_with_no_clone_the_lines_of_docs_agents_md_are_printed(
+    parts: Setup, machine: Machine
+) -> None:
+    machine.windows()
+    parts.repo = None
+    parts.console_answers(KEY, "", "y")
+    assert run_setup(parts.build()) == 0
+    assert after(parts, "Fairband will start at login.", 4)[2:] == [
+        r"    mkdir %USERPROFILE%\.claude\skills",
+        (
+            r"    mklink /J %USERPROFILE%\.claude\skills\fairband-research "
+            r"<repo>\playbook\fairband-research"
+        ),
+    ]
 
 
 def test_on_windows_the_link_is_a_junction_and_claude_runs_by_its_path(
@@ -765,6 +881,7 @@ def test_on_windows_the_link_is_a_junction_and_claude_runs_by_its_path(
     link = skills_link(machine)
     assert [r"C:\Users\Owner\.local\bin\claude.exe", *mcp_add(parts.repo)[1:]] in machine.ran
     assert ["cmd.exe", "/c", "mklink", "/J", str(link), str(target)] in machine.ran
+    assert link.parent.is_dir()
 
 
 def test_on_windows_the_printed_link_is_the_junction_s_command(
@@ -775,9 +892,11 @@ def test_on_windows_the_printed_link_is_the_junction_s_command(
     assert run_setup(parts.build()) == 0
     assert parts.repo is not None
     target = parts.repo / "playbook" / "fairband-research"
-    mklink = ["cmd.exe", "/c", "mklink", "/J", str(skills_link(machine)), str(target)]
-    assert parts.printed[-4:-2] == [
+    link = skills_link(machine)
+    mklink = ["cmd.exe", "/c", "mklink", "/J", str(link), str(target)]
+    assert after(parts, LATER, 3) == [
         "    " + subprocess.list2cmdline(mcp_add(parts.repo)),
+        "    " + subprocess.list2cmdline(["cmd.exe", "/c", "mkdir", str(link.parent)]),
         "    " + subprocess.list2cmdline(mklink),
     ]
 
@@ -793,7 +912,7 @@ def test_a_registration_and_a_link_already_there_are_said_and_do_not_fail(
     )
     parts.console_answers(KEY, "", "y", "")
     assert run_setup(parts.build()) == 0
-    assert parts.printed[-2:] == [
+    assert after(parts, CLAUDE_QUESTION, 2) == [
         (
             "Claude Code already has Fairband's tools registered, so that registration is left as "
             "it is."
@@ -812,7 +931,7 @@ def test_a_link_that_leads_elsewhere_is_left_as_it_is(
     symlink_or_skip(link, other)
     parts.console_answers(KEY, "", "y", "y")
     assert run_setup(parts.build()) == 0
-    assert parts.printed[-1] == (
+    assert after(parts, CLAUDE_QUESTION, 2)[1] == (
         f"{link} is already there and does not lead to this clone's playbook, so it is left as it "
         "is."
     )
@@ -827,7 +946,7 @@ def test_a_command_that_fails_names_itself_and_its_code(parts: Setup, machine: M
     assert parts.repo is not None
     link_words = ["ln", "-s", str(parts.repo / "playbook" / "fairband-research")]
     link_words.append(str(skills_link(machine)))
-    assert parts.printed[-2:] == [
+    assert after(parts, CLAUDE_QUESTION, 2) == [
         (
             f"The command `{shlex.join(mcp_add(parts.repo))}` ended with code 1, so Fairband's "
             "tools are not registered in Claude Code; run it by hand to see why."

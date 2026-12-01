@@ -19,23 +19,27 @@ the one command of a new user's install, which puts the install's pieces togethe
 3. **The server.** Where the start at login ran a server before setup began, it is started again,
    so that it reads the keys file as it is now. A registration made in this run has started its
    server itself. Else the server starts as this terminal's child, its output in ``server.log``
-   in the data folder, so that the terminal shows setup's lines alone.
-4. **The progress and the page.** Setup waits up to 60 seconds for the port to answer, the port
-   and not the registration, since a unit reads as active before its server has checked its port.
-   Then it opens the page and reads the refresh's state every 2 seconds: a full run alive is
-   drawn as one line, written again in place on a terminal and printed every 30 seconds
-   elsewhere, until no full run is alive after one was seen, or none came in 90 seconds (the
-   store holds its data already). A state that cannot be read keeps the last line and is read
+   in the data folder, so that the terminal shows setup's lines alone. Setup then waits up to 60
+   seconds for the port to answer, the port and not the registration, since a unit reads as
+   active before its server has checked its port, and opens the page.
+4. **Claude Code**, before the download's long wait, which a user with the start at login may
+   leave by closing the terminal. Where the clone's folder is known, the two commands that
+   register Fairband's tools and link the research playbook carry its path; they run on a yes
+   where ``claude`` is on the path, the link's folder made first where it is missing, and are
+   printed otherwise, the line that makes that folder before the link's. A registration or a
+   link already there is said, and is no failure.
+5. **The progress.** Setup reads the refresh's state every 2 seconds: a full run alive is drawn
+   as one line, written again in place on a terminal and printed every 30 seconds elsewhere,
+   until no run is alive after a full one was seen; then the newest full run on record says how
+   it ended. One that ended ``done``, or none that came in 90 seconds (the store holds its data
+   already), and Fairband is ready; one that did not end ``done`` is said, and setup ends with 1
+   where the server runs apart. A state that cannot be read keeps the last line and is read
    again; a server that answers nothing for a minute ends setup with 1.
-5. **Claude Code.** Where the clone's folder is known, the two commands that register
-   Fairband's tools and link the research playbook carry its path; they run on a yes where
-   ``claude`` is on the path, and are printed otherwise. A registration or a link already there
-   is said, and is no failure.
 6. Where the server is this terminal's child, setup waits for it and answers its code.
 
-Ctrl-C or the end of the input at any question ends setup with 130. In steps 3 to 5 the sentence
-says what becomes of the server: one started at login goes on running, and the child stops with
-the terminal's Ctrl-C, which reaches it too; setup waits for it to end.
+Ctrl-C or the end of the input at any question ends setup with 130. Once the server is started
+the sentence says what becomes of it: one started at login goes on running, and the child stops
+with the terminal's Ctrl-C, which reaches it too; setup waits for it to end.
 
 ``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
 left behind is taken away too. It asks nothing and touches no key.
@@ -128,6 +132,8 @@ _HERE = "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband."
 _OPEN = f"Open {ADDRESS} in your browser."
 _DOWNLOAD = "The download from FMP has started; it goes on if you close this terminal."
 _READY = f"Fairband is ready at {ADDRESS}"
+_DONE = "done"  # the status of a run that ended well
+_STILL_HERE = "Fairband runs in this terminal until Ctrl-C."
 _STOPPED = "Setup stopped."
 _STOPPED_GOES_ON = f"Setup stopped; Fairband's server goes on running at {ADDRESS}."
 _STOPPED_WITH_CHILD = "Setup stopped, and so does the server it started in this terminal."
@@ -137,13 +143,13 @@ _NOTHING_TO_REMOVE = (
 )
 _CLAUDE_QUESTION = "Register Fairband's tools and its research playbook in Claude Code now? [Y/n]: "
 _NO_CLAUDE = (
-    "Claude Code was not found on the path. Once it is installed, run these two commands to "
-    "connect it to Fairband:"
+    "Claude Code was not found on the path. Once it is installed, run these commands to connect "
+    "it to Fairband:"
 )
-_LATER = "To connect Claude Code to Fairband later, run these two commands:"
+_LATER = "To connect Claude Code to Fairband later, run these commands:"
 _NO_CLONE = (
-    "To connect Claude Code to Fairband, run these two commands, with <repo> the absolute path "
-    "of your clone of Fairband:"
+    "To connect Claude Code to Fairband, run these commands, with <repo> the absolute path of "
+    "your clone of Fairband:"
 )
 _TOOLS_REGISTERED = "Fairband's tools are registered in Claude Code for your user."
 _TOOLS_THERE = (
@@ -151,9 +157,12 @@ _TOOLS_THERE = (
 )
 _ALREADY = "already exists"  # what ``claude mcp add`` says of a name it holds
 _INDENT = "    "
-# The README's two lines and docs/agents.md's junction, for a Fairband with no clone.
+# The README's two lines and docs/agents.md's junction, for a Fairband with no clone, and the
+# line that makes the link's folder, which the link's line follows.
 _MCP_LINE = "claude mcp add --scope user fairband -- uv run --directory <repo> fairband mcp"
+_MKDIR_LINE = "mkdir -p ~/.claude/skills"
 _LINK_LINE = "ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research"
+_WINDOWS_MKDIR_LINE = r"mkdir %USERPROFILE%\.claude\skills"
 _JUNCTION_LINE = (
     r"mklink /J %USERPROFILE%\.claude\skills\fairband-research <repo>\playbook\fairband-research"
 )
@@ -277,6 +286,7 @@ def run_setup(parts: Parts) -> int:
         elif not registered:
             child = parts.start_here()
             console.say(_HERE)
+            console.say(f"The server's log is in {server_log(parts.settings)}.")
         if not _answers(parts):
             console.say(
                 f"The server did not answer on port {DEFAULT_PORT} within {ANSWER_WAIT_S} "
@@ -285,14 +295,23 @@ def run_setup(parts: Parts) -> int:
             return _after(child, 1)
         if not parts.open_page(ADDRESS):
             console.say(_OPEN)
-        if not _follow(parts, apart=child is None):
+        _claude_code(parts)
+        status = _follow(parts, apart=child is None)
+        if status is None:
             console.say(
                 f"The server stopped answering on port {DEFAULT_PORT} for a minute; "
                 f"{_log_place(parts, child)}."
             )
             return _after(child, 1)
-        console.say(_READY)
-        _claude_code(parts)
+        if status == _DONE:
+            console.say(_READY)
+        else:
+            console.say(
+                f"The first download ended {status}. Open {ADDRESS}: the status line says why. "
+                "Fairband tries again by itself."
+            )
+            if child is None:
+                return 1
     except (KeyboardInterrupt, EOFError):
         if child is None:
             console.say(_STOPPED_GOES_ON)
@@ -303,7 +322,7 @@ def run_setup(parts: Parts) -> int:
     if child is None:
         return 0
     log = server_log(parts.settings)
-    console.say(f"Fairband runs in this terminal until Ctrl-C; its server writes its log to {log}.")
+    console.say(_STILL_HERE)
     code = child()
     if code in (0, 130):
         console.say(_FAIRBAND_STOPPED)
@@ -413,10 +432,11 @@ def _answers(parts: Parts) -> bool:
     return parts.serving()
 
 
-def _follow(parts: Parts, apart: bool) -> bool:
-    """Step 4's progress; false where the server answered nothing for ``SILENT_S`` seconds.
-    ``apart``: the server runs apart from this terminal, so the first full run seen says that it
-    goes on without it."""
+def _follow(parts: Parts, apart: bool) -> str | None:
+    """Step 5's progress, and how it ended: the status of the newest full run on record once no
+    run is alive after a full one was seen; ``"done"`` where none came in ``NO_RUN_S`` seconds;
+    ``None`` where the server answered nothing for ``SILENT_S`` seconds. ``apart``: the server
+    runs apart from this terminal, so the first full run seen says that it goes on without it."""
     console = parts.console
     seen = False
     elapsed = silent = 0
@@ -426,7 +446,7 @@ def _follow(parts: Parts, apart: bool) -> bool:
         if answer is None:
             silent += READ_EVERY_S
             if silent >= SILENT_S:
-                return False
+                return None
         else:
             silent = 0
             run = answer.get("refresh")
@@ -440,12 +460,22 @@ def _follow(parts: Parts, apart: bool) -> bool:
                 elif printed_at is None or elapsed - printed_at >= PRINT_EVERY_S:
                     console.say(line)
                     printed_at = elapsed
-            elif seen:
-                return True
+            elif seen and run is None:
+                return _ended(answer)
         if not seen and elapsed >= NO_RUN_S:
-            return True
+            return _DONE
         parts.sleep(READ_EVERY_S)
         elapsed += READ_EVERY_S
+
+
+def _ended(answer: Mapping[str, Any]) -> str:
+    """How the newest full run on record of ``answer`` ended, from ``last`` and then ``recent``,
+    the newest first; ``"done"`` where none is on record."""
+    recent = answer.get("recent")
+    for run in [answer.get("last"), *(recent if isinstance(recent, list) else [])]:
+        if isinstance(run, Mapping) and run.get("kind") == "full":
+            return str(run.get("status") or _DONE)
+    return _DONE
 
 
 def _log_place(parts: Parts, child: Callable[[], int] | None) -> str:
@@ -464,12 +494,17 @@ def _after(child: Callable[[], int] | None, code: int) -> int:
 
 
 def _claude_code(parts: Parts) -> None:
-    """Step 5."""
+    """Step 4."""
     console, system, repo = parts.console, parts.system, parts.repo
     windows = system.platform == "windows"
     if repo is None:
         console.say(_NO_CLONE)
-        for line in (_MCP_LINE, _JUNCTION_LINE if windows else _LINK_LINE):
+        lines = (
+            (_MCP_LINE, _WINDOWS_MKDIR_LINE, _JUNCTION_LINE)
+            if windows
+            else (_MCP_LINE, _MKDIR_LINE, _LINK_LINE)
+        )
+        for line in lines:
             console.say(_INDENT + line)
         return
     target = repo / "playbook" / "fairband-research"
@@ -486,8 +521,14 @@ def _claude_code(parts: Parts) -> None:
     shown = [_shown(words, windows) for words in (register, linking)]
     claude = system.which("claude")
     if claude is None or not confirm(console, _CLAUDE_QUESTION):
+        # The line that makes the link's folder, which a new Claude Code may not hold yet.
+        folder = (
+            _shown(["cmd.exe", "/c", "mkdir", str(link.parent)], windows)
+            if windows
+            else _MKDIR_LINE
+        )
         console.say(_NO_CLAUDE if claude is None else _LATER)
-        for line in shown:
+        for line in (shown[0], folder, shown[1]):
             console.say(_INDENT + line)
         return
     # Windows starts no .cmd file by its bare name, so claude runs there by the path found.
