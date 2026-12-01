@@ -2,15 +2,23 @@
 ``fairband.service`` in systemd's ``user`` folder of the config folder, enabled under
 ``default.target`` so that it starts with the user's session.
 
-A user service reads no login shell's profile, and its ``PATH`` may lack the folder of ``uv``'s
-programs. So the unit names the interpreter that runs setup by its absolute path and starts the
-server as ``-m fairband serve``, and it carries the variables of setup's environment from which
-the server finds its folders, ``FAIRBAND_DATA_DIR``, ``XDG_DATA_HOME`` and ``XDG_CONFIG_HOME``,
-each where it is set and not empty, and no other: never a key. Each value is written in double
-quotes, as systemd reads it: a double quote and a backslash take a backslash before them, a
-percent sign is doubled, and on the command line a dollar sign is doubled too, since systemd
-expands a variable there and not in an ``Environment=`` line. A line end cannot be carried, so a
-path or a value that holds one is refused with ``NotAvailable``.
+A user service reads no login shell's profile, its ``PATH`` may lack the folder of ``uv``'s
+programs, and it runs in the home folder. So the unit names the interpreter that runs setup by its
+absolute path and starts the server as ``-m fairband serve``, and it carries the variables of
+setup's environment from which the server finds its folders, and no other: never a key.
+``FAIRBAND_DATA_DIR``, where it is set and not empty, is carried as the data folder of the
+settings made absolute against the folder setup runs in, so a relative name opens the same store.
+``XDG_DATA_HOME`` and ``XDG_CONFIG_HOME`` are carried as they are given where they are absolute
+paths and left out where they are not, as ``load_settings`` ignores a relative one. A unit holds
+the paths of Linux, so a path is written and judged absolute as Linux does.
+
+Each value is written in double quotes, as systemd reads it: a double quote and a backslash take a
+backslash before them and a percent sign is doubled. systemd drops without a word a line that
+holds a control character, a line end or a tab among them, so a path or a value that holds one is
+refused with ``NotAvailable``. systemd substitutes variables in a command's arguments and not in
+its program, where ``$$`` would stay two dollars and the service would not start, so a dollar sign
+in the interpreter's path is refused too; in an ``Environment=`` line a dollar sign has no meaning
+and stays as it is.
 
 A server that fails is started again 5 seconds later, but not one that ends with code 3, as
 ``serve`` does where its port is taken: no restart mends that, and with no such exception systemd
@@ -22,10 +30,14 @@ Every act goes through ``System.run``, as ``systemctl --user``. ``is-system-runn
 a session to start in, and exits with a code other than 0 for ``degraded``: the printed word is
 read, not the code. A command of ``register``, ``restart`` or ``remove`` that ends with a code
 other than 0 raises ``NotAvailable`` with one sentence that names the command and its code, never
-its output, which can hold a path of the user's home; what was written before it stays.
+its output, which can hold a path of the user's home; what was written before it stays. A unit
+file or its folder that cannot be written, and a unit file that cannot be deleted, raise
+``NotAvailable`` with one sentence that names the file, from ``~`` where it lies in the home, and
+the fault's class, never the fault's own words.
 """
 
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath
 
 from fairband.config import Settings
 from fairband.install.login import NotAvailable, StartAtLogin
@@ -33,7 +45,8 @@ from fairband.install.system import Ran, System
 
 UNIT = "fairband.service"
 
-_VARIABLES = ("FAIRBAND_DATA_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME")
+_XDG_VARIABLES = ("XDG_DATA_HOME", "XDG_CONFIG_HOME")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _NO_SESSION = "This system has no systemd user session, so Fairband cannot start at login here."
 _SESSION_WORDS = {"running", "degraded"}
 _NOT_SET = "Fairband was not set to start at login."
@@ -45,6 +58,11 @@ _REMOVED = (
     "and deleted."
 )
 _CANNOT_REGISTER = "Fairband cannot start at login here"
+_PYTHON = "The path of this Python"
+_DOLLAR = (
+    f"{_PYTHON} holds a dollar sign, which systemd does not take in the program it starts, so "
+    f"{_CANNOT_REGISTER}."
+)
 
 
 def unit_path(system: System) -> Path:
@@ -57,24 +75,25 @@ def unit_path(system: System) -> Path:
 
 
 def unit_text(system: System, settings: Settings) -> str:
-    """The unit's text, as the module's text says, ending with a line end. The server it starts
-    finds the folders of ``settings`` again from the variables it carries; ``settings`` itself
-    adds nothing to the text. ``RestartPreventExitStatus=3`` keeps systemd from starting again a
-    server that ended for a taken port. A path or a value that holds a line end is
-    ``NotAvailable``."""
-    python = _quoted(system.python.as_posix(), "The path of this Python", command_line=True)
+    """The unit's text, as the module's text says, ending with a line end: the interpreter of
+    ``system``, the data folder of ``settings`` where the environment names one, and the absolute
+    XDG folders of the environment. ``RestartPreventExitStatus=3`` keeps systemd from starting
+    again a server that ended for a taken port. A path or a value that holds a control character,
+    and an interpreter's path that holds a dollar sign, are ``NotAvailable``."""
+    python = system.python.as_posix()
+    _refuse_control(python, _PYTHON)
+    if "$" in python:
+        raise NotAvailable(_DOLLAR)
     lines = [
         "[Unit]",
         "Description=Fairband",
         "",
         "[Service]",
-        f"ExecStart={python} -m fairband serve",
+        f"ExecStart={_quoted(python)} -m fairband serve",
     ]
-    for name in _VARIABLES:
-        value = system.environ.get(name, "")
-        if value:
-            assignment = _quoted(f"{name}={value}", f"The value of {name}", command_line=False)
-            lines.append(f"Environment={assignment}")
+    for name, value in _carried(system, settings):
+        _refuse_control(value, f"The value of {name}")
+        lines.append(f"Environment={_quoted(f'{name}={value}')}")
     lines += [
         "Restart=on-failure",
         "RestartSec=5",
@@ -99,13 +118,21 @@ class SystemdUnit(StartAtLogin):
     def register(self, settings: Settings) -> list[str]:
         """Where the user has a systemd session, write the unit's text over its file, then
         ``daemon-reload`` and ``enable --now``; a unit already there is so brought up to date.
-        With no session, ``NotAvailable`` and nothing written."""
+        With no session, ``NotAvailable`` and nothing written. The text is encoded before
+        anything is written, so a text that is no UTF-8 writes nothing."""
         if not _SESSION_WORDS & _lines(self._systemctl("is-system-running").out):
             raise NotAvailable(_NO_SESSION)
         text = unit_text(self._system, settings)
         path = unit_path(self._system)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
+        try:
+            body = text.encode("utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+        except (OSError, UnicodeEncodeError) as fault:
+            raise NotAvailable(
+                f"The unit file {self._shown(path)} could not be written "
+                f"({type(fault).__name__}), so {_CANNOT_REGISTER}."
+            ) from None
         self._must("daemon-reload", then=_CANNOT_REGISTER)
         self._must("enable", "--now", UNIT, then=_CANNOT_REGISTER)
         return [_REGISTERED]
@@ -125,7 +152,13 @@ class SystemdUnit(StartAtLogin):
         if not path.is_file():
             return [_NOT_SET]
         self._must("disable", "--now", UNIT, then="Fairband's start at login is not removed")
-        path.unlink()
+        try:
+            path.unlink()
+        except OSError as fault:
+            raise NotAvailable(
+                f"The unit file {self._shown(path)} could not be deleted "
+                f"({type(fault).__name__}); the unit is stopped and disabled."
+            ) from None
         self._must("daemon-reload", then="systemd forgets the deleted unit only at its next reload")
         return [_REMOVED]
 
@@ -140,20 +173,47 @@ class SystemdUnit(StartAtLogin):
             command = " ".join(["systemctl", "--user", *words])
             raise NotAvailable(f"The command `{command}` ended with code {ran.code}, so {then}.")
 
+    def _shown(self, path: Path) -> str:
+        """``path`` as a sentence shows it: from ``~`` where it lies in the home folder, a
+        character that is no UTF-8 written as its escape, so the sentence always prints."""
+        home = self._system.home
+        shown = f"~/{path.relative_to(home).as_posix()}" if path.is_relative_to(home) else str(path)
+        return shown.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _carried(system: System, settings: Settings) -> list[tuple[str, str]]:
+    """The variables the unit carries, each name with its value: ``FAIRBAND_DATA_DIR`` as the data
+    folder of ``settings`` made absolute against the folder setup runs in, where the environment
+    names it; each XDG folder as given, where it is an absolute path."""
+    carried = []
+    if system.environ.get("FAIRBAND_DATA_DIR"):
+        data = settings.data_dir
+        if not PurePosixPath(data.as_posix()).is_absolute():
+            data = data.absolute()
+        carried.append(("FAIRBAND_DATA_DIR", data.as_posix()))
+    for name in _XDG_VARIABLES:
+        value = system.environ.get(name, "")
+        if PurePosixPath(value).is_absolute():
+            carried.append((name, value))
+    return carried
+
 
 def _lines(out: str) -> set[str]:
     """The lines ``out`` prints, each stripped."""
     return {line.strip() for line in out.splitlines()}
 
 
-def _quoted(text: str, what: str, *, command_line: bool) -> str:
-    """``text`` in double quotes as systemd reads it, the module's text says how; ``what`` names
-    it in the sentence of a line end."""
-    if "\n" in text or "\r" in text:
+def _refuse_control(text: str, what: str) -> None:
+    """``NotAvailable`` where ``text`` holds a control character; ``what`` names it."""
+    if _CONTROL.search(text):
         raise NotAvailable(
-            f"{what} holds a line end, which a systemd unit cannot carry, so {_CANNOT_REGISTER}."
+            f"{what} holds a control character, such as a line end or a tab, which a systemd unit "
+            f"cannot carry, so {_CANNOT_REGISTER}."
         )
+
+
+def _quoted(text: str) -> str:
+    """``text`` in double quotes as systemd reads it: a double quote and a backslash take a
+    backslash before them, and a percent sign is doubled."""
     escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-    if command_line:
-        escaped = escaped.replace("$", "$$")
     return f'"{escaped}"'

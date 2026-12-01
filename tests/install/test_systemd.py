@@ -3,6 +3,7 @@ text and its place, and its register, restart, serves and remove. Each test goes
 double ``Machine`` over a temporary home, so no test runs ``systemctl`` or writes under the real
 home."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -79,49 +80,80 @@ def test_a_variable_that_is_empty_or_unset_gives_no_line(machine: Machine) -> No
     assert "Environment=" not in unit_text(machine.system(), machine.settings())
 
 
-def test_quotes_backslashes_percent_signs_and_dollars_are_escaped_as_systemd_asks(
+def test_quotes_backslashes_and_percent_signs_are_escaped_as_systemd_asks(
     machine: Machine,
 ) -> None:
-    # A command line expands $ and % and an Environment= line expands % alone; the doubled sign
-    # is the sign itself.
-    machine.python = Path('/opt/a "b" 100%$x/python')
+    # Both lines expand %, and the doubled sign is the sign itself; an Environment= line gives $
+    # no meaning, so it stays as it is.
+    machine.python = Path('/opt/a "b" 100%x/python')
     machine.environ |= {"XDG_DATA_HOME": '/d "q" \\s 5% $HOME'}
     text = unit_text(machine.system(), machine.settings())
-    assert 'ExecStart="/opt/a \\"b\\" 100%%$$x/python" -m fairband serve\n' in text
+    assert 'ExecStart="/opt/a \\"b\\" 100%%x/python" -m fairband serve\n' in text
     assert 'Environment="XDG_DATA_HOME=/d \\"q\\" \\\\s 5%% $HOME"\n' in text
 
 
-@pytest.mark.parametrize(
-    ("python", "environ", "sentence"),
-    [
-        (
-            "/opt/a\nb/python",
-            {},
-            (
-                "The path of this Python holds a line end, which a systemd unit cannot carry, "
-                "so Fairband cannot start at login here."
-            ),
-        ),
-        (
-            "/opt/python",
-            {"XDG_DATA_HOME": "/d\r"},
-            (
-                "The value of XDG_DATA_HOME holds a line end, which a systemd unit cannot "
-                "carry, so Fairband cannot start at login here."
-            ),
-        ),
-    ],
-)
-def test_a_line_end_is_refused_and_nothing_is_written(
-    machine: Machine, python: str, environ: dict[str, str], sentence: str
+def test_a_dollar_sign_in_the_path_of_the_python_is_refused_and_nothing_is_written(
+    machine: Machine,
 ) -> None:
+    # systemd substitutes variables in a command's arguments, not in its program, where $$ stays
+    # two dollars: the service would fail to start.
+    machine.python = Path("/opt/a$b/python")
+    with pytest.raises(NotAvailable) as raised:
+        SystemdUnit(machine.system()).register(machine.settings())
+    assert str(raised.value) == (
+        "The path of this Python holds a dollar sign, which systemd does not take in the program "
+        "it starts, so Fairband cannot start at login here."
+    )
+    assert not unit_path(machine.system()).exists()
+    assert machine.ran == [list(SESSION)]
+
+
+@pytest.mark.parametrize(
+    ("python", "environ", "named"),
+    [
+        ("/opt/a\nb/python", {}, "The path of this Python"),
+        ("/opt/a\tb/python", {}, "The path of this Python"),
+        ("/opt/a\x7fb/python", {}, "The path of this Python"),
+        ("/opt/python", {"XDG_DATA_HOME": "/d\r"}, "The value of XDG_DATA_HOME"),
+        # XDG_DATA_HOME, not XDG_CONFIG_HOME, which places the unit: no case reaches past the home.
+        ("/opt/python", {"XDG_DATA_HOME": "/d\x1b"}, "The value of XDG_DATA_HOME"),
+        ("/opt/python", {"FAIRBAND_DATA_DIR": "/f\tg"}, "The value of FAIRBAND_DATA_DIR"),
+    ],
+    ids=["line-end", "tab", "delete", "carriage-return", "escape", "tab-in-the-data-folder"],
+)
+def test_a_control_character_is_refused_and_nothing_is_written(
+    machine: Machine, python: str, environ: dict[str, str], named: str
+) -> None:
+    # systemd drops a line that holds one without a word.
     machine.python = Path(python)
     machine.environ |= environ
     with pytest.raises(NotAvailable) as raised:
         SystemdUnit(machine.system()).register(machine.settings())
-    assert str(raised.value) == sentence
+    assert str(raised.value) == (
+        f"{named} holds a control character, such as a line end or a tab, which a systemd unit "
+        "cannot carry, so Fairband cannot start at login here."
+    )
     assert not unit_path(machine.system()).exists()
-    assert RELOAD not in machine.ran and ENABLE not in machine.ran
+    assert machine.ran == [list(SESSION)]
+
+
+def test_a_relative_data_folder_is_carried_made_absolute_against_setup_s_folder(
+    machine: Machine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A user unit runs in the home folder, so the relative name would open another store.
+    monkeypatch.chdir(tmp_path)
+    machine.environ |= {"FAIRBAND_DATA_DIR": "store/fairband"}
+    absolute = (Path.cwd() / "store" / "fairband").as_posix()
+    text = unit_text(machine.system(), machine.settings())
+    assert f'Environment="FAIRBAND_DATA_DIR={absolute}"\n' in text
+
+
+def test_a_relative_xdg_folder_is_left_out_as_load_settings_ignores_it(machine: Machine) -> None:
+    machine.environ |= {"XDG_DATA_HOME": "rel/data", "XDG_CONFIG_HOME": "rel/config"}
+    assert "Environment=" not in unit_text(machine.system(), machine.settings())
+    machine.environ |= {"XDG_DATA_HOME": "/d"}
+    assert 'Environment="XDG_DATA_HOME=/d"\n' in unit_text(machine.system(), machine.settings())
+    assert "XDG_CONFIG_HOME" not in unit_text(machine.system(), machine.settings())
 
 
 def test_the_unit_lives_in_systemd_s_user_folder_of_the_config_folder(machine: Machine) -> None:
@@ -206,14 +238,22 @@ def test_register_again_writes_the_text_again_and_runs_the_same_commands(
 
 
 @pytest.mark.parametrize(
-    ("failing", "command", "not_run"),
+    ("failing", "command", "ran"),
     [
-        (("systemctl", "--user", "daemon-reload"), "systemctl --user daemon-reload", ENABLE),
-        (("systemctl", "--user", "enable"), "systemctl --user enable --now fairband.service", []),
+        (
+            ("systemctl", "--user", "daemon-reload"),
+            "systemctl --user daemon-reload",
+            [list(SESSION), RELOAD],
+        ),
+        (
+            ("systemctl", "--user", "enable"),
+            "systemctl --user enable --now fairband.service",
+            [list(SESSION), RELOAD, ENABLE],
+        ),
     ],
 )
 def test_a_command_that_fails_in_register_names_itself_and_its_code_and_the_unit_stays(
-    machine: Machine, failing: tuple[str, ...], command: str, not_run: list[str]
+    machine: Machine, failing: tuple[str, ...], command: str, ran: list[list[str]]
 ) -> None:
     output = f"Failed to read {machine.home / '.config' / 'systemd' / 'user' / UNIT}\n"
     machine.answers[failing] = Ran(5, output)
@@ -224,7 +264,66 @@ def test_a_command_that_fails_in_register_names_itself_and_its_code_and_the_unit
     )
     assert str(machine.home) not in str(raised.value)
     assert unit_path(machine.system()).is_file()
-    assert not_run not in machine.ran
+    assert machine.ran == ran  # the failing command is the last that ran
+
+
+# A write or a delete that fails names the unit's file and the fault's class alone.
+
+WRITE_FAILED = re.compile(
+    r"The unit file ~/\.config/systemd/user/fairband\.service could not be written "
+    r"\((\w+Error)\), so Fairband cannot start at login here\."
+)
+
+
+def test_a_folder_that_cannot_be_made_is_not_available(machine: Machine) -> None:
+    # A file stands where systemd's folder would be.
+    (machine.home / ".config").mkdir()
+    (machine.home / ".config" / "systemd").write_text("", encoding="utf-8")
+    with pytest.raises(NotAvailable) as raised:
+        SystemdUnit(machine.system()).register(machine.settings())
+    assert WRITE_FAILED.fullmatch(str(raised.value))
+    assert raised.value.__suppress_context__
+    assert machine.ran == [list(SESSION)]
+
+
+def test_a_unit_file_that_cannot_be_written_is_not_available(machine: Machine) -> None:
+    # A folder stands where the unit's file would be.
+    unit_path(machine.system()).mkdir(parents=True)
+    with pytest.raises(NotAvailable) as raised:
+        SystemdUnit(machine.system()).register(machine.settings())
+    assert WRITE_FAILED.fullmatch(str(raised.value))
+    assert machine.ran == [list(SESSION)]
+
+
+def test_a_text_that_is_no_utf_8_writes_nothing_and_is_not_available(machine: Machine) -> None:
+    # A path of bytes that are not UTF-8 reaches Python as a lone surrogate.
+    machine.python = Path("/opt/\udcff/python")
+    with pytest.raises(NotAvailable) as raised:
+        SystemdUnit(machine.system()).register(machine.settings())
+    assert str(raised.value) == (
+        "The unit file ~/.config/systemd/user/fairband.service could not be written "
+        "(UnicodeEncodeError), so Fairband cannot start at login here."
+    )
+    assert not unit_path(machine.system()).exists()
+
+
+def test_a_unit_file_that_cannot_be_deleted_is_not_available(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unit = SystemdUnit(machine.system())
+    unit.register(machine.settings())
+
+    def refuse(path: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    with pytest.raises(NotAvailable) as raised:
+        unit.remove()
+    assert str(raised.value) == (
+        "The unit file ~/.config/systemd/user/fairband.service could not be deleted "
+        "(PermissionError); the unit is stopped and disabled."
+    )
+    assert machine.ran[-1] == DISABLE
 
 
 # Restart and serves.

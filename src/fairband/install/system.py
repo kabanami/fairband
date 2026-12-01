@@ -16,11 +16,15 @@ process's own, and answers its exit code with its standard output and standard e
 text. It waits for the program's exit, not for its output to close: the output goes to a temporary
 file, not a pipe, so a program it leaves running does not hold the run until the limit. After
 ``RUN_LIMIT_S`` seconds the program is killed. The run never raises: a program that is not found
-is code 127, one that cannot start 126, one killed at the limit 124 with its output so far. The
-output's NUL bytes are dropped, so the UTF-16 a Windows program writes reads as its text; the rest
-decodes as UTF-8, a byte that is not UTF-8 read as the replacement character.
+is code 127, and that alone; no word, a word that holds a NUL, a working folder that is no folder
+(checked before the run) and a program that cannot start are 126; a program killed at the limit is
+124 with its output so far. The output reads as UTF-16 where it starts with a UTF-16 byte order
+mark, or where its first bytes hold a NUL at an odd offset and none at an even one, as the
+UTF-16-LE with no mark that ``wsl.exe`` writes does; else as UTF-8. A byte that does not decode is
+read as the replacement character, and no byte is dropped.
 """
 
+import codecs
 import os
 import platform
 import shutil
@@ -35,6 +39,8 @@ from typing import IO, Literal, Protocol
 Platform = Literal["linux", "wsl", "windows", "other"]
 
 RUN_LIMIT_S = 30.0
+# The first bytes of an output whose NUL bytes tell UTF-16-LE with no mark.
+_SNIFF_BYTES = 64
 
 
 @dataclass(frozen=True)
@@ -95,6 +101,8 @@ def this_system() -> System:
 
 def _run(words: Sequence[str], cwd: Path | None) -> Ran:
     """Run ``words`` as the module's text says, and answer how the program ended."""
+    if not words or (cwd is not None and not cwd.is_dir()):
+        return Ran(126, "")
     with tempfile.TemporaryFile() as output:
         try:
             ended = subprocess.run(
@@ -111,12 +119,25 @@ def _run(words: Sequence[str], cwd: Path | None) -> Ran:
             return Ran(127, "")
         except subprocess.TimeoutExpired:
             return Ran(124, _text(output))
-        except OSError:
+        except (OSError, ValueError):
             return Ran(126, "")
         return Ran(ended.returncode, _text(output))
 
 
 def _text(output: IO[bytes]) -> str:
-    """The whole of ``output`` as text, its NUL bytes dropped and the rest read as UTF-8."""
+    """The whole of ``output`` as text, as ``_decoded`` reads it."""
     output.seek(0)
-    return output.read().replace(b"\0", b"").decode("utf-8", errors="replace")
+    return _decoded(output.read())
+
+
+def _decoded(data: bytes) -> str:
+    """``data`` as UTF-16 where it starts with a UTF-16 byte order mark, or where its first
+    ``_SNIFF_BYTES`` bytes hold a NUL at an odd offset and none at an even one, as UTF-16-LE with
+    no mark does; else as UTF-8. A byte that does not decode is read as the replacement
+    character."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors="replace")
+    head = data[:_SNIFF_BYTES]
+    if b"\0" in head[1::2] and b"\0" not in head[0::2]:
+        return data.decode("utf-16-le", errors="replace")
+    return data.decode("utf-8", errors="replace")

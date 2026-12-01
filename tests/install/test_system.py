@@ -1,13 +1,16 @@
 """The install's view of the system (spec 2026-11-27 automatic refresh, 4.7): the platform told
-from three facts, the platform of the machine the tests run on, and the runner every act on the
-machine goes through. The runner's tests run this Python alone, so no test starts another
-program, and no test reads the real environment."""
+from three facts, the platform of the machine the tests run on, the runner every act on the
+machine goes through, and the double of the machine that the install's tests share. The runner's
+tests run this Python alone, so no test starts another program, and no test reads the real
+environment."""
 
+import codecs
 import sys
 import time
 from pathlib import Path
 
 import pytest
+from support.install import Machine
 
 from fairband.install.system import Platform, Ran, _run, detect, this_system
 
@@ -60,6 +63,22 @@ def test_a_program_that_is_not_found_is_127() -> None:
     assert _run(["fairband-no-such-program"], None) == Ran(127, "")
 
 
+@pytest.mark.parametrize(
+    "words",
+    [[], [sys.executable, "-c", "pass", "a\0b"]],
+    ids=["no-word", "nul-in-a-word"],
+)
+def test_no_word_or_a_word_that_holds_a_nul_is_126(words: list[str]) -> None:
+    assert _run(words, None) == Ran(126, "")
+
+
+def test_a_working_folder_that_is_no_folder_is_126_not_127(tmp_path: Path) -> None:
+    # 127 means the program alone: a missing folder, or a file, is no program not found.
+    (tmp_path / "a-file").write_text("", encoding="utf-8")
+    for folder in (tmp_path / "missing", tmp_path / "a-file"):
+        assert _run([sys.executable, "-c", "pass"], folder) == Ran(126, "")
+
+
 def test_a_run_past_the_limit_is_124_with_its_output_so_far(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -84,7 +103,59 @@ def test_the_runner_answers_at_the_programs_exit_not_its_outputs_end() -> None:
     assert time.monotonic() - started < 3
 
 
-def test_bytes_that_are_not_utf_8_are_replaced_and_nul_bytes_dropped() -> None:
-    # A Windows program may write UTF-16: with its NUL bytes dropped, its text reads.
-    script = r"import sys; sys.stdout.buffer.write(b'a\xffb ' + 'ok'.encode('utf-16-le'))"
-    assert _run([sys.executable, "-c", script], None) == Ran(0, "a�b ok")
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        # wsl.exe writes UTF-16-LE with no mark.
+        ("WSL version: 2.6.1.0\r\n".encode("utf-16-le"), "WSL version: 2.6.1.0\r\n"),
+        ("C:\\Users\\Zoé\\Жанна\r\n".encode("utf-16-le"), "C:\\Users\\Zoé\\Жанна\r\n"),
+        (codecs.BOM_UTF16_LE + "marked é".encode("utf-16-le"), "marked é"),
+        (codecs.BOM_UTF16_BE + "marked é".encode("utf-16-be"), "marked é"),
+        ("plain é Жанна\n".encode(), "plain é Жанна\n"),
+        # A NUL at an even offset: no UTF-16 of this form, so UTF-8, and no NUL dropped.
+        (b"\x00\xffa\x00", "\x00\ufffda\x00"),
+    ],
+    ids=["wsl-exe", "utf-16-le-beyond-latin-1", "le-mark", "be-mark", "utf-8", "neither"],
+)
+def test_the_output_reads_as_utf_16_where_it_is_and_else_as_utf_8(
+    written: bytes, read: str
+) -> None:
+    script = f"import sys; sys.stdout.buffer.write({written!r})"
+    assert _run([sys.executable, "-c", script], None) == Ran(0, read)
+
+
+# The double of the machine, which the install's tests share.
+
+
+def test_the_double_keeps_each_run_s_words_and_working_folder(tmp_path: Path) -> None:
+    machine = Machine(tmp_path)
+    machine.run(["systemctl", "--user", "daemon-reload"], None)
+    machine.run(["cmd.exe", "/c", "echo"], tmp_path)
+    assert machine.ran == [["systemctl", "--user", "daemon-reload"], ["cmd.exe", "/c", "echo"]]
+    assert machine.ran_in == [None, tmp_path]
+
+
+def test_the_double_plays_a_list_of_answers_in_order_and_repeats_the_last(
+    tmp_path: Path,
+) -> None:
+    machine = Machine(tmp_path)
+    machine.answers[("systemctl", "--user", "is-active")] = [
+        Ran(3, "activating\n"),
+        Ran(0, "active\n"),
+    ]
+    words = ["systemctl", "--user", "is-active", "fairband.service"]
+    played = [machine.run(words, None).out for _ in range(3)]
+    assert played == ["activating\n", "active\n", "active\n"]
+
+
+def test_the_double_finds_a_program_by_its_name_and_runs_it_by_name_or_path(
+    tmp_path: Path,
+) -> None:
+    machine = Machine(tmp_path)
+    assert machine.which("systemctl") == "/usr/bin/systemctl"
+    machine.found["wsl.exe"] = "/mnt/c/Windows/System32/wsl.exe"
+    assert machine.which("wsl.exe") == "/mnt/c/Windows/System32/wsl.exe"
+    assert machine.which("schtasks.exe") is None
+    assert machine.run(["wsl.exe", "--version"], None) == Ran(0, "")
+    assert machine.run(["/mnt/c/Windows/System32/wsl.exe"], None) == Ran(0, "")
+    assert machine.run(["schtasks.exe"], None) == Ran(127, "")

@@ -8,11 +8,14 @@ environment and home:
 
 - ``platform``, ``environ`` and ``python``: the system's platform, its environment and the
   interpreter that runs setup. The machine is a Linux one with an empty environment by default.
-- ``ran``: every list of words run, in order.
-- ``answers``: what a program answers, by its first words. The longest first words that match
-  answer; a program with no answer answers ``Ran(0, "")`` where it is in ``found`` and
-  ``Ran(127, "")`` where it is not. By default a user session of systemd runs.
-- ``found``: the programs ``which`` finds; ``systemctl`` by default.
+- ``ran``: the words of every run, in order; ``ran_in``: the working folder of each, ``None``
+  where none was given, in the same order.
+- ``answers``: what a program answers, by its first words: one ``Ran``, or a list of one or more
+  played in order, the last one repeated (the list is used up as it is played). The longest
+  first words that match answer; a program with no answer answers ``Ran(0, "")`` where it is
+  found and ``Ran(127, "")`` where it is not. By default a user session of systemd runs.
+- ``found``: the programs ``which`` finds, each name to the path it answers; a run finds its
+  program by the name or by that path. ``systemctl`` by default.
 - ``run_key``: the user's Run key, in memory (``MemoryRunKey``).
 """
 
@@ -49,10 +52,11 @@ class Machine:
         self.environ: dict[str, str] = {}
         self.python = home / "fairband" / ".venv" / "bin" / "python"
         self.ran: list[list[str]] = []
-        self.answers: dict[tuple[str, ...], Ran] = {
+        self.ran_in: list[Path | None] = []
+        self.answers: dict[tuple[str, ...], Ran | list[Ran]] = {
             ("systemctl", "--user", "is-system-running"): Ran(0, "running\n"),
         }
-        self.found: set[str] = {"systemctl"}
+        self.found: dict[str, str] = {"systemctl": "/usr/bin/systemctl"}
         self.run_key = MemoryRunKey()
 
     def system(self) -> System:
@@ -71,15 +75,19 @@ class Machine:
         return load_settings(env=self.environ, home=self.home)
 
     def run(self, words: Sequence[str], cwd: Path | None) -> Ran:
-        """Keep ``words`` in ``ran`` and answer by the longest first words in ``answers``, else by
-        ``found``."""
+        """Keep ``words`` in ``ran`` and ``cwd`` in ``ran_in``, and answer by the longest first
+        words in ``answers``, else by ``found``."""
         self.ran.append(list(words))
+        self.ran_in.append(cwd)
         for length in range(len(words), 0, -1):
             answer = self.answers.get(tuple(words[:length]))
+            if isinstance(answer, list):
+                return answer.pop(0) if len(answer) > 1 else answer[0]
             if answer is not None:
                 return answer
-        return Ran(0, "") if words and words[0] in self.found else Ran(127, "")
+        found = bool(words) and (words[0] in self.found or words[0] in self.found.values())
+        return Ran(0, "") if found else Ran(127, "")
 
     def which(self, program: str) -> str | None:
-        """``/usr/bin/`` and ``program`` where it is in ``found``; ``None`` where it is not."""
-        return f"/usr/bin/{program}" if program in self.found else None
+        """The path ``found`` gives ``program``; ``None`` where it is not found."""
+        return self.found.get(program)
