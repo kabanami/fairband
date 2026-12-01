@@ -101,46 +101,62 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
    uv sync
    ```
 
-2. Add your FMP API key to `~/.config/fairband/keys.toml` (outside the repo):
-
-   ```toml
-   [keys]
-   fmp = "your-fmp-key"
-   ```
-
-   ```toml
-   [fmp]
-   plan = "premium"  # your FMP plan: "premium" or "ultimate" (the default)
-   ```
-
-3. Start the server, then open http://127.0.0.1:8470:
+2. Run setup in a terminal:
 
    ```bash
-   uv run fairband serve
+   uv run fairband setup
    ```
 
-4. With your key in place, the server starts the first download by itself: it pulls data for
-   every company from FMP, which takes about 20 to 30 minutes on the Ultimate plan and about 70
-   on Premium, and the Screen fills when it ends. The database in `~/.local/share/fairband` will
-   grow to several gigabytes.
+   - It asks for your FMP key, with the input hidden, and for your plan, checks the key with one
+     call to FMP and saves both in `~/.config/fairband/keys.toml`, outside the repo.
+   - It asks whether Fairband should start when you log in, and sets that up for your system.
+   - It starts the server, in that terminal until Ctrl-C where it does not start at login, and
+     opens http://127.0.0.1:8470 in your browser.
+   - It offers the two commands that connect Claude Code (step 3), then follows the first download
+     in the terminal until it ends.
 
-   After that, prices update by themselves while the page is shown during US trading hours, every
-   10 seconds by default (a setting under **Automatic updates** on the Settings page), and the
-   header hides **Refresh prices** while live prices are shown: in the session, and after it
-   until the day's prices are stored. Quotes run up to 15 minutes behind the market.
-   After each close the server runs one price refresh by itself, which stores the day's prices.
-   Each hour it finds the companies that filed new results and refreshes them, and every 7 days at
-   02:00 by your computer's clock it runs a full refresh; the days and the time are settings too.
-   Click **Refresh all** after you change a universe setting. Start the server with
-   `uv run fairband serve --no-schedule` to turn all of this off, the first download included.
-
-5. Register the MCP server and link the research playbook in Claude Code (replace `<repo>` with
-   the absolute path to your clone):
+3. Connect Claude Code. Setup does this for you on a yes where `claude` is on your path, and
+   prints these commands otherwise, with your clone's absolute path in place of `<repo>` (on
+   Windows the link is a junction, `mklink /J`):
 
    ```bash
    claude mcp add --scope user fairband -- uv run --directory <repo> fairband mcp
+   mkdir -p ~/.claude/skills
    ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research
    ```
+
+The first download pulls data for every company from FMP, which takes about 20 to 30 minutes on
+the Ultimate plan and about 70 on Premium, and the Screen fills when it ends; setup says whether
+you can close its terminal before then. The database in `~/.local/share/fairband` will grow to
+several gigabytes.
+
+After that, prices update by themselves while the page is shown during US trading hours, every
+10 seconds by default (a setting under **Automatic updates** on the Settings page), and the
+header hides **Refresh prices** while live prices are shown: in the session, and after it
+until the day's prices are stored. Quotes run up to 15 minutes behind the market.
+After each close the server runs one price refresh by itself, which stores the day's prices.
+Each hour it finds the companies that filed new results and refreshes them, and every 7 days at
+02:00 by your computer's clock it runs a full refresh; the days and the time are settings too.
+Click **Refresh all** after you change a universe setting. Start the server with
+`uv run fairband serve --no-schedule` to turn all of this off, the first download included.
+
+By hand, with no setup, write your key and plan to `~/.config/fairband/keys.toml` (outside the
+repo):
+
+```toml
+[keys]
+fmp = "your-fmp-key"
+
+[fmp]
+plan = "premium"  # your FMP plan: "premium" or "ultimate" (the default)
+```
+
+Then start the server with `uv run fairband serve` and open http://127.0.0.1:8470. It runs while
+that terminal is open and starts the first download by itself.
+
+`uv run fairband setup --remove` takes the start at login away; your keys file and your data stay.
+The start at login is built for Linux with systemd, for Windows and for WSL2, and has not yet been
+tried on a real machine on any of them. macOS has none yet: there setup does every other step.
 
 See [docs/agents.md](docs/agents.md) for configuring automatic terminal launching from the UI,
 agent identity, and connecting other MCP hosts.

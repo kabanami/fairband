@@ -27,7 +27,8 @@ alone. The sections below hold each setup and its limits.
 
 An agent reads and writes Fairband through `fairband mcp`, a stdio server that the agent's host
 starts. It calls the web server on 127.0.0.1 and holds no database and no key, so the screen must
-be running: `uv run fairband serve`. When it is not, every tool answers one sentence: "the
+be running: started at login, where `fairband setup` set that up, or by hand with
+`uv run fairband serve`. When it is not, every tool answers one sentence: "the
 Fairband server is not running: start `uv run fairband serve`". If the server runs on a port
 other than 8470, add `--port <port>` after `mcp`.
 

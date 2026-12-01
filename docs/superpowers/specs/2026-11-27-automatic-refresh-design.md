@@ -15,8 +15,11 @@ other. Backlog item B-332. The founder approved the design on 2026-11-27, after 
 reader's corrections (section 11). Part 1, the prices, is live since 2026-12-01. Part 2, the data,
 built from the plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`, is live since
 the same day; its acceptance (7, point 2) passed, and where the build departed from this document
-the body now says what was built (the decision log, section 11). Part 3, the install, is not
-started.
+the body now says what was built (the decision log, section 11). Part 3, the install, is built
+from the plan `docs/superpowers/plans/2026-12-01-automatic-refresh-install.md` on the branch
+`worktree-automatic-refresh-install` and not merged; where the build departed from this document
+the body says what was built (section 11), and its acceptance (7, point 3) is still to run, by the
+founder's own hands.
 
 No valuation moves. Nothing here changes the engine, the classifier, the universe rule or a policy
 value, so the method version stays `fairband-mechanical/1.10` and the policy `fairband-policy-v19`.
@@ -567,14 +570,21 @@ The founder decided points 3 to 10 on a mockup of the Screen (section 12), one a
     - a full refresh alive: "Fairband is downloading the data of every company. The first download
       takes about 20 to 30 minutes on FMP's Ultimate plan and about 70 on Premium. The Screen
       fills when it ends.", over the status line's run bar;
-    - no FMP key: "Fairband has no FMP key. Run `fairband setup`." This one comes with part 3,
-      which builds the command it names (section 5);
+    - no FMP key: "Fairband has no FMP key. Run `fairband setup`.", the command in a `code`
+      element, in the code font. Every answer of `GET /api/refresh/current` says whether the
+      server holds a key, `fmpKey`, true or false, with a run alive or none, from what `serve`
+      read at its start (the keys file or `FAIRBAND_FMP_KEY`); the agents' `refresh_status`
+      passes it on. The page takes a key as held before its first answer and where an answer
+      lacks the word, so a page that loads on a server with a key never shows the sentence for a
+      moment, and a read that fails keeps what the page knew. A full run alive draws the first
+      pull's sentence whatever the key;
     - else today's "No snapshots yet. Run a refresh."
 
     The Screen is drawn again, with no read, as a run is first seen, or as a run of another kind
-    is alive in its place, so its sentence follows the run's kind; not as a run leaves. Every run
-    that leaves, whatever its end, is followed by a read of the rows, and that read draws the
-    table, or the old sentence where it brings no snapshot. So the first pull's sentence stays
+    is alive in its place, so its sentence follows the run's kind, and as `fmpKey` changes, so it
+    follows the key; not as a run leaves. Every run that leaves, whatever its end, is followed by
+    a read of the rows, and that read draws the table, or, where it brings no snapshot, the old
+    sentence or the no-key one. So the first pull's sentence stays
     until the read at the run's end lands, and no second of "Run a refresh" at the end of the
     download reads as a failure. Once drawn, the first pull's sentence stays, whatever run is
     alive, until a read of the rows lands or fails, so neither another draw before the read nor
@@ -590,32 +600,111 @@ The founder looks at the live page before each merge, as for any page change.
 
 ### 4.7 Setup and the start at login
 
-`fairband setup`, run in a terminal after `uv sync`:
+As built (`src/fairband/install/`; the plan's rulings and the build's decisions are in section
+11). `fairband setup`, run in a terminal after `uv sync`, acts in this order:
 
-1. Asks for the FMP key with the input hidden, and for the plan. Writes
-   `~/.config/fairband/keys.toml` with mode 600. Never prints the key. With a keys file present it
-   asks before it changes it.
-2. Asks whether Fairband should start at login, and on a yes registers it (below).
-3. Starts the server, whose first tick starts the first pull.
-4. Draws the pull's progress in the terminal from `/api/refresh/current` and opens the page in the
-   browser. The terminal can be closed where step 2 was a yes.
-5. Prints the two commands of the README's step 5 (the MCP server and the playbook link), or runs
-   them on a yes where `claude` is on the path.
-
-`fairband setup --remove` takes the start at login away again and touches nothing else.
+0. Where its standard input is no terminal it asks nothing, says "Run fairband setup in a
+   terminal: it asks for your FMP key." and ends with 2. Where a server already answers on port
+   8470 and it is not the one the start at login runs, it says to stop it and ends with 1 before
+   any question: a second server would fail on the port, and the first would not read a new key.
+   Windows gives no way to tell whose server answers, nor to stop it, so there any server that
+   answers is one to stop by hand, the process `pythonw.exe` in Task Manager.
+1. **The key.** It asks for the FMP key with the input hidden, and for the plan, Ultimate or
+   Premium, then asks FMP for one company's profile with that key, on one try. A key FMP refuses
+   (a 401 or a 403) is asked again, three keys at most, after which setup ends with nothing
+   changed; a key that could not be checked is taken, and that is said. The key and the plan are
+   written to `~/.config/fairband/keys.toml` through a temporary file of mode 600 from its first
+   byte that takes the file's place whole, the folder made with mode 700 where it is missing; a
+   file already there keeps its other names and loses its comments. With a key in the file, setup
+   asks before it replaces it, and a no keeps the file. Where `FAIRBAND_FMP_KEY` holds a key, it
+   asks none and writes nothing. No sentence, question, command, log line, unit, Run value or
+   error carries the key.
+2. **The start at login**, on a yes to "Start Fairband when you log in?", where the system has one
+   (below). One it cannot set is said, and the server starts in the terminal. Where the key comes
+   from `FAIRBAND_FMP_KEY` it is not offered: a server started at login cannot read that variable,
+   and no key is written into a unit or a Run value, so setup says to unset it and run setup
+   again, which saves the key in the keys file.
+3. **The server.** A registration made in this run has started it. A server of the registration
+   that ran before setup is started again only where setup wrote the keys file in this run, so it
+   reads the new key; with the key kept it keeps running, since a restart cuts a refresh under
+   way. Else the server starts as the terminal's child, its output in `server.log` in the data
+   folder. Setup waits up to 60 seconds for the port, then reads the refresh's state: where the
+   server holds no key (`fmpKey` false, 4.6 point 15) it says so and ends with 1. Then it opens the
+   page in the browser (on WSL through `explorer.exe`), or prints the address. The server's first
+   tick starts the first pull (4.5).
+4. **Claude Code**, before the download's long wait, which a user may not stay for: the two
+   commands that register Fairband's tools and link the research playbook, with the clone's path
+   where it is known, run on a yes where `claude` is on the path, `~/.claude/skills` made first
+   where it is missing; else they are printed, the line that makes that folder before the link's.
+   On Windows the link is a junction (`cmd.exe /c mklink /J`).
+5. **The first download.** Setup draws its progress in the terminal from `/api/refresh/current`,
+   counted as the page's run bar counts it. Where the start at login runs the server, the first
+   full run seen says what becomes of the download: on Windows it goes on if the terminal is
+   closed; on Linux while the user stays logged in, as systemd stops a user's services at the last
+   logout where no linger keeps them; on WSL the user keeps one WSL terminal open until it ends,
+   since WSL reads the new line of `.wslconfig` only at its next full start. Where the server is
+   the terminal's child, setup has said to keep the terminal open, and Ctrl-C stops both. A
+   download that ended `done`, or none seen within 90 seconds (the store holds its data), ends on
+   "Fairband is ready at http://127.0.0.1:8470"; one that ended otherwise is said with its status,
+   not called ready, and the scheduler tries again by itself (4.5). A server that stops answering
+   ends setup with 1.
 
 The start at login, per system:
 
-- **Linux:** a systemd user unit, `~/.config/systemd/user/fairband.service`, with absolute paths.
-- **Windows:** a shortcut in the Startup folder to a launcher with no console window.
-- **WSL2:** the Linux unit, and three more pieces, because WSL stops a distribution once its last
-  terminal closes: `loginctl enable-linger`, `instanceIdleTimeout=-1` in the Windows user's
-  `.wslconfig`, and a Windows logon task that starts the distribution. `.wslconfig` applies to
-  every distribution, so setup shows the change and makes it on a second yes. None of this was
-  tested (10.3); plan 3 tests it on the founder's machine with his word.
-- **macOS:** not in this work (non-goals).
+- **Linux:** a systemd user unit, `fairband.service` in `systemd/user` of the config folder
+  (`$XDG_CONFIG_HOME` where it is absolute, else `~/.config`), enabled under `default.target` and
+  started (`daemon-reload`, `enable --now`), where `systemctl --user is-system-running` answers
+  `running` or `degraded`. A user service reads no profile and runs in the home folder, so the
+  unit starts `-m fairband serve` with the interpreter that ran setup, by its absolute path, and
+  carries the variables from which the server finds its folders, the data folder made absolute,
+  and no other: never a key. A dollar sign in the interpreter's path, which systemd does not take
+  in the program it starts, and a control character in any path or value, which systemd drops
+  with its line, are refused with a sentence. `Restart=on-failure`, `RestartSec=5` and
+  `RestartPreventExitStatus=3`, since `serve` ends with 3 where its port is taken. Its log is
+  systemd's journal (`journalctl --user -u fairband.service`).
+- **Windows:** a value named `Fairband` in the user's Run key,
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, whose command Windows starts at logon:
+  `pythonw.exe` beside the interpreter that ran setup, `-m fairband serve --log-file` and
+  `server.log` in the data folder, made absolute. `pythonw.exe` opens no console window and has no
+  standard output, so the server writes to that file. The Run key is the user's own, so no
+  administrator's right is asked, and Task Manager's Startup apps can turn the start off. A
+  command longer than 260 characters is refused with a sentence, not cut. The value carries no
+  environment, so where setup's environment sets `FAIRBAND_DATA_DIR`, `XDG_DATA_HOME` or
+  `XDG_CONFIG_HOME`, setup says that the account must set them too, or the server at logon opens
+  another store. The command is also started at once, apart from setup, where no server answers.
+- **WSL2:** the Linux unit and three pieces more, since WSL stops a distribution soon after its
+  last terminal closes and systemd's services do not keep it alive (10.3):
+  `loginctl enable-linger`, with no root, so the user's systemd starts the unit as the
+  distribution boots; `instanceIdleTimeout=-1` under `[general]` of `.wslconfig` in the Windows
+  user's profile folder, which WSL reads from 2.5.4 on, so setup reads `wsl.exe --version` first
+  and on an older WSL, or one whose version it cannot read, leaves the file alone and says so;
+  and a value of the user's Run key that runs `wslg.exe -d <distribution> --exec /bin/true` at
+  logon, `wslg.exe` being WSL's starter that opens no console (where it is not found, `wsl.exe`,
+  whose console shows for a moment). The line of `.wslconfig` applies to every distribution and
+  takes effect at WSL's next full start, so setup shows the change and makes it on a second yes,
+  keeps every other line and its line ends, and never runs `wsl --shutdown`. A unit that cannot
+  be registered ends the step; any other piece that fails is a sentence, and the next is set.
+  Windows' places are asked from inside WSL, through `cmd.exe /u /c echo`, read as UTF-16 so a
+  user name outside ASCII is kept, and `wslpath -u`; the Run value is put through `reg.exe` and
+  read back.
+- **macOS**, and a Linux with no systemd user session: no start at login; setup says so and does
+  every other step.
 
-A server started by hand needs none of it: what is due runs at its start.
+`fairband setup --remove` takes the unit (`disable --now`, the file deleted, `daemon-reload`) and
+the Run value away, each where it is there, and asks nothing. It leaves linger and
+`.wslconfig` as they are, and says so: both are settings of the system, and `.wslconfig` is shared
+by every distribution. On Windows a server that still runs is left running, and the sentence says
+how to stop it. The keys file and the data stay.
+
+`serve` gains two things for setup: it refuses a taken port before it opens the store, logs so and
+ends with 3, so a second server marks no refresh of the first interrupted; and `--log-file PATH`
+appends its output to that file, for a server with no console. The sentence of a missing key, in
+the server's log at its start, from `fairband refresh` and in a refused refresh's notice, names
+`fairband setup` first.
+
+A server started by hand needs none of it: what is due runs at its start. None of it has run on a
+real machine yet: its tests run on doubles of the system, and the acceptance (7, point 3) is to
+come.
 
 ### 4.8 What stays as it is
 
@@ -641,12 +730,14 @@ Three plans, in this order. Each ends with the page live and the founder's word 
    plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`; live since 2026-12-01.
 3. **Install.** `fairband setup`, the start at login on Linux, Windows and WSL2 (4.7), the
    README's Quickstart written again around it, and the Screen's no-key sentence of 4.6 point 15,
-   which names the command. Not started.
+   which names the command. The plan
+   `docs/superpowers/plans/2026-12-01-automatic-refresh-install.md`; built on the branch
+   `worktree-automatic-refresh-install` and not merged; its acceptance (7, point 3) is open.
 
 ## 6. Constraints
 
 - **Keys.** The key is never printed, logged or stored outside `keys.toml`: not by setup, not in a
-  unit file, not in a shortcut, not in a progress line.
+  unit file, not in a Run value, not in a command setup prints or runs, not in a progress line.
 - **Vendor data.** No vendor answer in the repository; test fixtures are synthetic. The live
   prices' answers are not stored at all.
 - **Tests make no vendor call and read no real clock.** The scheduler and the price read run on an
@@ -692,9 +783,17 @@ live one.
    that ended on an earlier date is due at once, 4.5); a store with no full refresh and a key
    starts one at the first tick. That
    last run costs about 45,000 calls and 1 GB, so it runs once, with the founder's word.
-3. **Install:** on a clean user account, `fairband setup` reaches a valued Screen with no press on
-   the page; after a logoff and a logon the server answers with no terminal open, on Linux,
-   Windows and WSL2.
+3. **Install**, on the founder's machine by his own hands, as he answered the plan's three
+   questions on 2026-12-01. On WSL2, `fairband setup` with a scratch config folder and a scratch
+   data folder reaches a valued Screen with no press on the page: the first pull, about 45,000
+   calls, is seen there, since his own store is full ("ok option B"). On his own account on WSL2
+   the start at login is registered (the unit, linger, the line of `.wslconfig` on his second yes,
+   the Run value); the server answers a minute after he closes every terminal, and after a
+   restart of Windows and a logon with no terminal opened; `--remove` takes the unit and the Run
+   value away. On native Windows ("yes"), a clone, `uv sync` and `fairband setup` in a Windows
+   terminal: no console window stays, `server.log` grows, and the page loads after a logoff and a
+   logon. Native Linux is not tried ("no need to test on a Linux box"): the unit is the one WSL
+   uses. A clean new Windows user is for later, before other people are told to install.
 
 ## 8. Left to the builder
 
@@ -765,7 +864,19 @@ live one.
   runs in session 0 and could not open the research window.
 - The founder's WSL (2.6.1, systemd on, linger off) stops a distribution after its last terminal
   closes. Microsoft: "systemd services will NOT keep your WSL instance alive." The four pieces of
-  4.7 are the documented way; they were not tested here.
+  4.7 are the documented way.
+- The vendors' documents, read on 2026-12-01 for the plan of part 3 (its rulings 1 to 3), say
+  what 4.7 rests on. Microsoft's, of WSL: `.wslconfig` reads `instanceIdleTimeout` under
+  `[general]` from WSL 2.5.4, and at -1 no distribution is stopped when its last client ends;
+  `wslg.exe` starts a program of a distribution with no console window. Microsoft's, of Windows:
+  a logon task of the Task Scheduler for any user needs an administrator's rights, while a value
+  in the user's own Run key needs none and shows in Task Manager's Startup apps, where the user
+  can turn it off; a shortcut in the Startup folder made from Python needs the script host's COM
+  object, whose future under the removal of VBScript Microsoft does not state. systemd's
+  `loginctl enable-linger`, with no user named, needs no root, and the user's manager then starts
+  as the system boots. Python's: `pythonw.exe` opens no console, and a program under it has no
+  standard output. None of it has run on a real machine: the build of part 3 tests it on doubles,
+  and its acceptance (7, point 3) is to come.
 
 ### 10.4 The mockup's measures (headless Chromium on the founder's machine, 2026-11-27)
 
@@ -1060,6 +1171,53 @@ and started the full refresh in the second it answered, its last one having ende
 2026-11-18: 23 minutes 17 seconds, 1,567 of 1,570 companies valued and 3 failed. The tick after
 its end ran the live store's first results check, which probed 54 companies, confirmed none and
 started nothing.
+
+The build of part 3, the install, 2026-12-01, from the plan
+`docs/superpowers/plans/2026-12-01-automatic-refresh-install.md`, on the branch
+`worktree-automatic-refresh-install` (the commits f265dac to 316a90a, 6,358 tests, then the
+documents and the look), not merged. The plan made eight rulings, Claude's, each open to the
+founder; the body now says each (4.7), and the documents they rest on are in 10.3. (1) Windows
+starts Fairband from a value of the user's Run key, not from a shortcut in the Startup folder nor
+from a logon task: a shortcut made from Python needs the script host's COM object, whose future
+under the removal of VBScript Microsoft does not state, a logon task for any user needs an
+administrator's rights, and the Run value needs neither and serves Windows and WSL2 alike. (2) On
+WSL2 that value runs `wslg.exe`, which opens no console. (3) `instanceIdleTimeout` goes under
+`[general]` of `.wslconfig`, from WSL 2.5.4, on a second yes, and setup never runs
+`wsl --shutdown`. (4) Setup checks the key with one call before it writes it, so a wrong key does
+not show as three failed downloads. (5) Setup refuses to go on where a server it did not register
+answers: the server reads its key once, at its start, and a second server would mark the first
+one's refresh interrupted before it failed. (6) `--remove` takes the unit and the Run value away
+and leaves linger and `.wslconfig`, settings of the system, the second shared by every
+distribution, and says so. (7) A server with no console writes `server.log` in the data folder.
+(8) macOS and a Linux with no systemd user session get no start at login, and setup does every
+other step. The founder answered the plan's three questions on the acceptance the same day (7,
+point 3). A clean account: "ok option B", the first pull on scratch folders and the start at
+login on his own account, a new Windows user later. Native Windows: "yes". Native Linux: "no need
+to test on a Linux box", and "The focus now is covering windows in its 2 flavors."
+
+The build then decided what the plan did not say or said otherwise; each is in the body (4.7).
+The unit carries `RestartPreventExitStatus=3`: `serve` ends with 3 where its port is taken, and
+a restart every 5 seconds would never end. The unit refuses an interpreter's path
+that holds a dollar sign or a control character, and carries the data folder as an absolute path,
+since a user unit does not run in setup's folder. A Windows program's output is read as UTF-16
+where it is UTF-16 (`wsl.exe`, `cmd.exe /u`), so a user name outside ASCII is kept. A server of the
+registration is started again only where setup wrote the keys file in this run: a kept key
+restarts nothing, since a restart interrupts a refresh under way. Where setup's environment holds
+the folders' variables on Windows, setup says that the account must hold them too, since a Run
+value carries no environment. The Claude Code step comes before the first download's progress, not
+after it as 4.7 first ordered them, since the download takes 20 to 70 minutes and a user may close
+the terminal; setup makes the folder that holds the playbook's link where it is missing. The end's
+sentence follows how the first download ended: a failed one is not called ready. What setup says
+of the download depends on the system, where 4.7 said the terminal could be closed after a yes: on
+Windows it goes on if the terminal is closed; on Linux while the user stays logged in; on WSL the
+user keeps one WSL terminal open until it ends, since WSL reads the new line of `.wslconfig` only
+at its next full start. Where the key comes from `FAIRBAND_FMP_KEY` the start at login is not
+offered, since a server started at login cannot read that variable and a key is never written into
+a unit or a Run value; and where the server's state says it holds no key, setup says so and does
+not say ready. On Windows setup refuses to go on where any server answers, since Windows gives no
+way to tell whose it is or to stop it. The acceptance of part 3 (7, point 3) is still to run with
+the founder, by his own hands, since it changes his machine and a full stop of WSL ends every
+terminal.
 
 ## 12. The mockup
 
