@@ -119,15 +119,20 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
    uv run fairband serve
    ```
 
-4. Click **Refresh all** in the UI. The first refresh pulls data for every company from FMP, so
-   it takes a while and the database in `~/.local/share/fairband` will grow to several gigabytes.
+4. With your key in place, the server starts the first download by itself: it pulls data for
+   every company from FMP, which takes about 20 to 30 minutes on the Ultimate plan and about 70
+   on Premium, and the Screen fills when it ends. The database in `~/.local/share/fairband` will
+   grow to several gigabytes.
 
    After that, prices update by themselves while the page is shown during US trading hours, every
    10 seconds by default (a setting under **Automatic updates** on the Settings page), and the
    header hides **Refresh prices** while live prices are shown: in the session, and after it
    until the day's prices are stored. Quotes run up to 15 minutes behind the market.
    After each close the server runs one price refresh by itself, which stores the day's prices.
-   Start the server with `uv run fairband serve --no-schedule` to turn both off.
+   Each hour it finds the companies that filed new results and refreshes them, and every 7 days at
+   02:00 by your computer's clock it runs a full refresh; the days and the time are settings too.
+   Click **Refresh all** after you change a universe setting. Start the server with
+   `uv run fairband serve --no-schedule` to turn all of this off, the first download included.
 
 5. Register the MCP server and link the research playbook in Claude Code (replace `<repo>` with
    the absolute path to your clone):

@@ -19,6 +19,7 @@ value cell. The meter sheet is a second file, three meters drawn as SVG.
 | `meters_build.py`, `meters.js`, `meters.css` | The sheet of three meters with the band's word: a needle, blocks and a dial |
 | `look.mjs` | Opens the built page in the cached Chromium, in both themes, under the reduced-motion setting, with the scrollbars shown; checks each version and saves a screenshot of each; with `LOOK_TIME=1` it times one update |
 | `look_page.mjs` | The look at the built page of part 1, on the branch's server (below) |
+| `look_data.mjs` | The look at the built page of part 2, on an empty scratch store (below) |
 | `add_company.py` | Copies one company's stored vendor answers into the look's scratch database, from the live store opened read-only, so its company page's Overview loads |
 
 What the bar of choices held, and what the founder chose:
@@ -130,5 +131,54 @@ arrow's 3 seconds, the arrow's place beside the box at the widest price and a ru
 no tint on a price, and the old checks of the coloured tint and its 1.2 seconds are gone: all 216
 checks passed. At 1,600 and 1,366px the widest price's arrow stood 1.97px inside the Price cell
 at the column's narrowest, 4px before the box.
+
+## The look at part 2
+
+`look_data.mjs` is the look in a browser of part 2 as built (its plan's Task 8, Step 3), a script
+of its own beside `look_page.mjs`, which needs a store of the whole universe and reads its rows
+as it starts: part 2's page is looked at on an empty store. It finds the cached Playwright and
+Chromium as `look_page.mjs` does, and runs in both themes, under the reduced-motion setting, with
+the scrollbars shown, at 1,600 and 1,366px wide; it prints ok or FAIL for each check, then the
+counts, and exits 1 on a FAIL. Its server is the branch's on an empty scratch data folder and a
+scratch config folder with no keys file, on port 8497 with `--no-schedule`, so no vendor call is
+possible; it calls FMP for nothing and answers no route of the server but the refresh's state. It
+checks:
+
+- the Settings block's four rows, in the file's order, with their labels, units, defaults and
+  ranges; the two new rows at their defaults, a number field and a text field; the time field's
+  right edge in line with the number fields';
+- a save of each new row, at Enter, shown after a reload of the page and held by the server; a
+  value each refuses, at Tab, with the server's sentence on that row alone and the saved value
+  shown again; Reset puts both defaults back; no console error on the page but the browser's line
+  for each of the two refused saves' 400s;
+- with the store empty, the Screen draws "No snapshots yet. Run a refresh." and no table;
+- with `GET /api/refresh/current` answered by the script with a `full` run alive that the
+  scheduler started (`automatic` true), the Screen draws the first pull's sentence word for word
+  and no table, the status line's run bar above it, nothing faded, no layer over the page and
+  nothing inert; once the script answers that run ended `cancelled`, the Screen ends on the old
+  sentence; no console error on the Screen.
+
+To see it, with the scratch folder outside the repository: a small start script there sets
+`FAIRBAND_DATA_DIR` and `XDG_CONFIG_HOME` to the scratch folders, takes `FAIRBAND_FMP_KEY` out of
+the environment, refuses a config folder that holds `keys.toml`, and calls
+`fairband.__main__.main(["serve", "--port", "8497", "--no-schedule"])`; then
+
+```
+uv run python <scratch>/start.py
+node docs/superpowers/specs/2026-11-27-automatic-refresh-mockup/look_data.mjs <scratch>/shots
+lsof -ti:8497 -sTCP:LISTEN | xargs -r kill
+```
+
+`look_data.mjs` refuses the live port 8470, and refuses to start where the scratch
+`schedule.json` holds other values than the defaults of the full refresh. Its screenshots show no
+company and no vendor figure; they stay outside the repository all the same.
+
+The first run, on 2026-12-01, found no fault of the page: two of its checks were wrong. A second
+load of the same address with a `#` is a move within the page and no reload, so a refusal's
+sentence from the first new row still stood on its row as the second was refused; the script now
+reloads the page. And the browser writes a console error for each answer of 400, which the
+refused saves give on purpose; the script now counts those apart. With both mended, all 76
+checks passed. The time field's right edge stood at the number fields' to the pixel at both
+widths, and the run bar stood above the first pull's sentence.
 
 Where the design and these files disagree, the design is right.
