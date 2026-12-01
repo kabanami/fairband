@@ -857,8 +857,12 @@ the Methodology page) holds as a limit, while on the founder's plan the quotes a
 second stage that 7 names, the same session again on the live store, was not run. The founder
 asked "We already did this no?", and Claude advised against the repeat: the merge is a
 fast-forward of the code the copy ran, the copy held the live store's data, and the schedule's
-defaults are the settings the copy ran at. The restart of the live server on the merged code
-follows the merge.
+defaults are the settings the copy ran at. On his word, "Merge and push", the live server
+restarted on the merged code on 2026-12-01, six hours after the close, and its scheduler took the
+record of that session at its first tick, with no press: 1,558 snapshots more in 24 seconds, one a
+company. In a record taken that late one company's quote was of the hours after the close, and
+its price took the date 2026-12-01, the quote's time read in UTC; on the copy, the record taken 30
+minutes after the close held no such quote.
 
 ## 12. The mockup
 
