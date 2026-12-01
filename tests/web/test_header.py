@@ -1412,10 +1412,10 @@ def test_the_first_pull_draws_its_sentence_and_no_table() -> None:
 def test_the_sentence_comes_as_the_run_is_first_seen_and_goes_as_rows_land() -> None:
     """With no run, the old sentence. The next answer of the refresh's state holds the full run:
     the Screen is drawn again, with no read, and says the first pull's sentence. The answer where
-    the run has left reads the rows and does not draw the Screen again (ruling R12): the first
-    pull's sentence stays until they land, since a second of "No snapshots yet. Run a refresh."
-    at the end of the download would read as a failure. The rows read at the run's end hold
-    snapshots and draw the table."""
+    the run has left reads the rows and does not draw the Screen again (spec 2026-11-27 automatic
+    refresh, 4.6 point 15): the first pull's sentence stays until they land, since a second of
+    "No snapshots yet. Run a refresh." at the end of the download would read as a failure. The
+    rows read at the run's end hold snapshots and draw the table."""
     trace = _trace(
         [
             _screen(PLACEHOLDERS),

@@ -288,7 +288,7 @@
      experience, 4.2); redraw, the screen's draw with no read, and noSnapshot, by which it draws
      the Screen again as a run is first seen where the rows hold no snapshot, so the Screen's
      sentence follows the run's kind (runningKind; spec 2026-11-27 automatic refresh, 4.6 point
-     15), and not as it leaves, whose read at the end draws it (ruling R12), the write helpers
+     15), and not as it leaves, whose read at the end draws it (the same point), the write helpers
      and a refused write's sentence and its reason (refusalDetail), the GET helper, the
      local-time helper, whether a launch is followed (following), the phase numbers, a work
      item's open states and
