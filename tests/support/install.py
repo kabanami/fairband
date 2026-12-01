@@ -17,10 +17,16 @@ environment and home:
 - ``found``: the programs ``which`` finds, each name to the path it answers; a run finds its
   program by the name or by that path. ``systemctl`` by default.
 - ``run_key``: the user's Run key, in memory (``MemoryRunKey``).
+- ``spawned``: the words of every server started apart from setup, in order; ``serving``: whether
+  a server answers on the port. A test hands ``spawned.append`` and ``lambda: machine.serving`` to
+  the code that takes them.
+- ``windows(python, pythonw)``: makes the machine a Windows one whose interpreter is ``python``, a
+  Windows path as text that the code reads as a Windows path on any system, with ``pythonw.exe``
+  beside it, found by ``which`` under its whole path, or not.
 """
 
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from fairband.config import Settings, load_settings
 from fairband.install.system import Platform, Ran, System
@@ -58,6 +64,24 @@ class Machine:
         }
         self.found: dict[str, str] = {"systemctl": "/usr/bin/systemctl"}
         self.run_key = MemoryRunKey()
+        self.spawned: list[Sequence[str]] = []
+        self.serving = False
+
+    def windows(
+        self,
+        python: str = r"C:\Users\Owner\fairband\.venv\Scripts\python.exe",
+        pythonw: bool = True,
+    ) -> None:
+        """Make this a Windows machine whose interpreter is ``python``, with ``pythonw.exe`` beside
+        it where ``pythonw`` is true: ``which`` finds it by its whole path then, as
+        ``shutil.which`` finds a program given by its path where it stands there."""
+        self.platform = "windows"
+        self.python = Path(python)
+        beside = str(PureWindowsPath(python).with_name("pythonw.exe"))
+        if pythonw:
+            self.found[beside] = beside
+        else:
+            self.found.pop(beside, None)
 
     def system(self) -> System:
         """The system of the attributes as they are now; its environment is a copy."""
