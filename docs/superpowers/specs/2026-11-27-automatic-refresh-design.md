@@ -808,8 +808,57 @@ figure keeps the grey tint of 1.2 seconds (points 3 and 13). As built, the box l
 of the records, served at no held prices, the restart of the server inside a session included,
 and comes back with the next answer of live prices: the task review found the brief's rule, every
 row the last live answer quoted, too wide for a figure that is no longer a live quote (B-334).
-Part 1's acceptance in a regular session with the founder (7, point 1) is still to run, with the
-measurements it takes.
+
+Part 1's acceptance ran on Monday 2026-11-30, a regular session, on a copy of the founder's store
+(7, point 1): the branch's server on the copy with the schedule at its defaults, a headless
+Chromium on the Screen at the open and over the close, and the founder's own Chrome beside it.
+Every point passed. Live prices came on 3 seconds after the open with no press, each of the 1,558
+companies was quoted 10 seconds later, and the first moved prices showed 10 seconds after that. At
+10 seconds between reads an update moved 915 of the 1,558 prices (the median of 120 updates) and
+at 5 seconds 731 (of 59). The page's own figures at a live price equalled the server's rows at the
+same prices on all 10,906 figures compared; 39 companies stood under another band word than at
+their record, and one of them, tried in the filter, stood under its new word and not under the old
+one. The boxes stood on the 3,116 cells of the quoted rows through the session, were still there 6
+seconds after the record's end and gone 16 seconds after it, and Refresh prices came back with the
+record. The snapshots' count was the same at the start and 5 minutes before the close, and 1,558
+higher after the record, which the scheduler started 30 minutes and 12 seconds after the close and
+which took 29 seconds. With the founder's page hidden for 100 seconds the server took no price
+request. His tab, hidden from the middle of the session until after the record, showed the close,
+no box and Refresh prices in the header; a page opened after the record showed the same, and the
+company page's head "close 30 Nov 2026". The log grew to 173 KB in 8 hours and 13 minutes, all but
+25 of its 2,459 lines request lines, with no line for a price read and the key hidden in every
+line.
+
+The measures the research could not take. FMP's quotes on the founder's plan run with the market,
+not 15 minutes behind it: the first new prices came 9 seconds after the open, and the full quote's
+`timestamp` was 1 to 2 seconds old at the median. Once the feed stood still for about 65 seconds,
+and the page showed six updates with no change and no sign of it. The page shows a price about 12
+seconds after the market at 10 seconds between reads and about 7 at 5, since an answer carries the
+read before it (4.2). After the close FMP's prices went on moving for 2 minutes, stood still, and
+moved again from 15 minutes 35 seconds to 18 minutes 5 seconds after it, up to 757 prices in one
+read; the record held 26 prices other than the last live read's, and FMP's full quotes 17 minutes
+after the record equalled it on all 1,558. So the two waits after the close, 20 minutes for the
+reads and 30 for the record (4.2, 4.3), stay as they are though the feed is not late: a record
+taken 15 minutes after the close would not hold the close. The page's pause at an update, in
+headless Chromium with all rows drawn: 3 of the session's 180 updates watched had a task over 50
+ms, the longest 89 ms, and over the close the longest was 95 ms. The founder, on the same page in
+his own browser: "Everything looks ok and operating as it should". Two longer tasks came with the
+record's run, 1,071 ms as the page first drew it, while the server valued the 1,558 companies on
+the same machine, and 190 ms as the page read its rows again at the run's end; which of the page
+and the machine's load caused the first was not separated.
+
+Three things the run showed that this document does not say, none of them changed. A page shown
+after hours in which no page asked first draws the read the server held, 4 hours and 44 minutes
+old in the run, under that read's time in the status line, for one interval: the server reads
+only when a page asks (4.2). One company's quote was ten days old at FMP, and its row stood on the
+live box as a price of the day through the session, while its record kept the older date. And the
+sentence "Quotes run up to 15 minutes behind the market" (the hover, the company page, the README,
+the Methodology page) holds as a limit, while on the founder's plan the quotes are current. The
+second stage that 7 names, the same session again on the live store, was not run. The founder
+asked "We already did this no?", and Claude advised against the repeat: the merge is a
+fast-forward of the code the copy ran, the copy held the live store's data, and the schedule's
+defaults are the settings the copy ran at. The restart of the live server on the merged code
+follows the merge.
 
 ## 12. The mockup
 
