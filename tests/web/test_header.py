@@ -31,6 +31,7 @@ DRIVER = Path(__file__).parent / "header.mjs"
 CURRENT = "/api/refresh/current"
 LAST: dict[str, Any] = {
     "refresh": None,
+    "fmpKey": True,
     "last": {
         "id": 66,
         "kind": "full",
@@ -64,7 +65,8 @@ RUNNING: dict[str, Any] = {
         "failed": 0,
         "remaining": 1529,
         "current": "AAPL",
-    }
+    },
+    "fmpKey": True,
 }
 LANDED = {"do": "answer", "url": CURRENT, "status": 200, "body": LAST}
 RUN_ALIVE = {"do": "answer", "url": CURRENT, "status": 200, "body": RUNNING}
@@ -170,6 +172,7 @@ def _idle(*recent: dict[str, Any]) -> dict[str, Any]:
     newest = {key: recent[0][key] for key in ("id", "kind", "symbols", "status")}
     body = {
         "refresh": None,
+        "fmpKey": True,
         "last": LAST["last"] | newest,
         "shown": LAST["last"],
         "error": None,
@@ -184,7 +187,7 @@ def _alive(
     """The refresh state while the run ``run_id`` is alive, ``automatic`` where the scheduler
     started it (spec 2026-11-27 automatic refresh, 4.1)."""
     progress = {"id": run_id, "kind": kind, "symbols": symbols, "automatic": automatic}
-    body = {"refresh": RUNNING["refresh"] | progress}
+    body = {"refresh": RUNNING["refresh"] | progress, "fmpKey": True}
     return {"do": "answer", "url": CURRENT, "status": 200, "body": body}
 
 
@@ -262,7 +265,7 @@ def _ended(status: str, message: str) -> dict[str, Any]:
     """The refresh's state after a run that did not end done: its message and no calibration."""
     last = LAST["last"] | {"status": status, "message": message, "calibration": None}
     recent = [LAST["recent"][0] | {"status": status}]
-    body = {"refresh": None, "last": last, "shown": last, "error": None, "recent": recent}
+    body = LAST | {"last": last, "shown": last, "recent": recent}
     return {"do": "answer", "url": CURRENT, "status": 200, "body": body}
 
 
@@ -323,7 +326,7 @@ def test_after_a_moat_write_the_line_details_and_the_stamp_stay_the_run_before()
         "calibration": None,
     }
     recent = [_run(67, "revalue", ["MGCO"]), *LAST["recent"]]
-    body = {"refresh": None, "last": write, "shown": LAST["last"], "error": None, "recent": recent}
+    body = LAST | {"last": write, "shown": LAST["last"], "recent": recent}
     [plain] = _trace([LANDED])
     [written] = _trace([{"do": "answer", "url": CURRENT, "status": 200, "body": body}])
     assert written["status"] == plain["status"]
@@ -604,7 +607,7 @@ def _ended_run(kind: str, symbols: list[str] | None, status: str) -> dict[str, A
         "message": None if status == "done" else "no company was admitted",
     }
     recent = [_run(67, kind, symbols, status), RUN_66]
-    body = {"refresh": None, "last": last, "shown": last, "error": None, "recent": recent}
+    body = LAST | {"last": last, "shown": last, "recent": recent}
     return {"do": "answer", "url": CURRENT, "status": 200, "body": body}
 
 
@@ -1394,7 +1397,14 @@ NONE_RAN = {
     "do": "answer",
     "url": CURRENT,
     "status": 200,
-    "body": {"refresh": None, "last": None, "shown": None, "error": None, "recent": []},
+    "body": {
+        "refresh": None,
+        "fmpKey": True,
+        "last": None,
+        "shown": None,
+        "error": None,
+        "recent": [],
+    },
 }
 
 
@@ -1526,6 +1536,59 @@ def test_a_list_keeps_its_own_sentence() -> None:
         ]
     )
     assert (listed["screenNote"], listed["rows"]) == ("No companies on this list yet.", None)
+
+
+# A store with no FMP key (spec 2026-11-27 automatic refresh, 4.6 point 15): the sentence as the
+# reader reads it, the command in a code element.
+NO_KEY = "Fairband has no FMP key. Run fairband setup."
+
+
+def _no_key(step: dict[str, Any]) -> dict[str, Any]:
+    """``step``, an answer of the refresh's state, from a server that holds no FMP key."""
+    return step | {"body": step["body"] | {"fmpKey": False}}
+
+
+@pytest.mark.parametrize("rows", [PLACEHOLDERS, []], ids=["placeholders", "no-row"])
+def test_a_store_with_no_key_draws_its_sentence(rows: list[dict[str, Any]]) -> None:
+    """A Screen that holds no snapshot, the answer holding no run and no key: the no-key sentence,
+    which names the command that asks for the key, and no table, whichever lands first. Before
+    any answer the page takes a key as held, so a page that loads does not show the sentence for
+    a moment where the server holds a key."""
+    landed, answered = _trace([_screen(rows), _no_key(NONE_RAN)])
+    assert (landed["screenNote"], landed["screenCode"]) == (NO_SNAPSHOTS, None)
+    *_, first = _trace([_no_key(NONE_RAN), _screen(rows)])
+    for step in (answered, first):
+        assert (step["screenNote"], step["rows"]) == (NO_KEY, None)
+        assert step["screenCode"] == "fairband setup"
+
+
+def test_a_first_pull_keeps_its_sentence_whatever_the_key() -> None:
+    """A full run alive draws the first pull's sentence, whether or not the server says it holds a
+    key, as the run is first seen and as the rows land."""
+    seen = _trace([_screen(PLACEHOLDERS), _no_key(_alive(1, "full", None, automatic=True))])[-1]
+    landed = _trace([_no_key(_alive(1, "full", None, automatic=True)), _screen(PLACEHOLDERS)])[-1]
+    for step in (seen, landed):
+        assert (step["screenNote"], step["screenCode"], step["rows"]) == (FIRST_PULL, None, None)
+
+
+def test_the_sentence_follows_the_key() -> None:
+    """The server says it holds no key, then that it holds one, with no run alive (a restart after
+    ``fairband setup``): the Screen is drawn again, with no read of the rows, and says the old
+    sentence."""
+    trace = _trace([_screen(PLACEHOLDERS), _no_key(NONE_RAN), TICK, NONE_RAN])
+    none, keyed = trace[1], trace[3]
+    assert none["screenNote"] == NO_KEY
+    assert keyed["reads"] == []
+    assert (keyed["screenNote"], keyed["screenCode"], keyed["rows"]) == (NO_SNAPSHOTS, None, None)
+
+
+def test_a_screen_with_snapshots_draws_its_table_whatever_the_key() -> None:
+    """Rows with snapshots draw the table whether or not the server holds a key: the no-key
+    sentence is for a Screen that holds none."""
+    for steps in ([_screen(VALUED), _no_key(NONE_RAN)], [_no_key(NONE_RAN), _screen(VALUED)]):
+        *_, last = _trace(steps)
+        assert last["screenNote"] is None and last["screenCode"] is None
+        assert last["rows"] == [["A", 10.0], ["B", 10.0], ["C", 10.0]]
 
 
 def test_the_statistics_read_the_live_figures() -> None:

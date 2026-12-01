@@ -78,12 +78,14 @@ class Keys:
 
 
 class MissingKey(Exception):
-    """A vendor key is in neither the keys file nor the environment."""
+    """A vendor key is in neither the keys file nor the environment. The sentence names first the
+    command that asks for the key and writes the keys file (spec 2026-11-27 automatic refresh,
+    4.7)."""
 
     def __init__(self, vendor: Vendor) -> None:
         super().__init__(
-            f"no {vendor} key: set {vendor} under [keys] in {_KEYS_FILE_HINT}, "
-            f"or set {_KEY_ENV_VARS[vendor]}"
+            f"no {vendor} key: run `fairband setup`, or set {vendor} under [keys] in "
+            f"{_KEYS_FILE_HINT}, or set {_KEY_ENV_VARS[vendor]}"
         )
         self.vendor: str = vendor
 

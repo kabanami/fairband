@@ -98,6 +98,10 @@
     by: 'sector',
     groups: null, groupsLoading: false, groupsError: null,
     running: null, /* the progress, while a refresh runs */
+    /* The server holds an FMP key, as the last answer of the refresh's state said (fmpKey): true
+       before any answer, so a page that loads does not show the no-key sentence for a moment
+       where the server holds one (spec 2026-11-27 automatic refresh, 4.6 point 15). */
+    fmpKey: true,
     last: null, /* the last refresh's record */
     notice: null, /* { text, caution }: what the last request came to */
     cancelAsked: false, /* Cancel was accepted: it stays disabled until the run ends */
@@ -141,8 +145,11 @@
      answer with none alive follows the runs that ended (followRuns). As a run is first seen, or
      a run of another kind is alive in its place, the Screen is drawn again where it holds no
      snapshot (screenOnKind); not as a run leaves, since the rows read at its end draw it
-     (spec 2026-11-27 automatic refresh, 4.6 point 15). A read that fails keeps the run it knew,
-     and so the lock, with Keep reading in the layer (keeps) until a read answers again (4.1). */
+     (spec 2026-11-27 automatic refresh, 4.6 point 15). Every answer says whether the server
+     holds an FMP key (state.fmpKey), and the Screen is drawn again in the same way where that
+     changes, so its no-key sentence comes and goes with the key (the same point). A read that
+     fails keeps the run it knew, and so the lock, with Keep reading in the layer (keeps) until a
+     read answers again (4.1); and the key it knew. */
   function poll(atLoad) {
     clearTimeout(timer);
     if (document.hidden && atLoad !== true) return;
@@ -152,9 +159,11 @@
         if (request !== latestPoll) return;
         var alive = state.running !== null; /* a run was alive at the answer before */
         var kind = runningKind(); /* and its kind */
+        var keyed = state.fmpKey; /* and whether the server held a key */
         state.statusFailed = false;
         if (state.notice && state.notice.fromPoll) state.notice = null; /* it answers again */
         state.running = body.refresh;
+        state.fmpKey = body.fmpKey !== false; /* a key is held unless the server says none is */
         if (body.refresh !== null) {
           /* the rows as the run began, which its end's marks are set against (4.2) */
           if (!alive) P.baseline();
@@ -167,7 +176,9 @@
           state.last = body.shown;
           followRuns(body, alive);
         }
-        if (body.refresh !== null && runningKind() !== kind) screenOnKind();
+        if ((body.refresh !== null && runningKind() !== kind) || state.fmpKey !== keyed) {
+          screenOnKind();
+        }
         timer = setTimeout(poll, body.refresh !== null ? POLL_MS : IDLE_MS);
         render();
       })
@@ -196,7 +207,8 @@
   }
 
   /* The Screen drawn again, with no read, where its rows hold no snapshot, as a run is first seen
-     or a run of another kind is alive in its place: its sentence follows the kind (4.6 point
+     or a run of another kind is alive in its place, or as the server's FMP key is found held
+     where it was not, or the other way: its sentence follows the kind and the key (4.6 point
      15), and nothing else would draw it before the rows' next read; but once it says the first
      pull's it keeps it, whatever run is alive, until a read of the rows lands or fails (app.js,
      emptySentence). Not as a run leaves (the same point): every run that leaves is followed by
@@ -1001,9 +1013,11 @@
      the watchlist page sets too as the reader chooses a list; inboxTab is the Inbox view's tab
      the address names, 'messages' or 'queue'; running() is true
      while a refresh runs, and runningKind() is its kind, or null (spec 2026-11-27 automatic
-     refresh, 4.6 point 15); followRefresh(id) follows a refresh another view started (the Settings
-     view's revalue) as the header follows its own: the run bar while it runs, the rows loaded
-     again when it ends; `id`, the run its answer gave, is the page's own, which locks the page
+     refresh, 4.6 point 15); fmpKey() is whether the server holds an FMP key, as the last answer
+     of the refresh's state said, true before any answer (the same point); followRefresh(id)
+     follows a refresh another view started (the Settings view's revalue) as the header follows
+     its own: the run bar while it runs, the rows loaded again when it ends; `id`, the run its
+     answer gave, is the page's own, which locks the page
      where it is a run of the whole screen, and with none, after a 409, the run is followed with no
      lock (4.1); countInbox(items) hands the header the Inbox view's own read, which goes to
      messages.js as the header's own reads do, so its count of the unread messages follows; the
@@ -1022,6 +1036,7 @@
   P.company = null;
   P.running = function () { return state.running !== null; };
   P.runningKind = runningKind;
+  P.fmpKey = function () { return state.fmpKey; };
   P.followRefresh = function (id) {
     started = true;
     if (id != null) keepMine(id);

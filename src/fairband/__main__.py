@@ -204,7 +204,9 @@ def _serve(args: argparse.Namespace) -> int:
     every few seconds while a page is shown, writes no INFO line; one that fails still does. With
     the flag, or with no key, the app holds neither: nothing ticks, no live price is read, and the
     server calls FMP only when a reader or an agent asks. httpx's and httpcore's loggers are set to
-    WARNING first, so no request writes their line of its URL beside the client's own.
+    WARNING first, so no request writes their line of its URL beside the client's own. The app is
+    told whether a key was read (``has_fmp_key``), so the page can send a store with none to
+    ``fairband setup``.
 
     Before all of it the server asks whether a listener answers on ``--port`` (``port_taken``):
     where one does, it logs so at ERROR and ends with 3 before the data folder is made, the store
@@ -267,6 +269,7 @@ def _serve(args: argparse.Namespace) -> int:
         moat=moat,
         live=live,
         scheduler=scheduler,
+        has_fmp_key=keys.fmp is not None,
     )
     try:
         uvicorn.run(app, host=_HOST, port=args.port, log_level="info")

@@ -65,13 +65,16 @@
     'priceToValue', 'designation', 'reviewed', 'mechanical', 'phase'];
   var MARK_MS = 3100;
   /* The refusal of a placeholder row, a company admitted and not yet valued (rows.py,
-     placeholder_row), and the Screen's two sentences where it holds no snapshot (noSnapshot):
-     the first pull's, while a full refresh runs and until the rows are read again, and the old
-     one (spec 2026-11-27 automatic refresh, 4.6 point 15). */
+     placeholder_row), and the Screen's three sentences where it holds no snapshot (noSnapshot):
+     the first pull's, while a full refresh runs and until the rows are read again; the no-key
+     one, where the server holds no FMP key, which names the command that asks for it in the code
+     font; and the old one (spec 2026-11-27 automatic refresh, 4.6 point 15). */
   var NOT_YET_VALUED = 'not yet valued';
   var FIRST_PULL = 'Fairband is downloading the data of every company. The first download ' +
     'takes about 20 to 30 minutes on FMP\'s Ultimate plan and about 70 on Premium. The Screen ' +
     'fills when it ends.';
+  var NO_KEY = h(React.Fragment, null, 'Fairband has no FMP key. Run ',
+    h('code', { className: 'figure' }, 'fairband setup'), '.');
   var NO_SNAPSHOT = 'No snapshots yet. Run a refresh.';
 
   var mount = document.getElementById('screen');
@@ -291,8 +294,9 @@
      experience, 4.2); redraw, the screen's draw with no read, and noSnapshot, by which it draws
      the Screen again as a run is first seen where the rows hold no snapshot, so the Screen's
      sentence follows the run's kind until it says the first pull's (runningKind; spec 2026-11-27
-     automatic refresh, 4.6 point 15), and not as it leaves, whose read at the end draws it (the
-     same point), the write helpers and a refused write's sentence and its reason
+     automatic refresh, 4.6 point 15), and as the server's FMP key changes, so it follows the key
+     (fmpKey), and not as a run leaves, whose read at the end draws it (the same point), the write
+     helpers and a refused write's sentence and its reason
      (refusalDetail), the GET helper, the
      local-time helper, whether a launch is followed (following), the phase numbers, a work
      item's open states and
@@ -316,7 +320,8 @@
      page holds through applyPrices and adds prices, the last answer's state and the next ask, and
      calls onPrices after each answer, which controls.js sets (spec 2026-11-27 automatic refresh,
      4.2). messages.js adds messages, the owner's messages as the page
-     keeps them; controls.js adds show, onShow, section, inboxTab, running, runningKind and
+     keeps them; controls.js adds show, onShow, section, inboxTab, running, runningKind, fmpKey,
+     by which the Screen with no snapshot says the server holds no FMP key (4.6 point 15), and
      countInbox,
      inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox, and
      agents.js adds agents, the Settings view's Agents section; a view
@@ -964,14 +969,17 @@
   /* The sentence of a Screen that holds no snapshot: the first pull's while a full refresh runs
      (FairbandPage.runningKind, which controls.js sets), which on such a store is the first
      download of every company's data, and once drawn, whatever run is alive, until a read of the
-     rows lands or fails (firstPull, which load clears); else the old one, a refresh to run. So
-     a draw before the read at the download's end, or a price record that follows the download
-     inside one read of the refresh's state, draws no "Run a refresh" (spec 2026-11-27 automatic
-     refresh, 4.6 point 15). */
+     rows lands or fails (firstPull, which load clears); else, where the server holds no FMP key
+     (FairbandPage.fmpKey, which controls.js sets), the no-key one, which sends the reader to the
+     command that asks for the key, since no refresh that fetches can run; else the old one, a
+     refresh to run. So a draw before the read at the download's end, or a price record that
+     follows the download inside one read of the refresh's state, draws no "Run a refresh" (spec
+     2026-11-27 automatic refresh, 4.6 point 15). */
   function emptySentence() {
     var page = window.FairbandPage;
     if (page.runningKind && page.runningKind() === 'full') firstPull = true;
-    return firstPull ? FIRST_PULL : NO_SNAPSHOT;
+    if (firstPull) return FIRST_PULL;
+    return page.fmpKey && !page.fmpKey() ? NO_KEY : NO_SNAPSHOT;
   }
 
   /* ------------------------------------------------------- the watchlist page's list */

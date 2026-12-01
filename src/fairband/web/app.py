@@ -279,6 +279,7 @@ def create_app(
     moat: MoatTable | None = None,
     live: LivePrices | None = None,
     scheduler: Scheduler | None = None,
+    has_fmp_key: bool = True,
 ) -> FastAPI:
     """The app; ``policy`` is the file's, which the user's settings overlay; ``clock`` gives the
     day the validity states are judged on and the time a refresh left running is marked
@@ -301,7 +302,10 @@ def create_app(
     read of the rows with ``live=1`` lays on them; without it the read answers no live prices and
     the rows answer their records. ``scheduler`` is the one ``serve`` passes
     (``schedule.scheduler``): the app starts it once the refreshes left running are marked
-    interrupted, and stops it as the app closes; without one nothing ticks."""
+    interrupted, and stops it as the app closes; without one nothing ticks. ``has_fmp_key`` is
+    whether the server read an FMP key, which the refresh's state answers so the page can say
+    that a store with none needs ``fairband setup`` (spec 2026-11-27 automatic refresh, 4.6
+    point 15); ``serve`` passes what it read, and without it the app answers that one is held."""
     taxed = load_tax_table() if tax is None else tax
     table = load_moat_table() if moat is None else moat
     logos = Logos(settings.data_dir / "logos", fetch_logo or _no_fetch, clock)
@@ -631,7 +635,9 @@ def create_app(
         records), the error the last run raised, if any, and the 20 newest runs, the newest first
         (``recent``, by which the page follows a run that ended between two of its reads; 4.3).
         The records only the answer with no run alive holds are read only then, not on the reads
-        every 2 seconds under a run."""
+        every 2 seconds under a run. Both answers say whether the server holds an FMP key
+        (``fmpKey``), beside ``refresh``: a fact of the server, not of a run (spec 2026-11-27
+        automatic refresh, 4.6 point 15)."""
         progress = None if worker is None else worker.status()
         automatic = worker is not None and worker.automatic()
         with closing(conn_factory()) as conn:
@@ -639,11 +645,15 @@ def create_app(
             if progress is not None:
                 run = last if last is not None and last.id == progress.refresh_id else None
                 kind, symbols = (None, None) if run is None else (run.kind, run.symbols)
-                return {"refresh": progress_json(progress, kind, symbols, automatic)}
+                return {
+                    "refresh": progress_json(progress, kind, symbols, automatic),
+                    "fmpKey": has_fmp_key,
+                }
             shown = latest_shown_refresh(conn)
             recent = recent_refreshes(conn)
         return {
             "refresh": None,
+            "fmpKey": has_fmp_key,
             "last": None if last is None else refresh_json(last),
             "shown": None if shown is None else refresh_json(shown),
             "error": None if worker is None else worker.last_error,

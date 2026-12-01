@@ -239,6 +239,10 @@ def test_missing_key_message_names_file_and_env_var_never_a_value(tmp_path: Path
     keys = load_keys(load_settings(env={}, home=tmp_path), env={"FAIRBAND_GURUFOCUS_KEY": "k-env"})
     with pytest.raises(MissingKey) as e:
         require(keys, "fmp")
+    # The command that writes the keys file first (spec 2026-11-27 automatic refresh, 4.7).
+    assert str(e.value).startswith(
+        "no fmp key: run `fairband setup`, or set fmp under [keys] in ~/.config/fairband/keys.toml"
+    )
     assert "keys.toml" in str(e.value) and "FAIRBAND_FMP_KEY" in str(e.value)
     assert "k-other" not in str(e.value) and "k-env" not in str(e.value)
 

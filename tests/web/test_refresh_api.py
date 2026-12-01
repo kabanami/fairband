@@ -61,8 +61,15 @@ KEY = "fake-fmp-key-0002"  # not a real key
 HOST = "http://127.0.0.1:8470"
 POST = {"X-Fairband-Request": "1"}
 MISSING_HEADER = {"detail": "missing X-Fairband-Request header"}
-# The current refresh's answer before any run.
-NO_RUN = {"refresh": None, "last": None, "shown": None, "error": None, "recent": []}
+# The current refresh's answer before any run, from a server that holds an FMP key.
+NO_RUN = {
+    "refresh": None,
+    "fmpKey": True,
+    "last": None,
+    "shown": None,
+    "error": None,
+    "recent": [],
+}
 # Each run's moat table, in place of the packaged file: the classes GuruFocus's Moat Scores gave
 # the fixtures' companies before method 1.8.
 MOAT = moat_table({"ACME": "Narrow", "BOLT": "None"})
@@ -170,10 +177,21 @@ def worker(db_path: Path, fmp: Fmp, policy: Policy, gate: Gate) -> Iterator[Refr
 
 
 def make_client(
-    tmp_path: Path, db_path: Path, policy: Policy, worker: RefreshWorker | None
+    tmp_path: Path,
+    db_path: Path,
+    policy: Policy,
+    worker: RefreshWorker | None,
+    has_fmp_key: bool = True,
 ) -> TestClient:
     settings = Settings(tmp_path / "data", tmp_path / "config", db_path, DEFAULT_PORT)
-    app = create_app(settings, policy, lambda: connect(db_path), worker, clock=lambda: NOW)
+    app = create_app(
+        settings,
+        policy,
+        lambda: connect(db_path),
+        worker,
+        clock=lambda: NOW,
+        has_fmp_key=has_fmp_key,
+    )
     return TestClient(app, base_url=HOST)
 
 
@@ -189,6 +207,25 @@ def client_with_worker(
 def client_without_worker(tmp_path: Path, db_path: Path, policy: Policy) -> Iterator[TestClient]:
     with make_client(tmp_path, db_path, policy, None) as client:
         yield client
+
+
+@pytest.fixture
+def client_without_key(
+    tmp_path: Path, db_path: Path, policy: Policy, gate: Gate
+) -> Iterator[TestClient]:
+    """The app as ``serve`` builds it with no FMP key: told so, with a worker that builds each run
+    keyless and so runs a revalue only."""
+    tax = load_tax_table()
+    worker = RefreshWorker(
+        lambda cancel, on_progress: cli.make_refresh(
+            lambda: connect(db_path), None, tax, cancel, on_progress, moat=MOAT
+        )
+    )
+    with make_client(tmp_path, db_path, policy, worker, has_fmp_key=False) as client:
+        yield client
+    worker.cancel()
+    gate.release.set()
+    join_runs()
 
 
 def start(client: TestClient, **body: Any) -> httpx.Response:
@@ -218,7 +255,8 @@ def test_api_start_status_cancel(client_with_worker: TestClient, gate: Gate, db_
             "remaining": 2,
             "current": None,
             "automatic": False,
-        }
+        },
+        "fmpKey": True,
     }
     with closing(connect(db_path)) as conn:  # the progress is on the record too
         assert [(i.symbol, i.status) for i in items(conn, 1)] == [
@@ -243,6 +281,7 @@ def test_api_start_status_cancel(client_with_worker: TestClient, gate: Gate, db_
     }
     assert current(client) == {
         "refresh": None,
+        "fmpKey": True,
         "last": cancelled,
         "shown": cancelled,
         "error": None,
@@ -425,7 +464,8 @@ def test_a_run_names_its_companies_while_it_runs_and_after(
             "remaining": 0,
             "current": None,
             "automatic": False,
-        }
+        },
+        "fmpKey": True,
     }
     gate.release.set()
     join_runs()
@@ -533,6 +573,24 @@ def test_api_without_worker_503(client_without_worker: TestClient) -> None:
     assert response.json() == {"detail": "no refresh worker"}
     assert current(client) == NO_RUN
     assert client.post("/api/refresh/cancel", headers=POST).json() == {"cancelled": True}
+
+
+def test_the_answer_says_that_the_server_holds_no_key(
+    client_without_key: TestClient, gate: Gate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whether the server holds an FMP key is a fact of the server, not of a run (spec 2026-11-27
+    automatic refresh, 4.6 point 15): ``fmpKey`` stands beside ``refresh`` with no run alive and
+    with one, never inside the run's progress. The revalue's moat stage waits on the gate, as a
+    fetch does."""
+    client = client_without_key
+    assert client.get("/api/refresh/current").json()["fmpKey"] is False
+    assert current(client) == NO_RUN | {"fmpKey": False}
+    monkeypatch.setattr(run_module, "load_moat_file", gate.holding(run_module.load_moat_file))
+    assert start(client, kind="revalue").json() == {"refreshId": 1}
+    gate.wait_entered(1)
+    alive = current(client)
+    assert (alive["refresh"]["kind"], alive["fmpKey"]) == ("revalue", False)
+    assert set(alive) == {"refresh", "fmpKey"} and "fmpKey" not in alive["refresh"]
 
 
 def test_make_refresh_reads_the_overlay_per_run(db_path: Path) -> None:
@@ -785,7 +843,7 @@ def test_serve_without_an_fmp_key_runs_a_revalue_only(
     ]
     response, body = served
     assert (response.status_code, response.json()) == (400, {"detail": str(MissingKey("fmp"))})
-    assert body == NO_RUN
+    assert body == NO_RUN | {"fmpKey": False}  # the page says the server holds no key
     assert "fakegfhalf" not in caplog.text
 
 
@@ -1062,6 +1120,18 @@ def test_serve_with_no_schedule_or_no_key_hands_the_app_neither(
     assert [answer["live"] for answer in handed.prices] == [False, False]
     assert handed.prices[1]["prices"] == {}
     assert len(handed.built) == clients and handed.asked == []
+
+
+@pytest.mark.parametrize(("key", "held"), [(KEY, True), (None, False)], ids=["key", "no-key"])
+def test_serve_tells_the_app_whether_it_holds_a_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key: str | None, held: bool
+) -> None:
+    """``serve`` hands the app whether it read an FMP key, which the refresh's state answers, so
+    the page can say that a store with no key needs ``fairband setup`` (spec 2026-11-27 automatic
+    refresh, 4.6 point 15)."""
+    handed = serve_handing(monkeypatch, tmp_path, key)
+    assert cli.main(["serve", "--no-schedule"]) == 0
+    assert handed.kwargs["has_fmp_key"] is held
 
 
 def test_the_app_starts_its_scheduler_after_marking_the_stale_run_and_stops_it_as_it_closes(

@@ -174,7 +174,9 @@ be left out.
 - `refresh_status()`: the running refresh's progress in `refresh`. With none running, `refresh` is
   `null` and it answers `last`, the newest refresh's record, and `shown`, the record the page's
   status line describes: the same one, but passing over a finished revalue that names its
-  companies, which a write of the moat class records.
+  companies, which a write of the moat class records. Either way `fmpKey` says whether the server
+  holds an FMP key: with none (`false`) it runs a revalue only, and the user runs
+  `fairband setup` to give it one.
 
 ## The vendor pass-throughs
 
