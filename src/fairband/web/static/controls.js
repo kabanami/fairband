@@ -138,10 +138,11 @@
      the answer before, the run is first seen, and the rows are kept as its baseline
      (FairbandPage.baseline), against which its end is marked (4.2); where it is the page's first
      answer, the rows were read under the run before, so the run's end is followed. An
-     answer with none alive follows the runs that ended (followRuns). As the kind of the run
-     alive changes, as a run is first seen and as it leaves among them, the Screen is drawn again
-     where it holds no snapshot (screenOnKind). A read that fails keeps the run it knew, and so
-     the lock, with Keep reading in the layer (keeps) until a read answers again (4.1). */
+     answer with none alive follows the runs that ended (followRuns). As a run is first seen, or
+     a run of another kind is alive in its place, the Screen is drawn again where it holds no
+     snapshot (screenOnKind); not as a run leaves, since the rows read at its end draw it
+     (ruling R12). A read that fails keeps the run it knew, and so the lock, with Keep reading in
+     the layer (keeps) until a read answers again (4.1). */
   function poll(atLoad) {
     clearTimeout(timer);
     if (document.hidden && atLoad !== true) return;
@@ -166,7 +167,7 @@
           state.last = body.shown;
           followRuns(body, alive);
         }
-        if (runningKind() !== kind) screenOnKind();
+        if (body.refresh !== null && runningKind() !== kind) screenOnKind();
         timer = setTimeout(poll, body.refresh !== null ? POLL_MS : IDLE_MS);
         render();
       })
@@ -194,11 +195,14 @@
     return state.running !== null ? state.running.kind : null;
   }
 
-  /* The Screen drawn again, with no read, where its rows hold no snapshot, as the kind of the run
-     alive changes: a run first seen, a run that leaves, or a run of another kind alive in its
-     place. Its sentence follows the kind (4.6 point 15), and nothing else would draw it before
-     the rows' next read; a Screen with snapshots is not drawn again, which would cost a draw of
-     every row for nothing. */
+  /* The Screen drawn again, with no read, where its rows hold no snapshot, as a run is first seen
+     or a run of another kind is alive in its place: its sentence follows the kind (4.6 point
+     15), and nothing else would draw it before the rows' next read. Not as a run leaves (ruling
+     R12): every run that leaves is followed by a read of the rows, whatever its end (followRuns),
+     and that read draws the table, or the old sentence where it brings no snapshot, so the first
+     pull's sentence, "The Screen fills when it ends", stays until then and no second of "Run a
+     refresh" reads as a failure. A Screen with snapshots is not drawn again, which would cost a
+     draw of every row for nothing. */
   function screenOnKind() {
     var rows = P.rows();
     if (rows && P.noSnapshot(rows)) P.redraw();

@@ -286,11 +286,12 @@
      the run changed and hands its count to onChanged, which controls.js sets, and baseline, which
      keeps the rows as a run is first seen alive for the marks of its end (spec 2026-11-23 refresh
      experience, 4.2); redraw, the screen's draw with no read, and noSnapshot, by which it draws
-     the Screen again as a run is first seen and as it leaves where the rows hold no snapshot, so
-     the Screen's sentence follows the run's kind (runningKind; spec 2026-11-27 automatic refresh,
-     4.6 point 15), the write helpers and a refused write's sentence and its reason
-     (refusalDetail), the GET helper, the local-time helper, whether a launch is followed
-     (following), the phase numbers, a work item's open states and
+     the Screen again as a run is first seen where the rows hold no snapshot, so the Screen's
+     sentence follows the run's kind (runningKind; spec 2026-11-27 automatic refresh, 4.6 point
+     15), and not as it leaves, whose read at the end draws it (ruling R12), the write helpers
+     and a refused write's sentence and its reason (refusalDetail), the GET helper, the
+     local-time helper, whether a launch is followed (following), the phase numbers, a work
+     item's open states and
      filterScreen, by which the Statistics view opens the Screen on a group's filter; and the
      later views, find, the lists (null until they load), their reload, which settles once they are
      in, and watch, the marks' onWatch, which opens the popup, under the element it is handed

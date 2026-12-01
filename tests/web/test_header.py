@@ -1412,8 +1412,9 @@ def test_the_first_pull_draws_its_sentence_and_no_table() -> None:
 def test_the_sentence_comes_as_the_run_is_first_seen_and_goes_as_rows_land() -> None:
     """With no run, the old sentence. The next answer of the refresh's state holds the full run:
     the Screen is drawn again, with no read, and says the first pull's sentence. The answer where
-    the run has left draws it again, and reads the rows: until they land, no run is alive and the
-    Screen holds no snapshot, so it says the old sentence; the rows read at the run's end hold
+    the run has left reads the rows and does not draw the Screen again (ruling R12): the first
+    pull's sentence stays until they land, since a second of "No snapshots yet. Run a refresh."
+    at the end of the download would read as a failure. The rows read at the run's end hold
     snapshots and draw the table."""
     trace = _trace(
         [
@@ -1431,9 +1432,29 @@ def test_the_sentence_comes_as_the_run_is_first_seen_and_goes_as_rows_land() -> 
     assert seen["reads"] == []
     assert (seen["screenNote"], seen["rows"]) == (FIRST_PULL, None)
     assert ended["reads"] == [SCREEN_URL]
-    assert (ended["screenNote"], ended["rows"]) == (NO_SNAPSHOTS, None)
+    assert (ended["screenNote"], ended["rows"]) == (FIRST_PULL, None)
     assert landed["screenNote"] is None
     assert landed["rows"] == [["A", 10.0], ["B", 10.0], ["C", 10.0]]
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled"])
+def test_a_first_pull_that_ends_with_no_snapshot_ends_on_the_old_sentence(status: str) -> None:
+    """A first pull that failed or was cancelled with no company valued: its end is followed by a
+    read of the rows as a run that ended done is (followRuns), so the first pull's sentence stays
+    until that read lands, and the rows it brings, placeholders still, draw the old sentence."""
+    trace = _trace(
+        [
+            _alive(1, "full", None, automatic=True),
+            _screen(PLACEHOLDERS),
+            TICK,
+            _idle(_run(1, "full", status=status)),
+            _screen(PLACEHOLDERS),
+        ]
+    )
+    ended, landed = trace[3], trace[4]
+    assert ended["reads"] == [SCREEN_URL]
+    assert (ended["screenNote"], ended["rows"]) == (FIRST_PULL, None)
+    assert (landed["screenNote"], landed["rows"]) == (NO_SNAPSHOTS, None)
 
 
 def test_placeholders_with_no_run_draw_no_table() -> None:
