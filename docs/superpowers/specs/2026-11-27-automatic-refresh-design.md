@@ -15,7 +15,7 @@ other. Backlog item B-332. The founder approved the design on 2026-11-27, after 
 reader's corrections (section 11). Part 1, the prices, is live since 2026-12-01. Part 2, the data,
 is built on the branch `worktree-automatic-refresh-data` from the plan
 `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md` and not merged; its acceptance (7,
-point 2) is still to run with the founder, and where the build departed from this document the
+point 2) ran on 2026-12-01 and passed, and where the build departed from this document the
 body now says what was built (the decision log, section 11). Part 3, the install, is not started.
 
 No valuation moves. Nothing here changes the engine, the classifier, the universe rule or a policy
@@ -639,7 +639,7 @@ Three plans, in this order. Each ends with the page live and the founder's word 
 2. **Data.** The results check (4.4), the full refresh on a schedule with the first pull (4.5),
    the block's two other settings, the page's point 15 but its no-key sentence, schema 013. The
    plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`; built on the branch
-   `worktree-automatic-refresh-data`, not merged, its acceptance (7, point 2) still to run.
+   `worktree-automatic-refresh-data`, not merged, its acceptance (7, point 2) passed.
 3. **Install.** `fairband setup`, the start at login on Linux, Windows and WSL2 (4.7), the
    README's Quickstart written again around it, and the Screen's no-key sentence of 4.6 point 15,
    which names the command. Not started.
@@ -1011,8 +1011,9 @@ first pull's sentence stays until the read at the run's end lands: drawn again a
 the plan had it, it showed "No snapshots yet. Run a refresh." for a moment at the end of the
 download, which reads as a failure (4.6 point 15). One fact for the merge: the live store's last
 full refresh ended on 2026-11-18, so the live server starts a full refresh at its first tick on
-this code, about 45,000 calls and 30 minutes. Part 2's acceptance (7, point 2) is still to run with
-the founder: each of its steps makes vendor calls with the schedule on, and waits for his word.
+this code, about 45,000 calls and 30 minutes. Part 2's acceptance (7, point 2) made vendor calls
+with the schedule on at each step, so it waited for his word; its readout is the last paragraph
+of this section.
 
 The final review of part 2, 2026-12-01, found six faults, corrected before the merge; each is in
 the body. (1) A full refresh is due once the clock has reached T on its due date, and stays due
@@ -1032,6 +1033,29 @@ followed the download inside one read of the refresh's state, showed "No snapsho
 refresh." (4.6 point 15). (6) A check asks the stop before each page of FMP's list too: the server
 that stops closes the client under the check, and a page read on it then raised past the vendor's
 fault and logged a failed tick at the shutdown (4.4).
+
+Part 2's acceptance ran on 2026-12-01 on the founder's word ("yes proceed"), with the market
+closed, on two scratch stores with the schedule on and a scratch config folder whose keys file
+was a link to his own (7, point 2). Every step passed. On a copy of his store, with 30 days
+between full refreshes so that none was due, the first tick ran a results check with no press:
+28 seconds and 109 calls, one page of 281 filings and the probes of the 54 companies of the
+universe among them. It confirmed 45 and started one scoped refresh of those 45 as the
+scheduler's own, 66 seconds and about 1,300 calls, every one valued; 5 stayed waiting and 4,
+whose filing was more than 72 hours old, were dropped after their one probe. Of the refreshed
+companies read afterwards, four held a new quarter and one the quarter it had, filed again a
+week later. While that refresh ran the Screen kept its ink, drew no layer, and showed the run
+bar and Cancel. The next check came 61 minutes after the first one's end, asked from the day
+before, took 3 seconds and 11 calls, marked the 45 `refreshed` and started nothing. Then 13 days
+between full refreshes and a time of day two minutes ahead, put through `PUT /api/schedule`:
+the tick before that time started nothing, the tick 15 seconds after it started the full
+refresh, with no press and no restart, and the Screen kept its ink. It was cancelled after 40
+seconds and about 1,860 calls, and no tick of the next 56 minutes started another. On an empty
+store with the key, the first pull started in the second the server answered, and a page opened
+then drew its sentence within 8 seconds, over the run bar. The pull took 19 minutes 19 seconds,
+about 45,500 calls and 1.2 GB; the sentence stood through it and for 3 seconds after its end, until
+the read of the rows landed with 1,570 rows, 1,330 of them valued. The tick after it ran that
+store's first check: 54 companies probed, none confirmed, no refresh. No line of either
+server's log held the key unhidden, and the copy's page logged no error.
 
 ## 12. The mockup
 
