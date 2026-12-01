@@ -124,6 +124,36 @@ def test_the_output_reads_as_utf_16_where_it_is_and_else_as_utf_8(
     assert _run([sys.executable, "-c", script], None) == Ran(0, read)
 
 
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        # Each of the two letters, U+4E00 and U+5000, puts a NUL at an even offset; the eleven
+        # NULs of the other letters, at odd offsets, outnumber them.
+        ("C:\\Users\\\u4e00\u5000\r\n".encode("utf-16-le"), "C:\\Users\\\u4e00\u5000\r\n"),
+        ("plain é Жанна\n".encode(), "plain é Жанна\n"),
+        # One NUL in UTF-8, at an even offset and at an odd one: no UTF-16, and the NUL is kept.
+        ("é\0x\n".encode(), "é\0x\n"),
+        ("a\0é\n".encode(), "a\0é\n"),
+        # Bytes of every value, their NUL at an even offset and at an odd one.
+        (bytes(range(256)), bytes(range(256)).decode("utf-8", errors="replace")),
+        (b"x" + bytes(range(256)), (b"x" + bytes(range(256))).decode("utf-8", errors="replace")),
+    ],
+    ids=[
+        "letters-whose-low-byte-is-zero",
+        "plain-utf-8",
+        "one-nul-at-an-even-offset",
+        "one-nul-at-an-odd-offset",
+        "every-byte-nul-even",
+        "every-byte-nul-odd",
+    ],
+)
+def test_utf_16_is_told_by_its_nul_bytes_at_odd_offsets_outnumbering_those_at_even_ones(
+    written: bytes, read: str
+) -> None:
+    script = f"import sys; sys.stdout.buffer.write({written!r})"
+    assert _run([sys.executable, "-c", script], None) == Ran(0, read)
+
+
 # The double of the machine, which the install's tests share.
 
 
