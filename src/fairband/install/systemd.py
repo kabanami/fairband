@@ -12,6 +12,11 @@ percent sign is doubled, and on the command line a dollar sign is doubled too, s
 expands a variable there and not in an ``Environment=`` line. A line end cannot be carried, so a
 path or a value that holds one is refused with ``NotAvailable``.
 
+A server that fails is started again 5 seconds later, but not one that ends with code 3, as
+``serve`` does where its port is taken: no restart mends that, and with no such exception systemd
+would start it every 5 seconds without end, under the count of its start limit. The unit then
+stays failed, and ``systemctl --user status`` shows why.
+
 Every act goes through ``System.run``, as ``systemctl --user``. ``is-system-running`` prints
 ``running`` where the user's session is well and ``degraded`` where one of its units failed, both
 a session to start in, and exits with a code other than 0 for ``degraded``: the printed word is
@@ -54,7 +59,9 @@ def unit_path(system: System) -> Path:
 def unit_text(system: System, settings: Settings) -> str:
     """The unit's text, as the module's text says, ending with a line end. The server it starts
     finds the folders of ``settings`` again from the variables it carries; ``settings`` itself
-    adds nothing to the text. A path or a value that holds a line end is ``NotAvailable``."""
+    adds nothing to the text. ``RestartPreventExitStatus=3`` keeps systemd from starting again a
+    server that ended for a taken port. A path or a value that holds a line end is
+    ``NotAvailable``."""
     python = _quoted(system.python.as_posix(), "The path of this Python", command_line=True)
     lines = [
         "[Unit]",
@@ -71,6 +78,7 @@ def unit_text(system: System, settings: Settings) -> str:
     lines += [
         "Restart=on-failure",
         "RestartSec=5",
+        "RestartPreventExitStatus=3",
         "",
         "[Install]",
         "WantedBy=default.target",

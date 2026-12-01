@@ -55,10 +55,23 @@ def test_the_whole_text_carries_the_three_folders_variables_and_no_other(
         'Environment="XDG_CONFIG_HOME=/c"\n'
         "Restart=on-failure\n"
         "RestartSec=5\n"
+        "RestartPreventExitStatus=3\n"
         "\n"
         "[Install]\n"
         "WantedBy=default.target\n"
     )
+
+
+@pytest.mark.parametrize("environ", [{}, {"FAIRBAND_DATA_DIR": "/f", "XDG_CONFIG_HOME": "/c"}])
+def test_a_server_that_ends_with_3_for_a_taken_port_is_not_started_again(
+    machine: Machine, environ: dict[str, str]
+) -> None:
+    # serve ends with 3 where its port is taken, which no restart mends: the unit stays failed.
+    machine.environ |= environ
+    lines = unit_text(machine.system(), machine.settings()).splitlines()
+    service = lines[lines.index("[Service]") + 1 : lines.index("[Install]")]
+    after = service[service.index("RestartSec=5") + 1]
+    assert after == "RestartPreventExitStatus=3"
 
 
 def test_a_variable_that_is_empty_or_unset_gives_no_line(machine: Machine) -> None:
