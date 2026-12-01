@@ -113,6 +113,17 @@ Premium and Ultimate:
 
 - ``batch-quote-short``: ``symbols`` (comma-separated); a row a symbol, each ``symbol``,
   ``price``, ``change`` and ``volume``.
+
+The results check's list of filings, called live on 2026-12-01 in 15 calls (spec 2026-11-27
+automatic refresh, 4.4 and 6), served on Premium and Ultimate:
+
+- ``sec-filings-financials``: ``from`` and ``to`` (both required), ``page`` (from 0), ``limit``.
+  The filings with financial statements, newest first, each ``symbol`` (in FMP's form,
+  ``BRK-B``), ``formType``, ``acceptedDate`` (``YYYY-MM-DD HH:MM:SS``, New York's clock, from
+  06:00 to 22:00), ``filingDate``, ``cik``, ``hasFinancials``, ``link`` and ``finalLink``. A page
+  holds 100 rows with no ``limit`` and 1,000 at most (a ``limit`` of 5,000 answers 1,000), so this
+  adapter asks for pages of ``FILINGS_FINANCIALS_LIMIT`` (1,000) rows. One quiet day held 63 rows,
+  one day of the November season about 2,500.
 """
 
 from collections.abc import Mapping, Sequence
@@ -132,6 +143,7 @@ QUARTER_ESTIMATE_LIMIT = 40
 ANNUAL_ESTIMATE_LIMIT = 6
 INSIDER_TRADES_LIMIT = 100  # the documented example's page size
 FILINGS_LIMIT = 1000  # the filing list's page: one call answers up to 1,000 rows (2026-11-11)
+FILINGS_FINANCIALS_LIMIT = 1000  # the results check's page: up to 1,000 rows (2026-12-01)
 
 _STATEMENT_ROUTES: dict[StatementKind, str] = {
     "income": "income-statement",
@@ -334,6 +346,17 @@ class Fmp:
         """The days from ``start`` to ``end`` on which ``exchange`` is closed or closes early."""
         params = {"exchange": exchange, "from": start.isoformat(), "to": end.isoformat()}
         return self._get("holidays-by-exchange", params)
+
+    def filings_with_financials(self, start: date, end: date, page: int) -> VendorResponse:
+        """Page ``page`` of the filings with financial statements from ``start`` to ``end``,
+        newest first, of ``FILINGS_FINANCIALS_LIMIT`` rows."""
+        params = {
+            "from": start.isoformat(),
+            "to": end.isoformat(),
+            "page": str(page),
+            "limit": str(FILINGS_FINANCIALS_LIMIT),
+        }
+        return self._get("sec-filings-financials", params)
 
     def _get(self, route: str, params: Mapping[str, str]) -> VendorResponse:
         return self._http.get(route, {**params, "apikey": self._api_key})

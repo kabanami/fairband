@@ -282,6 +282,17 @@ def test_the_filing_routes(fmp: Fmp, recorder: Recorder) -> None:
     )
 
 
+def test_filings_with_financials_asks_one_page_of_a_thousand(fmp: Fmp, recorder: Recorder) -> None:
+    """Spec 2026-11-27 automatic refresh, 4.4: the results check's list of filings, one call a
+    page, with exactly the dates, the page and a limit of 1,000 beside the key."""
+    fmp.filings_with_financials(date(2026, 11, 30), date(2026, 12, 1), 2)
+    assert len(recorder.requests) == 1
+    assert _sent(recorder.last) == (
+        "/stable/sec-filings-financials",
+        {"from": "2026-11-30", "to": "2026-12-01", "page": "2", "limit": "1000", "apikey": KEY},
+    )
+
+
 def test_quote_needs_a_symbol(fmp: Fmp, recorder: Recorder) -> None:
     with pytest.raises(ValueError, match="at least one symbol"):
         fmp.quote([])

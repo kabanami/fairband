@@ -1,0 +1,89 @@
+"""The results check's rules (spec 2026-11-27 automatic refresh, 4.4): New York's dates it asks
+FMP for, the filings that make a company a candidate, the probe that confirms one and the time a
+candidate not confirmed is dropped. Each is a pure function of its arguments; the time is given."""
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from fairband.schedule.results import confirms, new_candidates, past_drop, window
+from fairband.store.results import CheckRow
+
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)  # 10:00 in New York
+
+
+def _check(finished: datetime) -> CheckRow:
+    return CheckRow(1, finished, finished, date(2026, 1, 1), date(2026, 1, 1), 0, 0, 0, None, None)
+
+
+def test_the_first_check_asks_seven_days_back() -> None:
+    assert window(None, NOW) == (date(2026, 11, 24), date(2026, 12, 1))
+
+
+def test_a_check_asks_from_new_york_s_day_of_the_last_one() -> None:
+    late = datetime(2026, 12, 1, 3, 30, tzinfo=UTC)  # 22:30 on 30 Nov in New York
+    assert window(_check(late), NOW) == (date(2026, 11, 30), date(2026, 12, 1))
+
+
+def test_a_server_off_for_a_month_asks_seven_days_back() -> None:
+    assert window(_check(NOW - timedelta(days=30)), NOW)[0] == date(2026, 11, 24)
+
+
+ROWS = [
+    {"symbol": "ACME", "formType": "10-Q", "acceptedDate": "2026-12-01 07:00:00"},
+    {"symbol": "ACME", "formType": "8-K", "acceptedDate": "2026-11-30 16:05:00"},
+    {"symbol": "BRK-B", "formType": "10-Q", "acceptedDate": "2026-11-30 16:10:00"},
+    {"symbol": "ZZZZ", "formType": "10-K", "acceptedDate": "2026-11-30 16:20:00"},
+    {"symbol": "BOLT", "formType": "8-K", "acceptedDate": "2026-11-30 17:00:00"},
+    {"symbol": None, "formType": "8-K", "acceptedDate": "2026-11-30 17:00:00"},
+    {"symbol": "COIL", "formType": "8-K"},
+    {"symbol": "COIL", "formType": "8-K", "acceptedDate": "yesterday"},
+    "no row",
+]
+UNIVERSE = {"ACME", "BRK.B", "BOLT", "COIL"}
+
+
+def test_a_company_s_newest_filing_makes_it_a_candidate() -> None:
+    assert new_candidates(ROWS, UNIVERSE, {}) == [
+        ("ACME", "2026-12-01 07:00:00", "10-Q"),
+        ("BOLT", "2026-11-30 17:00:00", "8-K"),
+        ("BRK.B", "2026-11-30 16:10:00", "10-Q"),
+    ]
+
+
+def test_a_filing_no_later_than_the_newest_handled_makes_none() -> None:
+    newest = {"ACME": "2026-12-01 07:00:00", "BOLT": "2026-11-30 16:00:00"}
+    assert [row[0] for row in new_candidates(ROWS, UNIVERSE, newest)] == ["BOLT", "BRK.B"]
+
+
+STORED = [
+    {"date": "2026-09-30", "filingDate": "2026-10-30", "acceptedDate": "2026-10-30 16:05:00"},
+    {"date": "2026-06-30", "filingDate": "2026-07-30", "acceptedDate": "2026-07-30 16:05:00"},
+]
+
+
+@pytest.mark.parametrize(
+    ("probe", "expected"),
+    [
+        (STORED, False),  # nothing new
+        ([{"date": "2026-12-31", "filingDate": "2027-01-28"}], True),  # a new period
+        ([STORED[0] | {"filingDate": "2026-11-04"}], True),  # filed again later
+        ([STORED[0] | {"acceptedDate": "2026-10-30 18:00:00"}], True),  # the same day, later
+        ([STORED[0] | {"filingDate": "2026-10-01"}], False),  # an earlier date
+        ([], False),
+        ({"Error Message": "x"}, False),
+        ([{"filingDate": "2027-01-28"}], False),
+    ],
+)
+def test_a_probe_confirms_on_a_new_period_or_a_later_filing(probe: object, expected: bool) -> None:
+    assert confirms(probe, STORED) is expected
+
+
+def test_a_company_the_store_holds_nothing_of_is_confirmed_by_any_dated_row() -> None:
+    assert confirms([{"date": "2026-09-30"}], []) is True
+
+
+def test_a_candidate_is_past_its_drop_72_hours_after_the_acceptance() -> None:
+    accepted = "2026-11-28 10:00:00"  # 15:00 UTC on 28 Nov
+    assert past_drop(accepted, NOW - timedelta(seconds=1)) is False
+    assert past_drop(accepted, NOW) is True
