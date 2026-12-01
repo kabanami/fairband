@@ -1,0 +1,324 @@
+"""The results check (spec 2026-11-27 automatic refresh, 4.4): when it is due, the pages of FMP's
+list of filings it reads, the candidates it probes and in what order, the one scoped refresh of
+the confirmed companies it starts and those it holds back, what it records, and that a vendor's
+fault or a refused start ends a step and raises nothing. The store is a migrated database holding
+the universe ``ACME``, ``BOLT``, ``BRK.B`` and each one's stored income statements; the client is
+a stub, the worker a fake that writes its runs on record (``support.results``) and the clock one
+the test moves, at 10:00 in New York on Tuesday 1 December 2026."""
+
+import logging
+import sqlite3
+from collections.abc import Callable, Sequence
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from support.live_prices import Clock
+from support.results import (
+    NOW,
+    STORED,
+    Filings,
+    Worker,
+    add_universe,
+    claim_item,
+    finish_item,
+    store_statement,
+)
+
+from fairband.schedule.results import PROBES_A_CHECK, ResultsCheck, stored_rows
+from fairband.store.refreshes import Finished, RefreshRunning, finish_refresh
+from fairband.store.results import candidates, last_check
+from fairband.vendors.fmp import Period
+from fairband.vendors.http import VendorError
+
+UNIVERSE = ["ACME", "BOLT", "BRK.B"]
+FILED = [
+    {"symbol": "ACME", "formType": "10-Q", "acceptedDate": "2026-12-01 07:00:00"},
+    {"symbol": "BOLT", "formType": "8-K", "acceptedDate": "2026-12-01 07:30:00"},
+]
+NEW_QUARTER = [{"date": "2026-12-31", "filingDate": "2026-12-01"}]
+# The tables a refresh writes FMP's answers and their facts to.
+VENDOR_TABLES = ("vendor_responses", "facts", "observations")
+
+
+@pytest.fixture
+def clock() -> Clock:
+    clock = Clock()
+    clock.now = NOW
+    return clock
+
+
+@pytest.fixture
+def fmp() -> Filings:
+    return Filings()
+
+
+@pytest.fixture
+def worker(conn_factory: Callable[[], sqlite3.Connection]) -> Worker:
+    return Worker(conn_factory)
+
+
+def _check(
+    fmp: Filings, worker: Worker, conn_factory: Callable[[], sqlite3.Connection], clock: Clock
+) -> ResultsCheck:
+    """A check over the stub and the fake worker, which stand in for ``Fmp`` and
+    ``RefreshWorker``."""
+    stub: Any = fmp
+    fake: Any = worker
+    return ResultsCheck(stub, fake, conn_factory, clock)
+
+
+@pytest.fixture
+def check(
+    conn: sqlite3.Connection,
+    fmp: Filings,
+    worker: Worker,
+    conn_factory: Callable[[], sqlite3.Connection],
+    clock: Clock,
+) -> ResultsCheck:
+    add_universe(conn, UNIVERSE)
+    periods: tuple[Period, ...] = ("quarter", "annual")
+    for symbol in UNIVERSE:
+        for period in periods:
+            store_statement(conn, symbol, period, STORED)
+    return _check(fmp, worker, conn_factory, clock)
+
+
+SYMBOLS_200 = [f"S{n:03d}" for n in range(200)]
+
+
+@pytest.fixture
+def check_of_200(
+    conn: sqlite3.Connection,
+    fmp: Filings,
+    worker: Worker,
+    conn_factory: Callable[[], sqlite3.Connection],
+    clock: Clock,
+) -> ResultsCheck:
+    """A check over a universe of 200 companies, each named on the one page FMP answers."""
+    add_universe(conn, SYMBOLS_200)
+    filing = {"formType": "10-Q", "acceptedDate": "2026-12-01 07:00:00"}
+    fmp.pages = [[{"symbol": symbol} | filing for symbol in SYMBOLS_200]]
+    return _check(fmp, worker, conn_factory, clock)
+
+
+def _statements(fmp: Filings) -> list[tuple[object, ...]]:
+    return [call for call in fmp.asked if call[0] == "statement"]
+
+
+def _probed(fmp: Filings) -> list[object]:
+    """The companies probed, in the order of their first statement call."""
+    return list(dict.fromkeys(call[1] for call in _statements(fmp)))
+
+
+def _count(conn: sqlite3.Connection, tables: Sequence[str]) -> list[int]:
+    return [conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables]
+
+
+def test_no_check_on_record_is_due_and_the_next_is_due_an_hour_after_its_end(
+    check: ResultsCheck, clock: Clock
+) -> None:
+    assert check.due(clock.now) is True
+    check.run()
+    assert check.due(clock.now + timedelta(minutes=59)) is False
+    assert check.due(clock.now + timedelta(minutes=60)) is True
+
+
+def test_a_confirmed_company_is_refreshed_and_one_with_no_new_statement_is_not(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    refresh_id = check.run()
+    assert refresh_id is not None
+    assert worker.started == [("scoped", ["ACME"], True)]
+    assert [c.symbol for c in candidates(conn, "waiting")] == ["BOLT"]
+    row = last_check(conn)
+    assert row is not None
+    assert (row.filings, row.probed, row.confirmed, row.error) == (2, 2, 1, None)
+    assert row.refresh_id == refresh_id == candidates(conn, "confirmed")[0].refresh_id
+
+
+def test_a_check_reads_pages_until_a_short_one(check: ResultsCheck, fmp: Filings) -> None:
+    full = [{"symbol": "ZZZZ", "formType": "8-K", "acceptedDate": "2026-12-01 07:00:00"}] * 1000
+    fmp.pages = [full, full, FILED]
+    check.run()
+    assert [call[-1] for call in fmp.asked if call[0] == "filings"] == [0, 1, 2]
+
+
+def test_a_check_stores_no_vendor_answer_and_no_fact(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection
+) -> None:
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    before = _count(conn, VENDOR_TABLES)
+    check.run()
+    assert _count(conn, VENDOR_TABLES) == before
+
+
+def test_a_company_under_research_waits_for_its_item(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection, clock: Clock
+) -> None:
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    item = claim_item(conn, "ACME")
+    assert check.run() is None and worker.started == []
+    assert [c.symbol for c in candidates(conn, "confirmed")] == ["ACME"]
+    finish_item(conn, item)  # done, declined or dropped
+    clock.now += timedelta(hours=1)
+    assert check.run() is not None
+    assert worker.started == [("scoped", ["ACME"], True)]
+
+
+@pytest.mark.parametrize(("status", "starts"), [("failed", 2), ("done", 1)])
+def test_a_refresh_that_failed_sends_its_companies_again(
+    check: ResultsCheck,
+    fmp: Filings,
+    worker: Worker,
+    conn: sqlite3.Connection,
+    clock: Clock,
+    status: Finished,
+    starts: int,
+) -> None:
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    refresh_id = check.run()
+    assert refresh_id is not None
+    finish_refresh(conn, refresh_id, status, clock.now)
+    clock.now += timedelta(hours=1)
+    fmp.pages = [[]]
+    check.run()
+    assert [symbols for _, symbols, _ in worker.started] == [["ACME"]] * starts
+
+
+def test_a_candidate_not_confirmed_leaves_72_hours_after_its_acceptance(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection
+) -> None:
+    fmp.pages = [[{"symbol": "BOLT", "formType": "8-K", "acceptedDate": "2026-11-27 07:00:00"}]]
+    check.run()  # found late: probed once, then dropped
+    assert [c.symbol for c in candidates(conn, "dropped")] == ["BOLT"]
+    assert _statements(fmp) == [
+        ("statement", "BOLT", "income", "quarter", 2),
+        ("statement", "BOLT", "income", "annual", 2),
+    ]
+
+
+def test_a_candidate_is_not_dropped_before_its_first_probe(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, clock: Clock
+) -> None:
+    fmp.pages = [[{"symbol": "BOLT", "formType": "8-K", "acceptedDate": "2026-11-27 07:00:00"}]]
+    fmp.fail, fmp.fail_on = VendorError("500", 500, True), "statement"
+    check.run()  # the probe failed: BOLT was not probed
+    assert [c.symbol for c in candidates(conn, "waiting")] == ["BOLT"]
+    fmp.fail = None
+    clock.now += timedelta(hours=1)
+    check.run()
+    assert [c.symbol for c in candidates(conn, "dropped")] == ["BOLT"]
+
+
+def test_a_check_probes_150_companies_and_the_longest_waiting_first(
+    check_of_200: ResultsCheck, fmp: Filings, clock: Clock
+) -> None:
+    check_of_200.run()
+    first = _probed(fmp)
+    assert PROBES_A_CHECK == 150 and len(first) == 150
+    fmp.asked.clear()
+    clock.now += timedelta(hours=1)
+    check_of_200.run()
+    second = _probed(fmp)
+    assert len(second) == 150
+    assert set(second[:50]) == set(SYMBOLS_200) - set(first)  # never probed: first of all
+
+
+@pytest.mark.parametrize("method", ["filings", "statement"])
+def test_a_vendor_fault_ends_its_step_and_is_recorded_by_its_class(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, method: str
+) -> None:
+    fmp.pages = [FILED]
+    fmp.fail, fmp.fail_on = VendorError("429 for a key", 429, True), method
+    assert check.run() is None
+    row = last_check(conn)
+    assert row is not None
+    assert row.error == "VendorError" and "key" not in (row.error or "")
+
+
+def test_a_fault_in_the_filings_leaves_the_probes_to_run(
+    check: ResultsCheck, fmp: Filings, conn: sqlite3.Connection, clock: Clock
+) -> None:
+    """The steps after a fault run on what the store holds: the candidates of an earlier check
+    are probed, and one confirmed is refreshed."""
+    fmp.pages = [FILED]
+    check.run()
+    fmp.fail, fmp.fail_on = VendorError("500", 500, True), "filings"
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    clock.now += timedelta(hours=1)
+    assert check.run() is not None
+    assert [c.symbol for c in candidates(conn, "confirmed")] == ["ACME"]
+
+
+@pytest.mark.parametrize("refusal", [RefreshRunning(7), ValueError("stored settings")])
+def test_a_refused_start_leaves_the_companies_confirmed(
+    check: ResultsCheck,
+    fmp: Filings,
+    worker: Worker,
+    conn: sqlite3.Connection,
+    refusal: Exception,
+) -> None:
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    worker.fail = refusal
+    assert check.run() is None
+    (row,) = candidates(conn, "confirmed")
+    checked = last_check(conn)
+    assert checked is not None
+    assert row.refresh_id is None and checked.error == type(refusal).__name__
+
+
+def test_a_stop_ends_the_probes(check: ResultsCheck, fmp: Filings) -> None:
+    fmp.pages = [FILED]
+    check.run(stopped=lambda: True)
+    assert _statements(fmp) == []
+
+
+def test_answers_of_no_list_and_rows_of_no_object_raise_nothing(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    """A page that is no list ends the reading, a statement that is no list confirms nothing, and
+    a row that is no object is passed over."""
+    other = {"symbol": "ZZZZ", "formType": "8-K", "acceptedDate": "2026-12-01 07:00:00"}
+    fmp.pages = [["no row", None, *FILED, *[other] * 996], {"Error Message": "x"}, FILED]
+    fmp.statements[("ACME", "quarter")] = {"Error Message": "x"}
+    fmp.statements[("ACME", "annual")] = ["no row", 7]
+    fmp.statements[("BOLT", "quarter")] = ["no row", *NEW_QUARTER]
+    assert check.run() is not None
+    assert [call[-1] for call in fmp.asked if call[0] == "filings"] == [0, 1]
+    assert worker.started == [("scoped", ["BOLT"], True)]
+    row = last_check(conn)
+    assert row is not None
+    assert (row.filings, row.probed, row.confirmed, row.error) == (1000, 2, 1, None)
+
+
+def test_a_check_that_starts_a_refresh_logs_its_id_and_its_count_alone(
+    check: ResultsCheck, fmp: Filings, caplog: pytest.LogCaptureFixture
+) -> None:
+    fmp.pages = [FILED]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    with caplog.at_level(logging.INFO, logger="fairband.schedule"):
+        refresh_id = check.run()
+    assert [r.getMessage() for r in caplog.records if r.name == "fairband.schedule"] == [
+        f"the results check started refresh {refresh_id} (companies: 1)"
+    ]
+    assert "ACME" not in caplog.text
+
+
+def test_stored_rows_reads_the_answer_a_refresh_stored(conn: sqlite3.Connection) -> None:
+    store_statement(conn, "ACME", "quarter", STORED)
+    assert stored_rows(conn, "ACME", "quarter") == STORED
+    assert stored_rows(conn, "ACME", "annual") == []
+
+
+def test_stored_rows_keeps_the_objects_of_a_list_alone(conn: sqlite3.Connection) -> None:
+    store_statement(conn, "ACME", "quarter", ["no row", 7, *STORED])
+    assert stored_rows(conn, "ACME", "quarter") == STORED
+    store_statement(conn, "BOLT", "quarter", {"Error Message": "x"})
+    assert stored_rows(conn, "BOLT", "quarter") == []

@@ -7,8 +7,7 @@ calendar the plain one (``support.live_prices``)."""
 import logging
 import sqlite3
 import threading
-from collections.abc import Callable, Iterator
-from contextlib import closing
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,7 +18,7 @@ from support.live_prices import Clock, Values, at
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.schedule.scheduler import THREAD_NAME, TICK_S, Scheduler, price_record_due
 from fairband.schedule.session import Calendar
-from fairband.store.db import connect, migrate
+from fairband.store.db import connect
 from fairband.store.refreshes import Finished, RefreshRunning, create_refresh, finish_refresh
 
 CLOSE = at("2026-11-25T21:00:00")  # Wednesday's close, 16:00 in New York
@@ -42,25 +41,6 @@ class Worker:
 
     def status(self) -> object | None:
         return object() if self.alive else None
-
-
-@pytest.fixture
-def db_path(tmp_path: Path) -> Path:
-    path = tmp_path / "f.db"
-    with closing(connect(path)) as conn:
-        migrate(conn)
-    return path
-
-
-@pytest.fixture
-def conn(db_path: Path) -> Iterator[sqlite3.Connection]:
-    with closing(connect(db_path)) as conn:
-        yield conn
-
-
-@pytest.fixture
-def conn_factory(db_path: Path) -> Callable[[], sqlite3.Connection]:
-    return lambda: connect(db_path)
 
 
 @pytest.fixture

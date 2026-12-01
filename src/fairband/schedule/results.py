@@ -1,40 +1,80 @@
 """The results check (spec 2026-11-27 automatic refresh, 4.4): between two full refreshes, the
 companies of the universe with new results, found in FMP's list of filings and confirmed by a probe
-of their statements; and the check's rules, which call nothing and read no clock.
+of their statements. ``ResultsCheck`` runs it; the check's rules, which call nothing and read no
+clock, are the functions beside it.
 
-The check is due when ``CHECK_EVERY`` (60 minutes) passed since the last one ended. It asks FMP's
-``sec-filings-financials`` for New York's dates from the day the last check ended, at most
-``DAYS_BACK`` (7) days back, to today (``window``), in pages of ``PAGE_ROWS`` (1,000) rows from
-page 0 until a page holds fewer, ``MAX_PAGES`` (40) at most. Each row names a symbol in FMP's form
-(``BRK-B``, which the store holds as ``BRK.B``), a form and ``acceptedDate``, the time the SEC
-accepted the filing on New York's clock, ``YYYY-MM-DD HH:MM:SS``, whose text order is its time
-order. A company of the latest universe whose newest filing was accepted later than the newest one
-already handled for it is a candidate, with that filing (``new_candidates``); a row with no symbol,
-no form or no such time is passed over.
+The check is due when none is on record or ``CHECK_EVERY`` (60 minutes) passed since the last one
+ended (``ResultsCheck.due``). It asks FMP's ``sec-filings-financials`` for New York's dates from
+the day the last check ended, at most ``DAYS_BACK`` (7) days back, to today (``window``), in pages
+of ``PAGE_ROWS`` (1,000) rows from page 0 until a page holds fewer or is no list, ``MAX_PAGES``
+(40) at most. Each row names a symbol in FMP's form (``BRK-B``, which the store holds as
+``BRK.B``), a form and ``acceptedDate``, the time the SEC accepted the filing on New York's clock,
+``YYYY-MM-DD HH:MM:SS``, whose text order is its time order. A company of the latest universe whose
+newest filing was accepted later than the newest one already handled for it is a candidate, with
+that filing (``new_candidates``); a row with no symbol, no form or no such time is passed over.
 
 A filing is not yet a statement: FMP builds the statements from it within a day and writes the
 period again when the 10-Q follows. So the check probes a candidate with the newest
 ``PROBE_ROWS`` (2) rows of its quarterly and of its annual income statement, two calls. A probe
 confirms the candidate where it holds a period the store does not hold, or a held period with a
-later filing date or accepted date than the stored row's (``confirms``). A check probes
-``PROBES_A_CHECK`` (150) companies at most, the longest waiting first; the others wait for the next
-check. Every candidate is probed once at least: one not confirmed is dropped once it was probed and
-``DROP_AFTER`` (72 hours) passed since the SEC accepted its filing (``past_drop``), and the next
-full refresh covers it.
+later filing date or accepted date than the stored row's (``confirms``), the stored rows being those
+of the newest answer a refresh stored (``stored_rows``). A check probes ``PROBES_A_CHECK`` (150)
+companies at most, the longest waiting first; the others wait for the next check. Every candidate
+is probed once at least: one not confirmed is dropped once it was probed and ``DROP_AFTER`` (72
+hours) passed since the SEC accepted its filing (``past_drop``), and the next full refresh covers
+it.
 
 The check ends by starting one scoped refresh of the confirmed companies, but those with a claimed
 work item: a refresh with new data makes an agent's report on the older data fail at its submit, so
 such a company stays confirmed and out of the refresh until its item is done, declined or dropped.
 The checks and the candidates are stored (``fairband.store.results``), so a restart loses none.
+
+**A run** (``ResultsCheck.run``), in order: it settles the confirmed rows by how their refresh
+ended, so a failed one sends its companies again; reads the pages; adds the candidates; probes, a
+company once, asking ``stopped`` before each and ending the probes on a yes; drops the probed rows
+past their drop; and starts the scoped refresh as the scheduler's own (``automatic``). It stores
+nothing but its own two tables: no vendor answer and no fact. It opens a connection for each step
+and closes it after, so none is held across a vendor call. A ``VendorError`` ends the reading or
+the probes; a ``RefreshRunning`` or a ``ValueError`` from the start leaves the companies confirmed
+with no refresh, for the next check. Either way the steps after it run on what the store holds, the
+row of the check names the first fault's class alone, since its words could carry a key, and
+``run`` raises none of these. An answer that is no list, or a row that is no object, raises nothing
+either. A run records one row at its end and answers the id of the refresh it started, or ``None``;
+it logs one line where it started one, with the refresh's id and the number of companies.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+import json
+import logging
+import sqlite3
+from collections.abc import Callable, Collection, Mapping, Sequence
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypeIs
 
+from fairband.refresh.fetch import STATEMENT_QUARTERS, STATEMENT_YEARS
+from fairband.refresh.worker import RefreshWorker
 from fairband.schedule.session import NEW_YORK
-from fairband.store.results import CheckRow
-from fairband.vendors.fmp import FILINGS_FINANCIALS_LIMIT, to_fmp_symbol
+from fairband.store.companies import latest_companies
+from fairband.store.inbox import work_items
+from fairband.store.refreshes import RefreshRunning
+from fairband.store.results import (
+    Candidate,
+    CheckRow,
+    add_candidates,
+    candidates,
+    drop,
+    last_check,
+    mark_probed,
+    newest_accepted,
+    record_check,
+    set_refresh,
+    settle_refreshes,
+)
+from fairband.store.vendor import latest_response, response_payload
+from fairband.vendors.fmp import FILINGS_FINANCIALS_LIMIT, Fmp, Period, to_fmp_symbol
+from fairband.vendors.http import VendorError
+
+logger = logging.getLogger("fairband.schedule")
 
 # The rows of a full page, as ``Fmp.filings_with_financials`` asks for them; a page with fewer is
 # the last.
@@ -118,6 +158,159 @@ def past_drop(accepted_at: str, now: datetime) -> bool:
     of the form ``new_candidates`` keeps."""
     accepted = datetime.strptime(accepted_at, _ACCEPTED).replace(tzinfo=NEW_YORK)
     return now.astimezone(UTC) - accepted.astimezone(UTC) >= DROP_AFTER
+
+
+def stored_rows(conn: sqlite3.Connection, symbol: str, period: Period) -> list[dict[str, Any]]:
+    """The rows of the newest income statement of ``period`` the store holds for ``symbol``, as a
+    refresh stored FMP's answer: under the endpoint ``income-quarter`` or ``income-annual`` and the
+    fetch's own params. The rows that are objects alone; an empty list where the store holds no
+    such answer, or its payload does not parse or is no list."""
+    limit = STATEMENT_QUARTERS if period == "quarter" else STATEMENT_YEARS
+    params = {"symbol": symbol, "period": period, "limit": str(limit)}
+    response = latest_response(conn, "fmp", f"income-{period}", symbol, params)
+    text = None if response is None else response_payload(conn, response.id)
+    if text is None:
+        return []
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return []
+    if not isinstance(payload, list):
+        return []
+    return [row for row in payload if isinstance(row, dict)]
+
+
+class ResultsCheck:
+    """The results check (see the module docstring): it reads ``fmp``, starts its refresh on
+    ``worker``, so the one-at-a-time rule holds, opens its connections with ``conn_factory`` and
+    reads the time from ``clock``."""
+
+    def __init__(
+        self,
+        fmp: Fmp,
+        worker: RefreshWorker,
+        conn_factory: Callable[[], sqlite3.Connection],
+        clock: Callable[[], datetime],
+    ) -> None:
+        self._fmp = fmp
+        self._worker = worker
+        self._conn_factory = conn_factory
+        self._clock = clock
+
+    def due(self, now: datetime) -> bool:
+        """Whether a check is due at ``now``: none is on record, or ``now`` is ``CHECK_EVERY`` or
+        more after the last one's end."""
+        with closing(self._conn_factory()) as conn:
+            last = last_check(conn)
+        return last is None or now - last.finished_at >= CHECK_EVERY
+
+    def run(self, stopped: Callable[[], bool] = lambda: False) -> int | None:
+        """Run the check, its steps in the module docstring's order, and record it: the id of
+        the scoped refresh it started, or ``None``. It raises no ``VendorError``,
+        ``RefreshRunning`` or ``ValueError``."""
+        now = self._clock()
+        with closing(self._conn_factory()) as conn:
+            settle_refreshes(conn)
+            last = last_check(conn)
+        asked_from, asked_to = window(last, now)
+        rows, error = self._filings(asked_from, asked_to)
+        with closing(self._conn_factory()) as conn:
+            universe = [company.symbol for company in latest_companies(conn)]
+            add_candidates(conn, new_candidates(rows, universe, newest_accepted(conn)), now)
+        probed, confirmed, fault = self._probe(now, stopped)
+        with closing(self._conn_factory()) as conn:
+            drop(conn, _past_drop(candidates(conn, "waiting"), now))
+        refresh_id, refusal = self._start()
+        check = CheckRow(
+            id=0,  # not read: the store gives the row its id
+            started_at=now,
+            finished_at=self._clock(),
+            asked_from=asked_from,
+            asked_to=asked_to,
+            filings=len(rows),
+            probed=probed,
+            confirmed=confirmed,
+            refresh_id=refresh_id,
+            error=error or fault or refusal,
+        )
+        with closing(self._conn_factory()) as conn:
+            record_check(conn, check)
+        return refresh_id
+
+    def _filings(self, start: date, end: date) -> tuple[list[object], str | None]:
+        """FMP's rows of the filings from ``start`` to ``end``, read from page 0 until a page
+        holds fewer than ``PAGE_ROWS``, ``MAX_PAGES`` at most; an answer that is no list ends the
+        reading. A ``VendorError`` ends it too: the rows read before it, and its class."""
+        rows: list[object] = []
+        for page in range(MAX_PAGES):
+            try:
+                answer = self._fmp.filings_with_financials(start, end, page).json
+            except VendorError as exc:
+                return rows, type(exc).__name__
+            if not isinstance(answer, list):
+                break
+            rows.extend(answer)
+            if len(answer) < PAGE_ROWS:
+                break
+        return rows, None
+
+    def _probe(self, now: datetime, stopped: Callable[[], bool]) -> tuple[int, int, str | None]:
+        """Probe the companies of the ``waiting`` rows in their stored order, ``PROBES_A_CHECK``
+        at most, a company once, and write each probe at ``now``: the companies probed, those
+        confirmed, and the class of the ``VendorError`` that ended the probes, if one did. A yes
+        from ``stopped``, asked before each company, ends them."""
+        with closing(self._conn_factory()) as conn:
+            waiting = candidates(conn, "waiting")
+        symbols = list(dict.fromkeys(row.symbol for row in waiting))[:PROBES_A_CHECK]
+        probed = confirmed = 0
+        for symbol in symbols:
+            if stopped():
+                break
+            try:
+                quarter = self._fmp.statement(symbol, "income", "quarter", PROBE_ROWS).json
+                annual = self._fmp.statement(symbol, "income", "annual", PROBE_ROWS).json
+            except VendorError as exc:
+                return probed, confirmed, type(exc).__name__
+            with closing(self._conn_factory()) as conn:
+                new = confirms(quarter, stored_rows(conn, symbol, "quarter")) or confirms(
+                    annual, stored_rows(conn, symbol, "annual")
+                )
+                mark_probed(conn, symbol, now, new)
+            probed += 1
+            if new:
+                confirmed += 1
+        return probed, confirmed, None
+
+    def _start(self) -> tuple[int | None, str | None]:
+        """Start one scoped refresh of the companies of the ``confirmed`` rows that hold no
+        refresh, but those with a claimed work item, as the scheduler's own, and write its id to
+        their rows: its id, or ``None`` with no such company or a refused start, and the
+        refusal's class."""
+        with closing(self._conn_factory()) as conn:
+            claimed = {item.symbol for item in work_items(conn, "claimed")}
+            free = {row.symbol for row in candidates(conn, "confirmed") if row.refresh_id is None}
+        symbols = sorted(free - claimed)
+        if not symbols:
+            return None, None
+        try:
+            refresh_id = self._worker.start("scoped", symbols, automatic=True)
+        except (RefreshRunning, ValueError) as exc:
+            return None, type(exc).__name__
+        with closing(self._conn_factory()) as conn:
+            set_refresh(conn, symbols, refresh_id)
+        logger.info(
+            "the results check started refresh %d (companies: %d)", refresh_id, len(symbols)
+        )
+        return refresh_id, None
+
+
+def _past_drop(waiting: Sequence[Candidate], now: datetime) -> list[tuple[str, str]]:
+    """The keys of the ``waiting`` rows that were probed and are past their drop at ``now``."""
+    return [
+        (row.symbol, row.accepted_at)
+        for row in waiting
+        if row.last_probed_at is not None and past_drop(row.accepted_at, now)
+    ]
 
 
 def _accepted(value: object) -> TypeIs[str]:

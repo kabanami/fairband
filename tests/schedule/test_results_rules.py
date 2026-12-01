@@ -5,6 +5,7 @@ candidate not confirmed is dropped. Each is a pure function of its arguments; th
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from support.results import STORED
 
 from fairband.schedule.results import confirms, new_candidates, past_drop, window
 from fairband.store.results import CheckRow
@@ -54,12 +55,6 @@ def test_a_company_s_newest_filing_makes_it_a_candidate() -> None:
 def test_a_filing_no_later_than_the_newest_handled_makes_none() -> None:
     newest = {"ACME": "2026-12-01 07:00:00", "BOLT": "2026-11-30 16:00:00"}
     assert [row[0] for row in new_candidates(ROWS, UNIVERSE, newest)] == ["BOLT", "BRK.B"]
-
-
-STORED = [
-    {"date": "2026-09-30", "filingDate": "2026-10-30", "acceptedDate": "2026-10-30 16:05:00"},
-    {"date": "2026-06-30", "filingDate": "2026-07-30", "acceptedDate": "2026-07-30 16:05:00"},
-]
 
 
 @pytest.mark.parametrize(
