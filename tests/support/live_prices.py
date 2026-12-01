@@ -1,9 +1,10 @@
 """The live prices' doubles (spec 2026-11-27 automatic refresh, 4.2), which the schedule tests and
 the web tests share: a stub of the FMP client's one call, a clock the test moves, the schedule
-file's values the test switches, the store's runs a test adds to, a spawn that runs a read in
-line, and ``LivePrices`` over them on the plain calendar. The clock starts inside the session of
-Wednesday 25 November 2026."""
+file's values the test switches, the store's runs a test adds to, a finished run a test writes
+over its own connection (``add_run``), a spawn that runs a read in line, and ``LivePrices`` over
+them on the plain calendar. The clock starts inside the session of Wednesday 25 November 2026."""
 
+import sqlite3
 from collections.abc import Callable, Sequence
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -100,6 +101,21 @@ class Records:
     def __call__(self, at: datetime) -> bool:
         with closing(connect(self._path)) as conn:
             return done_since(conn, ("price", "full"), at)
+
+
+def add_run(
+    conn: sqlite3.Connection,
+    kind: str,
+    *,
+    started: datetime,
+    status: Finished,
+    finished: datetime | None = None,
+) -> int:
+    """A run of ``kind`` on record, started at ``started`` and ended ``status`` at ``finished``,
+    its start where none is given."""
+    refresh_id = create_refresh(conn, kind, None, POLICY, METHOD, started, EMPTY_SETTINGS_HASH)
+    finish_refresh(conn, refresh_id, status, finished or started)
+    return refresh_id
 
 
 def never(at: datetime) -> bool:

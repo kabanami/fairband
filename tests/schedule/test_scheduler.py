@@ -8,21 +8,19 @@ import logging
 import sqlite3
 import threading
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from support.live_prices import Clock, Values, at
+from support.live_prices import Clock, Values, add_run, at
 
-from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.schedule.scheduler import THREAD_NAME, TICK_S, Scheduler, price_record_due
 from fairband.schedule.session import Calendar
 from fairband.store.db import connect
-from fairband.store.refreshes import Finished, RefreshRunning, create_refresh, finish_refresh
+from fairband.store.refreshes import Finished, RefreshRunning
 
 CLOSE = at("2026-11-25T21:00:00")  # Wednesday's close, 16:00 in New York
-POLICY, METHOD = "fairband-policy-v1", "fairband-mechanical/0.1"
 
 
 class Worker:
@@ -80,21 +78,6 @@ def scheduler(
     return _scheduler(worker, conn_factory, Calendar, values, clock)
 
 
-def _run(
-    conn: sqlite3.Connection,
-    kind: str,
-    *,
-    started: datetime,
-    status: Finished,
-    finished: datetime | None = None,
-) -> int:
-    """A run of ``kind`` on record, started at ``started`` and ended ``status`` at ``finished``,
-    its start where none is given."""
-    refresh_id = create_refresh(conn, kind, None, POLICY, METHOD, started, EMPTY_SETTINGS_HASH)
-    finish_refresh(conn, refresh_id, status, finished or started)
-    return refresh_id
-
-
 def test_the_record_is_due_thirty_minutes_after_the_close(conn: sqlite3.Connection) -> None:
     assert not price_record_due(conn, Calendar(), CLOSE + timedelta(minutes=29))
     assert price_record_due(conn, Calendar(), CLOSE + timedelta(minutes=30))
@@ -106,18 +89,18 @@ def test_the_record_is_given_up_once_the_next_session_opens(conn: sqlite3.Connec
 
 
 def test_a_done_run_started_after_the_close_settles_it(conn: sqlite3.Connection) -> None:
-    _run(conn, "price", started=CLOSE + timedelta(minutes=19), status="done")
+    add_run(conn, "price", started=CLOSE + timedelta(minutes=19), status="done")
     assert price_record_due(conn, Calendar(), CLOSE + timedelta(hours=2))
-    _run(conn, "full", started=CLOSE + timedelta(minutes=21), status="done")
+    add_run(conn, "full", started=CLOSE + timedelta(minutes=21), status="done")
     assert not price_record_due(conn, Calendar(), CLOSE + timedelta(hours=2))
 
 
 def test_a_run_of_another_kind_or_not_done_settles_nothing(conn: sqlite3.Connection) -> None:
     later = CLOSE + timedelta(minutes=40)
-    _run(conn, "scoped", started=later, status="done")
-    _run(conn, "revalue", started=later, status="done")
-    _run(conn, "price", started=later, status="failed")
-    _run(conn, "full", started=later, status="cancelled")
+    add_run(conn, "scoped", started=later, status="done")
+    add_run(conn, "revalue", started=later, status="done")
+    add_run(conn, "price", started=later, status="failed")
+    add_run(conn, "full", started=later, status="cancelled")
     assert price_record_due(conn, Calendar(), CLOSE + timedelta(hours=2))
 
 
@@ -215,7 +198,7 @@ def test_a_failed_run_is_tried_again_an_hour_after_its_end_three_times_in_all(
     for _ in (1, 2, 3):
         assert scheduler.tick() == "price"
         finished = clock.now + timedelta(seconds=5)
-        _run(conn, "price", started=clock.now, status=status, finished=finished)
+        add_run(conn, "price", started=clock.now, status=status, finished=finished)
         clock.now += timedelta(minutes=59)
         assert scheduler.tick() is None
         clock.now += timedelta(minutes=2)
@@ -229,7 +212,7 @@ def test_a_run_another_started_that_failed_waits_its_hour_too(
     """The record does not say who started a run: a price run the owner started that failed
     holds the record back an hour after its end, and is none of the scheduler's three tries."""
     ended = CLOSE + timedelta(minutes=25)
-    _run(conn, "price", started=CLOSE + timedelta(minutes=21), status="failed", finished=ended)
+    add_run(conn, "price", started=CLOSE + timedelta(minutes=21), status="failed", finished=ended)
     clock.now = ended + timedelta(minutes=59)
     assert scheduler.tick() is None
     clock.now = ended + timedelta(minutes=60)
@@ -242,7 +225,7 @@ def test_three_tries_are_counted_for_each_close(
     clock.now = CLOSE + timedelta(minutes=30)
     for _ in range(3):
         assert scheduler.tick() == "price"
-        _run(conn, "price", started=clock.now, status="failed", finished=clock.now)
+        add_run(conn, "price", started=clock.now, status="failed", finished=clock.now)
         clock.now += timedelta(minutes=61)
     assert scheduler.tick() is None
     clock.now = at("2026-11-26T21:30:00")  # Thursday's close, 30 minutes on
@@ -254,11 +237,11 @@ def test_a_cancelled_record_is_not_tried_again_for_that_close(
 ) -> None:
     """A price run cancelled before the close is not that close's record, and the next close
     starts its own."""
-    _run(conn, "price", started=CLOSE - timedelta(hours=1), status="cancelled")
+    add_run(conn, "price", started=CLOSE - timedelta(hours=1), status="cancelled")
     clock.now = CLOSE + timedelta(minutes=30)
     assert scheduler.tick() == "price"
     finished = clock.now + timedelta(minutes=1)
-    _run(conn, "price", started=clock.now, status="cancelled", finished=finished)
+    add_run(conn, "price", started=clock.now, status="cancelled", finished=finished)
     clock.now += timedelta(hours=2)
     assert scheduler.tick() is None
     assert worker.started == [("price", True)]
