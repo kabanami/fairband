@@ -8,6 +8,8 @@ import re
 import shlex
 import subprocess
 from collections.abc import Callable, Iterator, Mapping
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -420,10 +422,13 @@ def test_on_windows_the_stop_says_where_to_end_the_server(parts: Setup, machine:
     machine.windows()
     machine.serving = True
     assert run_setup(parts.build()) == 1
+    # A server inside WSL answers on Windows' localhost too: it is stopped there, not in Task
+    # Manager.
     assert parts.printed == [
         (
-            "A server already answers on port 8470. Stop it (in Task Manager, end the process "
-            "pythonw.exe), then run fairband setup again."
+            "A server already answers on port 8470. Stop it, then run fairband setup again: a "
+            "server started here shows in Task Manager as pythonw.exe, and one that runs inside "
+            "WSL is stopped there."
         )
     ]
 
@@ -663,6 +668,156 @@ def test_a_start_at_login_this_system_lacks_is_said_and_setup_goes_on(parts: Set
     assert parts.started_here == 1
 
 
+UNREADABLE = "The value Fairband of your Run key could not be read (PermissionError)."
+
+
+class Unreadable(Login):
+    """A start at login whose ``registered`` cannot be asked, as a Run key that cannot be read."""
+
+    def registered(self) -> bool:
+        raise NotAvailable(UNREADABLE)
+
+
+@pytest.mark.parametrize(
+    ("environment", "answers"),
+    [(False, (KEY, "", "n", "n")), (True, ("n",))],
+    ids=["a-no-to-the-start-at-login", "a-key-from-the-environment"],
+)
+def test_a_registration_that_cannot_be_asked_is_said_and_taken_as_none(
+    parts: Setup, machine: Machine, environment: bool, answers: tuple[str, ...]
+) -> None:
+    if environment:
+        machine.environ["FAIRBAND_FMP_KEY"] = KEY
+    parts.login_here = Unreadable(machine)
+    parts.console_answers(*answers)
+    assert run_setup(parts.build()) == 0
+    assert UNREADABLE in parts.printed and "Fairband still starts at login" not in parts.said()
+    assert parts.started_here == 1
+
+
+# ------------------------------------------------------------------------------------- on WSL
+# The whole setup on the WSL form of the machine, with the real start at login of WSL: what the
+# registration says of the next start of Windows, and what the flow says of the download, read
+# together.
+
+# No "Fairband will start at login": after a no to .wslconfig it starts with a WSL terminal.
+WSL_REGISTERED = (
+    "The systemd user unit fairband.service is written, enabled and started, and starts Fairband's "
+    "server with ~/fairband/.venv/bin/python."
+)
+WSL_LINGER = (
+    "Linger is on for your user: systemd starts Fairband when this distribution starts, with no "
+    "terminal open."
+)
+WSL_QUESTION = (
+    "WSL stops this distribution, and Fairband in it, soon after its last terminal closes. This "
+    "setting in {} keeps it running:\n\n    [general]\n    instanceIdleTimeout=-1\n\nThe change "
+    "applies to every WSL distribution, at WSL's next full start. Make this change? [y/N]: "
+)
+STOPPED_REGISTERING = (
+    "Setup stopped. Fairband may already be set to start at login; `uv run fairband setup "
+    "--remove` takes that away."
+)
+
+
+class StartedWsl(WslStart):
+    """The real start at login of WSL, whose unit's ``enable --now`` starts a server that
+    answers."""
+
+    def __init__(self, machine: Machine, ask: Callable[[str], bool]) -> None:
+        super().__init__(machine.system(), ask)
+        self.machine = machine
+
+    def register(self, settings: Settings) -> list[str]:
+        said = super().register(settings)
+        self.machine.serving = True
+        return said
+
+
+def on_wsl(parts: Setup, machine: Machine) -> Parts:
+    """The parts of ``parts`` with the real start at login of WSL, its questions asked through
+    the setup's console."""
+    built = parts.build()
+    return replace(built, login=StartedWsl(machine, partial(confirm, built.console)))
+
+
+def claude_lines(parts: Setup, machine: Machine) -> list[str]:
+    """The Claude Code question on a no, and the commands printed after it."""
+    assert parts.repo is not None
+    target = parts.repo / "playbook" / "fairband-research"
+    return [
+        CLAUDE_QUESTION,
+        LATER,
+        "    " + shlex.join(mcp_add(parts.repo)),
+        MKDIR,
+        "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
+    ]
+
+
+def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_order(
+    parts: Setup, machine: Machine
+) -> None:
+    machine.wsl(wslconfig="[wsl2]\r\nmemory=8GB\r\n")
+    wslconfig = machine.profile / ".wslconfig"
+    parts.console_answers(KEY, "", "y", "y", "n")  # the key, the plan, login, .wslconfig, Claude
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
+    assert run_setup(on_wsl(parts, machine)) == 0
+    value = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --exec /bin/true'
+    assert parts.printed[3:] == [
+        "Start Fairband when you log in? [Y/n]: ",
+        # The registration asks its question, then the flow says what it did.
+        WSL_QUESTION.format(wslconfig),
+        WSL_REGISTERED,
+        WSL_LINGER,
+        (
+            f"{wslconfig} now holds instanceIdleTimeout=-1 under [general], which WSL reads at its "
+            "next full start: a restart of Windows, or `wsl --shutdown` in a Windows terminal, "
+            "which closes every WSL window."
+        ),
+        (
+            "Windows will start the distribution Ubuntu, and Fairband in it, when you log on, from "
+            "WSL's next full start (a restart of Windows): the value Fairband of your Run key runs "
+            f"`{value}`."
+        ),
+        *claude_lines(parts, machine),
+        DOWNLOAD["wsl"],
+        "fetching 0 of 10",
+        READY,
+    ]
+    assert machine.run_key.values == {"Fairband": value}
+
+
+def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order(
+    parts: Setup, machine: Machine
+) -> None:
+    machine.wsl(wslconfig="[wsl2]\r\nmemory=8GB\r\n")
+    wslconfig = machine.profile / ".wslconfig"
+    parts.console_answers(KEY, "", "y", "n", "n")  # the key, the plan, login, .wslconfig, Claude
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
+    assert run_setup(on_wsl(parts, machine)) == 0
+    assert parts.printed[3:] == [
+        "Start Fairband when you log in? [Y/n]: ",
+        # The registration asks its question, then the flow says what it did.
+        WSL_QUESTION.format(wslconfig),
+        WSL_REGISTERED,
+        WSL_LINGER,
+        f"{wslconfig} is left as it is.",
+        (
+            "Fairband starts with this distribution, which is when a WSL terminal opens, and stops "
+            "when its last terminal closes."
+        ),
+        (
+            "To start it at the Windows logon with no terminal open, run fairband setup again and "
+            "answer yes to the .wslconfig question."
+        ),
+        *claude_lines(parts, machine),
+        DOWNLOAD["wsl"],
+        "fetching 0 of 10",
+        READY,
+    ]
+    assert machine.run_key.values == {}
+
+
 # ------------------------------------------------------------------------ the progress and the page
 
 
@@ -680,15 +835,18 @@ def test_a_first_download_that_ended_done_is_ready(parts: Setup) -> None:
     assert parts.printed[-1] == READY
 
 
-@pytest.mark.parametrize("status", ["failed", "cancelled", "interrupted"])
+@pytest.mark.parametrize(
+    ("status", "ended_so"),
+    [("failed", "failed"), ("cancelled", "was cancelled"), ("interrupted", "was interrupted")],
+)
 def test_a_first_download_that_did_not_end_done_says_so_and_ends_with_1(
-    parts: Setup, status: str
+    parts: Setup, status: str, ended_so: str
 ) -> None:
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(5, 5), ended(("full", status))])
     assert run_setup(parts.build()) == 1
     assert parts.printed[-1] == (
-        f"The first download ended {status}. Open {ADDRESS}: the status line says why. Fairband "
+        f"The first download {ended_so}. Open {ADDRESS}: the status line says why. Fairband "
         "tries again by itself."
     )
     assert READY not in parts.printed
@@ -703,7 +861,7 @@ def test_with_the_server_here_a_download_that_failed_still_waits_for_it(
     assert run_setup(parts.build()) == 0
     assert parts.printed[-4:] == [
         (
-            f"The first download ended failed. Open {ADDRESS}: the status line says why. "
+            f"The first download failed. Open {ADDRESS}: the status line says why. "
             "Fairband tries again by itself."
         ),
         "Fairband runs in this terminal until Ctrl-C.",
@@ -756,7 +914,7 @@ def test_the_newest_full_run_is_read_past_a_run_of_another_kind(parts: Setup) ->
     price = {"refresh": {"kind": "price", "stage": "quotes", "done": 1, "failed": 0}}
     parts.plays([full_at(5, 5), price, ended(("price", "done"), ("full", "interrupted"))])
     assert run_setup(parts.build()) == 1
-    assert parts.printed[-1].startswith("The first download ended interrupted.")
+    assert parts.printed[-1].startswith("The first download was interrupted.")
     assert parts.drawn == ["fetching 5 of 10"]
 
 
@@ -925,6 +1083,40 @@ def test_the_end_of_the_input_at_a_question_stops_setup(parts: Setup) -> None:
     parts.console_answers(KEY)
     assert run_setup(parts.build()) == 130
     assert parts.printed[-1] == "Setup stopped."
+
+
+def test_ctrl_c_at_the_question_of_the_start_at_login_changes_nothing(parts: Setup) -> None:
+    parts.console_answers(KEY, "", KeyboardInterrupt())
+    assert run_setup(parts.build()) == 130
+    assert parts.printed[-1] == "Setup stopped." and parts.login.calls == []
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt(), EOFError()], ids=["ctrl-c", "end-of-input"])
+def test_a_stop_at_the_wslconfig_question_says_how_to_take_the_start_at_login_away(
+    parts: Setup, machine: Machine, stop: BaseException
+) -> None:
+    # By then the unit is registered and started, and linger is on.
+    machine.wsl(wslconfig="[wsl2]\r\nmemory=8GB\r\n")
+    parts.console_answers(KEY, "", "y", stop)
+    assert run_setup(on_wsl(parts, machine)) == 130
+    assert parts.printed[-1] == STOPPED_REGISTERING
+    assert (machine.home / ".config" / "systemd" / "user" / "fairband.service").is_file()
+    assert parts.started_here == 0
+
+
+def test_a_stop_while_the_start_at_login_registers_says_how_to_take_it_away(
+    parts: Setup, machine: Machine
+) -> None:
+    class Stopped(Login):
+        def register(self, settings: Settings) -> list[str]:
+            self.calls.append("register")
+            self.is_registered = True
+            raise KeyboardInterrupt
+
+    parts.login_here = Stopped(machine)
+    parts.console_answers(KEY, "", "y")
+    assert run_setup(parts.build()) == 130
+    assert parts.printed[-1] == STOPPED_REGISTERING
 
 
 # ---------------------------------------------------------------------- the server in this terminal

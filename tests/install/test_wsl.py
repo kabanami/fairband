@@ -30,29 +30,62 @@ FOUNDERS = (
 )
 RUN = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 WSLG_VALUE = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --exec /bin/true'
-ECHO_PROFILE = ("cmd.exe", "/u", "/c", "echo", "%USERPROFILE%")
-STOPS = "this distribution will stop after its last terminal closes."
+WSL_EXE_VALUE = "wsl.exe -d Ubuntu --exec /bin/true"
+# cmd.exe with /d, so the user's AutoRun does not run.
+ECHO_PROFILE = ("cmd.exe", "/d", "/u", "/c", "echo", "%USERPROFILE%")
+ECHO_PROGRAM_FILES = ("cmd.exe", "/d", "/u", "/c", "echo", "%ProgramFiles%")
 QUESTION = (
     "WSL stops this distribution, and Fairband in it, soon after its last terminal closes. This "
     "setting in {} keeps it running:\n\n    [general]\n    instanceIdleTimeout=-1\n\nThe change "
     "applies to every WSL distribution, at WSL's next full start. Make this change? [y/N]: "
 )
+# On WSL the unit's sentence says what it is, and the sentences after it when Fairband starts.
 REGISTERED = (
-    "Fairband will start at login: the systemd user unit fairband.service is written, enabled and "
-    "started."
+    "The systemd user unit fairband.service is written, enabled and started, and starts Fairband's "
+    "server with ~/fairband/.venv/bin/python."
 )
 LINGER = (
     "Linger is on for your user: systemd starts Fairband when this distribution starts, with no "
     "terminal open."
+)
+LINGER_FAILED = (
+    "The command `loginctl enable-linger` ended with code 127, so Fairband starts only when a "
+    "session of your user opens in this distribution, as a WSL terminal does, and stops when the "
+    "last one closes."
 )
 WRITTEN = (
     "{} now holds instanceIdleTimeout=-1 under [general], which WSL reads at its next full start: "
     "a restart of Windows, or `wsl --shutdown` in a Windows terminal, which closes every WSL "
     "window."
 )
-PUT = (
+ALREADY = "{} already holds instanceIdleTimeout=-1 under [general]."
+# The Run value, put where the line stands in .wslconfig: written now, or there already.
+PUT_NOW = (
+    "Windows will start the distribution Ubuntu, and Fairband in it, when you log on, from WSL's "
+    "next full start (a restart of Windows): the value Fairband of your Run key runs `{}`."
+)
+PUT_THERE = (
     "Windows will start the distribution Ubuntu, and Fairband in it, when you log on: the value "
     "Fairband of your Run key runs `{}`."
+)
+# Where the line is not there, no Run value: the distribution would stop soon after logon.
+NO_LOGON = [
+    (
+        "Fairband starts with this distribution, which is when a WSL terminal opens, and stops "
+        "when its last terminal closes."
+    ),
+    (
+        "To start it at the Windows logon with no terminal open, run fairband setup again and "
+        "answer yes to the .wslconfig question."
+    ),
+]
+DELETED = (
+    "The value Fairband of your Run key is deleted, so Windows no longer starts the distribution "
+    "at logon."
+)
+NOT_ASKED = (
+    "The place of wslg.exe could not be asked, so the value names its usual one, "
+    "C:\\Program Files\\WSL\\wslg.exe."
 )
 LEFT = "Linger and the line in .wslconfig are left as they are."
 
@@ -329,7 +362,12 @@ def test_register_says_each_step_and_asks_with_the_path_and_the_lines(machine: M
         machine.settings()
     )
     assert asked == [QUESTION.format(wslconfig(machine))]
-    assert said == [REGISTERED, LINGER, WRITTEN.format(wslconfig(machine)), PUT.format(WSLG_VALUE)]
+    assert said == [
+        REGISTERED,
+        LINGER,
+        WRITTEN.format(wslconfig(machine)),
+        PUT_NOW.format(WSLG_VALUE),
+    ]
     assert machine.wslconfig_text() == FOUNDERS + "\r\n[general]\r\ninstanceIdleTimeout=-1\r\n"
     assert not any("--shutdown" in words for words in machine.ran)
 
@@ -344,17 +382,20 @@ def test_with_no_systemd_session_register_does_nothing_else(machine: Machine) ->
     assert asked == [] and machine.wslconfig_text() == FOUNDERS and machine.run_key.values == {}
 
 
-def test_a_no_leaves_wslconfig_and_does_the_other_steps(machine: Machine) -> None:
+def test_a_no_leaves_wslconfig_and_puts_no_run_value(machine: Machine) -> None:
+    # Without the line, a value that started the distribution at logon would see it stop again
+    # about 15 seconds later, and cut a refresh that its first tick had begun.
     machine.wsl(distribution="Ubuntu", wslconfig=FOUNDERS)
     said = WslStart(machine.system(), lambda q: False).register(machine.settings())
-    assert machine.wslconfig_text() == FOUNDERS and machine.run_key.get("Fairband")
-    assert any("stop after its last terminal closes" in s for s in said)
+    assert machine.wslconfig_text() == FOUNDERS and machine.run_key.values == {}
+    assert not any(words[:2] == ["reg.exe", "add"] for words in machine.ran)
+    assert said[-2:] == NO_LOGON
 
 
-def test_the_sentence_of_a_no_names_the_file(machine: Machine) -> None:
+def test_the_sentences_of_a_no_name_the_file_and_say_when_fairband_runs(machine: Machine) -> None:
     machine.wsl(wslconfig=FOUNDERS)
     said = WslStart(machine.system(), lambda q: False).register(machine.settings())
-    assert said[2] == f"{wslconfig(machine)} is left as it is, so {STOPS}"
+    assert said == [REGISTERED, LINGER, f"{wslconfig(machine)} is left as it is.", *NO_LOGON]
 
 
 def test_an_older_wsl_is_told_and_its_file_left(machine: Machine) -> None:
@@ -369,20 +410,23 @@ def test_an_older_or_unknown_wsl_is_asked_nothing(machine: Machine) -> None:
     said = WslStart(machine.system(), lambda q: asked.append(q) or True).register(
         machine.settings()
     )
-    assert said[2] == (
-        "WSL 2.5.3 is older than 2.5.4, the first that can keep a distribution running with no "
-        "terminal open, so .wslconfig is left as it is: update WSL with `wsl --update` in a "
-        "Windows terminal, then run fairband setup again."
-    )
+    assert said[2:] == [
+        (
+            "WSL 2.5.3 is older than 2.5.4, the first that can keep a distribution running with no "
+            "terminal open, so .wslconfig is left as it is; `wsl --update` in a Windows terminal "
+            "updates WSL."
+        ),
+        *NO_LOGON,
+    ]
     machine.answers[("wsl.exe", "--version")] = Ran(127, "")
     said = WslStart(machine.system(), lambda q: asked.append(q) or True).register(
         machine.settings()
     )
-    assert (
-        said[2]
-        == f"The version of WSL could not be read, so .wslconfig is left as it is and {STOPS}"
-    )
-    assert asked == [] and machine.wslconfig_text() == FOUNDERS
+    assert said[2:] == [
+        "The version of WSL could not be read, so .wslconfig is left as it is.",
+        *NO_LOGON,
+    ]
+    assert asked == [] and machine.wslconfig_text() == FOUNDERS and machine.run_key.values == {}
 
 
 def test_wsl_2_5_4_is_asked(machine: Machine) -> None:
@@ -399,16 +443,19 @@ def test_no_wslconfig_is_made_on_a_yes(machine: Machine) -> None:
 
 
 def test_a_wslconfig_that_already_holds_the_line_is_not_asked(machine: Machine) -> None:
+    # The file says what WSL reads at its next full start, not what it does now: the sentence
+    # promises nothing of the present moment.
     machine.wsl(wslconfig="[general]\r\ninstanceIdleTimeout=-1\r\n")
     asked: list[str] = []
     said = WslStart(machine.system(), lambda q: asked.append(q) or True).register(
         machine.settings()
     )
-    assert asked == [] and said[2] == (
-        f"{wslconfig(machine)} already holds instanceIdleTimeout=-1 under [general], so WSL keeps "
-        "this distribution running with no terminal open."
-    )
+    assert asked == [] and said[2:] == [
+        ALREADY.format(wslconfig(machine)),
+        PUT_THERE.format(WSLG_VALUE),
+    ]
     assert machine.wslconfig_text() == "[general]\r\ninstanceIdleTimeout=-1\r\n"
+    assert machine.run_key.values == {"Fairband": WSLG_VALUE}
 
 
 def test_register_again_asks_nothing_and_puts_the_same_value(machine: Machine) -> None:
@@ -419,7 +466,57 @@ def test_register_again_asks_nothing_and_puts_the_same_value(machine: Machine) -
     written = machine.wslconfig_text()
     said = start.register(machine.settings())
     assert len(asked) == 1 and machine.wslconfig_text() == written
-    assert machine.run_key.values == {"Fairband": WSLG_VALUE} and said[-1] == PUT.format(WSLG_VALUE)
+    assert machine.run_key.values == {"Fairband": WSLG_VALUE}
+    assert said[-1] == PUT_THERE.format(WSLG_VALUE)
+
+
+@pytest.mark.parametrize(
+    ("version", "body", "answer"),
+    [
+        ("WSL version: 2.6.1.0\n", FOUNDERS.encode(), False),
+        ("WSL version: 2.4.13.0\n", FOUNDERS.encode(), True),
+        ("", FOUNDERS.encode(), True),
+        ("WSL version: 2.6.1.0\n", b"[wsl2]\r\nmemory=\xff8GB\r\n", True),
+    ],
+    ids=["a-no", "an-older-wsl", "a-version-not-read", "a-file-not-utf-8"],
+)
+def test_where_the_line_is_not_there_a_value_an_older_setup_left_is_taken_away(
+    machine: Machine, version: str, body: bytes, answer: bool
+) -> None:
+    machine.wsl(version_output=version)
+    wslconfig(machine).write_bytes(body)
+    machine.run_key.put("Fairband", WSLG_VALUE)
+    machine.run_key.put("Other", "other.exe")
+    said = WslStart(machine.system(), lambda q: answer).register(machine.settings())
+    assert machine.run_key.values == {"Other": "other.exe"}
+    assert said[-3:] == [DELETED, *NO_LOGON]
+
+
+def test_an_older_value_that_cannot_be_deleted_is_said_with_the_line_to_delete_it(
+    machine: Machine,
+) -> None:
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.run_key.put("Fairband", WSLG_VALUE)
+    machine.answers[("reg.exe", "delete")] = Ran(1, "ERROR: Access is denied.\r\n")
+    said = WslStart(machine.system(), lambda q: False).register(machine.settings())
+    assert said[3:] == [
+        (
+            "The command `reg.exe delete` ended with code 1, so the value Fairband of your Run key "
+            "could not be deleted."
+        ),
+        f"To delete it by hand, run `reg delete {RUN} /v Fairband /f` in a Command Prompt.",
+        *NO_LOGON,
+    ]
+
+
+def test_with_no_value_there_and_no_line_nothing_is_deleted_or_said_of_it(
+    machine: Machine,
+) -> None:
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.run_key.put("Other", "other.exe")
+    said = WslStart(machine.system(), lambda q: False).register(machine.settings())
+    assert not any(words[:2] == ["reg.exe", "delete"] for words in machine.ran)
+    assert machine.run_key.values == {"Other": "other.exe"} and DELETED not in said
 
 
 def test_a_byte_order_mark_is_kept(machine: Machine) -> None:
@@ -447,8 +544,11 @@ def test_a_wslconfig_that_is_not_utf_8_is_left_alone(machine: Machine, body: byt
         machine.settings()
     )
     assert wslconfig(machine).read_bytes() == body and asked == []
-    assert said[2] == f"{wslconfig(machine)} is not UTF-8 text, so it is left as it is and {STOPS}"
-    assert said[-1] == PUT.format(WSLG_VALUE)
+    assert said[2:] == [
+        f"{wslconfig(machine)} is not UTF-8 text, so it is left as it is.",
+        *NO_LOGON,
+    ]
+    assert machine.run_key.values == {}
 
 
 def test_a_wslconfig_that_cannot_be_read_is_a_sentence(machine: Machine) -> None:
@@ -456,8 +556,31 @@ def test_a_wslconfig_that_cannot_be_read_is_a_sentence(machine: Machine) -> None
     wslconfig(machine).mkdir()
     said = WslStart(machine.system(), yes).register(machine.settings())
     assert said[2].startswith(f"{wslconfig(machine)} could not be read (")
-    assert said[2].endswith(f"), so it is left as it is and {STOPS}")
-    assert said[-1] == PUT.format(WSLG_VALUE)
+    assert said[2].endswith("), so it is left as it is.")
+    assert said[3:] == NO_LOGON and machine.run_key.values == {}
+
+
+def test_a_wslconfig_that_is_a_symbolic_link_is_refused_and_left_alone(
+    machine: Machine, tmp_path: Path
+) -> None:
+    # A write through a temporary file would put a regular file in the link's place.
+    machine.wsl()
+    target = tmp_path / "elsewhere.wslconfig"
+    target.write_bytes(FOUNDERS.encode())
+    try:
+        wslconfig(machine).symlink_to(target)
+    except OSError:
+        pytest.skip("this system does not let the user make a symbolic link")
+    asked: list[str] = []
+    said = WslStart(machine.system(), lambda q: asked.append(q) or True).register(
+        machine.settings()
+    )
+    assert said[2:] == [
+        f"{wslconfig(machine)} is a symbolic link, so it is left as it is.",
+        *NO_LOGON,
+    ]
+    assert wslconfig(machine).is_symlink() and target.read_bytes() == FOUNDERS.encode()
+    assert asked == [] and machine.run_key.values == {}
 
 
 def test_a_wslconfig_that_cannot_be_written_is_a_sentence_and_leaves_no_half_file(
@@ -469,23 +592,41 @@ def test_a_wslconfig_that_cannot_be_written_is_a_sentence_and_leaves_no_half_fil
     machine.wsl(wslconfig=FOUNDERS)
     monkeypatch.setattr(os, "replace", refuse)
     said = WslStart(machine.system(), yes).register(machine.settings())
-    assert said[2] == (
-        f"{wslconfig(machine)} could not be written (PermissionError), so it is left as it is and "
-        f"{STOPS}"
-    )
+    assert said[2:] == [
+        f"{wslconfig(machine)} could not be written (PermissionError), so it is left as it is.",
+        *NO_LOGON,
+    ]
     assert machine.wslconfig_text() == FOUNDERS
     assert sorted(p.name for p in machine.profile.iterdir()) == [".wslconfig"]
-    assert said[-1] == PUT.format(WSLG_VALUE)
+    assert machine.run_key.values == {}
 
 
 def test_a_linger_that_fails_is_a_sentence_and_the_other_steps_run(machine: Machine) -> None:
+    # With no linger the unit starts only with a session of the user: no later sentence says that
+    # Fairband starts at logon.
     machine.wsl(wslconfig=FOUNDERS, without="loginctl")
     said = WslStart(machine.system(), yes).register(machine.settings())
-    assert said[1] == (
-        "The command `loginctl enable-linger` ended with code 127, so Fairband starts only when a "
-        "terminal of this distribution opens."
-    )
-    assert IDLE_LINE in machine.wslconfig_text() and said[-1] == PUT.format(WSLG_VALUE)
+    assert said == [
+        REGISTERED,
+        LINGER_FAILED,
+        WRITTEN.format(wslconfig(machine)),
+        (
+            "Windows will start the distribution Ubuntu when you log on, from WSL's next full "
+            f"start (a restart of Windows): the value Fairband of your Run key runs `{WSLG_VALUE}`."
+        ),
+    ]
+    assert IDLE_LINE in machine.wslconfig_text()
+    assert machine.run_key.values == {"Fairband": WSLG_VALUE}
+
+
+def test_a_linger_that_fails_and_a_no_say_nothing_after_linger_s_sentence_of_fairband(
+    machine: Machine,
+) -> None:
+    machine.wsl(wslconfig=FOUNDERS, without="loginctl")
+    machine.run_key.put("Fairband", WSLG_VALUE)
+    said = WslStart(machine.system(), lambda q: False).register(machine.settings())
+    assert said == [REGISTERED, LINGER_FAILED, f"{wslconfig(machine)} is left as it is.", DELETED]
+    assert machine.run_key.values == {}
 
 
 @pytest.mark.parametrize("missing", ["reg.exe", "wslg.exe", "cmd.exe"])
@@ -519,43 +660,130 @@ def test_with_no_wslg_exe_the_value_starts_wsl_exe_and_says_a_console_shows(
 ) -> None:
     machine.wsl(wslconfig=FOUNDERS, without="wslg.exe")
     said = WslStart(machine.system(), yes).register(machine.settings())
-    assert machine.run_key.values == {"Fairband": "wsl.exe -d Ubuntu --exec /bin/true"}
+    assert machine.run_key.values == {"Fairband": WSL_EXE_VALUE}
     assert said[-2:] == [
         (
             "wslg.exe was not found, so the value starts the distribution with wsl.exe, whose "
             "console window will show for a moment at each logon."
         ),
-        PUT.format("wsl.exe -d Ubuntu --exec /bin/true"),
+        PUT_NOW.format(WSL_EXE_VALUE),
     ]
 
 
-def test_with_no_cmd_exe_no_place_is_known_and_wsl_exe_starts_the_distribution(
-    machine: Machine,
-) -> None:
+def test_with_no_cmd_exe_no_place_is_known_and_no_value_is_put(machine: Machine) -> None:
     machine.wsl(wslconfig=FOUNDERS, without="cmd.exe")
     said = WslStart(machine.system(), yes).register(machine.settings())
-    assert said[2] == (
-        f"The Windows profile folder could not be found, so .wslconfig is left as it is and {STOPS}"
-    )
-    assert machine.wslconfig_text() == FOUNDERS
-    assert machine.run_key.values == {"Fairband": "wsl.exe -d Ubuntu --exec /bin/true"}
+    assert said[2:] == [
+        "The Windows profile folder could not be found, so .wslconfig is left as it is.",
+        *NO_LOGON,
+    ]
+    assert machine.wslconfig_text() == FOUNDERS and machine.run_key.values == {}
 
 
-def test_a_value_that_reads_back_otherwise_is_said_with_the_line_to_set_it(
+def test_with_every_windows_program_missing_no_value_is_asked_or_put(machine: Machine) -> None:
+    # Windows programs switched off in WSL: nothing is said of wslg.exe, which was never asked,
+    # and no line is given that would start wsl.exe and its console at each logon.
+    machine.wsl(wslconfig=FOUNDERS, without=("reg.exe", "wslg.exe", "cmd.exe", "wsl.exe"))
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert said == [
+        REGISTERED,
+        LINGER,
+        "The version of WSL could not be read, so .wslconfig is left as it is.",
+        *NO_LOGON,
+    ]
+    assert machine.wslconfig_text() == FOUNDERS and machine.run_key.values == {}
+    assert unit_path(machine.system()).is_file()
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {ECHO_PROGRAM_FILES: Ran(1, "")},
+        {ECHO_PROGRAM_FILES: Ran(0, "%ProgramFiles%\r\n")},
+        {("wslpath", "-u", "C:\\Program Files\\WSL\\wslg.exe"): Ran(1, "")},
+    ],
+    ids=["cmd-exe-fails", "the-variable-not-set", "wslpath-fails"],
+)
+def test_where_the_place_of_wslg_cannot_be_asked_the_value_names_its_usual_one(
+    machine: Machine, answers: dict[tuple[str, ...], Ran]
+) -> None:
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.answers |= answers
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert machine.run_key.values == {"Fairband": WSLG_VALUE}
+    assert said[-2:] == [NOT_ASKED, PUT_NOW.format(WSLG_VALUE)]
+    assert "was not found" not in "\n".join(said)
+
+
+def test_where_the_place_of_wslg_cannot_be_asked_the_line_by_hand_names_its_usual_one(
     machine: Machine,
 ) -> None:
-    # How WSL hands a quoted word to a Windows program is not tested here: the read-back is.
+    machine.wsl(wslconfig=FOUNDERS, without="reg.exe")
+    machine.answers[ECHO_PROGRAM_FILES] = Ran(1, "")
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert said[-3:] == [
+        NOT_ASKED,
+        (
+            "The command `reg.exe add` ended with code 127, so the value Fairband of your Run key "
+            "could not be written."
+        ),
+        (
+            "To start the distribution Ubuntu at logon all the same, run `reg add "
+            f'{RUN} /v Fairband /t REG_SZ /d "\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu '
+            '--exec /bin/true" /f` in a Command Prompt.'
+        ),
+    ]
+
+
+SET_BY_HAND = (
+    f"`reg add {RUN} /v Fairband /t REG_SZ /d "
+    '"\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu --exec /bin/true" /f`'
+)
+
+
+def test_a_value_that_reads_back_otherwise_is_deleted_and_said_with_the_line_to_set_it(
+    machine: Machine,
+) -> None:
+    # How WSL hands a quoted word to a Windows program is not tested here: the read-back is. A
+    # value that reads back otherwise is deleted, as an unquoted path in it is ambiguous.
     machine.wsl(wslconfig=FOUNDERS)
+    machine.run_key.put("Other", "other.exe")
     machine.answers[("reg.exe", "query")] = Ran(
         0, f"\r\n{RUN}\r\n    Fairband    REG_SZ    C:\\Program\r\n\r\n"
     )
     said = WslStart(machine.system(), yes).register(machine.settings())
     assert said[-1] == (
-        f"The value Fairband of your Run key does not read back as the command meant, "
-        f"`{WSLG_VALUE}`: to set it by hand, run `reg add {RUN} /v Fairband /t REG_SZ /d "
-        '"\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu --exec /bin/true" /f` in a Command '
+        f"The value Fairband of your Run key did not read back as the command meant, "
+        f"`{WSLG_VALUE}`, so it is deleted: to set it by hand, run {SET_BY_HAND} in a Command "
         "Prompt."
     )
+    assert machine.run_key.values == {"Other": "other.exe"}
+    deleted = ["reg.exe", "delete", RUN, "/v", "Fairband", "/f"]
+    assert machine.ran.index(deleted) > machine.ran.index(
+        ["reg.exe", "add", RUN, "/v", "Fairband", "/t", "REG_SZ", "/d", WSLG_VALUE, "/f"]
+    )
+
+
+def test_a_value_that_reads_back_otherwise_and_cannot_be_deleted_says_both(
+    machine: Machine,
+) -> None:
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.answers[("reg.exe", "query")] = Ran(
+        0, f"\r\n{RUN}\r\n    Fairband    REG_SZ    C:\\Program\r\n\r\n"
+    )
+    machine.answers[("reg.exe", "delete")] = Ran(1, "ERROR: Access is denied.\r\n")
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert said[-3:] == [
+        (
+            "The value Fairband of your Run key did not read back as the command meant, "
+            f"`{WSLG_VALUE}`."
+        ),
+        (
+            "The command `reg.exe delete` ended with code 1, so the value Fairband of your Run key "
+            "could not be deleted."
+        ),
+        f"To set it by hand, run {SET_BY_HAND} in a Command Prompt.",
+    ]
 
 
 @pytest.mark.parametrize("name", [None, "", "My Linux", 'a"b', "Ubuntu;x"])

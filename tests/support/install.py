@@ -26,14 +26,15 @@ environment and home:
   beside it, found by ``which`` under its whole path, or not.
 - ``wsl(distribution, version_output, wslconfig, without)``: makes the machine a WSL one, its
   distribution named in ``WSL_DISTRO_NAME``. Drive C: lies in ``mnt/c`` of the temporary home:
-  ``wslpath -u`` turns any path of a drive into its place there, and ``cmd.exe /u /c echo`` names
-  ``%USERPROFILE%`` ``C:\\Users\\Owner`` (``profile``) and ``%ProgramFiles%`` ``C:\\Program Files``,
-  where ``WSL\\wslg.exe`` stands (``wslg``). ``wsl.exe --version`` prints ``version_output``;
-  ``.wslconfig`` in the profile folder holds ``wslconfig`` as UTF-8 bytes, its line ends kept,
-  where one is given. ``reg.exe query``, ``add ... /f`` and ``delete ... /f`` of a value of the
-  Run key act on ``run_key`` and print and end as ``reg.exe`` does. ``without`` names the one
-  program that is not there: ``reg.exe``, ``wslg.exe``, ``cmd.exe``, ``wsl.exe`` or ``loginctl``.
-  ``wslconfig_text()`` reads ``.wslconfig`` back as text, its line ends as they are.
+  ``wslpath -u`` turns any path of a drive into its place there, and ``cmd.exe /d /u /c echo``
+  names ``%USERPROFILE%`` ``C:\\Users\\Owner`` (``profile``) and ``%ProgramFiles%``
+  ``C:\\Program Files``, where ``WSL\\wslg.exe`` stands (``wslg``). ``wsl.exe --version`` prints
+  ``version_output``; ``.wslconfig`` in the profile folder holds ``wslconfig`` as UTF-8 bytes, its
+  line ends kept, where one is given. ``reg.exe query``, ``add ... /f`` and ``delete ... /f`` of a
+  value of the Run key act on ``run_key`` and print and end as ``reg.exe`` does. ``without`` names
+  the program, or the programs, that are not there: ``reg.exe``, ``wslg.exe``, ``cmd.exe``,
+  ``wsl.exe`` or ``loginctl``. ``wslconfig_text()`` reads ``.wslconfig`` back as text, its line
+  ends as they are.
 """
 
 import re
@@ -123,26 +124,27 @@ class Machine:
         distribution: str = "Ubuntu",
         version_output: str = WSL_VERSION_OUTPUT,
         wslconfig: str | None = None,
-        without: str | None = None,
+        without: str | tuple[str, ...] = (),
     ) -> None:
         """Make this a WSL machine whose distribution is ``distribution``, as the module's text
-        says; ``without`` names the one program that is not there."""
+        says; ``without`` names the program, or the programs, that are not there."""
+        missing = {without} if isinstance(without, str) else set(without)
         self.platform = "wsl"
         self.environ["WSL_DISTRO_NAME"] = distribution
         self.profile.mkdir(parents=True, exist_ok=True)
         if wslconfig is not None:
             (self.profile / ".wslconfig").write_bytes(wslconfig.encode("utf-8"))
-        if without != "wslg.exe":
+        if "wslg.exe" not in missing:
             self.wslg.parent.mkdir(parents=True, exist_ok=True)
             self.wslg.write_bytes(b"")
         for program, path in _WSL_PROGRAMS.items():
-            if program != without:
+            if program not in missing:
                 self.found[program] = path
-        if without != "cmd.exe":
-            echo = ("cmd.exe", "/u", "/c", "echo")
+        if "cmd.exe" not in missing:
+            echo = ("cmd.exe", "/d", "/u", "/c", "echo")
             self.answers[(*echo, "%USERPROFILE%")] = Ran(0, "C:\\Users\\Owner\r\n")
             self.answers[(*echo, "%ProgramFiles%")] = Ran(0, "C:\\Program Files\r\n")
-        if without != "wsl.exe":
+        if "wsl.exe" not in missing:
             self.answers[("wsl.exe", "--version")] = Ran(0, version_output)
 
     def wslconfig_text(self) -> str:

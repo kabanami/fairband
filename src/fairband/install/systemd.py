@@ -10,20 +10,29 @@ setup's environment from which the server finds its folders, and no other: never
 settings made absolute against the folder setup runs in, so a relative name opens the same store.
 ``XDG_DATA_HOME`` and ``XDG_CONFIG_HOME`` are carried as they are given where they are absolute
 paths and left out where they are not, as ``load_settings`` ignores a relative one. A unit holds
-the paths of Linux, so a path is written and judged absolute as Linux does.
+the paths of Linux, so a path is written and judged absolute as Linux does. On WSL alone the unit
+also carries ``PATH`` and ``WSL_DISTRO_NAME`` as setup's environment holds them, where they are
+not empty: the user manager's ``PATH`` holds no Windows folder and its environment no
+``WSL_DISTRO_NAME``, and without them the server finds no ``wt.exe`` and cannot open the research
+window. ``WSL_INTEROP`` is not carried: it names one session's socket. The interpreter the unit
+starts is named in ``register``'s sentence, since setup run from a second clone points the start
+at login to that clone.
 
 Each value is written in double quotes, as systemd reads it: a double quote and a backslash take a
 backslash before them and a percent sign is doubled. systemd drops without a word a line that
 holds a control character, a line end or a tab among them, so a path or a value that holds one is
-refused with ``NotAvailable``. systemd substitutes variables in a command's arguments and not in
-its program, where ``$$`` would stay two dollars and the service would not start, so a dollar sign
-in the interpreter's path is refused too; in an ``Environment=`` line a dollar sign has no meaning
-and stays as it is.
+refused with ``NotAvailable``; but a ``PATH`` that holds one is left out, and ``register`` says
+so, since the server runs without it. systemd substitutes variables in a command's arguments and
+not in its program, where ``$$`` would stay two dollars and the service would not start, so a
+dollar sign in the interpreter's path is refused too; in an ``Environment=`` line a dollar sign has
+no meaning and stays as it is.
 
 A server that fails is started again 5 seconds later, but not one that ends with code 3, as
-``serve`` does where its port is taken: no restart mends that, and with no such exception systemd
-would start it every 5 seconds without end, under the count of its start limit. The unit then
-stays failed, and ``systemctl --user status`` shows why.
+``serve`` does where its port is taken: no restart mends that. A server that fails at every start,
+as from a deleted clone or a keys file it cannot read, is started five times within 60 seconds at
+most (``StartLimitIntervalSec``, ``StartLimitBurst``); with no such limit reached at a restart
+every 5 seconds, systemd would start it without end. The unit then stays failed, and
+``systemctl --user status`` shows why.
 
 Every act goes through ``System.run``, as ``systemctl --user``. ``is-system-running`` prints
 ``running`` where the user's session is well and ``degraded`` where one of its units failed, both
@@ -46,12 +55,16 @@ from fairband.install.system import Ran, System
 UNIT = "fairband.service"
 
 _XDG_VARIABLES = ("XDG_DATA_HOME", "XDG_CONFIG_HOME")
+# On WSL alone: the folders where the server finds wt.exe, and the distribution it names.
+_PATH = "PATH"
+_DISTRIBUTION = "WSL_DISTRO_NAME"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _NO_SESSION = "This system has no systemd user session, so Fairband cannot start at login here."
 _SESSION_WORDS = {"running", "degraded"}
 _NOT_SET = "Fairband was not set to start at login."
-_REGISTERED = (
-    f"Fairband will start at login: the systemd user unit {UNIT} is written, enabled and started."
+_PATH_LEFT_OUT = (
+    "Your PATH holds a control character, which a systemd unit cannot carry, so the unit leaves it "
+    "out: the server it starts may not find wt.exe, which opens the research window."
 )
 _REMOVED = (
     f"Fairband will no longer start at login: the systemd user unit {UNIT} is stopped, disabled "
@@ -76,10 +89,12 @@ def unit_path(system: System) -> Path:
 
 def unit_text(system: System, settings: Settings) -> str:
     """The unit's text, as the module's text says, ending with a line end: the interpreter of
-    ``system``, the data folder of ``settings`` where the environment names one, and the absolute
-    XDG folders of the environment. ``RestartPreventExitStatus=3`` keeps systemd from starting
-    again a server that ended for a taken port. A path or a value that holds a control character,
-    and an interpreter's path that holds a dollar sign, are ``NotAvailable``."""
+    ``system``, the data folder of ``settings`` where the environment names one, the absolute XDG
+    folders of the environment, and on WSL its ``PATH``, where it holds no control character, and
+    ``WSL_DISTRO_NAME``. ``RestartPreventExitStatus=3`` keeps systemd from starting again a server
+    that ended for a taken port, and the start limit ends the starts of one that fails at each. A
+    path or another value that holds a control character, and an interpreter's path that holds a
+    dollar sign, are ``NotAvailable``."""
     python = system.python.as_posix()
     _refuse_control(python, _PYTHON)
     if "$" in python:
@@ -87,6 +102,8 @@ def unit_text(system: System, settings: Settings) -> str:
     lines = [
         "[Unit]",
         "Description=Fairband",
+        "StartLimitIntervalSec=60",
+        "StartLimitBurst=5",
         "",
         "[Service]",
         f"ExecStart={_quoted(python)} -m fairband serve",
@@ -119,7 +136,9 @@ class SystemdUnit(StartAtLogin):
         """Where the user has a systemd session, write the unit's text over its file, then
         ``daemon-reload`` and ``enable --now``; a unit already there is so brought up to date.
         With no session, ``NotAvailable`` and nothing written. The text is encoded before
-        anything is written, so a text that is no UTF-8 writes nothing."""
+        anything is written, so a text that is no UTF-8 writes nothing. The sentence names the
+        interpreter the unit starts, and on WSL leaves when Fairband starts to the sentences of
+        the start at login's other pieces; a second one says where a ``PATH`` was left out."""
         if not _SESSION_WORDS & _lines(self._systemctl("is-system-running").out):
             raise NotAvailable(_NO_SESSION)
         text = unit_text(self._system, settings)
@@ -135,7 +154,16 @@ class SystemdUnit(StartAtLogin):
             ) from None
         self._must("daemon-reload", then=_CANNOT_REGISTER)
         self._must("enable", "--now", UNIT, then=_CANNOT_REGISTER)
-        return [_REGISTERED]
+        python = self._shown(self._system.python)
+        # On WSL the start at login's other pieces, and their sentences, say when Fairband starts.
+        registered = (
+            f"The systemd user unit {UNIT} is written, enabled and started, and starts Fairband's "
+            f"server with {python}."
+            if self._system.platform == "wsl"
+            else f"Fairband will start at login: the systemd user unit {UNIT} is written, enabled "
+            f"and started, and starts its server with {python}."
+        )
+        return [registered, _PATH_LEFT_OUT] if _path_left_out(self._system) else [registered]
 
     def restart(self) -> None:
         """``restart``, which starts the unit's server, or starts it again."""
@@ -184,7 +212,8 @@ class SystemdUnit(StartAtLogin):
 def _carried(system: System, settings: Settings) -> list[tuple[str, str]]:
     """The variables the unit carries, each name with its value: ``FAIRBAND_DATA_DIR`` as the data
     folder of ``settings`` made absolute against the folder setup runs in, where the environment
-    names it; each XDG folder as given, where it is an absolute path."""
+    names it; each XDG folder as given, where it is an absolute path; and on WSL ``PATH``, where it
+    holds no control character, and ``WSL_DISTRO_NAME``, each where it is not empty."""
     carried = []
     if system.environ.get("FAIRBAND_DATA_DIR"):
         data = settings.data_dir
@@ -195,7 +224,18 @@ def _carried(system: System, settings: Settings) -> list[tuple[str, str]]:
         value = system.environ.get(name, "")
         if PurePosixPath(value).is_absolute():
             carried.append((name, value))
+    if system.platform == "wsl":
+        path = system.environ.get(_PATH, "")
+        if path and not _path_left_out(system):
+            carried.append((_PATH, path))
+        if distribution := system.environ.get(_DISTRIBUTION, ""):
+            carried.append((_DISTRIBUTION, distribution))
     return carried
+
+
+def _path_left_out(system: System) -> bool:
+    """On WSL, setup's ``PATH`` holds a control character, which no unit can carry."""
+    return system.platform == "wsl" and bool(_CONTROL.search(system.environ.get(_PATH, "")))
 
 
 def _lines(out: str) -> set[str]:

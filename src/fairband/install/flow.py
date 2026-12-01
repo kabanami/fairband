@@ -6,7 +6,8 @@ the one command of a new user's install, which puts the install's pieces togethe
 0. Where the standard input is no terminal it asks nothing and ends with 2. Where a server
    already answers on the port and it is not the one the start at login runs, it ends with 1
    before any question: a second server would fail on the port, and the first would not read the
-   new key. Windows gives no way to tell whose server answers, so there it is always one to stop.
+   new key. Windows gives no way to tell whose server answers, so there it is always one to stop,
+   and the sentence says where: one started on Windows in Task Manager, one inside WSL there.
 1. **The key.** Where ``FAIRBAND_FMP_KEY`` holds one, it asks none. Else, where the keys file
    holds a key, it asks before it replaces it, and a no keeps the file. Else, or on a yes, it asks
    for the key with the input hidden and for the plan, and asks FMP for one company's profile
@@ -18,6 +19,8 @@ the one command of a new user's install, which puts the install's pieces togethe
    server starts in this terminal. Where the key comes from the environment it is not offered: a
    server started at login does not see the variable, and the server starts in this terminal.
    Where the system has no start at login, that alone is said, the environment's key or not.
+   Where whether it is set cannot be asked (a Run key that cannot be read), that is said, and it
+   is taken as not set.
 3. **The server.** Where the start at login ran a server before setup began, it is started again
    only where the keys file was written in this run, so that it reads the new key; else it keeps
    running, and no refresh under way is cut. A registration made in this run has started its
@@ -40,24 +43,27 @@ the one command of a new user's install, which puts the install's pieces togethe
    as one line, written again in place on a terminal and printed every 30 seconds elsewhere,
    until no run is alive after a full one was seen; then the newest full run on record says how
    it ended. One that ended ``done``, or none that came in 90 seconds (the store holds its data
-   already), and Fairband is ready; one that did not end ``done`` is said, and setup ends with 1
-   where the server runs apart. A state that cannot be read keeps the last line and is read
-   again; a server that answers nothing for a minute ends setup with 1. Where the start at login
-   runs the server, the first full run seen says what becomes of the download on this platform:
-   on Windows it goes on with the terminal closed; on Linux while the user stays logged in, as
-   systemd stops a user's services at the last logout where no linger keeps them; on WSL while
-   one of its terminals stays open, as WSL stops the distribution once its last terminal closes.
+   already), and Fairband is ready; one that failed, was cancelled or was interrupted is said, and
+   setup ends with 1 where the server runs apart. A state that cannot be read keeps the last line
+   and is read again; a server that answers nothing for a minute ends setup with 1. Where the
+   start at login runs the server, the first full run seen says what becomes of the download on
+   this platform: on Windows it goes on with the terminal closed; on Linux while the user stays
+   logged in, as systemd stops a user's services at the last logout where no linger keeps them; on
+   WSL while one of its terminals stays open, as WSL stops the distribution once its last terminal
+   closes.
    What the next start of Windows does on WSL is said by the registration's own sentences, which
    know what was changed (``.wslconfig``, linger, the Run value); the flow cannot tell.
 6. Where the server is this terminal's child, setup waits for it and answers its code, and says
    how to start it again.
 
-Ctrl-C or the end of the input at any question ends setup with 130. Once the server is started
-the sentence says what becomes of it: one started at login goes on running, on Linux while the
-user stays logged in and on WSL while one of its terminals stays open, and the child stops with
-the terminal's Ctrl-C, which reaches it too; setup waits for it to end and says how to start it
-again. Wherever setup waits for the child after a failure, the sentence says that Ctrl-C stops
-it.
+Ctrl-C or the end of the input at any question ends setup with 130. At a question the start at
+login asks while it registers (on WSL, the one of ``.wslconfig``), part of it may already be set
+(the unit, started, and linger), so the sentence says so and that ``fairband setup --remove``
+takes it away. Once the server is started the sentence says what becomes of it: one started at
+login goes on running, on Linux while the user stays logged in and on WSL while one of its
+terminals stays open, and the child stops with the terminal's Ctrl-C, which reaches it too; setup
+waits for it to end and says how to start it again. Wherever setup waits for the child after a
+failure, the sentence says that Ctrl-C stops it.
 
 ``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
 left behind is taken away too. It asks nothing and touches no key.
@@ -125,9 +131,11 @@ _DEFAULT_YES = "[Y/n]: "
 
 _NOT_A_TERMINAL = "Run fairband setup in a terminal: it asks for your FMP key."
 _BUSY = f"A server already answers on port {DEFAULT_PORT}. Stop it, then run fairband setup again."
+# A server inside WSL answers on Windows' localhost too, and is stopped there.
 _BUSY_ON_WINDOWS = (
-    f"A server already answers on port {DEFAULT_PORT}. Stop it (in Task Manager, end the process "
-    "pythonw.exe), then run fairband setup again."
+    f"A server already answers on port {DEFAULT_PORT}. Stop it, then run fairband setup again: a "
+    "server started here shows in Task Manager as pythonw.exe, and one that runs inside WSL is "
+    "stopped there."
 )
 _KEY_IN_ENVIRONMENT = f"{FMP_KEY_ENV} holds your FMP key, so setup asks for none."
 _NO_LOGIN_FOR_ENVIRONMENT = (
@@ -178,6 +186,12 @@ _READY = f"Fairband is ready at {ADDRESS}"
 _DONE = "done"  # the status of a run that ended well
 _STILL_HERE = "Fairband runs in this terminal until Ctrl-C."
 _STOPPED = "Setup stopped."
+_STOPPED_REGISTERING = (
+    "Setup stopped. Fairband may already be set to start at login; `uv run fairband setup "
+    "--remove` takes that away."
+)
+# How the first download ended, where it did not end done, by the status of its run.
+_ENDED_SO = {"failed": "failed", "cancelled": "was cancelled", "interrupted": "was interrupted"}
 _STOPPED_WITH_CHILD = "Setup stopped, and so does the server it started in this terminal."
 _FAIRBAND_STOPPED = "Fairband stopped."
 _AGAIN = "Start it again with: uv run fairband serve"
@@ -317,6 +331,9 @@ def run_setup(parts: Parts) -> int:
         if key is None:
             return 1
         registered = _the_start_at_login(parts, offered=key != "environment")
+    except _StoppedRegistering:
+        console.say(_STOPPED_REGISTERING)
+        return 130
     except (KeyboardInterrupt, EOFError):
         console.say(_STOPPED)
         return 130
@@ -369,8 +386,9 @@ def run_setup(parts: Parts) -> int:
         if status == _DONE:
             console.say(_READY)
         else:
+            ended_so = _ENDED_SO.get(status, f"ended {status}")
             console.say(
-                f"The first download ended {status}. Open {ADDRESS}: the status line says why. "
+                f"The first download {ended_so}. Open {ADDRESS}: the status line says why. "
                 "Fairband tries again by itself."
             )
             if child is None:
@@ -468,31 +486,48 @@ def _ask_plan(console: Console) -> str:
             return plan.name
 
 
+class _StoppedRegistering(Exception):
+    """Ctrl-C, or the end of the input, at a question the start at login asked while it
+    registered: part of it may be set already."""
+
+
 def _the_start_at_login(parts: Parts, offered: bool) -> bool:
     """Step 2: whether the start at login was registered now. Not ``offered`` where the key comes
     from the environment, which a server started at login does not see: that is said, and the
-    rest is as on a no."""
+    rest is as on a no. A stop at a question of the registration is ``_StoppedRegistering``."""
     console, login = parts.console, parts.login
     if login is None:
         console.say(_NO_LOGIN)
         return False
     if not offered:
         console.say(_NO_LOGIN_FOR_ENVIRONMENT)
-        if login.registered():
-            console.say(_STILL_AT_LOGIN)
+        _say_if_still_registered(console, login)
         return False
     if not confirm(console, _LOGIN_QUESTION):
-        if login.registered():
-            console.say(_STILL_AT_LOGIN)
+        _say_if_still_registered(console, login)
         return False
     try:
         said = login.register(parts.settings)
     except NotAvailable as refused:
         console.say(str(refused))
         return False
+    except (KeyboardInterrupt, EOFError):
+        raise _StoppedRegistering from None
     for line in said:
         console.say(line)
     return True
+
+
+def _say_if_still_registered(console: Console, login: StartAtLogin) -> None:
+    """Say that the start at login set before stays, where it is set; where that cannot be
+    asked, the sentence why, and nothing more, as for one not set."""
+    try:
+        still = login.registered()
+    except NotAvailable as refused:
+        console.say(str(refused))
+        return
+    if still:
+        console.say(_STILL_AT_LOGIN)
 
 
 def _answers(parts: Parts) -> bool:

@@ -13,26 +13,45 @@ pieces start the server at the user's logon and keep it running:
    user's yes alone;
 4. a value of the user's Run key that runs ``wslg.exe -d <distribution> --exec /bin/true`` at
    logon. ``wslg.exe`` is WSL's own starter that opens no console; it stands in WSL's folder of
-   the program files and is on no ``PATH``. Where it is not there, ``wsl.exe`` stands in its
-   place, and its console window shows for a moment.
+   the program files and is on no ``PATH``. Where that folder was asked and it is not there,
+   ``wsl.exe`` stands in its place, and its console window shows for a moment; where the folder
+   cannot be asked, the value names its usual place, ``C:\\Program Files\\WSL\\wslg.exe``, which
+   the WSL that reads the line of step 3 installs.
+
+The Run value is put only where the line of step 3 stands in ``.wslconfig`` after that step: it
+was there already, or it was written now. Without the line the distribution started at logon
+stops again about 15 seconds later, and with linger the unit's server would start and be cut
+with it, a refresh its first tick began among it. So in every other case (a no, a WSL older than
+2.5.4, a version that cannot be read, no profile folder, a file that is a symbolic link or cannot
+be read or written) no value is put, and a value an earlier setup left is deleted where the Run
+key can be read; where it cannot, nothing is said of it, as no value is known to be there (a
+``reg.exe`` WSL cannot run now, with Windows programs switched off, most likely put none before).
+Each case says what is true of it: with the line, that Windows starts the distribution at logon,
+and Fairband in it, from WSL's next full start where the line was written now; without it, that
+Fairband starts with the distribution, when a WSL terminal opens, and stops when its last terminal
+closes, and how setup run again makes it start at logon. Where linger fails, its own sentence says
+that Fairband starts only with a session of the user, and no later sentence says that Fairband
+starts at logon.
 
 Each step's failure is a sentence and the next step runs, but the unit's: with no unit nothing
 else is done. ``setup`` never runs ``wsl --shutdown``, which ends every distribution and every
 terminal. ``remove`` takes the unit and the Run value away and leaves linger and ``.wslconfig`` as
 they are: either may serve another distribution or program.
 
-Windows' places are asked from inside WSL. ``cmd.exe /u /c echo`` expands a variable and prints it
-in UTF-16-LE, which keeps a user name of any letters; it runs with drive C: as its folder, as from
-a folder of Linux it first says that it takes no UNC path. ``wslpath -u`` turns the Windows path
-into a Linux one. The Run key is reached through ``reg.exe``, each act a list of words with no
-shell. How WSL hands a word that holds a double quote to a Windows program is not known here, so
-``register`` reads the value back and, where it is not the command meant, gives the line to set it
-by hand.
+Windows' places are asked from inside WSL. ``cmd.exe /d /u /c echo`` expands a variable and
+prints it in UTF-16-LE, which keeps a user name of any letters, and runs no AutoRun command of
+the user's (``/d``); it runs with drive C: as its folder, as from a folder of Linux it first says
+that it takes no UNC path. ``wslpath -u`` turns the Windows path into a Linux one. The Run key is
+reached through ``reg.exe``, each act a list of words with no shell. How WSL hands a word that
+holds a double quote to a Windows program is not known here, so ``register`` reads the value back
+and, where it is not the command meant, deletes it, since an unquoted path in it is ambiguous, and
+gives the line to set it by hand.
 
 ``.wslconfig`` is read and written as bytes: UTF-8, its byte order mark kept where it has one. A
-file that is not UTF-8 text, a NUL in it as UTF-16 has, is left alone. The file is written through
-a temporary file in its own folder that replaces it whole, so a fault leaves no half file. WSL
-reads names of sections and keys whatever their case, and a key under another section than the
+file that is not UTF-8 text, a NUL in it as UTF-16 has, is left alone, and so is a symbolic link,
+which a write through a temporary file would replace with a regular file. The file is written
+through a temporary file in its own folder that replaces it whole, so a fault leaves no half file.
+WSL reads names of sections and keys whatever their case, and a key under another section than the
 one it belongs to is not read there.
 """
 
@@ -43,6 +62,7 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
+from typing import Literal
 
 from fairband.config import Settings
 from fairband.install.login import NotAvailable, StartAtLogin
@@ -67,20 +87,36 @@ _HEADER = re.compile(r"\[([^\]]*)\]\s*(?:[#;].*)?")
 # A value as reg.exe query prints it: four spaces, its name, its type and its data, four apart.
 _QUERIED = re.compile(r" {4}(.+?) {4}(REG_[A-Z0-9_]+) {4}(.*)")
 _LINES = re.compile(r"[^\n]*\n|[^\n]+$")
+# wslg.exe's usual place, for a value where its folder cannot be asked.
+_USUAL_WSLG = r"C:\Program Files\WSL\wslg.exe"
 
-_STOPS = "this distribution will stop after its last terminal closes"
+# Whether the line stands in .wslconfig after its step: there already, written now, or not.
+type _Idle = Literal["there", "written"] | None
+
 _LINGER = (
     "Linger is on for your user: systemd starts Fairband when this distribution starts, with no "
     "terminal open."
 )
-_LEFT_SO = f"so it is left as it is and {_STOPS}."
-_NO_VERSION = f"The version of WSL could not be read, so .wslconfig is left as it is and {_STOPS}."
-_NO_PROFILE = (
-    f"The Windows profile folder could not be found, so .wslconfig is left as it is and {_STOPS}."
-)
+_LEFT_SO = "so it is left as it is."
+_NO_VERSION = "The version of WSL could not be read, so .wslconfig is left as it is."
+_NO_PROFILE = "The Windows profile folder could not be found, so .wslconfig is left as it is."
+# Where the line is not there, no Run value is put: what is true then, and how to change it.
+_NO_LOGON = [
+    (
+        "Fairband starts with this distribution, which is when a WSL terminal opens, and stops "
+        "when its last terminal closes."
+    ),
+    (
+        "To start it at the Windows logon with no terminal open, run fairband setup again and "
+        "answer yes to the .wslconfig question."
+    ),
+]
 _CONSOLE = (
     "wslg.exe was not found, so the value starts the distribution with wsl.exe, whose console "
     "window will show for a moment at each logon."
+)
+_NOT_ASKED = (
+    f"The place of wslg.exe could not be asked, so the value names its usual one, {_USUAL_WSLG}."
 )
 _NO_DISTRIBUTION = (
     "This distribution's name could not be read from WSL_DISTRO_NAME, so Windows will not start "
@@ -226,12 +262,20 @@ class WslStart(StartAtLogin):
         return self._unit.registered()
 
     def register(self, settings: Settings) -> list[str]:
-        """The unit, linger, the line of ``.wslconfig`` on a yes, then the Run value, in this order,
-        each step's sentences in the answer in turn. The unit's ``NotAvailable`` goes out, and then
-        nothing else is done; any other step's failure is a sentence, and the next step runs."""
+        """The unit, linger, the line of ``.wslconfig`` on a yes, then the Run value where that
+        line stands, else an earlier value taken away, in this order, each step's sentences in
+        the answer in turn. The unit's ``NotAvailable`` goes out, and then nothing else is done;
+        any other step's failure is a sentence, and the next step runs."""
         said = self._unit.register(settings)
-        said += [self._linger(), self._idle_off()]
-        said += self._run_value()
+        lingers, lingered = self._linger()
+        idle, idled = self._idle_off()
+        said += [lingered, idled]
+        if idle is None:
+            said += self._take_away()
+            if lingers:  # else linger's own sentence says when Fairband starts
+                said += _NO_LOGON
+        else:
+            said += self._run_value(lingers, written=idle == "written")
         return said
 
     def restart(self) -> None:
@@ -246,77 +290,73 @@ class WslStart(StartAtLogin):
         """The unit's ``remove``, whose ``NotAvailable`` goes out, then the Run value's delete,
         then the sentence that linger and ``.wslconfig`` stay."""
         said = self._unit.remove()
-        try:
-            if self._key.delete(RUN_NAME):
-                said.append(_DELETED)
-        except NotAvailable as refused:
-            line = subprocess.list2cmdline(["reg", "delete", _RUN_KEY, "/v", RUN_NAME, "/f"])
-            said += [str(refused), f"To delete it by hand, run `{line}` in a Command Prompt."]
+        said += self._delete()
         said.append(_LEFT)
         return said
 
-    def _linger(self) -> str:
+    def _linger(self) -> tuple[bool, str]:
+        """Linger turned on, and its sentence; false where ``loginctl`` failed."""
         ran = self._system.run(["loginctl", "enable-linger"], None)
         if ran.code != 0:
-            return (
+            return False, (
                 f"The command `loginctl enable-linger` ended with code {ran.code}, so Fairband "
-                "starts only when a terminal of this distribution opens."
+                "starts only when a session of your user opens in this distribution, as a WSL "
+                "terminal does, and stops when the last one closes."
             )
-        return _LINGER
+        return True, _LINGER
 
-    def _idle_off(self) -> str:
-        """``.wslconfig`` with the idle line, where WSL reads it and the user says yes."""
+    def _idle_off(self) -> tuple[_Idle, str]:
+        """``.wslconfig`` with the idle line, where WSL reads it and the user says yes: whether
+        the line stands there after this step, and the sentence that says what was done. A
+        sentence of a file left as it is says why alone; what follows is said after it."""
         version = wsl_version(self._system)
         if version is None:
-            return _NO_VERSION
+            return None, _NO_VERSION
         if version < _IDLE_SINCE:
-            return (
+            return None, (
                 f"WSL {'.'.join(map(str, version))} is older than 2.5.4, the first that can keep "
-                "a distribution running with no terminal open, so .wslconfig is left as it is: "
-                "update WSL with `wsl --update` in a Windows terminal, then run fairband setup "
-                "again."
+                "a distribution running with no terminal open, so .wslconfig is left as it is; "
+                "`wsl --update` in a Windows terminal updates WSL."
             )
         path = wslconfig_path(self._system)
         if path is None:
-            return _NO_PROFILE
+            return None, _NO_PROFILE
+        if path.is_symlink():
+            return None, f"{path} is a symbolic link, {_LEFT_SO}"
         try:
             data: bytes | None = path.read_bytes()
         except FileNotFoundError:
             data = None
         except OSError as fault:
-            return f"{path} could not be read ({type(fault).__name__}), {_LEFT_SO}"
+            return None, f"{path} could not be read ({type(fault).__name__}), {_LEFT_SO}"
         mark = codecs.BOM_UTF8 if data is not None and data.startswith(codecs.BOM_UTF8) else b""
         text = None if data is None else _utf_8(data[len(mark) :])
         if data is not None and text is None:
-            return f"{path} is not UTF-8 text, {_LEFT_SO}"
+            return None, f"{path} is not UTF-8 text, {_LEFT_SO}"
         merged = with_idle_off(text)
         if merged is None:
-            return (
-                f"{path} already holds {IDLE_LINE} under [general], so WSL keeps this "
-                "distribution running with no terminal open."
-            )
+            return "there", f"{path} already holds {IDLE_LINE} under [general]."
         if not self._confirm(_question(path)):
-            return f"{path} is left as it is, so {_STOPS}."
+            return None, f"{path} is left as it is."
         try:
             _replace(path, mark + merged.encode("utf-8"))
         except OSError as fault:
-            return f"{path} could not be written ({type(fault).__name__}), {_LEFT_SO}"
-        return (
+            return None, f"{path} could not be written ({type(fault).__name__}), {_LEFT_SO}"
+        return "written", (
             f"{path} now holds {IDLE_LINE} under [general], which WSL reads at its next full "
             "start: a restart of Windows, or `wsl --shutdown` in a Windows terminal, which closes "
             "every WSL window."
         )
 
-    def _run_value(self) -> list[str]:
-        """The Run value that starts the distribution at logon, put and read back."""
+    def _run_value(self, lingers: bool, written: bool) -> list[str]:
+        """The Run value that starts the distribution at logon, put and read back. Its sentence
+        says that Fairband starts in it where linger is on, and from WSL's next full start where
+        the line of ``.wslconfig`` was ``written`` now."""
         name = self._system.environ.get("WSL_DISTRO_NAME", "")
         if not _DISTRIBUTION.fullmatch(name):
             return [_NO_DISTRIBUTION]
-        said = []
-        program = self._wslg()
-        if program is None:
-            program = "wsl.exe"
-            said.append(_CONSOLE)
+        program, note = self._wslg()
+        said = [] if note is None else [note]
         try:
             value = run_value([program, "-d", name, "--exec", "/bin/true"])
         except NotAvailable as refused:
@@ -334,32 +374,72 @@ class WslStart(StartAtLogin):
             )
             return [*said, str(refused), by_hand]
         if put != value:
-            misread = (
-                f"The value {RUN_NAME} of your Run key does not read back as the command meant, "
-                f"`{value}`: to set it by hand, run `{line}` in a Command Prompt."
-            )
-            return [*said, misread]
+            return [*said, *self._misread(value, line)]
+        fairband = ", and Fairband in it," if lingers else ""
+        when = ", from WSL's next full start (a restart of Windows)" if written else ""
         started = (
-            f"Windows will start the distribution {name}, and Fairband in it, when you log on: "
-            f"the value {RUN_NAME} of your Run key runs `{value}`."
+            f"Windows will start the distribution {name}{fairband} when you log on{when}: the "
+            f"value {RUN_NAME} of your Run key runs `{value}`."
         )
         return [*said, started]
 
-    def _wslg(self) -> str | None:
-        """``wslg.exe``'s Windows path, in WSL's folder of the program files, where it is there."""
+    def _misread(self, value: str, line: str) -> list[str]:
+        """The value put reads back otherwise than ``value``: it is deleted, as an unquoted path
+        in it is ambiguous, and ``line`` sets it by hand."""
+        misread = (
+            f"The value {RUN_NAME} of your Run key did not read back as the command meant, "
+            f"`{value}`"
+        )
+        try:
+            self._key.delete(RUN_NAME)
+        except NotAvailable as refused:
+            return [
+                f"{misread}.",
+                str(refused),
+                f"To set it by hand, run `{line}` in a Command Prompt.",
+            ]
+        return [
+            f"{misread}, so it is deleted: to set it by hand, run `{line}` in a Command Prompt."
+        ]
+
+    def _take_away(self) -> list[str]:
+        """Where no Run value is put, the one an earlier setup left, deleted; nothing where none is
+        there, or where the Run key cannot be read and none is known to be there."""
+        try:
+            if self._key.get(RUN_NAME) is None:
+                return []
+        except NotAvailable:
+            return []
+        return self._delete()
+
+    def _delete(self) -> list[str]:
+        """The Run value deleted, and its sentence; where it cannot be, the line to delete it by
+        hand."""
+        try:
+            return [_DELETED] if self._key.delete(RUN_NAME) else []
+        except NotAvailable as refused:
+            line = subprocess.list2cmdline(["reg", "delete", _RUN_KEY, "/v", RUN_NAME, "/f"])
+            return [str(refused), f"To delete it by hand, run `{line}` in a Command Prompt."]
+
+    def _wslg(self) -> tuple[str, str | None]:
+        """The program the value starts, and the sentence said of it: ``wslg.exe`` in WSL's folder
+        of the program files where it is there, and no sentence; ``wsl.exe`` where that folder was
+        asked and it is not there; its usual place where the folder cannot be asked."""
         program_files = _expanded(self._system, "%ProgramFiles%")
         if program_files is None:
-            return None
+            return _USUAL_WSLG, _NOT_ASKED
         wslg = str(PureWindowsPath(program_files, "WSL", "wslg.exe"))
         linux = _linux_path(self._system, wslg)
-        return wslg if linux is not None and linux.is_file() else None
+        if linux is None:
+            return _USUAL_WSLG, _NOT_ASKED
+        return (wslg, None) if linux.is_file() else ("wsl.exe", _CONSOLE)
 
 
 def _expanded(system: System, variable: str) -> str | None:
-    """``variable`` as ``cmd.exe /u /c echo`` expands it, run from drive C:: the last line it
-    prints that is not blank; ``None`` where the run fails, the line is empty, or it still holds
-    a ``%`` (the variable is not set)."""
-    ran = system.run(["cmd.exe", "/u", "/c", "echo", variable], _DRIVE_C)
+    """``variable`` as ``cmd.exe /d /u /c echo`` expands it, with no AutoRun, run from drive C::
+    the last line it prints that is not blank; ``None`` where the run fails, the line is empty, or
+    it still holds a ``%`` (the variable is not set)."""
+    ran = system.run(["cmd.exe", "/d", "/u", "/c", "echo", variable], _DRIVE_C)
     line = _last_line(ran.out) if ran.code == 0 else ""
     return line if line and "%" not in line else None
 

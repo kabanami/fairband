@@ -19,6 +19,11 @@ ENABLE = ["systemctl", "--user", "enable", "--now", "fairband.service"]
 DISABLE = ["systemctl", "--user", "disable", "--now", "fairband.service"]
 RESTART = ["systemctl", "--user", "restart", "fairband.service"]
 IS_ACTIVE = ["systemctl", "--user", "is-active", "fairband.service"]
+# The double's interpreter lies in its home, so the sentence shows it from ~.
+REGISTERED = (
+    "Fairband will start at login: the systemd user unit fairband.service is written, enabled and "
+    "started, and starts its server with ~/fairband/.venv/bin/python."
+)
 
 
 # The unit's text and its place.
@@ -48,6 +53,8 @@ def test_the_whole_text_carries_the_three_folders_variables_and_no_other(
     assert unit_text(machine.system(), machine.settings()) == (
         "[Unit]\n"
         "Description=Fairband\n"
+        "StartLimitIntervalSec=60\n"
+        "StartLimitBurst=5\n"
         "\n"
         "[Service]\n"
         'ExecStart="/opt/fairband/.venv/bin/python" -m fairband serve\n'
@@ -61,6 +68,72 @@ def test_the_whole_text_carries_the_three_folders_variables_and_no_other(
         "[Install]\n"
         "WantedBy=default.target\n"
     )
+
+
+def test_a_server_that_keeps_failing_is_started_five_times_a_minute_at_most(
+    machine: Machine,
+) -> None:
+    # A deleted clone or a malformed keys file fails at every start: with no start limit reached
+    # at RestartSec=5, systemd would start it every 5 seconds without end.
+    lines = unit_text(machine.system(), machine.settings()).splitlines()
+    unit = lines[lines.index("[Unit]") + 1 : lines.index("[Service]")]
+    assert unit == ["Description=Fairband", "StartLimitIntervalSec=60", "StartLimitBurst=5", ""]
+
+
+# On WSL the unit carries the PATH and the distribution's name of setup's environment: the user
+# manager's PATH holds no Windows folder and its environment no WSL_DISTRO_NAME, so a server it
+# starts would find no wt.exe and the research window would not open.
+WSL_PATH = "/home/u/fairband/.venv/bin:/usr/bin:/mnt/c/Program Files (x86)/Tool 100%:/mnt/c/WINDOWS"
+
+
+def test_on_wsl_the_unit_carries_path_and_the_distribution_s_name(machine: Machine) -> None:
+    machine.wsl()
+    machine.environ |= {
+        "PATH": WSL_PATH,
+        "WSL_INTEROP": "/run/WSL/12_interop",
+        "XDG_CONFIG_HOME": "/c",
+    }
+    lines = unit_text(machine.system(), machine.settings()).splitlines()
+    assert [line for line in lines if line.startswith("Environment=")] == [
+        'Environment="XDG_CONFIG_HOME=/c"',
+        (
+            'Environment="PATH=/home/u/fairband/.venv/bin:/usr/bin:/mnt/c/Program Files (x86)/'
+            'Tool 100%%:/mnt/c/WINDOWS"'
+        ),
+        'Environment="WSL_DISTRO_NAME=Ubuntu"',
+    ]
+
+
+def test_on_linux_the_unit_carries_neither_path_nor_a_distribution_s_name(
+    machine: Machine,
+) -> None:
+    machine.environ |= {"PATH": WSL_PATH, "WSL_DISTRO_NAME": "Ubuntu"}
+    assert "Environment=" not in unit_text(machine.system(), machine.settings())
+
+
+def test_on_wsl_an_empty_path_and_no_distribution_s_name_give_no_line(machine: Machine) -> None:
+    machine.wsl()
+    machine.environ |= {"PATH": "", "WSL_DISTRO_NAME": ""}
+    assert "Environment=" not in unit_text(machine.system(), machine.settings())
+
+
+def test_on_wsl_a_path_with_a_control_character_is_left_out_and_said(machine: Machine) -> None:
+    machine.wsl()
+    machine.environ["PATH"] = "/usr/bin\n/mnt/c/WINDOWS"
+    said = SystemdUnit(machine.system()).register(machine.settings())
+    text = unit_path(machine.system()).read_text(encoding="utf-8")
+    assert "PATH=" not in text and 'Environment="WSL_DISTRO_NAME=Ubuntu"\n' in text
+    assert said == [
+        (
+            "The systemd user unit fairband.service is written, enabled and started, and starts "
+            "Fairband's server with ~/fairband/.venv/bin/python."
+        ),
+        (
+            "Your PATH holds a control character, which a systemd unit cannot carry, so the unit "
+            "leaves it out: the server it starts may not find wt.exe, which opens the research "
+            "window."
+        ),
+    ]
 
 
 @pytest.mark.parametrize("environ", [{}, {"FAIRBAND_DATA_DIR": "/f", "XDG_CONFIG_HOME": "/c"}])
@@ -183,16 +256,24 @@ def test_register_writes_the_unit_and_enables_it(machine: Machine) -> None:
 
 def test_register_and_remove_say_what_they_did(machine: Machine) -> None:
     unit = SystemdUnit(machine.system())
-    assert unit.register(machine.settings()) == [
-        (
-            "Fairband will start at login: the systemd user unit fairband.service is "
-            "written, enabled and started."
-        )
-    ]
+    assert unit.register(machine.settings()) == [REGISTERED]
     assert unit.remove() == [
         (
             "Fairband will no longer start at login: the systemd user unit "
             "fairband.service is stopped, disabled and deleted."
+        )
+    ]
+
+
+def test_the_sentence_names_an_interpreter_outside_the_home_by_its_whole_path(
+    machine: Machine,
+) -> None:
+    # Setup run from a second clone points the start at login to that clone: the sentence says so.
+    machine.python = Path("/opt/second clone/.venv/bin/python")
+    assert SystemdUnit(machine.system()).register(machine.settings()) == [
+        (
+            "Fairband will start at login: the systemd user unit fairband.service is written, "
+            "enabled and started, and starts its server with /opt/second clone/.venv/bin/python."
         )
     ]
 

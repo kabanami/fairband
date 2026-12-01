@@ -4,11 +4,15 @@ goes through the double ``Machine``, whose Windows paths are text the code reads
 on any system, with a Run key in memory and a list of the servers spawned, so no test reads or
 writes the real registry or starts a process. The tests of ``WinregRunKey`` and
 ``spawn_detached`` run on Windows alone: one puts, gets and deletes a value of the real Run key
-under a name of its own; the others stand doubles in for ``winreg`` and ``subprocess.Popen``."""
+under a name of its own, and runs where the variable ``CI`` is set, in the CI alone; the others
+stand doubles in for ``winreg`` and ``subprocess.Popen``."""
 
+import os
 import subprocess
+import sys
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 from typing import Self
 
@@ -150,11 +154,24 @@ def test_register_starts_the_command_it_put_and_says_so(machine: Machine) -> Non
     assert said == [
         (
             "Fairband will start when you log on to Windows: the value Fairband of your Run key "
-            "starts its server with no console window."
+            "starts its server with C:\\Users\\Owner\\fairband\\.venv\\Scripts\\pythonw.exe, which "
+            "opens no console window."
         ),
         f"The server writes its log to {words[5]}.",
         "Task Manager's Startup apps can turn this start off.",
     ]
+
+
+def test_the_sentence_shows_an_interpreter_in_the_home_folder_from_tilde(machine: Machine) -> None:
+    # Setup run from a second clone points the start at login to that clone: the sentence says so.
+    machine.windows(python=r"C:\Users\Owner\second clone\.venv\Scripts\python.exe")
+    system = replace(machine.system(), home=Path(r"C:\Users\Owner"))
+    run = WindowsRun(system, machine.run_key, machine.spawned.append, lambda: machine.serving)
+    assert run.register(machine.settings())[0] == (
+        "Fairband will start when you log on to Windows: the value Fairband of your Run key "
+        "starts its server with ~\\second clone\\.venv\\Scripts\\pythonw.exe, which opens no "
+        "console window."
+    )
 
 
 VARIABLES = (
@@ -335,7 +352,11 @@ def test_the_key_is_in_no_value_no_sentence_and_no_command(machine: Machine) -> 
 # The real Run key and the real start, on Windows alone.
 
 
-@needs_windows
+# It writes the real Run key of the machine that runs it, so it runs in the CI alone.
+@pytest.mark.skipif(
+    sys.platform != "win32" or not os.environ.get("CI"),
+    reason="it writes the real Run key: it runs on Windows where CI is set, in the CI alone",
+)
 def test_the_real_run_key_puts_gets_and_deletes_a_value_of_its_own() -> None:
     from fairband.install.windows import WinregRunKey
 
@@ -418,10 +439,22 @@ def test_a_profile_with_no_run_key_reads_none_and_makes_the_key_to_put(
     assert written == [("FairbandTest", 0, winreg.REG_SZ, "x")]
 
 
+def detached(flags: int) -> dict[str, object]:
+    """The options of a start apart from setup, with ``flags`` as its creation flags."""
+    return {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "creationflags": flags,
+        "close_fds": True,
+    }
+
+
 @needs_windows
-def test_spawn_detached_starts_the_words_apart_with_no_streams(
+def test_spawn_detached_starts_the_words_apart_out_of_any_job_with_no_streams(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # A job of uv, of its launcher or of an SSH session may end the server with its parent.
     from fairband.install.windows import spawn_detached
 
     started: list[tuple[object, dict[str, object]]] = []
@@ -432,18 +465,51 @@ def test_spawn_detached_starts_the_words_apart_with_no_streams(
     monkeypatch.setattr(subprocess, "Popen", popen)
     spawn_detached((r"C:\py\pythonw.exe", *TAIL))
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    flags |= subprocess.CREATE_BREAKAWAY_FROM_JOB
+    assert started == [([r"C:\py\pythonw.exe", *TAIL], detached(flags))]
+
+
+@needs_windows
+def test_a_job_that_refuses_the_breakaway_is_started_in_once_more_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A job that does not allow a child to break away refuses the start with access denied.
+    from fairband.install.windows import spawn_detached
+
+    started: list[tuple[object, dict[str, object]]] = []
+
+    def popen(args: object, **options: object) -> None:
+        started.append((args, options))
+        if len(started) == 1:
+            raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    spawn_detached((r"C:\py\pythonw.exe", *TAIL))
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    words = [r"C:\py\pythonw.exe", *TAIL]
     assert started == [
-        (
-            [r"C:\py\pythonw.exe", *TAIL],
-            {
-                "stdin": subprocess.DEVNULL,
-                "stdout": subprocess.DEVNULL,
-                "stderr": subprocess.DEVNULL,
-                "creationflags": flags,
-                "close_fds": True,
-            },
-        )
+        (words, detached(flags | subprocess.CREATE_BREAKAWAY_FROM_JOB)),
+        (words, detached(flags)),
     ]
+
+
+@needs_windows
+def test_a_start_refused_twice_is_not_available_and_names_its_class(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fairband.install.windows import spawn_detached
+
+    tries: list[object] = []
+
+    def popen(args: object, **options: object) -> None:
+        tries.append(options["creationflags"])
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    with pytest.raises(NotAvailable) as raised:
+        spawn_detached([r"C:\py\pythonw.exe", *TAIL])
+    assert str(raised.value) == "Fairband's server could not be started (PermissionError)."
+    assert len(tries) == 2
 
 
 @needs_windows
@@ -452,10 +518,14 @@ def test_a_start_that_fails_is_not_available_and_names_its_class(
 ) -> None:
     from fairband.install.windows import spawn_detached
 
+    tries: list[object] = []
+
     def popen(args: object, **options: object) -> None:
+        tries.append(args)
         raise FileNotFoundError(2, "gone", r"C:\py\pythonw.exe")
 
     monkeypatch.setattr(subprocess, "Popen", popen)
     with pytest.raises(NotAvailable) as raised:
         spawn_detached([r"C:\py\pythonw.exe", *TAIL])
     assert str(raised.value) == "Fairband's server could not be started (FileNotFoundError)."
+    assert len(tries) == 1  # a fault other than a permission's is not tried again

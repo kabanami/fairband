@@ -10,7 +10,9 @@ under it the standard output and standard error are ``None``, so the server writ
 ``System.which`` by its whole path, as ``shutil.which`` answers a program given by its path where
 it stands there. A program of the Run key does not start in the folder setup runs in, so a data
 folder named by a relative path is made absolute against setup's folder. Paths are read as
-Windows paths whatever system reads them.
+Windows paths whatever system reads them. ``register``'s sentence names the ``pythonw.exe`` the
+value starts, from ``~`` where it lies in the home folder, since setup run from a second clone
+points the start at login to that clone.
 
 The value carries no variable: a Run value is one command line with no environment, and a wrapper
 that set one would open a console window. The server started at logon reads the account's own
@@ -31,7 +33,10 @@ deletes the value and leaves a server that runs running, and says how to stop it
 
 ``WinregRunKey``, the Run key through ``winreg``, and ``spawn_detached``, the start apart from
 setup, are the real pieces, Windows' alone. A fault of theirs raises ``NotAvailable`` with one
-sentence that names the act and the fault's class, never the fault's own words.
+sentence that names the act and the fault's class, never the fault's own words. The start asks to
+break away from any job setup runs in, since a job of ``uv``, of its launcher or of an SSH session
+may end the server with its parent; a job that does not allow it refuses the start with access
+denied, and the start is then tried once more inside the job.
 """
 
 import subprocess
@@ -52,10 +57,6 @@ _LOG = "server.log"
 _FOLDER_VARIABLES = ("FAIRBAND_DATA_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME")
 _CANNOT_REGISTER = "Fairband cannot start at login here"
 _NOT_SET = "Fairband was not set to start at login."
-_REGISTERED = (
-    f"Fairband will start when you log on to Windows: the value {RUN_NAME} of your Run key "
-    "starts its server with no console window."
-)
 _TURN_OFF = "Task Manager's Startup apps can turn this start off."
 _REMOVED = (
     f"Fairband will no longer start when you log on to Windows: the value {RUN_NAME} of your "
@@ -134,7 +135,11 @@ class WindowsRun(StartAtLogin):
         words = launch_command(self._system, settings)
         self._key.put(RUN_NAME, run_value(words))
         self._start(words)
-        said = [_REGISTERED, f"The server writes its log to {_printable(words[-1])}.", _TURN_OFF]
+        registered = (
+            f"Fairband will start when you log on to Windows: the value {RUN_NAME} of your Run key "
+            f"starts its server with {self._shown(words[0])}, which opens no console window."
+        )
+        said = [registered, f"The server writes its log to {_printable(words[-1])}.", _TURN_OFF]
         named = [name for name in _FOLDER_VARIABLES if self._system.environ.get(name)]
         if named:
             said.append(
@@ -164,6 +169,13 @@ class WindowsRun(StartAtLogin):
     def _start(self, words: Sequence[str]) -> None:
         if not self._serving():
             self._spawn(words)
+
+    def _shown(self, program: str) -> str:
+        """``program``, a Windows path, from ``~`` where it lies in the home folder, so a sentence
+        always prints it."""
+        path, home = PureWindowsPath(program), PureWindowsPath(self._system.home)
+        shown = f"~\\{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
+        return _printable(shown)
 
 
 def _printable(text: str) -> str:
@@ -225,18 +237,28 @@ if sys.platform == "win32":
                 ) from None
             return True
 
+    _DETACHED = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+
+    def _popen(words: Sequence[str], flags: int) -> None:
+        """Start ``words`` with the creation ``flags``, its three streams closed, no handle
+        inherited."""
+        subprocess.Popen(
+            list(words),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            close_fds=True,
+        )
+
     def spawn_detached(words: Sequence[str]) -> None:
         """Start ``words`` apart from this process, so the server outlives setup: detached from
-        its console, in a process group of its own, its three streams closed, no handle
-        inherited."""
+        its console, in a process group of its own, out of any job setup runs in; where the job
+        refuses the breakaway with a permission fault, once more inside it."""
         try:
-            subprocess.Popen(
-                list(words),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
-                close_fds=True,
-            )
+            try:
+                _popen(words, _DETACHED | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+            except PermissionError:
+                _popen(words, _DETACHED)
         except (OSError, ValueError) as fault:
             raise _not_available("Fairband's server", "started", fault) from None
