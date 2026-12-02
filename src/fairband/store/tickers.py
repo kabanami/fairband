@@ -28,9 +28,15 @@ ticker nor linked is hidden: it has no row on the Screen.
 ``rule_classes`` writes a full refresh's ruling: each company's main ticker and its linked ones.
 
 Each write is one transaction that takes the write lock before it reads, so two connections that
-place two tickers of one CIK at once make one company; it joins the caller's transaction when
-there is one, and the caller then holds the lock (``fetch._store`` places a ticker after the
-profile's insert).
+place two tickers of one CIK at once make one company. It joins the caller's transaction when
+there is one, and then the lock is the caller's to have taken: the caller's transaction began
+immediate (``transaction(conn, immediate=True)``) or wrote before it read anything. A deferred
+transaction that read first holds no write lock, and its first write is refused at once,
+"database is locked", where another connection committed since that read: SQLite does not wait
+in that case. ``fetch._store`` places a ticker after the profile's insert; the record writes
+(``store.ledger``, ``store.overrides``, ``store.research`` and the others of spec 5.7) take the
+company inside a transaction they begin immediate, and the web routes that call them begin
+theirs immediate.
 """
 
 import sqlite3

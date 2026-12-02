@@ -168,6 +168,18 @@ def test_applied_overrides_after_a_drop(conn: sqlite3.Connection) -> None:
     assert [o.id for o in overrides_for(conn, "MSFT")] == [other]
 
 
+def test_an_override_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: an override is the company's, read under each of its
+    tickers, the row keeping the ticker it was written under; another company and a ticker with
+    no row read none."""
+    override_id = _belief(conn, "ALFB")
+    assert [(o.id, o.symbol) for o in applied_overrides(conn, "ALFA")] == [(override_id, "ALFB")]
+    assert [(o.id, o.symbol) for o in overrides_for(conn, "ALFA")] == [(override_id, "ALFB")]
+    assert applied_overrides(conn, "BETA") == [] and overrides_for(conn, "NONE") == []
+
+
 def test_only_an_applied_override_drops(conn: sqlite3.Connection) -> None:
     first = _belief(conn)
     drop_override(conn, first, "wrong", LATER)

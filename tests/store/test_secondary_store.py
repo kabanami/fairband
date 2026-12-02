@@ -35,6 +35,7 @@ from fairband.store.secondary import (
     secondaries_for,
 )
 from fairband.store.snapshots import SnapshotRow, insert_snapshot, snapshot_row
+from fairband.store.tickers import company_id_of
 
 NOW = datetime(2026, 11, 6, 9, 30, tzinfo=UTC)
 LATER = NOW + timedelta(hours=1)
@@ -327,6 +328,53 @@ def test_latest_secondaries_newest_per_symbol(conn: sqlite3.Connection) -> None:
     assert list(found) == ["AAPL", "MSFT"]
     assert (found["AAPL"].id, found["MSFT"].id) == (newest, other)
     assert found["AAPL"] == latest_secondary(conn, "AAPL")
+
+
+def test_a_secondary_valuation_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a secondary valuation is the company's, read under each
+    of its tickers, the row keeping the ticker it was written under; the screen's one read gives
+    the company's newest under each of its tickers, ALFA's newer record over ALFB's older one;
+    another company and a ticker with no row read none. The newer record carries less debt, so
+    its value a share is not the older one's."""
+    older = _insert(conn, symbol="ALFB")
+    newest = _insert(conn, debt=100.0, at=LATER, symbol="ALFA")
+    theirs = _insert(conn, symbol="BETA")
+    assert [(s.id, s.symbol) for s in secondaries_for(conn, "ALFB")] == [
+        (newest, "ALFA"),
+        (older, "ALFB"),
+    ]
+    found, first = latest_secondary(conn, "ALFB"), secondaries_for(conn, "ALFA")[-1]
+    assert found is not None and (found.id, found.symbol) == (newest, "ALFA")
+    assert found.value_per_share != first.value_per_share
+    assert latest_secondary_value(conn, "ALFB") == found.value_per_share  # the review log's
+    by_ticker = {symbol: (s.id, s.symbol) for symbol, s in latest_secondaries(conn).items()}
+    assert by_ticker == {
+        "ALFA": (newest, "ALFA"),
+        "ALFB": (newest, "ALFA"),
+        "BETA": (theirs, "BETA"),
+    }
+    assert latest_secondary(conn, "NONE") is None and secondaries_for(conn, "NONE") == []
+    assert latest_secondary_value(conn, "NONE") is None
+
+
+def test_a_derivation_written_under_one_ticker_is_the_company_s(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """A derivation is stored with the company of the ticker it was written under, the row
+    keeping that ticker; a derivation of a ticker with no row gives the ticker one."""
+    found = insert_derivation(
+        conn, "ALFB", "ratio", "snapshot:7/price", "snapshot:7/value", None, 2.0, None, AGENT, NOW
+    )
+    alone = insert_derivation(
+        conn, "NEWT", "ratio", "snapshot:8/price", "snapshot:8/value", None, 2.0, None, AGENT, NOW
+    )
+    stored = dict(conn.execute("SELECT id, company_id FROM derivations").fetchall())
+    assert stored == {found: company_id_of(conn, "ALFA"), alone: company_id_of(conn, "NEWT")}
+    assert None not in stored.values() and stored[found] != company_id_of(conn, "BETA")
+    derivation = derivation_row(conn, found)
+    assert derivation is not None and derivation.symbol == "ALFB"
 
 
 @pytest.mark.parametrize("refusal", [*CANNOT_FIX, FOREIGN_FILER])

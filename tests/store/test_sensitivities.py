@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from fairband.engine.sensitivity import SensitivityGrid
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.sensitivities import SensitivityRow, insert_sensitivity, sensitivity_row
+from fairband.store.tickers import company_id_of
 
 NOW = datetime(2026, 11, 7, 9, 30, tzinfo=UTC)
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
@@ -48,6 +49,21 @@ def test_a_sensitivity_reads_back_exactly(conn: sqlite3.Connection) -> None:
         settings_hash="abc123",
     )
     assert sensitivity_row(conn, found + 1) is None
+
+
+def test_a_sensitivity_written_under_one_ticker_is_the_company_s(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a reading is stored with the company of the ticker it
+    was written under, the row keeping that ticker."""
+    grid = SensitivityGrid((0.05,), (0.10, 0.20), ((10.0, 12.5),), None)
+    found = insert_sensitivity(
+        conn, "ALFB", 7, None, "growth.belief", "return.runway", grid, "v", "h", OWNER, NOW
+    )
+    stored = conn.execute("SELECT company_id FROM sensitivities WHERE id = ?", (found,)).fetchone()
+    assert stored[0] == company_id_of(conn, "ALFA") != company_id_of(conn, "BETA")
+    row = sensitivity_row(conn, found)
+    assert row is not None and row.symbol == "ALFB"
 
 
 def test_no_pair_in_force_stores_neither_index(conn: sqlite3.Connection) -> None:

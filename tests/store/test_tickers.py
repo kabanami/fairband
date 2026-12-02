@@ -2,9 +2,20 @@
 its linked tickers, placed by the CIK of its profile and ruled by a full refresh."""
 
 import sqlite3
+from datetime import UTC, date, datetime
 
 import pytest
 
+from fairband.engine.secondary import Part, secondary_value
+from fairband.engine.sensitivity import SensitivityGrid
+from fairband.policy import load_policy
+from fairband.store.guidance import insert_guidance
+from fairband.store.ledger import OWNER, record
+from fairband.store.overrides import insert_override
+from fairband.store.reports import insert_judgments, insert_report
+from fairband.store.research import add_finding, add_kill_criterion, add_news_item, add_note
+from fairband.store.secondary import insert_derivation, insert_secondary
+from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.tickers import (
     TickerRow,
     company_id_of,
@@ -153,3 +164,120 @@ def test_a_placed_ticker_keeps_a_ruled_row_and_a_company_takes_new_ids(
     ids = {alfa.company_id, ensure_company(conn, "NOTE"), place(conn, "GAMA", None).company_id}
     assert len(ids) == 3
     assert not conn.in_transaction
+
+
+# Spec 2026-12-02 share classes, 5.7: the research records that carry their company, Task 3's.
+ELEVEN = (
+    "overrides",
+    "notes",
+    "findings",
+    "kill_criteria",
+    "news_items",
+    "guidance",
+    "derivations",
+    "judgments",
+    "ledger",
+    "secondary_valuations",
+    "sensitivities",
+)
+NOW = datetime(2026, 12, 2, 9, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def written(conn: sqlite3.Connection, pair: tuple[str, str]) -> sqlite3.Connection:
+    """Rows of each of the eleven tables, each made by its module's write, under ALFB, a ticker of
+    its company that is not the main one, and under NEWT, a ticker with no row; and a ledger row
+    that names no ticker."""
+    source = {"kind": "filing", "ref": "10-K 2025, p. 41", "note": None}
+    parts = (Part("the business", (100.0,) * 5, 0.03, None),)
+    valuation = secondary_value(
+        parts=parts, debt=0.0, cash=0.0, shares=100.0, price=15.0, moat="Wide", policy=load_policy()
+    )
+    grid = SensitivityGrid((0.05,), (0.10, 0.20), ((10.0, 12.5),), None)
+    for symbol in ("ALFB", "NEWT"):
+        override_id = insert_override(
+            conn,
+            symbol,
+            "growth.belief",
+            None,
+            0.08,
+            "ratio",
+            "r",
+            [source],
+            "lasting",
+            None,
+            None,
+            1,
+            OWNER,
+            NOW,
+            "applied",
+            "",
+        )
+        add_note(conn, symbol, "a note", OWNER, NOW, override_id=override_id)
+        add_finding(conn, symbol, date(2026, 7, 31), "a fact", source, OWNER, NOW)
+        criterion_id = add_kill_criterion(conn, symbol, "a criterion", OWNER, NOW)
+        add_news_item(conn, symbol, date(2026, 11, 2), "h", "s", "t", OWNER, NOW, criterion_id)
+        insert_guidance(
+            conn,
+            symbol,
+            "revenue",
+            "2026",
+            1.0,
+            1.2,
+            "gaap",
+            date(2026, 10, 28),
+            "We expect.",
+            "response:1",
+            OWNER,
+            NOW,
+            None,
+        )
+        insert_derivation(
+            conn,
+            symbol,
+            "ratio",
+            "snapshot:1/price",
+            "snapshot:1/value",
+            None,
+            2.0,
+            None,
+            OWNER,
+            NOW,
+        )
+        report_id = insert_report(
+            conn, symbol, "full report", "hold", [], None, 1, None, None, None, OWNER, NOW
+        )
+        judgment = {"judgment": "moat", "decision": "Wide", "override_id": override_id}
+        insert_judgments(conn, report_id, symbol, [judgment])
+        record(conn, OWNER, NOW, "note", symbol, "notes", 1, summary="a note")
+        insert_secondary(
+            conn,
+            symbol,
+            1,
+            parts,
+            valuation,
+            "r",
+            [source],
+            "statements",
+            "statements",
+            "v",
+            "h",
+            None,
+            OWNER,
+            NOW,
+        )
+        insert_sensitivity(
+            conn, symbol, 1, None, "growth.belief", "return.runway", grid, "v", "h", OWNER, NOW
+        )
+    record(conn, OWNER, NOW, "derivation", None, "derivations", 1, summary="ratio")
+    return conn
+
+
+@pytest.mark.parametrize("table", ELEVEN)
+def test_every_write_fills_the_company(written: sqlite3.Connection, table: str) -> None:
+    """``written`` holds rows of each table, each made by its module's write."""
+    count = written.execute(
+        f"SELECT COUNT(*) FROM {table} WHERE symbol IS NOT NULL AND company_id IS NULL"
+    ).fetchone()[0]
+    assert count == 0
+    assert written.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] >= 2, table

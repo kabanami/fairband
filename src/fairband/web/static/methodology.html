@@ -1180,7 +1180,10 @@ value charges. One is the trailing figure from the filings. For a company that p
 nil figure may last until a refresh finds stock pay in the company's figures. The other says
 whether the analysts' EPS leaves stock pay out, as the company defines its adjusted EPS. Locked
 inputs, such as the hurdle rate, terminal growth and the reported figures, take no override. An
-agent adds and drops overrides; you read them. A refresh also drops a period-tied override (one
+agent adds and drops overrides; you read them. An override belongs to the company, not to one
+ticker. A company with two listed share classes has one set of overrides, read under either
+ticker. Its notes, findings and other research records are one set too. A refresh also drops a
+period-tied override (one
 that corrects a single period's figure) once the company reports a newer period or that figure
 changes. When the company's phase moves, an override that only the old route read drops too.
 After a stock split, an earlier override in dollars a share or in shares is scaled to

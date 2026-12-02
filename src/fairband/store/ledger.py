@@ -10,6 +10,13 @@ work item), and one line of summary. Rows are appended, never changed, and read 
 ``entry_count`` counts a company's rows, which a read cuts at its limit. ``record`` joins the
 caller's transaction when it holds one, so a record and its ledger row commit together or not at
 all.
+
+A row is its company's (spec 2026-12-02 share classes, 5.7): it stores the company of the ticker
+it names, which ``store.tickers.ensure_company`` gives a ticker with no row, and keeps the ticker
+in ``symbol``; a row that names no ticker has no company. A read by a ticker reads its company's
+rows, whichever ticker each names, and a ticker with no row has none. ``record`` takes the
+company in a transaction it begins immediate, so the write lock is held before the ticker is
+read (``store.tickers``).
 """
 
 import sqlite3
@@ -19,6 +26,7 @@ from typing import Literal
 
 from fairband.store._codec import dump_stamp, inserted_id, load_stamp
 from fairband.store.db import transaction
+from fairband.store.tickers import company_id_of, ensure_company
 
 Principal = Literal["owner", "agent", "system"]
 
@@ -82,11 +90,13 @@ def record(
         work_item_id,
         summary,
     )
-    with transaction(conn):
+    with transaction(conn, immediate=True):
+        company_id = None if symbol is None else ensure_company(conn, symbol)
         cursor = conn.execute(
             "INSERT INTO ledger (at, principal, actor, client, kind, symbol, ref_table, ref_id,"
-            " snapshot_id, work_item_id, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            row,
+            " snapshot_id, work_item_id, summary, company_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*row, company_id),
         )
     return inserted_id(cursor)
 
@@ -94,21 +104,27 @@ def record(
 def entries(
     conn: sqlite3.Connection, symbol: str | None = None, limit: int = 100
 ) -> list[LedgerRow]:
-    """The newest ``limit`` rows, newest first: the company's when ``symbol`` names one, else
-    every row."""
+    """The newest ``limit`` rows, newest first: the company's when ``symbol`` names one of its
+    tickers, else every row."""
     if symbol is None:
         rows = conn.execute("SELECT * FROM ledger ORDER BY id DESC LIMIT ?", (limit,))
-    else:
-        rows = conn.execute(
-            "SELECT * FROM ledger WHERE symbol = ? ORDER BY id DESC LIMIT ?", (symbol, limit)
-        )
+        return [_row(r) for r in rows]
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return []
+    rows = conn.execute(
+        "SELECT * FROM ledger WHERE company_id = ? ORDER BY id DESC LIMIT ?", (company_id, limit)
+    )
     return [_row(r) for r in rows]
 
 
 def entry_count(conn: sqlite3.Connection, symbol: str) -> int:
     """The count of the company's rows, whatever ``entries`` cuts them at."""
-    row = conn.execute("SELECT COUNT(*) FROM ledger WHERE symbol = ?", (symbol,)).fetchone()
-    found: int = row[0]
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return 0
+    row = conn.execute("SELECT COUNT(*) FROM ledger WHERE company_id = ?", (company_id,))
+    found: int = row.fetchone()[0]
     return found
 
 

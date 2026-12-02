@@ -16,13 +16,13 @@ import pytest
 from fairband.engine.overrides import State
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.store import db
+from fairband.store._codec import dump_stamp
 from fairband.store.db import applied_versions, connect, migrate
 from fairband.store.guidance import GuidanceRow, guidance_row
 from fairband.store.inbox import WorkItem, work_item
-from fairband.store.ledger import Writer
 from fairband.store.moat import MoatRow, moat_row
 from fairband.store.multiples import log_multiples, multiples_log_for
-from fairband.store.overrides import drop_override, insert_override, override_row
+from fairband.store.overrides import drop_override, override_row
 from fairband.store.refreshes import create_refresh, finish_refresh, latest_refresh
 from fairband.store.reports import JudgmentRow, judgments_for
 from fairband.store.research import FindingRow, KillCriterionRow, finding_row, kill_criterion_row
@@ -66,15 +66,16 @@ _ALL = [
     "014_share_classes.sql",
 ]
 # The agents' records (spec 2026-11-06 Tier 2, section 17), each table's columns the record's
-# fields in order, as 005 made them and 006, 007 and 008 changed them: a judgment without its
+# fields in order, as 005 made them and 006, 007, 008 and 014 changed them: a judgment without its
 # debate text, a secondary valuation with its form, drivers, projection and grid, and its
 # snapshot's rate (spec 2026-11-10 7.6); a finding's and a kill criterion's currency, and the kill
 # criterion's threshold and its unit (spec 2026-11-15 8.1, 9.1); a work item's poster carries its
-# client as every other writer does.
+# client as every other writer does; a research record's company, last (spec 2026-12-02 share
+# classes, 5.7).
 _AGENT_COLUMNS = {
     "ledger": [
         *("id", "at", "principal", "actor", "client", "kind", "symbol", "ref_table", "ref_id"),
-        *("snapshot_id", "work_item_id", "summary"),
+        *("snapshot_id", "work_item_id", "summary", "company_id"),
     ],
     "work_items": [
         *("id", "symbol", "mode", "note", "snapshot_id", "origin", "posted_by", "posted_actor"),
@@ -82,24 +83,27 @@ _AGENT_COLUMNS = {
         *("reason", "finished_at", "expiry_valid_until", "expiry_review_id"),
         "expiry_secondary_id",
     ],
-    "notes": ["id", "symbol", "text", "principal", "actor", "client", "at", "override_id"],
+    "notes": [
+        *("id", "symbol", "text", "principal", "actor", "client", "at", "override_id"),
+        "company_id",
+    ],
     "findings": [
         *("id", "symbol", "as_of", "text", "source_kind", "source_ref", "source_note", "value"),
-        *("unit", "period", "principal", "actor", "client", "at", "currency"),
+        *("unit", "period", "principal", "actor", "client", "at", "currency", "company_id"),
     ],
     "kill_criteria": [
         *("id", "symbol", "text", "state", "report_id", "principal", "actor", "client", "at"),
-        *("state_reason", "state_at", "threshold", "unit", "currency"),
+        *("state_reason", "state_at", "threshold", "unit", "currency", "company_id"),
     ],
     "news_items": [
         *("id", "symbol", "date", "headline", "source", "text", "kill_criterion_id"),
         "report_id",
-        *("principal", "actor", "client", "at"),
+        *("principal", "actor", "client", "at", "company_id"),
     ],
     "overrides": [
         *("id", "symbol", "tag", "old", "new", "unit", "reason", "evidence", "lifetime"),
         *("period", "corrected_value", "snapshot_id", "principal", "actor", "client", "at"),
-        *("state", "message", "review_id", "drop_reason", "dropped_at"),
+        *("state", "message", "review_id", "drop_reason", "dropped_at", "company_id"),
     ],
     "reviews": [
         *("id", "symbol", "snapshot_id", "refresh_id", "created_at", "value", "buy_level"),
@@ -118,22 +122,24 @@ _AGENT_COLUMNS = {
         *("fair_low", "fair_high", "trim_level", "price_to_value", "designation", "reason"),
         *("evidence", "debt_source", "cash_source", "policy_version", "settings_hash"),
         *("deciles_refresh_id", "secondary_method", "form", "drivers", "projection", "grid"),
-        "fx_rate",
+        *("fx_rate", "company_id"),
     ],
     "derivations": [
         *("id", "symbol", "operation", "a", "b", "years", "value", "unit", "principal"),
-        *("actor", "client", "at"),
+        *("actor", "client", "at", "company_id"),
     ],
     "reports": [
         *("id", "symbol", "revision", "mode", "stance", "sections", "reuses_full_report_of"),
         *("snapshot_id", "review_id", "secondary_id", "work_item_id", "principal", "actor"),
         *("client", "created_at"),
     ],
-    "judgments": ["id", "report_id", "symbol", "judgment", "decision", "override_id"],
+    "judgments": [
+        *("id", "report_id", "symbol", "judgment", "decision", "override_id", "company_id"),
+    ],
 }
 # The report's records 006 adds (spec 2026-11-06 Tier 2, 9, 13.7 and 13.8): the multiples log,
 # the sensitivity readings and the guidance records, a record's currency 008's (spec 2026-11-15
-# 9.1).
+# 9.1) and a research record's company 014's (spec 2026-12-02 share classes, 5.7).
 _REPORT_COLUMNS = {
     "multiples_log": [
         *("id", "symbol", "day", "price", "pe_reported", "pe_clean", "pe_forward"),
@@ -142,12 +148,12 @@ _REPORT_COLUMNS = {
     "sensitivities": [
         *("id", "symbol", "snapshot_id", "review_id", "created_at", "principal", "actor"),
         *("client", "row_tag", "col_tag", "row_values", "col_values", "cells", "current_row"),
-        *("current_col", "policy_version", "settings_hash"),
+        *("current_col", "policy_version", "settings_hash", "company_id"),
     ],
     "guidance": [
         *("id", "symbol", "metric", "period", "low", "high", "midpoint", "step", "basis"),
         *("as_of", "text", "source", "principal", "actor", "client", "created_at"),
-        *("superseded_by", "currency"),
+        *("superseded_by", "currency", "company_id"),
     ],
 }
 
@@ -284,7 +290,8 @@ def test_migration_006_on_a_005_database_keeps_the_judgments(
     """A database at 005 holds a report, its two judgments with their bull and bear text and a
     secondary valuation. 006 drops the debate text and keeps each judgment's decision and
     override; the secondary valuation reads as the parts form; the multiples log, the
-    sensitivities and the guidance records join with their indexes."""
+    sensitivities and the guidance records join with their indexes, beside which 014 indexes the
+    company of a sensitivity reading and of a guidance record."""
     assert sqlite3.sqlite_version_info >= (3, 35, 0), (
         "migration 006 drops two columns, which needs SQLite 3.35 or later;"
         f" this Python links SQLite {sqlite3.sqlite_version}"
@@ -341,8 +348,8 @@ def test_migration_006_on_a_005_database_keeps_the_judgments(
         ]
 
     assert indexed("multiples_log") == [("u", ["symbol", "day"])]  # one row a company a day
-    assert indexed("sensitivities") == [("c", ["symbol", "snapshot_id"])]
-    assert indexed("guidance") == [("c", ["symbol"])]
+    assert indexed("sensitivities") == [("c", ["company_id"]), ("c", ["symbol", "snapshot_id"])]
+    assert indexed("guidance") == [("c", ["company_id"]), ("c", ["symbol"])]
 
 
 def test_migration_007_gives_a_secondary_valuation_its_rate(
@@ -541,6 +548,35 @@ def test_migration_009_adds_the_launch_record(
     assert [c["name"] for c in conn.execute(f"pragma index_info({index})")] == ["item_id", "id"]
 
 
+def _override_before_014(
+    conn: sqlite3.Connection,
+    symbol: str,
+    tag: str,
+    old: str | float,
+    new: str | float,
+    unit: str,
+    reason: str,
+    evidence: list[dict[str, str]],
+    at: datetime,
+    state: State,
+    message: str,
+) -> int:
+    """A lasting override on snapshot 7 by an agent, written straight to a store before 014 as
+    ``insert_override`` wrote it then: the write now stores its company, which such a store has no
+    table for (spec 2026-12-02 share classes, 5.7)."""
+    cursor = conn.execute(
+        "insert into overrides (symbol, tag, old, new, unit, reason, evidence, lifetime,"
+        " snapshot_id, principal, actor, client, at, state, message) values (?, ?, ?, ?, ?, ?, ?,"
+        " 'lasting', 7, 'agent', 'claude-opus-5-5', 'claude-code/2.1', ?, ?, ?)",
+        (
+            *(symbol, tag, json.dumps(old), json.dumps(new), unit, reason, json.dumps(evidence)),
+            *(dump_stamp(at), state, message),
+        ),
+    )
+    conn.commit()
+    return int(cursor.lastrowid or 0)
+
+
 def test_migration_010_moves_the_applied_moat_overrides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
 ) -> None:
@@ -556,29 +592,16 @@ def test_migration_010_moves_the_applied_moat_overrides(
     with monkeypatch.context() as patched:
         patched.setattr(db, "_MIGRATIONS", folder)
         assert migrate(conn) == _ALL[:9]
-    agent = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
     at = datetime(2026, 11, 11, 21, 15, 30, 250000, tzinfo=UTC)
     filing = {"kind": "filing", "ref": "10-K 2025, segment note", "note": "margins below peers"}
 
     def override(symbol: str, tag: str, old: str | float, new: str | float, state: State) -> int:
         applied = state == "applied"
-        return insert_override(
-            conn,
-            symbol,
-            tag,
-            old,
-            new,
-            "class" if tag == "moat.class" else "ratio",
-            f"why {symbol} {tag}",
-            [filing] if applied else [],
-            "lasting",
-            None,
-            None,
-            7,
-            agent,
-            at,
-            state,
-            "" if applied else "an override needs evidence",
+        unit = "class" if tag == "moat.class" else "ratio"
+        message = "" if applied else "an override needs evidence"
+        evidence = [filing] if applied else []
+        return _override_before_014(
+            conn, symbol, tag, old, new, unit, f"why {symbol} {tag}", evidence, at, state, message
         )
 
     replaced = override("NVO", "moat.class", "Wide", "Narrow", "applied")
@@ -663,18 +686,12 @@ def test_migration_011_marks_the_made_reviews_and_seeds_the_held_ones(
     with monkeypatch.context() as patched:
         patched.setattr(db, "_MIGRATIONS", folder)
         assert migrate(conn) == _ALL[:10]
-    agent = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
     at = datetime(2026, 11, 12, 10, 0, 0, 500000, tzinfo=UTC)
 
     def override(symbol: str) -> int:
         evidence = [{"kind": "filing", "ref": "10-K 2025", "note": ""}]
-        return insert_override(
-            conn,
-            symbol,
-            "growth.belief",
-            *(0.1, 0.08, "ratio", "why", evidence, "lasting", None, None, 7, agent, at),
-            "applied",
-            "",
+        return _override_before_014(
+            conn, symbol, "growth.belief", 0.1, 0.08, "ratio", "why", evidence, at, "applied", ""
         )
 
     def refresh(kind: str, symbols: str | None, started: str) -> int:
@@ -1267,6 +1284,47 @@ def test_014_gives_a_row_to_each_ticker_a_record_names(
         table.upper(): (None, 1, 0) for table in _RECORD_TABLES
     }
     assert len({r["company_id"] for r in rows.values()}) == len(_RECORD_TABLES) == 15
+
+
+# The eleven of ``_RECORD_TABLES`` that keep no rule of one a company: each gains ``company_id``.
+_ELEVEN = (
+    *("overrides", "notes", "findings", "kill_criteria", "news_items", "guidance"),
+    *("derivations", "judgments", "ledger", "secondary_valuations", "sensitivities"),
+)
+
+
+def test_014_gives_each_research_record_its_company(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.13: each of the eleven tables gains
+    ``company_id``, an integer with an index of its own, filled from the row's ticker. The rows
+    of ALFA and ALFB, two tickers of one CIK, hold one company and BETA's another; a ledger row
+    that names no ticker holds none."""
+    _at_013(tmp_path, monkeypatch, conn)
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "1001"}])
+    _response_013(conn, "ALFB", [{"symbol": "ALFB", "cik": "0000001001"}])
+    _response_013(conn, "BETA", [{"symbol": "BETA", "cik": "2002"}])
+    for table in _ELEVEN:
+        for symbol in ("ALFA", "ALFB", "BETA"):
+            _name_in(conn, table, symbol)
+    conn.execute(
+        "insert into ledger (at, principal, kind, summary) values (?, 'owner', 'note', 'none')",
+        (_STAMP_013,),
+    )
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    ids = {symbol: row["company_id"] for symbol, row in _tickers(conn).items()}
+    assert ids["ALFA"] == ids["ALFB"] != ids["BETA"]
+    for table in _ELEVEN:
+        stored = [tuple(r) for r in conn.execute(f"select symbol, company_id from {table}")]
+        named = [(symbol, ids[symbol]) for symbol in ("ALFA", "ALFB", "BETA")]
+        assert stored == named + ([(None, None)] if table == "ledger" else []), table
+        column = {r["name"]: r for r in conn.execute(f"pragma table_info({table})")}["company_id"]
+        assert (column["type"], column["notnull"], column["dflt_value"]) == ("INTEGER", 0, None)
+        index = [c["name"] for c in conn.execute(f"pragma index_info({table}_company)")]
+        assert index == ["company_id"], table
 
 
 def test_migration_014_adds_the_company_table(conn: sqlite3.Connection) -> None:

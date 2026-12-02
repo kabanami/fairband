@@ -2448,6 +2448,52 @@ def test_method_1_11_adds_the_warrant_pattern_and_the_four_link_values() -> None
     assert "Preferred shares, notes and warrants are left out too." in article
 
 
+def test_method_1_11_reads_a_company_s_records_under_each_of_its_tickers() -> None:
+    """Spec 2026-12-02 share classes, 5.7, method 1.11: 14.1 says the eleven research records
+    belong to the company and are read under each of its tickers, the row keeping the ticker it
+    was written under, so a review reads the company's overrides under any of them; the 1.11 row
+    says the same, and the Methodology page says an override is the company's where it speaks of
+    overrides."""
+    fourteen = _section(14)
+    first = fourteen[fourteen.index("### 14.1 ") : fourteen.index("### 14.2 ")]
+    eleven = (
+        "An override, a note, a finding, a kill criterion, a news item, a guidance record, a"
+        " derivation, a judgment, a ledger entry, a secondary valuation and a sensitivity reading"
+    )
+    for words in (
+        "The records are the company's, not a ticker's (spec 2026-12-02 share classes, 5.7).",
+        (
+            f"{eleven} belong to the company and are read under each of its tickers; the row"
+            " keeps the ticker it was written under."
+        ),
+        (
+            "So a review reads the company's applied overrides whichever of its tickers it is"
+            " asked for, one input has one applied override across the company's tickers, and a"
+            " guidance record written under one ticker supersedes the company's current record"
+            " written under another (14.9)."
+        ),
+    ):
+        assert words in first, words
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert (
+        "The research records are the company's (spec 2026-12-02 share classes 5.7; 14.1):"
+        f" {eleven[0].lower()}{eleven[1:]} are read under each of the company's tickers, each row"
+        " keeping the ticker it was written under, so a review reads the company's applied"
+        " overrides whichever of its tickers it is asked for; the store's migration 014 gives"
+        " each record the company of its ticker."
+    ) in row
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    agents = page[page.index('<section id="agents">') :]
+    agents = agents[: agents.index("</section>")]
+    assert (
+        "An override belongs to the company, not to one ticker. A company with two listed share"
+        " classes has one set of overrides, read under either ticker. Its notes, findings and"
+        " other research records are one set too."
+    ) in agents
+
+
 def _section_5a() -> str:
     """The text under the heading ``## 5a.``, to the next top-level heading."""
     text = METHOD.read_text(encoding="utf-8")

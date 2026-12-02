@@ -187,7 +187,10 @@ def follow_snapshot(
     a ``made`` follow leaves the company with no review. The id of the company's current review
     on the snapshot, the held copy or the made review; ``None`` when it holds none."""
     symbol = result.symbol
-    with transaction(conn):
+    # It reads before it writes, and a system drop's ledger row takes its company, so alone it
+    # takes the write lock first; inside the refresh's transaction, which wrote the snapshot
+    # first, the lock is held already (store.tickers).
+    with transaction(conn, immediate=True):
         held = None if made else held_row(conn, symbol)
         kind: ReviewKind = "made" if held is None else "reading"
         made_id = None if held is None else held.review_id

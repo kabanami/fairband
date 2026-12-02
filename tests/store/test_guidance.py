@@ -186,6 +186,25 @@ def test_a_newer_record_supersedes_the_older(conn: sqlite3.Connection) -> None:
     assert by_id[first].superseded_by == second  # the first keeps its successor
 
 
+def test_a_guidance_record_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a record is the company's, read under each of its
+    tickers, the row keeping the ticker it was written under; and the company has one current
+    record of a metric, period and basis, so a newer call's record written under ALFB supersedes
+    the one written under ALFA, while BETA's stays current."""
+    first = _add(conn, "revenue", "2026", 1_100.0, 1_300.0, None, symbol="ALFA")
+    theirs = _add(conn, "revenue", "2026", 10.0, 12.0, None, symbol="BETA")
+    later = _add(conn, "revenue", "2026", 1_200.0, 1_300.0, None, "ALFB", call=date(2027, 1, 27))
+    found = guidance_for(conn, "ALFA")
+    assert [(g.id, g.symbol, g.superseded_by) for g in found] == [
+        (later, "ALFB", None),
+        (first, "ALFA", later),
+    ]
+    assert [(g.id, g.superseded_by) for g in guidance_for(conn, "BETA")] == [(theirs, None)]
+    assert guidance_for(conn, "NONE") == []
+
+
 def test_a_gaap_and_an_adjusted_record_of_one_call_both_stay_current(
     conn: sqlite3.Connection,
 ) -> None:

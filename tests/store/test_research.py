@@ -97,6 +97,63 @@ def test_a_note_carries_only_the_companys_override(conn: sqlite3.Connection) -> 
     assert not conn.in_transaction
 
 
+def test_a_note_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a note is the company's, read under each of its
+    tickers, the row keeping the ticker it was written under."""
+    note_id = add_note(conn, "ALFB", "one business, two classes", OWNER, NOW)
+    assert [(n.id, n.symbol) for n in notes_for(conn, "ALFA")] == [(note_id, "ALFB")]
+    assert notes_for(conn, "BETA") == [] and notes_for(conn, "NONE") == []
+
+
+def test_a_note_carries_an_override_of_another_ticker_of_the_company(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """A note written under ALFB may carry the override written under ALFA, one company; one of
+    BETA's is another company's and is refused as before."""
+    ours, theirs = _override(conn, "ALFA"), _override(conn, "BETA")
+    note_id = add_note(conn, "ALFB", "the source", AGENT, NOW, override_id=ours)
+    found = notes_for(conn, "ALFA")
+    assert [(n.id, n.symbol, n.override_id) for n in found] == [(note_id, "ALFB", ours)]
+    with pytest.raises(KeyError):
+        add_note(conn, "ALFB", "the source", AGENT, NOW, override_id=theirs)
+    assert len(notes_for(conn, "ALFB")) == 1
+
+
+def test_a_finding_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    finding_id = add_finding(conn, "ALFB", date(2026, 7, 31), "a new plant", FILING, AGENT, NOW)
+    assert [(f.id, f.symbol) for f in findings_for(conn, "ALFA")] == [(finding_id, "ALFB")]
+    assert findings_for(conn, "BETA") == [] and findings_for(conn, "NONE") == []
+
+
+def test_a_kill_criterion_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    criterion_id = add_kill_criterion(conn, "ALFB", "gross margin below 40%", AGENT, NOW)
+    assert [(k.id, k.symbol) for k in kill_criteria_for(conn, "ALFA")] == [(criterion_id, "ALFB")]
+    assert kill_criteria_for(conn, "BETA") == [] and kill_criteria_for(conn, "NONE") == []
+
+
+def test_a_news_item_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """A news item written under ALFB reads under ALFA and may touch the kill criterion written
+    under ALFA, one company; one that names BETA's criterion is refused as before."""
+    ours = add_kill_criterion(conn, "ALFA", "gross margin below 40%", AGENT, NOW)
+    theirs = add_kill_criterion(conn, "BETA", "cloud growth below 10%", AGENT, NOW)
+    item_id = add_news_item(
+        conn, "ALFB", date(2026, 11, 2), "Q3", "response:12", "margin 41%", AGENT, NOW, ours
+    )
+    found = news_items_for(conn, "ALFA")
+    assert [(n.id, n.symbol, n.kill_criterion_id) for n in found] == [(item_id, "ALFB", ours)]
+    with pytest.raises(KeyError):
+        add_news_item(conn, "ALFB", date(2026, 11, 2), "h", "s", "t", AGENT, NOW, theirs)
+    assert news_items_for(conn, "BETA") == [] and news_items_for(conn, "NONE") == []
+
+
 def test_findings(conn: sqlite3.Connection) -> None:
     first = add_finding(
         conn,

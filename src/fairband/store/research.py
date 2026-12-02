@@ -19,11 +19,18 @@ and need not have a snapshot. Text is kept as written; a blank one is refused.
 - A news item: a date, a headline, a source (a URL or a vendor response id), text, the
   company's kill criterion it touches, if any, and the report that recorded it, if one.
 
+A record is its company's (spec 2026-12-02 share classes, 5.7): a row stores the company of the
+ticker it was written under, which ``store.tickers.ensure_company`` gives a ticker with no row,
+and keeps the ticker in ``symbol``. A list by a ticker reads the company's records, whichever
+ticker each was written under; a ticker with no row has none. A cited record is the company's when
+it was written under any of the company's tickers (``store.tickers.same_company``).
+
 A refused value raises ``ValueError`` with the sentence the writer can act on, and a kill
 criterion moved to the state it is in ``AlreadyInState``, a ``ValueError`` (``"kill criterion 3
 is already open"``); a cited record that is not the company's, a note's override or a news item's
 kill criterion, ``KeyError(id)``. Each write is one transaction; it joins the caller's when there
-is one, so the caller's ledger row commits with it.
+is one, so the caller's ledger row commits with it. A write begins its own immediate, so the write
+lock is held before the ticker is read (``store.tickers``).
 """
 
 import math
@@ -46,6 +53,7 @@ from fairband.store._codec import (
 from fairband.store.currency import check_currency
 from fairband.store.db import transaction
 from fairband.store.ledger import Principal, Writer
+from fairband.store.tickers import company_id_of, ensure_company, same_company
 
 SourceKind = Literal["filing", "transcript", "url", "vendor", "base-rate"]
 Unit = Literal["currency", "percent", "multiple", "count", "per-share", "score", "years"]
@@ -136,11 +144,11 @@ def add_note(
     """Write the note, carrying the company's override ``override_id`` if one; return its id."""
     symbol = exchange_symbol(symbol)
     _require_text(text, "a note needs text")
-    fields = {"symbol": symbol, "text": text, "override_id": override_id}
+    fields = {"text": text, "override_id": override_id}
     with transaction(conn, immediate=True):
         if override_id is not None and not _has_override(conn, override_id, symbol):
             raise KeyError(override_id)
-        return _insert(conn, "notes", fields, writer, at)
+        return _insert(conn, "notes", symbol, fields, writer, at)
 
 
 def note_row(conn: sqlite3.Connection, note_id: int) -> NoteRow | None:
@@ -177,7 +185,6 @@ def add_finding(
         raise ValueError("a finding's source needs a ref")
     _require_figure(value, unit, currency, "a finding's value")
     fields = {
-        "symbol": symbol,
         "as_of": dump_date(as_of),
         "text": text,
         "source_kind": kind,
@@ -188,7 +195,7 @@ def add_finding(
         "period": period,
         "currency": currency,
     }
-    return _insert(conn, "findings", fields, writer, at)
+    return _insert(conn, "findings", symbol, fields, writer, at)
 
 
 def finding_row(conn: sqlite3.Connection, finding_id: int) -> FindingRow | None:
@@ -219,7 +226,6 @@ def add_kill_criterion(
     _require_text(text, "a kill criterion needs text")
     _require_figure(threshold, unit, currency, "a kill criterion's threshold")
     fields = {
-        "symbol": symbol,
         "text": text,
         "state": "open",
         "report_id": report_id,
@@ -227,7 +233,7 @@ def add_kill_criterion(
         "unit": unit,
         "currency": currency,
     }
-    return _insert(conn, "kill_criteria", fields, writer, at)
+    return _insert(conn, "kill_criteria", symbol, fields, writer, at)
 
 
 def set_kill_criterion(
@@ -280,7 +286,6 @@ def add_news_item(
     for field, given in (("headline", headline), ("source", source), ("text", text)):
         _require_text(given, f"a news item needs its {field}")
     fields = {
-        "symbol": symbol,
         "date": dump_date(day),
         "headline": headline,
         "source": source,
@@ -290,9 +295,9 @@ def add_news_item(
     }
     with transaction(conn, immediate=True):
         cited = None if kill_criterion_id is None else _require_criterion(conn, kill_criterion_id)
-        if cited is not None and cited.symbol != symbol:
+        if cited is not None and not same_company(conn, cited.symbol, symbol):
             raise KeyError(kill_criterion_id)
-        return _insert(conn, "news_items", fields, writer, at)
+        return _insert(conn, "news_items", symbol, fields, writer, at)
 
 
 def news_item_row(conn: sqlite3.Connection, item_id: int) -> NewsItemRow | None:
@@ -327,10 +332,10 @@ def _require_figure(
 
 
 def _has_override(conn: sqlite3.Connection, override_id: int, symbol: str) -> bool:
-    found = conn.execute(
-        "SELECT 1 FROM overrides WHERE id = ? AND symbol = ?", (override_id, symbol)
-    ).fetchone()
-    return found is not None
+    """Whether the override ``override_id`` is the company's: written under any of its
+    tickers."""
+    found = conn.execute("SELECT symbol FROM overrides WHERE id = ?", (override_id,)).fetchone()
+    return found is not None and same_company(conn, found["symbol"], symbol)
 
 
 def _require_criterion(conn: sqlite3.Connection, criterion_id: int) -> KillCriterionRow:
@@ -343,21 +348,25 @@ def _require_criterion(conn: sqlite3.Connection, criterion_id: int) -> KillCrite
 def _insert(
     conn: sqlite3.Connection,
     table: str,
+    symbol: str,
     fields: Mapping[str, str | int | None],
     writer: Writer,
     at: datetime,
 ) -> int:
-    """Insert the record's ``fields`` with its writer and time; its id."""
-    row = {
-        **fields,
-        "principal": writer.principal,
-        "actor": writer.actor,
-        "client": writer.client,
-        "at": dump_stamp(at),
-    }
-    columns = ", ".join(row)
-    marks = ", ".join("?" for _ in row)
+    """Insert the record's ``fields`` under ``symbol`` with its company, its writer and its time;
+    its id."""
     with transaction(conn, immediate=True):
+        row = {
+            "symbol": symbol,
+            "company_id": ensure_company(conn, symbol),
+            **fields,
+            "principal": writer.principal,
+            "actor": writer.actor,
+            "client": writer.client,
+            "at": dump_stamp(at),
+        }
+        columns = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
         cursor = conn.execute(
             f"INSERT INTO {table} ({columns}) VALUES ({marks})", tuple(row.values())
         )
@@ -365,9 +374,13 @@ def _insert(
 
 
 def _rows(conn: sqlite3.Connection, table: str, symbol: str) -> list[sqlite3.Row]:
-    """The company's rows of ``table``, newest first."""
+    """The rows of ``table`` of the ticker's company, newest first; none for a ticker with no
+    row."""
+    company_id = company_id_of(conn, exchange_symbol(symbol))
+    if company_id is None:
+        return []
     return conn.execute(
-        f"SELECT * FROM {table} WHERE symbol = ? ORDER BY id DESC", (exchange_symbol(symbol),)
+        f"SELECT * FROM {table} WHERE company_id = ? ORDER BY id DESC", (company_id,)
     ).fetchall()
 
 

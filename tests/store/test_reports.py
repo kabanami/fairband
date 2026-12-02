@@ -145,6 +145,47 @@ def test_report_heads_reads_no_sections(conn: sqlite3.Connection) -> None:
     assert len(statements) == 1  # no ids, no query
 
 
+def _override(conn: sqlite3.Connection, symbol: str) -> int:
+    """An applied ``moat.class`` override of ``symbol``."""
+    return insert_override(
+        conn,
+        symbol,
+        "moat.class",
+        "Wide",
+        "Narrow",
+        "class",
+        "the patents lapse",
+        [{"kind": "filing", "ref": "10-K", "note": None}],
+        "lasting",
+        None,
+        None,
+        4,
+        AGENT,
+        NOW,
+        "applied",
+        "",
+    )
+
+
+def test_a_judgment_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: the judgments of the company's newest report read
+    under each of its tickers, the row keeping the ticker it was written under. A judgment
+    written under ALFB may cite the override written under ALFA, one company; one that cites
+    BETA's is refused as before."""
+    ours, theirs = _override(conn, "ALFA"), _override(conn, "BETA")
+    _report(conn, "ALFA")
+    report_id = _report(conn, "ALFB")
+    [judgment_id] = insert_judgments(conn, report_id, "ALFB", [JUDGMENT | {"override_id": ours}])
+    found = latest_judgments(conn, "ALFA")
+    assert [(j.id, j.symbol, j.override_id) for j in found] == [(judgment_id, "ALFB", ours)]
+    assert latest_judgments(conn, "BETA") == [] and latest_judgments(conn, "NONE") == []
+    with pytest.raises(KeyError):
+        insert_judgments(conn, report_id, "ALFB", [JUDGMENT | {"override_id": theirs}])
+    assert judgments_for(conn, report_id) == found
+
+
 def test_judgments_round_trip(conn: sqlite3.Connection) -> None:
     override_id = insert_override(
         conn,

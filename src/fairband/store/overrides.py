@@ -12,8 +12,15 @@ reason and a time (``drop_override``); a row is never deleted. ``applied_overrid
 company's applied ones by id, the set the engine reads (``as_override``); ``overrides_for`` every
 one, newest first.
 
+An override is its company's (spec 2026-12-02 share classes, 5.7): a row stores the company of
+the ticker it was written under, which ``store.tickers.ensure_company`` gives a ticker with no
+row, and keeps the ticker in ``symbol``. A read by a ticker reads the company's overrides,
+whichever ticker each was written under, so a review reads one set under each of its tickers; a
+ticker with no row has none.
+
 Each write is one transaction; it joins the caller's when there is one, so the caller's ledger row
-and review commit with it.
+and review commit with it. ``insert_override`` begins its own immediate, so the write lock is held
+before the ticker is read (``store.tickers``).
 """
 
 import json
@@ -27,6 +34,7 @@ from fairband.engine.overrides import Lifetime, Override, OverrideTag, State
 from fairband.store._codec import dump_stamp, inserted_id, load_stamp
 from fairband.store.db import transaction
 from fairband.store.ledger import Principal, Writer
+from fairband.store.tickers import company_id_of, ensure_company
 
 type Value = float | str
 
@@ -94,12 +102,13 @@ def insert_override(
         state,
         message,
     )
-    with transaction(conn):
+    with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         cursor = conn.execute(
             "INSERT INTO overrides (symbol, tag, old, new, unit, reason, evidence, lifetime,"
-            " period, corrected_value, snapshot_id, principal, actor, client, at, state, message)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            row,
+            " period, corrected_value, snapshot_id, principal, actor, client, at, state, message,"
+            " company_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*row, company_id),
         )
     return inserted_id(cursor)
 
@@ -130,16 +139,25 @@ def drop_override(conn: sqlite3.Connection, override_id: int, reason: str, at: d
 
 
 def applied_overrides(conn: sqlite3.Connection, symbol: str) -> list[OverrideRow]:
-    """The company's applied overrides, by id."""
+    """The applied overrides of the ticker's company, by id."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return []
     rows = conn.execute(
-        "SELECT * FROM overrides WHERE symbol = ? AND state = 'applied' ORDER BY id", (symbol,)
+        "SELECT * FROM overrides WHERE company_id = ? AND state = 'applied' ORDER BY id",
+        (company_id,),
     )
     return [_override(r) for r in rows]
 
 
 def overrides_for(conn: sqlite3.Connection, symbol: str) -> list[OverrideRow]:
-    """Every override of the company, newest first."""
-    rows = conn.execute("SELECT * FROM overrides WHERE symbol = ? ORDER BY id DESC", (symbol,))
+    """Every override of the ticker's company, newest first."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return []
+    rows = conn.execute(
+        "SELECT * FROM overrides WHERE company_id = ? ORDER BY id DESC", (company_id,)
+    )
     return [_override(r) for r in rows]
 
 

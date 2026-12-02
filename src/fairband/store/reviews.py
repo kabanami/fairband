@@ -34,7 +34,8 @@ The log keeps one row for each review written (10.6): the time, the company, the
 snapshot and the review; the mechanical phase and value; the reviewed phase and value (no value on
 a refusal); the latest secondary value; the price; the mechanical designation; and the latest
 report's stance. ``latest_secondary_value`` and ``latest_stance`` read the two figures from the
-``secondary_valuations`` and ``reports`` tables, ``None`` while a company has none.
+``secondary_valuations`` and ``reports`` tables, ``None`` while a company has none; the secondary
+valuation is the company's newest under any of its tickers (spec 2026-12-02 share classes, 5.7).
 """
 
 import json
@@ -57,6 +58,7 @@ from fairband.store._codec import (
     load_stamp,
 )
 from fairband.store.db import transaction
+from fairband.store.tickers import company_id_of
 
 # A made review or a held copy of one, not a reading.
 _STANDS = "kind IN ('made', 'held')"
@@ -342,11 +344,15 @@ def review_log(conn: sqlite3.Connection, symbol: str | None = None) -> list[LogR
 
 
 def latest_secondary_value(conn: sqlite3.Connection, symbol: str) -> float | None:
-    """The value a share of the company's newest secondary valuation; ``None`` without one."""
+    """The value a share of the newest secondary valuation of the ticker's company; ``None``
+    without one."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return None
     row = conn.execute(
-        "SELECT value_per_share FROM secondary_valuations WHERE symbol = ?"
+        "SELECT value_per_share FROM secondary_valuations WHERE company_id = ?"
         " ORDER BY id DESC LIMIT 1",
-        (symbol,),
+        (company_id,),
     ).fetchone()
     return None if row is None else load_float(row["value_per_share"])
 

@@ -18,6 +18,14 @@ override it produced, if one. The debate about the business is the report's own 
 judgment's. Each write is one transaction; it joins the caller's when there is one, so the
 caller's ledger rows commit with it. A judgment's override that is not the company's raises
 ``KeyError(id)``.
+
+A judgment is its company's (spec 2026-12-02 share classes, 5.7): a row stores the company of the
+ticker it was written under, which ``store.tickers.ensure_company`` gives a ticker with no row,
+and keeps the ticker in ``symbol``; ``insert_judgments`` begins its transaction immediate, so the
+write lock is held before the ticker is read (``store.tickers``). A judgment's override is the
+company's when it was written under any of the company's tickers (``store.tickers.same_company``).
+``latest_judgments`` reads, under any of a company's tickers, the judgments of the company's
+newest report, the one of the greatest id among the reports of its tickers.
 """
 
 import json
@@ -31,6 +39,7 @@ from fairband.store._codec import dump_stamp, inserted_id, load_stamp
 from fairband.store.db import transaction
 from fairband.store.inbox import Mode
 from fairband.store.ledger import Principal, Writer
+from fairband.store.tickers import company_id_of, ensure_company, same_company
 
 JudgmentKind = Literal["phase", "moat", "belief", "roic", "target_margin"]
 JUDGMENT_KINDS: tuple[JudgmentKind, ...] = get_args(JudgmentKind)
@@ -188,14 +197,15 @@ def insert_judgments(
     their ids."""
     ids = []
     with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         for j in judgments:
             override_id = j.get("override_id")
             if override_id is not None and not _has_override(conn, override_id, symbol):
                 raise KeyError(override_id)
             cursor = conn.execute(
-                "INSERT INTO judgments (report_id, symbol, judgment, decision, override_id)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (report_id, symbol, j["judgment"], j["decision"], override_id),
+                "INSERT INTO judgments (report_id, symbol, judgment, decision, override_id,"
+                " company_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (report_id, symbol, j["judgment"], j["decision"], override_id, company_id),
             )
             ids.append(inserted_id(cursor))
     return ids
@@ -208,16 +218,28 @@ def judgments_for(conn: sqlite3.Connection, report_id: int) -> list[JudgmentRow]
 
 
 def latest_judgments(conn: sqlite3.Connection, symbol: str) -> list[JudgmentRow]:
-    """The judgments of the company's report; none without one."""
-    report = latest_report(conn, symbol)
-    return [] if report is None else judgments_for(conn, report.id)
+    """The judgments of the newest report of the ticker's company, in the order they were
+    given (module docstring); none without one."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return []
+    newest = conn.execute(
+        "SELECT MAX(r.id) FROM reports r JOIN tickers t ON t.symbol = r.symbol"
+        " WHERE t.company_id = ?",
+        (company_id,),
+    ).fetchone()[0]
+    rows = conn.execute(
+        "SELECT * FROM judgments WHERE company_id = ? AND report_id = ? ORDER BY id",
+        (company_id, newest),
+    )
+    return [_judgment(r) for r in rows]
 
 
 def _has_override(conn: sqlite3.Connection, override_id: int, symbol: str) -> bool:
-    found = conn.execute(
-        "SELECT 1 FROM overrides WHERE id = ? AND symbol = ?", (override_id, symbol)
-    ).fetchone()
-    return found is not None
+    """Whether the override ``override_id`` is the company's: written under any of its
+    tickers."""
+    found = conn.execute("SELECT symbol FROM overrides WHERE id = ?", (override_id,)).fetchone()
+    return found is not None and same_company(conn, found["symbol"], symbol)
 
 
 def _report(row: sqlite3.Row) -> ReportRow:

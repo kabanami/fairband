@@ -32,8 +32,17 @@ the refs read it. ``anchor_year`` is the fiscal year a record guides when it may
 anchor override: a gaap record of one of the anchor's metrics for a fiscal year, ``eps`` or
 ``net_income`` for the NTM EPS and ``revenue`` for the NTM revenue (``method.md`` 14.3).
 
+A record is its company's (spec 2026-12-02 share classes, 5.7): a row stores the company of the
+ticker it was written under, which ``store.tickers.ensure_company`` gives a ticker with no row,
+and keeps the ticker in ``symbol``. ``guidance_for`` reads the company's records under each of its
+tickers, whichever ticker each was written under, and a ticker with no row has none; the current
+record of a metric, period and basis is the company's, so a record written under one ticker
+supersedes, or is superseded by, one written under another.
+
 A refused value raises ``ValueError`` with the sentence the writer can act on. Each write is one
 transaction; it joins the caller's when there is one, so the caller's ledger row commits with it.
+A write begins its own immediate, so the write lock is held before the ticker is read
+(``store.tickers``).
 """
 
 import math
@@ -56,6 +65,7 @@ from fairband.store._codec import (
 from fairband.store.currency import check_currency
 from fairband.store.db import transaction
 from fairband.store.ledger import Principal, Writer
+from fairband.store.tickers import company_id_of, ensure_company
 
 METRICS = (
     "revenue",
@@ -181,18 +191,19 @@ def insert_guidance(
         dump_stamp(at),
     )
     with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         current = conn.execute(
-            "SELECT id, as_of FROM guidance WHERE symbol = ? AND metric = ? AND period = ?"
+            "SELECT id, as_of FROM guidance WHERE company_id = ? AND metric = ? AND period = ?"
             " AND basis = ? AND superseded_by IS NULL",
-            (symbol, metric, period, basis),
+            (company_id, metric, period, basis),
         ).fetchone()
         # a record of an earlier call than the current one's is stored superseded by it
         later = current is not None and load_date(current["as_of"]) > as_of
         cursor = conn.execute(
             "INSERT INTO guidance (symbol, metric, period, low, high, midpoint, step, basis, as_of,"
-            " text, source, principal, actor, client, created_at, superseded_by, currency)"
-            f" VALUES ({', '.join('?' * (len(row) + 2))})",
-            (*row, current["id"] if later else None, currency),
+            " text, source, principal, actor, client, created_at, superseded_by, currency,"
+            f" company_id) VALUES ({', '.join('?' * (len(row) + 3))})",
+            (*row, current["id"] if later else None, currency, company_id),
         )
         guidance_id = inserted_id(cursor)
         if current is not None and not later:
@@ -208,9 +219,12 @@ def guidance_row(conn: sqlite3.Connection, guidance_id: int) -> GuidanceRow | No
 
 
 def guidance_for(conn: sqlite3.Connection, symbol: str) -> list[GuidanceRow]:
-    """The company's records, newest first."""
+    """The records of the ticker's company, newest first."""
+    company_id = company_id_of(conn, exchange_symbol(symbol))
+    if company_id is None:
+        return []
     rows = conn.execute(
-        "SELECT * FROM guidance WHERE symbol = ? ORDER BY id DESC", (exchange_symbol(symbol),)
+        "SELECT * FROM guidance WHERE company_id = ? ORDER BY id DESC", (company_id,)
     ).fetchall()
     return [_guidance(r) for r in rows]
 

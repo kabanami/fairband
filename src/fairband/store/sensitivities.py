@@ -6,10 +6,13 @@ tags, their values as JSON (a number or a word each, so either reads back exactl
 JSON (a row of values a share for each row value, ``null`` where the engine valued none, each
 float written as its ``repr``), the pair in force as two columns counted from 1, both or neither,
 the policy version and the settings hash it ran under, and the writer and the time.
-``sensitivity_row`` reads one by its id.
+``sensitivity_row`` reads one by its id. A reading is its company's (spec 2026-12-02 share
+classes, 5.7): a row stores the company of the ticker it was written under, which
+``store.tickers.ensure_company`` gives a ticker with no row, and keeps the ticker in ``symbol``.
 
 Each write is one transaction; it joins the caller's when there is one, so the caller's ledger row
-commits with it.
+commits with it. A write begins its own immediate, so the write lock is held before the ticker is
+read (``store.tickers``).
 """
 
 import json
@@ -21,6 +24,7 @@ from fairband.engine.sensitivity import SensitivityGrid
 from fairband.store._codec import dump_stamp, inserted_id, load_stamp
 from fairband.store.db import transaction
 from fairband.store.ledger import Principal, Writer
+from fairband.store.tickers import ensure_company
 
 type Value = float | str
 
@@ -78,13 +82,14 @@ def insert_sensitivity(
         policy_version,
         settings_hash,
     )
-    with transaction(conn):
+    with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         cursor = conn.execute(
             "INSERT INTO sensitivities (symbol, snapshot_id, review_id, created_at, principal,"
             " actor, client, row_tag, col_tag, row_values, col_values, cells, current_row,"
-            " current_col, policy_version, settings_hash)"
-            f" VALUES ({', '.join('?' * len(row))})",
-            row,
+            " current_col, policy_version, settings_hash, company_id)"
+            f" VALUES ({', '.join('?' * (len(row) + 1))})",
+            (*row, company_id),
         )
     return inserted_id(cursor)
 

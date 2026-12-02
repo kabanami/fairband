@@ -175,3 +175,62 @@ SET first_refresh_id = (
         WHERE c.symbol = tickers.symbol AND c.eligible AND r.kind = 'full');
 
 DROP TABLE temp.share_class_fill;
+
+-- The research records (spec 5.7): eleven tables gain the company of each row's ticker, which
+-- the fill above gave every ticker a record names. A row keeps its ticker in `symbol`, the ticker
+-- it was written under, and a read by a ticker reads its company's rows. A ledger row that names
+-- no ticker has no company.
+ALTER TABLE overrides ADD COLUMN company_id INTEGER;
+UPDATE overrides
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = overrides.symbol);
+CREATE INDEX overrides_company ON overrides (company_id);
+
+ALTER TABLE notes ADD COLUMN company_id INTEGER;
+UPDATE notes
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = notes.symbol);
+CREATE INDEX notes_company ON notes (company_id);
+
+ALTER TABLE findings ADD COLUMN company_id INTEGER;
+UPDATE findings
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = findings.symbol);
+CREATE INDEX findings_company ON findings (company_id);
+
+ALTER TABLE kill_criteria ADD COLUMN company_id INTEGER;
+UPDATE kill_criteria
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = kill_criteria.symbol);
+CREATE INDEX kill_criteria_company ON kill_criteria (company_id);
+
+ALTER TABLE news_items ADD COLUMN company_id INTEGER;
+UPDATE news_items
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = news_items.symbol);
+CREATE INDEX news_items_company ON news_items (company_id);
+
+ALTER TABLE guidance ADD COLUMN company_id INTEGER;
+UPDATE guidance
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = guidance.symbol);
+CREATE INDEX guidance_company ON guidance (company_id);
+
+ALTER TABLE derivations ADD COLUMN company_id INTEGER;
+UPDATE derivations
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = derivations.symbol);
+CREATE INDEX derivations_company ON derivations (company_id);
+
+ALTER TABLE judgments ADD COLUMN company_id INTEGER;
+UPDATE judgments
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = judgments.symbol);
+CREATE INDEX judgments_company ON judgments (company_id);
+
+ALTER TABLE ledger ADD COLUMN company_id INTEGER;
+UPDATE ledger
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = ledger.symbol);
+CREATE INDEX ledger_company ON ledger (company_id);
+
+ALTER TABLE secondary_valuations ADD COLUMN company_id INTEGER;
+UPDATE secondary_valuations
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = secondary_valuations.symbol);
+CREATE INDEX secondary_valuations_company ON secondary_valuations (company_id);
+
+ALTER TABLE sensitivities ADD COLUMN company_id INTEGER;
+UPDATE sensitivities
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = sensitivities.symbol);
+CREATE INDEX sensitivities_company ON sensitivities (company_id);

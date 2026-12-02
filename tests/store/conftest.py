@@ -11,6 +11,7 @@ import pytest
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.store.db import connect, migrate
 from fairband.store.refreshes import create_refresh, finish_refresh
+from fairband.store.tickers import place
 from fairband.store.vendor import record_response
 
 _AT = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
@@ -21,6 +22,15 @@ def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
     with closing(connect(tmp_path / "f.db")) as conn:
         migrate(conn)
         yield conn
+
+
+@pytest.fixture
+def pair(conn: sqlite3.Connection) -> tuple[str, str]:
+    """Two tickers of one company, ALFA its main ticker, and BETA, another company."""
+    place(conn, "ALFA", "1001")
+    place(conn, "ALFB", "1001")
+    place(conn, "BETA", "2002")
+    return "ALFA", "ALFB"
 
 
 @pytest.fixture

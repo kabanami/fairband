@@ -45,8 +45,15 @@ A derivation is one operation of an agent's arithmetic over two references: its 
 refs, its years (a cagr's, else none), its value as ``repr`` text (none where the operation is
 undefined) and its unit, the writer and the time.
 
+Both are their company's (spec 2026-12-02 share classes, 5.7): a row stores the company of the
+ticker it was written under, which ``store.tickers.ensure_company`` gives a ticker with no row,
+and keeps the ticker in ``symbol``. A read by a ticker reads the company's secondary valuations,
+whichever ticker each was written under, and a ticker with no row has none;
+``latest_secondaries`` gives a company's newest under each of its tickers in ``tickers``.
+
 Each write is one transaction; it joins the caller's when there is one, so the caller's ledger row
-commits with it.
+commits with it. A write begins its own immediate, so the write lock is held before the ticker is
+read (``store.tickers``).
 """
 
 import json
@@ -71,6 +78,7 @@ from fairband.store.db import transaction
 from fairband.store.ledger import Principal, Writer
 from fairband.store.reviews import ReviewRow
 from fairband.store.snapshots import SnapshotRow
+from fairband.store.tickers import company_id_of, ensure_company
 
 Operation = Literal["ratio", "difference", "sum", "product", "growth", "cagr"]
 # Where a secondary valuation's debt or cash came from: the newest balance sheet; the agent's
@@ -212,34 +220,42 @@ def insert_secondary(
         _dumped(_grid_json(valuation.grid)),
         fx_rate,
     )
-    with transaction(conn):
+    with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         cursor = conn.execute(
             "INSERT INTO secondary_valuations (symbol, snapshot_id, created_at, principal, actor,"
             " client, parts, firm_value, debt, cash, shares, equity, value_per_share, buy_level,"
             " fair_low, fair_high, trim_level, price_to_value, designation, reason, evidence,"
             " debt_source, cash_source, policy_version, settings_hash, deciles_refresh_id,"
-            " secondary_method, form, drivers, projection, grid, fx_rate)"
-            f" VALUES ({', '.join('?' * len(row))})",
-            row,
+            " secondary_method, form, drivers, projection, grid, fx_rate, company_id)"
+            f" VALUES ({', '.join('?' * (len(row) + 1))})",
+            (*row, company_id),
         )
     return inserted_id(cursor)
 
 
 def latest_secondary(conn: sqlite3.Connection, symbol: str) -> SecondaryRow | None:
-    """The company's newest secondary valuation, if it has one."""
+    """The newest secondary valuation of the ticker's company, if it has one."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return None
     row = conn.execute(
-        "SELECT * FROM secondary_valuations WHERE symbol = ? ORDER BY id DESC LIMIT 1", (symbol,)
+        "SELECT * FROM secondary_valuations WHERE company_id = ? ORDER BY id DESC LIMIT 1",
+        (company_id,),
     ).fetchone()
     return None if row is None else _secondary(row)
 
 
 def latest_secondaries(conn: sqlite3.Connection) -> dict[str, SecondaryRow]:
-    """The newest secondary valuation of every company that has one, by symbol."""
+    """The newest secondary valuation of every company that has one, under each of the
+    company's tickers in ``tickers``, by ticker."""
     rows = conn.execute(
-        "SELECT * FROM secondary_valuations WHERE id IN"
-        " (SELECT MAX(id) FROM secondary_valuations GROUP BY symbol) ORDER BY symbol"
+        "SELECT t.symbol AS ticker, s.* FROM secondary_valuations s"
+        " JOIN tickers t ON t.company_id = s.company_id"
+        " WHERE s.id IN (SELECT MAX(id) FROM secondary_valuations GROUP BY company_id)"
+        " ORDER BY t.symbol"
     )
-    return {r["symbol"]: _secondary(r) for r in rows}
+    return {r["ticker"]: _secondary(r) for r in rows}
 
 
 def secondary_row(conn: sqlite3.Connection, secondary_id: int) -> SecondaryRow | None:
@@ -251,9 +267,12 @@ def secondary_row(conn: sqlite3.Connection, secondary_id: int) -> SecondaryRow |
 
 
 def secondaries_for(conn: sqlite3.Connection, symbol: str) -> list[SecondaryRow]:
-    """Every secondary valuation of the company, newest first."""
+    """Every secondary valuation of the ticker's company, newest first."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return []
     rows = conn.execute(
-        "SELECT * FROM secondary_valuations WHERE symbol = ? ORDER BY id DESC", (symbol,)
+        "SELECT * FROM secondary_valuations WHERE company_id = ? ORDER BY id DESC", (company_id,)
     )
     return [_secondary(r) for r in rows]
 
@@ -328,11 +347,12 @@ def insert_derivation(
         writer.client,
         dump_stamp(at),
     )
-    with transaction(conn):
+    with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         cursor = conn.execute(
             "INSERT INTO derivations (symbol, operation, a, b, years, value, unit, principal,"
-            " actor, client, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            row,
+            " actor, client, at, company_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*row, company_id),
         )
     return inserted_id(cursor)
 

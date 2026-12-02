@@ -43,6 +43,25 @@ def test_entry_count(conn: sqlite3.Connection) -> None:
     assert (entry_count(conn, "NOPE"), len(entries(conn, "AAPL", limit=2))) == (0, 2)
 
 
+def test_a_row_written_under_one_ticker_reads_under_the_other(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a row is the company's, read and counted under each of
+    its tickers, the row keeping the ticker it was written under; a row that names no ticker
+    stores no company and is no company's."""
+    row_id = record(conn, OWNER, NOW, "note", "ALFB", "notes", 1, summary="a note")
+    bare = record(conn, SYSTEM, NOW, "derivation", None, "derivations", 9, summary="ratio")
+    assert [(r.id, r.symbol) for r in entries(conn, "ALFA")] == [(row_id, "ALFB")]
+    assert (entry_count(conn, "ALFA"), entry_count(conn, "BETA"), entry_count(conn, "NONE")) == (
+        1,
+        0,
+        0,
+    )
+    assert entries(conn, "BETA") == [] and entries(conn, "NONE") == []
+    stored = conn.execute("SELECT company_id FROM ledger WHERE id = ?", (bare,)).fetchone()
+    assert stored[0] is None
+
+
 def test_a_row_reads_back_whole(conn: sqlite3.Connection) -> None:
     """Every field round trips: the time as an aware timestamp, the snapshot and work item the
     write rested on, a row with no company."""

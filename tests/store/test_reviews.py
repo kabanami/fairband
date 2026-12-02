@@ -33,6 +33,7 @@ from fairband.store.reviews import (
     reviews_for,
     set_held_state,
 )
+from fairband.store.tickers import ensure_company
 
 TODAY = date(2026, 10, 31)
 NOW = datetime(2026, 11, 6, 9, 30, tzinfo=UTC)
@@ -261,17 +262,19 @@ def test_review_log_by_symbol(conn: sqlite3.Connection) -> None:
 
 
 def test_the_latest_secondary_value_and_stance(conn: sqlite3.Connection) -> None:
-    """Read from rows written straight to the two tables: no store module writes them yet."""
+    """Read from rows written straight to the two tables, a secondary valuation's with the
+    company of its ticker (spec 2026-12-02 share classes, 5.7), as its write stores it."""
     assert (latest_secondary_value(conn, "AAPL"), latest_stance(conn, "AAPL")) == (None, None)
-    with transaction(conn):
+    with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, "AAPL")
         for revision, value, stance in ((1, "40.5", "neutral"), (2, "42.25", "bullish")):
             conn.execute(
                 "INSERT INTO secondary_valuations (symbol, snapshot_id, created_at, principal,"
                 " parts, firm_value, debt, cash, shares, equity, value_per_share, reason,"
                 " evidence, debt_source, cash_source, policy_version, settings_hash,"
-                " secondary_method) VALUES ('AAPL', 1, ?, 'agent', '[]', '1', '0', '0', '1',"
-                " '1', ?, 'r', '[]', 's', 's', 'v8', 'h', 'm')",
-                (NOW.isoformat(), value),
+                " secondary_method, company_id) VALUES ('AAPL', 1, ?, 'agent', '[]', '1', '0',"
+                " '0', '1', '1', ?, 'r', '[]', 's', 's', 'v8', 'h', 'm', ?)",
+                (NOW.isoformat(), value, company_id),
             )
             conn.execute(
                 "INSERT INTO reports (symbol, revision, mode, stance, sections, snapshot_id,"
