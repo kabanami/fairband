@@ -84,13 +84,24 @@ FETCHING = "Fairband is fetching company data now. The page opens when the downl
 HOW_LONG = (
     "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
 )
-# Where the server runs apart, after the platform's sentence: the terminal may be closed.
+# Where the server runs apart, after the platform's sentence: the terminal may be closed. On WSL
+# the distribution stops with its last terminal, so the sentence speaks of this one and another.
 IF_CLOSED = f"If you close this terminal, open {ADDRESS} in your browser once the download ends."
+IF_CLOSED_ON_WSL = (
+    f"If you close this one and keep another open, open {ADDRESS} in your browser once the "
+    "download ends."
+)
 COMPLETE = "download complete  [####################] 100%"
 NO_DOWNLOAD = "No download started, so the data in the store is as it was."
 OPEN = f"Open {ADDRESS} in your browser."
 FETCHING_0_OF_10 = "fetching 0 of 10  [....................]   0%"
 FETCHING_5_OF_10 = "fetching 5 of 10  [##########..........]  50%"
+
+
+def if_closed(platform: str) -> str:
+    """The sentence of a terminal closed, said after the platform's where the server runs
+    apart."""
+    return IF_CLOSED_ON_WSL if platform == "wsl" else IF_CLOSED
 
 
 def did_not_end_done(ended_so: str) -> str:
@@ -440,7 +451,12 @@ def test_what_becomes_of_the_download_follows_the_platform(
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    assert after(parts, DOWNLOAD[platform], 4) == [IF_CLOSED, FETCHING_0_OF_10, COMPLETE, READY]
+    assert after(parts, DOWNLOAD[platform], 4) == [
+        if_closed(platform),
+        FETCHING_0_OF_10,
+        COMPLETE,
+        READY,
+    ]
     assert [line for line in parts.printed if "download goes on" in line or "Keep one" in line] == [
         DOWNLOAD[platform]
     ]
@@ -898,7 +914,7 @@ def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_orde
         FETCHING,
         HOW_LONG,
         DOWNLOAD["wsl"],
-        IF_CLOSED,
+        IF_CLOSED_ON_WSL,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -936,7 +952,7 @@ def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order
         FETCHING,
         HOW_LONG,
         DOWNLOAD["wsl"],
-        IF_CLOSED,
+        IF_CLOSED_ON_WSL,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -1032,10 +1048,10 @@ def test_the_first_full_run_seen_says_what_happens_and_how_long_it_takes(
     parts.plays([None, NO_RUN, full_at(0, 10), full_at(5, 5), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
     # Where the server runs apart: the platform's sentence, where it has one, then the address.
-    becomes = [*([DOWNLOAD[platform]] if platform in DOWNLOAD else []), IF_CLOSED]
+    becomes = [*([DOWNLOAD[platform]] if platform in DOWNLOAD else []), if_closed(platform)]
     said = [CHECKING, FETCHING, HOW_LONG, *(becomes if login == "y" else [])]
     assert after(parts, CHECKING, len(said)) == [*said[1:], FETCHING_0_OF_10]
-    known = (*said, *DOWNLOAD.values(), IF_CLOSED)
+    known = (*said, *DOWNLOAD.values(), IF_CLOSED, IF_CLOSED_ON_WSL)
     assert [line for line in parts.printed if line in known] == said
 
 

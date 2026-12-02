@@ -56,15 +56,18 @@ that the user's attention is not split between the page and the terminal:
    Windows it goes on with the terminal closed; on Linux while the user stays logged in, as
    systemd stops a user's services at the last logout where no linger keeps them; on WSL while
    one of its terminals stays open, as WSL stops the distribution once its last terminal closes.
-   Then the address to open in the browser once the download ends, since a user who closes this
-   terminal sees no page open. A full run alive is drawn as one line, its stage's count, a bar
-   and its percent, written again in place on a terminal and printed every 30 seconds elsewhere,
-   until no run is alive after a full one was seen; then the newest full run on record says how
-   it ended. One that ended ``done`` ends with the complete line, drawn in place of the last,
-   since a run may end between two reads; one that failed, was cancelled or was interrupted
-   leaves its last line. Where no full run came in 90 seconds, that no download started is said:
-   the store holds its data already. A state that cannot be read keeps the last line and is read
-   again; a server that answers nothing for a minute ends setup with 1.
+   There alone, where the server runs apart from this terminal, it says after that sentence the
+   address to open in the browser once the download ends, since a user who closes this terminal
+   sees no page open: on WSL if this terminal is closed while another stays open, since the
+   distribution stops with its last terminal; elsewhere if this terminal is closed. A full run
+   alive is drawn as one line, its stage's count, a bar and its percent, written again in place
+   on a terminal and printed every 30 seconds elsewhere, until no run is alive after a full one
+   was seen; then the newest full run on record says how it ended. One that ended ``done`` ends
+   with the complete line, drawn in place of the last, since a run may end between two reads; one
+   that failed, was cancelled or was interrupted leaves its last line. Where no full run came in
+   90 seconds, that no download started is said: the store holds its data already. A state that
+   cannot be read keeps the last line and is read again; a server that answers nothing for a
+   minute ends setup with 1.
    What the next start of Windows does on WSL is said by the registration's own sentences, which
    know what was changed (``.wslconfig``, linger, the Run value); the flow cannot tell.
 6. **The page**, at each end of the progress but a server that holds no key or stopped
@@ -225,8 +228,15 @@ _HOW_LONG = (
     "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
 )
 # Said where the server runs apart, after the platform's sentence of ``_DOWNLOAD``: a user who
-# closes the terminal, as that sentence allows, would see no page open and have no address.
+# closes the terminal, as that sentence allows, would see no page open and have no address. On WSL
+# the distribution stops with its last terminal, so the sentence speaks of this one and another.
 _IF_CLOSED = f"If you close this terminal, open {ADDRESS} in your browser once the download ends."
+_IF_CLOSED_ON = {
+    "wsl": (
+        f"If you close this one and keep another open, open {ADDRESS} in your browser once the "
+        "download ends."
+    ),
+}
 # Drawn in place of the last line where the run ended done: a run may end between two reads.
 _COMPLETE = f"download complete  [{'#' * _BAR}] 100%"
 _NO_DOWNLOAD = "No download started, so the data in the store is as it was."
@@ -672,15 +682,16 @@ def _say_the_download_begins(parts: Parts, apart: bool) -> None:
     data, that the page opens when it ends and how long it takes; then, where the server runs
     ``apart`` from this terminal, what becomes of the download on this platform, where
     ``_DOWNLOAD`` holds a sentence for it, and the address to open once it ends if the terminal
-    is closed."""
+    is closed, on WSL if this one is closed while another stays open."""
     parts.console.say(_FETCHING)
     parts.console.say(_HOW_LONG)
     if not apart:
         return
-    becomes = _DOWNLOAD.get(parts.system.platform)
+    platform = parts.system.platform
+    becomes = _DOWNLOAD.get(platform)
     if becomes is not None:
         parts.console.say(becomes)
-    parts.console.say(_IF_CLOSED)
+    parts.console.say(_IF_CLOSED_ON.get(platform, _IF_CLOSED))
 
 
 def _ended(answer: Mapping[str, Any]) -> str:

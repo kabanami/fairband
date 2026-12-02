@@ -636,14 +636,15 @@ and the terminal (the founder, 2026-12-02):
    Run key that cannot be read), that is said and it is taken as not set. A Ctrl-C at a question the
    registration asks (on WSL, the one of `.wslconfig`) says that Fairband may already be set to
    start at login and that `fairband setup --remove` takes that away.
-3. **Claude Code**, the last question where `claude` is on the path, before setup starts the
-   server in the terminal, starts one again or follows the download: the two commands that
-   register Fairband's tools and link the research playbook, with the clone's path where it is
-   known, run on a yes where `claude` is on the path, `~/.claude/skills` made first where it is
-   missing; else they are printed, the line that makes that folder before the link's. On Windows
-   the link is a junction (`cmd.exe /c mklink /J`). A Ctrl-C at its question says that Fairband's
-   server goes on running where the start at login runs one (it ran before setup began, or was
-   registered in this run), and "Setup stopped." alone otherwise, since setup started none.
+3. **Claude Code**, the last question where `claude` is on the path and the clone's folder is
+   known, before setup starts the server in the terminal, starts one again or follows the
+   download: the two commands that register Fairband's tools and link the research playbook,
+   with the clone's path where it is known, run on a yes where `claude` is on the path,
+   `~/.claude/skills` made first where it is missing; else they are printed, the line that makes
+   that folder before the link's. On Windows the link is a junction (`cmd.exe /c mklink /J`). A
+   Ctrl-C at its question says that Fairband's server goes on running where the start at login
+   runs one (it ran before setup began, or was registered in this run), and "Setup stopped."
+   alone otherwise, since setup started none.
 4. **The server.** A registration made in this run has started it. A server of the registration
    that ran before setup is started again only where setup wrote the keys file in this run, so it
    reads the new key; with the key kept it keeps running, since a restart cuts a refresh under
@@ -663,12 +664,15 @@ and the terminal (the founder, 2026-12-02):
    download: on Windows it goes on if the terminal is closed; on Linux while the user stays
    logged in, as systemd stops a user's services at the last logout where no linger keeps them;
    on WSL the user keeps one WSL terminal open until it ends, since WSL stops a distribution once
-   its last terminal closes; what the next start of Windows does is said by the registration's
-   own sentences, which know what was changed. After it, since a user who closes the terminal
-   sees no page open, setup says "If you close this terminal, open http://127.0.0.1:8470 in your
-   browser once the download ends." Setup draws the run's progress from `/api/refresh/current` as
-   one line, counted as the page's run bar counts it, with a bar of 20 characters and the
-   percent, both rounded down, ASCII alone and at most 79 characters
+   its last terminal closes. There alone, where the server runs apart from the terminal, setup
+   says after that sentence the address to open, since a user who closes the terminal sees no
+   page open: "If you close this terminal, open http://127.0.0.1:8470 in your browser once the
+   download ends.", and on WSL, where the distribution stops with its last terminal, "If you
+   close this one and keep another open, open http://127.0.0.1:8470 in your browser once the
+   download ends." What the next start of Windows does is said by the registration's own
+   sentences, which know what was changed. Setup draws the run's progress from
+   `/api/refresh/current` as one line, counted as the page's run bar counts it, with a bar of 20
+   characters and the percent, both rounded down, ASCII alone and at most 79 characters
    (`fetching 461 of 1,570  [#####...............]  29%`). A run that ended `done` ends on
    `download complete  [####################] 100%`, drawn in place of the last line, since a run
    may end between two reads and leave the last count short of the full one. Where no full run
@@ -876,12 +880,12 @@ live one.
    Claude Code step. Where no full refresh is due, setup says the checking sentence, then after
    90 seconds that no download started, opens the page and says that Fairband is ready; where one
    is due, it says, after the checking sentence where the first read holds no run, the two
-   sentences of the download, what becomes of it on WSL and the address to open if the terminal
-   is closed, then the progress with its bar, the complete line, the page and ready. A restart of
-   Windows, or `wsl --shutdown` and a sign-out, then a logon with no terminal opened: the page
-   loads within a few minutes and still loads ten minutes later. Only that step shows the
-   distribution staying up with no terminal: before WSL's next full start it stops after its last
-   terminal closes, as setup says.
+   sentences of the download, that one WSL terminal is kept open until it ends and the address to
+   open if this terminal is closed while another stays open, then the progress with its bar, the
+   complete line, the page and ready. A restart of Windows, or `wsl --shutdown` and a sign-out,
+   then a logon with no terminal opened: the page loads within a few minutes and still loads ten
+   minutes later. Only that step shows the distribution staying up with no terminal: before WSL's
+   next full start it stops after its last terminal closes, as setup says.
    `systemctl --user status fairband.service` and `wsl.exe --version` are recorded then, and with
    the unit's server running the Agents section's **Test** (or **Request research**) opens the
    research window; where it does not, the readout says so and this design documents the limit.
@@ -1415,22 +1419,24 @@ and the percent, both rounded down, ASCII alone and at most 79 characters, so th
 80-column terminal and a Windows console's code page. The final review of the round found that a
 user who closes the terminal, as the platform's sentence allows where the start at login runs the
 server, had no address before the end, the page opening only then: there setup now says "If you
-close this terminal, open http://127.0.0.1:8470 in your browser once the download ends." While no
-full run is seen it says that setup checks whether a download is due, which takes up to 90
-seconds: the scheduler ticks once as the server starts and then every minute (4.1), so a server
-that setup just started has most often begun a download that is due by setup's first read, and
-the wait of 90 seconds for a full run to show covers the next tick of a server that ran before
-setup began; the terminal would otherwise be silent for that wait, with no page open. Where none
-comes within 90 seconds it says that no download started. A Ctrl-C at the Claude Code question
-says "Setup stopped." alone where no server runs apart from setup, and that the server goes on
-running where the start at login runs one. The same step showed the last line stay at
-`valuing 1,553 of 1,576`, short of the full count, since the run ended between two reads: a run
-that ended `done` now ends on `download complete  [####################] 100%`, drawn in place of
-the last line. (2) On "Your FMP plan, ultimate or premium [ultimate]:": "its not clear to the
-user what the input options are, is it possible to make it clear?" Setup now says the plans as a
-numbered list and asks "Type 1 or 2, then press Enter (Enter alone means 1):"; a plan's name is
-still taken in any case, and any other answer says "Type 1 or 2." and asks again, without the
-list. (3) On "Start Fairband when you log in? [Y/n]:": "the question here is not clear ... Be
+close this terminal, open http://127.0.0.1:8470 in your browser once the download ends.", and on
+WSL, since the distribution stops with its last terminal, a sentence of this terminal and another,
+"If you close this one and keep another open, open http://127.0.0.1:8470 in your browser once the
+download ends." While no full run is seen it says that setup checks whether a download is due,
+which takes up to 90 seconds: the scheduler ticks once as the server starts and then every minute
+(4.1), so a server that setup just started has most often begun a download that is due by setup's
+first read, and the wait of 90 seconds for a full run to show covers the next tick of a server
+that ran before setup began; the terminal would otherwise be silent for that wait, with no page
+open. Where none comes within 90 seconds it says that no download started. A Ctrl-C at the Claude
+Code question says "Setup stopped." alone where no server runs apart from setup, and that the
+server goes on running where the start at login runs one. The same step showed the last line
+stay at `valuing 1,553 of 1,576`, short of the full count, since the run ended between two reads:
+a run that ended `done` now ends on `download complete  [####################] 100%`, drawn in
+place of the last line. (2) On "Your FMP plan, ultimate or premium [ultimate]:": "its not clear
+to the user what the input options are, is it possible to make it clear?" Setup now says the
+plans as a numbered list and asks "Type 1 or 2, then press Enter (Enter alone means 1):"; a plan's
+name is still taken in any case, and any other answer says "Type 1 or 2." and asks again, without
+the list. (3) On "Start Fairband when you log in? [Y/n]:": "the question here is not clear ... Be
 specific, say when you login to windows." The question now names Windows on Windows and on WSL2,
 whose start at login is set for the Windows logon, and this computer on Linux.
 
