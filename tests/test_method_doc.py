@@ -79,7 +79,8 @@ def test_section_10_says_which_figures_follow_a_live_price() -> None:
     """Spec 2026-11-27 automatic refresh, 4.2: between two price refreshes the page shows five
     figures at the newest quote the server holds, computed and not stored, and every other figure
     as the record holds it. A paragraph right after the list of the refresh kinds says so, so it
-    splits no list (the final review). No value moves, so the method version stays 1.10."""
+    splits no list (the final review). No value moves by it, so it left the method version at
+    1.10; the head names the version in force."""
     lines = _section(10).splitlines()
     price = next(i for i, x in enumerate(lines) if x.startswith("- **Price refresh**"))
     revalue = next(i for i, x in enumerate(lines) if x.startswith("- **Revalue**"))
@@ -100,9 +101,9 @@ def test_section_10_says_which_figures_follow_a_live_price() -> None:
         "The agents' tools and every cite read records (spec 2026-11-27 automatic refresh, 4.2).",
     ):
         assert words in lines[live], words
-    assert METHOD_VERSION == "fairband-mechanical/1.10"
+    assert METHOD_VERSION == "fairband-mechanical/1.11"
     assert (
-        "| Method version | `fairband-mechanical/1.10` (`fairband.engine.METHOD_VERSION`) |"
+        "| Method version | `fairband-mechanical/1.11` (`fairband.engine.METHOD_VERSION`) |"
         in METHOD.read_text(encoding="utf-8")
     )
 
@@ -505,7 +506,7 @@ def test_method_1_8_reads_the_moat_table() -> None:
     the 1.8 row under policy v17, before policy v18's, and neither says a GuruFocus call runs."""
     text = METHOD.read_text(encoding="utf-8")
     assert (
-        "| Method version | `fairband-mechanical/1.10` (`fairband.engine.METHOD_VERSION`) |" in text
+        "| Method version | `fairband-mechanical/1.11` (`fairband.engine.METHOD_VERSION`) |" in text
     )
     two = _section(2)
     assert "GuruFocus `summary` |" not in two
@@ -647,16 +648,16 @@ def test_policy_v18_drops_three_values() -> None:
     under v17, saying no value moves."""
     text = METHOD.read_text(encoding="utf-8")
     assert (
-        "| Policy version | `fairband-policy-v19` (`src/fairband/policy/fairband-policy-v19.toml`) |"
+        "| Policy version | `fairband-policy-v20` (`src/fairband/policy/fairband-policy-v20.toml`) |"
     ) in text
     assert (
-        "| Method version | `fairband-mechanical/1.10` (`fairband.engine.METHOD_VERSION`) |" in text
+        "| Method version | `fairband-mechanical/1.11` (`fairband.engine.METHOD_VERSION`) |" in text
     )
     four = _section(4)
-    assert "Every value comes from `fairband-policy-v19.toml`" in four
+    assert "Every value comes from `fairband-policy-v20.toml`" in four
     assert (
-        "Policies v1 to v18 stay in the package unchanged, because the snapshots valued under them "
-        "cite their hashes. The engine loads v19 only."
+        "Policies v1 to v19 stay in the package unchanged, because the snapshots valued under them "
+        "cite their hashes. The engine loads v20 only."
     ) in four
     outside_history = text.replace(_section(11), "")
     for gone in ("`moat_wide_min`", "`moat_narrow_min`", "`refresh.gf_reuse_days`"):
@@ -2287,7 +2288,7 @@ def test_method_1_10_reads_the_forward_pe_on_the_analysts_eps() -> None:
     5a.14 give the revenue-growth route the first and not the second; 14.4 says the stock-pay
     inputs move the second alone; 16.7 says the log holds the first and how its earlier rows were
     restated; 11 has the 1.10 row; and the Methodology page's examples stand under 1.10."""
-    assert METHOD_VERSION == "fairband-mechanical/1.10"
+    assert METHOD_VERSION == "fairband-mechanical/1.11"
     five = _section(5)
     anchor = five[five.index("### 5.2") : five.index("### 5.3")]
     assert (
@@ -2403,6 +2404,48 @@ def test_method_1_10_reads_the_forward_pe_on_the_analysts_eps() -> None:
         " them."
     )
     assert live in article
+
+
+def test_method_1_11_adds_the_warrant_pattern_and_the_four_link_values() -> None:
+    """Spec 2026-12-02 share classes, 5.2, 5.3 and 5.13, method 1.11 and policy v20: rule 6 of
+    section 1 lists the policy's name patterns, the warrant pattern last, and says it catches the
+    warrants whose symbols carry no suffix; 11 has the 1.11 row under policy v20, last, with the
+    four link values, saying no value moves by the pattern; the overview names both versions and
+    warrants, and the Methodology page says warrants stay out and names 1.11 and v20 in its
+    note on the examples."""
+    assert METHOD_VERSION == "fairband-mechanical/1.11"
+    universe = load_policy().universe
+    rule = next(x for x in _section(1).splitlines() if x.startswith("6. "))
+    patterns = ", ".join(f"`{p}`" for p in universe.name_exclude_patterns)
+    assert f"compared ignoring case ({patterns})" in rule
+    assert patterns.endswith(r", `\bwarrants?\b`")
+    assert "the notes, debentures, preferreds and warrants whose symbols carry no suffix" in rule
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert row == rows[-1]
+    assert row.startswith("| 1.11, policy v20 | 2026-12-02 | Share classes (spec 2026-12-02 share")
+    for words in (
+        r"The name rule gains `\bwarrants?\b`",
+        (
+            "No value moves by it: no name in the eight screener answers stored by 2 December 2026"
+            " matches it."
+        ),
+        "`universe.link_statement_tolerance`, 0.001",
+        "`universe.link_dividend_tolerance`, 0.01",
+        "`universe.link_dividend_floor`, 0.005 in the profile's currency",
+        "`universe.link_price_ratio`, 1.5",
+        "none a setting",
+        "The link rule that reads them is built under this method version (section 1).",
+    ):
+        assert words in row, words
+    overview = " ".join((METHOD.parent / "method-overview.md").read_text("utf-8").split())
+    assert "method `fairband-mechanical/1.11` and policy `fairband-policy-v20`" in overview
+    assert "Preferred shares, notes and warrants stay out too." in overview
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    assert "Method 1.11 and policy v20 (2 Dec 2026, share classes)" in page
+    article = page[page.index("<article") :]
+    assert "Preferred shares, notes and warrants are left out too." in article
 
 
 def _section_5a() -> str:

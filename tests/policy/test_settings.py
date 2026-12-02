@@ -204,7 +204,7 @@ def test_apply_overlay_changes_the_value_and_the_derived_edges() -> None:
     assert p.edges_for("Narrow") == pytest.approx((0.70, 0.85, 1.2, 1.35))
     assert p.universe.cap_floor_usd == 5e9
     # the band enters no hash (spec 2026-11-23 thresholds, 5.3): the hash is the hurdle rate's
-    assert p.version == "fairband-policy-v19" and p.settings_hash == settings_hash(
+    assert p.version == "fairband-policy-v20" and p.settings_hash == settings_hash(
         {"required_return": 0.1}
     )
 
@@ -603,7 +603,7 @@ def test_symbols_are_upper_cased_on_apply() -> None:
 def test_load_policy_checks_the_file_too(tmp_path: Path) -> None:
     text = (
         resources.files("fairband.policy")
-        .joinpath("fairband-policy-v18.toml")
+        .joinpath("fairband-policy-v20.toml")
         .read_text(encoding="utf-8")
     )
     old = "[values.required_return]\nvalue = 0.09\n"

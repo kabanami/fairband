@@ -87,11 +87,20 @@ V17_SHA256 = "f37b8f63af6732d0068df77b9eef9b8b7973b99091892c1ae152caac65ff7349"
 # since method 1.8, and GuruFocus's reuse window, a setting, from the refresh table.
 V18_DROPPED = {"moat_wide_min", "moat_narrow_min"}
 V18_DROPPED_REFRESH = "gf_reuse_days"
+V19_SHA256 = "5e805d7ae9c0cfcd88ac9194e379997ca3130562e45a4ef77efea4804e843491"
+# The four values policy v20 adds to the universe table, the link rule's (spec 2026-12-02 share
+# classes, 5.3), as the file writes them.
+V20_LINK_VALUES = {
+    "link_statement_tolerance": 0.001,
+    "link_dividend_tolerance": 0.01,
+    "link_dividend_floor": 0.005,
+    "link_price_ratio": 1.5,
+}
 BAND_RULE = "the low must be below 1 and the high above 1"
 
 
 def _packaged_bytes() -> bytes:
-    return resources.files("fairband.policy").joinpath("fairband-policy-v19.toml").read_bytes()
+    return resources.files("fairband.policy").joinpath("fairband-policy-v20.toml").read_bytes()
 
 
 def _file_values(name: str) -> dict[str, Any]:
@@ -115,7 +124,7 @@ def _packaged_with(tmp_path: Path, name: str, value: str) -> Path:
 
 def test_values_match_design() -> None:
     p = load_policy()
-    assert p.version == "fairband-policy-v19" and len(p.hash) == 64
+    assert p.version == "fairband-policy-v20" and len(p.hash) == 64
     assert p.required_return == 0.09 and p.terminal_growth == 0.03
     assert p.runway_years == {"None": 5, "Narrow": 10, "Wide": 20}
     assert p.margin_of_safety == {"None": 0.40, "Narrow": 0.30, "Wide": 0.20}
@@ -149,6 +158,48 @@ def test_bounds_the_industry_fallback() -> None:
     assert load_policy().industry_peer_max == 10
 
 
+def test_v20_adds_the_warrant_pattern_and_the_four_link_values() -> None:
+    """Spec 2026-12-02 share classes, 5.2 and 5.3: the packaged policy is v20, its last name
+    pattern catches a warrant whose symbol carries no suffix, and the universe holds the four
+    values of the link rule."""
+    policy = load_policy()
+    universe = policy.universe
+    assert policy.version == "fairband-policy-v20"
+    assert universe.name_exclude_patterns[-1] == r"\bwarrants?\b"
+    assert (
+        universe.link_statement_tolerance,
+        universe.link_dividend_tolerance,
+        universe.link_dividend_floor,
+        universe.link_price_ratio,
+    ) == (0.001, 0.01, 0.005, 1.5)
+
+
+def test_v20_is_v19_with_the_warrant_pattern_and_the_four_link_values() -> None:
+    """Spec 2026-12-02 share classes, 5.2, 5.3 and 5.13: v20 is v19 with one more name pattern,
+    last, and the link rule's four values in the universe table, whose source names them; no other
+    value changes. The file's version and header say v20."""
+    v19, v20 = _file_values("fairband-policy-v19.toml"), _file_values("fairband-policy-v20.toml")
+    assert v19.keys() == v20.keys()
+    kept = v20.keys() - {"universe"}
+    assert {k: v20[k] for k in kept} == {k: v19[k] for k in kept}
+    universe19, universe20 = v19["universe"]["value"], v20["universe"]["value"]
+    patterns = [*universe19["name_exclude_patterns"], r"\bwarrants?\b"]
+    assert universe20 == universe19 | {"name_exclude_patterns": patterns} | V20_LINK_VALUES
+    assert v20["universe"]["source"] == (
+        v19["universe"]["source"] + "; the warrant name pattern and the four link values: spec "
+        "2026-12-02 share classes 5.2 and 5.3, the trial of 2026-12-02"
+    )
+    settings = {s.name for s in SETTINGS}
+    assert not settings & {f"universe.{name}" for name in V20_LINK_VALUES}
+    text = _packaged_bytes().decode()
+    assert tomllib.loads(text)["meta"] == {"version": "fairband-policy-v20"}
+    assert text.startswith("# Fairband policy v20: every valuation constant the engine reads,")
+    assert (
+        "# v20: v19 with the warrant name pattern and the four values of the share-class link rule "
+        "(spec 2026-12-02 share classes 5.2 and 5.3)\n"
+    ) in text
+
+
 def test_v19_is_v18_with_the_three_thresholds() -> None:
     """Spec 2026-11-23 thresholds, 3 and 5.1: v19 is v18 with the margins of safety, the fair band
     and the trim multiple the founder chose on 2026-11-23, each after a figure of Morningstar's
@@ -172,12 +223,12 @@ def test_v18_holds_the_earlier_thresholds() -> None:
     assert (v18["fair_band"]["value"], v18["trim_multiple"]["value"]) == ([0.85, 1.15], 1.5)
 
 
-def test_v19_is_the_packaged_policy() -> None:
+def test_v20_is_the_packaged_policy() -> None:
     """Spec 2026-11-19 8.9: the Moat Score's two thresholds and GuruFocus's reuse window are gone
     from the policy; v17's warning threshold, 20%, and the mark's count, 3, stay (7.4), and the
     non-recurring flag's share stays gone."""
     p = load_policy()
-    assert p.version == "fairband-policy-v19"
+    assert p.version == "fairband-policy-v20"
     for gone in sorted(V18_DROPPED):
         assert not hasattr(p, gone), gone
     assert not hasattr(p.refresh, V18_DROPPED_REFRESH)
@@ -959,6 +1010,12 @@ def test_base_rates_carry_the_ninetieth_percentile_sales_growth() -> None:
         0.15,
         0.15,
     ]
+
+
+def test_v19_is_byte_identical_under_its_hash() -> None:
+    """The hash the snapshots valued under ``fairband-policy-v19`` cite."""
+    data = resources.files("fairband.policy").joinpath("fairband-policy-v19.toml").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == V19_SHA256
 
 
 def test_v17_is_byte_identical_under_its_hash() -> None:

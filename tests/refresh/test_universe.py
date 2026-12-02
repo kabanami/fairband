@@ -75,11 +75,12 @@ def test_admits_and_excludes_each_fixture_case(
     assert result.admitted == ("ACME", "BOLT", "BRK.B", "CAPE", "ADRX")
     # The OTC listing, the listing below the floor, the ETF and the second ACME are skipped. The
     # SPAC's units (NEWC.U) meet the industry rule before the symbol rule, and the preferred's name
-    # ("Acme Corp 5% Preferred Series A") meets the name rule before it.
+    # ("Acme Corp 5% Preferred Series A") and, under policy v20, the warrants' ("Bolt Industries
+    # Warrants") meet the name rule before it.
     assert result.excluded == {
         "industry": 3,
-        "name pattern": 1,
-        "symbol pattern": 1,
+        "name pattern": 2,
+        "symbol pattern": 0,
         "manual exclusion": 0,
         "skipped": 4,
     }
@@ -89,7 +90,7 @@ def test_admits_and_excludes_each_fixture_case(
         "ACME-PA": (False, "name pattern"),
         "ADRX": (True, None),
         "BOLT": (True, None),
-        "BOLT-WS": (False, "symbol pattern"),
+        "BOLT-WS": (False, "name pattern"),
         "BRK.B": (True, None),
         "CAPE": (True, None),
         "FIRB": (False, "industry: Banks - Regional"),
@@ -264,6 +265,11 @@ def test_name_pattern_excludes_notes_and_preferreds(
         ("Acme Holdings Series B 5.625%", True),
         ("Junior Subordinated Debentures", True),  # the debenture pattern alone
         ("Acme Holdings 5.25 % Series C", True),  # the percent pattern alone
+        # a warrant whose symbol carries no suffix (policy v20; spec 2026-12-02 share classes 5.2),
+        # and a name that only starts with the word
+        ("Acme Corp Warrants", True),
+        ("Acme Corp Warrant", True),
+        ("Warrantee Group Inc", False),
         # No name pattern covers units, rights or depositary shares: the symbol rule covers the
         # first two, a partnership's name can carry "Limited Partnership Units", and an ADR's name
         # can carry "American Depositary Shares".

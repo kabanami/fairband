@@ -248,6 +248,12 @@ unchanged. MSCO, HGCO, YGCO and DCCO have no forward EPS, so both keys are null 
 key or figure of any golden moves. SUCO, a Start-up row with neither record, is unchanged byte for
 byte.
 
+All seven re-captured under 1.11 and policy v20 on 2026-12-02 (spec 2026-12-02 share classes, 5.2,
+5.3 and 5.13): the policy adds a name pattern for warrants, which the universe build reads, and
+the four values of the link rule of a share class; no route reads either. The method and policy
+versions are masked, and the settings hash, masked too, is the empty overlay's under either
+policy, so all seven files are unchanged byte for byte.
+
 Run from the repository root:
 
 ```

@@ -1,10 +1,10 @@
 """The policy: every valuation constant, in one versioned TOML file with a source line per value.
 
-``load_policy`` reads ``fairband-policy-v19.toml`` from the package unless given a path. Each
+``load_policy`` reads ``fairband-policy-v20.toml`` from the package unless given a path. Each
 ``[values.<name>]`` table holds ``value`` and ``source``; a missing or malformed one raises
 ``ValueError`` naming the section. ``Policy.hash`` is the sha256 of the file bytes, so a result can
 cite the exact policy it was computed under. Code elsewhere holds no valuation constant. The v1
-to v18 files stay in the package byte for byte, because the snapshots valued under them cite their
+to v19 files stay in the package byte for byte, because the snapshots valued under them cite their
 hashes.
 
 The designation edges and the Wide moat's terminal return cap are derived, not read (spec
@@ -51,7 +51,11 @@ setting ``refresh.gf_reuse_days``, the reuse window of the provider ``gf``, whos
 overlay skips (``fairband.policy.settings``); the fetch calls that provider no more (spec
 2026-11-19 8.10). v19 (spec 2026-11-23 thresholds, 3) adds and drops nothing and changes three
 values, the founder's of 2026-11-23: the margins of safety, 20%, 30% and 40% from Wide to None,
-the fair band, 0.90 to 1.10, and the trim multiple, 1.35.
+the fair band, 0.90 to 1.10, and the trim multiple, 1.35. v20 (spec 2026-12-02 share classes, 5.2
+and 5.3) adds a last name pattern, the word warrant or warrants, and the four values of the link
+rule of a share class to the universe table, none a setting: ``link_statement_tolerance``,
+``link_dividend_tolerance``, ``link_dividend_floor`` and ``link_price_ratio``. No load check bounds
+them.
 
 ``in_currency`` restates the policy for a company in another currency (spec 2026-11-10 7.3): the
 five nominal USD rates, the required return, the terminal growth, the inflation addition, the cap
@@ -73,7 +77,7 @@ from typing import Any, Literal
 
 Moat = Literal["Wide", "Narrow", "None"]
 
-_POLICY_FILE = "fairband-policy-v19.toml"
+_POLICY_FILE = "fairband-policy-v20.toml"
 _MOATS: tuple[Moat, ...] = ("None", "Narrow", "Wide")
 
 
@@ -108,6 +112,10 @@ class UniversePolicy:
     name_exclude_patterns: tuple[str, ...]
     manual_exclusions: tuple[str, ...]
     manual_admissions: tuple[str, ...]
+    link_statement_tolerance: float
+    link_dividend_tolerance: float
+    link_dividend_floor: float
+    link_price_ratio: float
 
 
 @dataclass(frozen=True)
@@ -232,7 +240,7 @@ def in_currency(policy: Policy, differential: float) -> Policy:
 
 
 def load_policy(path: Path | None = None) -> Policy:
-    """Parse the policy file (default: the packaged v19 file) into a ``Policy`` with the empty
+    """Parse the policy file (default: the packaged v20 file) into a ``Policy`` with the empty
     overlay's settings hash, and check every setting's range."""
     from fairband.policy.settings import EMPTY_SETTINGS_HASH, check
 
@@ -464,6 +472,10 @@ def _universe(t: Any) -> UniversePolicy:
         name_exclude_patterns=_texts(t["name_exclude_patterns"]),
         manual_exclusions=_texts(t["manual_exclusions"]),
         manual_admissions=_texts(t["manual_admissions"]),
+        link_statement_tolerance=_num(t["link_statement_tolerance"]),
+        link_dividend_tolerance=_num(t["link_dividend_tolerance"]),
+        link_dividend_floor=_num(t["link_dividend_floor"]),
+        link_price_ratio=_num(t["link_price_ratio"]),
     )
 
 
