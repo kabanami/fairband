@@ -91,7 +91,8 @@ Performance, **Always keep these sites active**.
 ## Quickstart
 
 Requirements: Python 3.13+, [uv](https://docs.astral.sh/uv/), and an FMP API key. I run Fairband
-on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans only.
+on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans only. It also runs
+on native Windows: use the same commands in PowerShell.
 
 1. Clone the repo and install dependencies:
 
@@ -101,31 +102,31 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
    uv sync
    ```
 
-2. Run setup in a terminal:
+2. Run setup:
 
    ```bash
    uv run fairband setup
    ```
 
-   - It asks for your FMP key, with the input hidden, and for your plan, chosen by its number
-     (1 Ultimate, 2 Premium), checks the key with one call to FMP and saves both in
-     `~/.config/fairband/keys.toml`, outside the repo.
-   - It asks whether Fairband should start when you log in (to Windows, on Windows and on WSL2),
-     and sets that up for your system. On WSL2 a second question, no by default, adds the line to
-     `.wslconfig` without which WSL stops Fairband with its last terminal. WSL reads that line at
-     its next full start (a restart of Windows), and only with it does Fairband start when you log
-     on to Windows.
-   - It offers to connect Claude Code (step 3) where `claude` is on your path, its last question,
-     and prints the commands otherwise.
-   - It starts the server in that terminal, until Ctrl-C, where Fairband does not start at login
-     (setting that up has started the server already), and follows the first download in the
-     terminal, with its count and a bar, until it ends.
-   - It opens http://127.0.0.1:8470 in your browser when the download ends, or after about a
-     minute and a half where none is due.
+   Setup asks a few questions, then downloads the data:
 
-3. Connect Claude Code. Setup does this for you on a yes where `claude` is on your path, and
-   prints these commands otherwise, with your clone's absolute path in place of `<repo>` (on
-   Windows the link is a junction, `mklink /J`):
+   - **FMP key and plan.** Enter your key (the input is hidden) and pick your plan. Setup
+     validates the key with one API call and saves both to `~/.config/fairband/keys.toml`,
+     outside the repo.
+   - **Start on login.** Setup can register Fairband to start in the background when you log
+     in. On WSL2 that means when you log in to Windows, and setup asks one more question
+     (default: no): whether to add `instanceIdleTimeout=-1` to your `.wslconfig`. Without that
+     line, WSL shuts the distro down when its last terminal closes, so Fairband only runs while
+     a WSL terminal is open. The line takes effect after the next full WSL restart, for example
+     a Windows reboot.
+   - **Claude Code.** If `claude` is on your PATH, setup offers to connect it for you (step 3).
+     Otherwise it prints the commands.
+   - **First download.** Setup shows the download's progress in the terminal. When the download
+     finishes, it opens http://127.0.0.1:8470 in your browser. If you skipped start on login,
+     the server keeps running in that terminal until you press Ctrl-C. If no download is due,
+     for example when you re-run setup, the page opens after up to 90 seconds.
+
+3. Connect Claude Code, if setup didn't do it for you:
 
    ```bash
    claude mcp add --scope user fairband -- uv run --directory <repo> fairband mcp
@@ -133,26 +134,40 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
    ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research
    ```
 
-The first download pulls data for every company from FMP, which takes about 20 to 30 minutes on
-the Ultimate plan and about 70 on Premium, and the Screen fills when it ends; keep setup's
-terminal open until then. The database in `~/.local/share/fairband` will grow to several
-gigabytes.
+   Replace `<repo>` with the absolute path to your clone. On Windows, setup prints the
+   equivalent commands; the link is a directory junction (`mklink /J`).
 
-After that, prices update by themselves while the page is shown during US trading hours, every
-10 seconds by default (a setting under **Automatic updates** on the Settings page), and the
-header hides **Refresh prices** while live prices are shown: in the session, and after it
-until the day's prices are stored. Quotes run up to 15 minutes behind the market.
-After each close the server runs one price refresh by itself, which stores the day's prices.
-Each hour it finds the companies that filed new results and refreshes them, and every 7 days at
-02:00 by your computer's clock it runs a full refresh; the days and the time are settings too.
-Click **Refresh all** after you change a universe setting. Start the server with
-`uv run fairband serve --no-schedule` to turn all of this off, the first download included; where
-Fairband starts at login, turn **Automatic updates** off on the Settings page instead, since a
-second server ends at once while that one runs. The switch stops what would start after it; a
-download already under way is stopped with **Cancel** in the page's header.
+The first download fetches data for every company from FMP. It takes about 20 to 30 minutes on
+the Ultimate plan and about 70 minutes on Premium, and the screener fills in when it finishes.
+Keep the setup terminal open until then. The database in `~/.local/share/fairband` grows to
+several gigabytes.
 
-By hand, with no setup, write your key and plan to `~/.config/fairband/keys.toml` (outside the
-repo):
+### Automatic updates
+
+After the first download, Fairband keeps the data up to date on its own:
+
+- **Live prices.** While the page is open during US trading hours, prices update every 10
+  seconds by default. Quotes can be up to 15 minutes delayed. The **Refresh prices** button is
+  hidden while live prices are on: during the session, and after the close until the day's
+  prices are stored.
+- **Daily close.** After each market close, the server runs one price refresh to store the day's
+  prices.
+- **New results.** Every hour, the server checks which companies reported new results and
+  refreshes them.
+- **Full refresh.** Every 7 days at 02:00 local time, the server refreshes everything.
+
+You can change the price interval, the number of days and the time under **Automatic updates**
+on the Settings page. After you change a universe setting, click **Refresh all**.
+
+To turn automatic updates off, including the first download, start the server with
+`uv run fairband serve --no-schedule`. If Fairband starts on login, switch **Automatic updates**
+off on the Settings page instead, because a second server exits immediately while the first one
+is running. The switch only prevents new runs. To stop a download that is already running, click
+**Cancel** in the page header.
+
+### Manual setup
+
+To skip `fairband setup`, create `~/.config/fairband/keys.toml` yourself (outside the repo):
 
 ```toml
 [keys]
@@ -162,21 +177,25 @@ fmp = "your-fmp-key"
 plan = "premium"  # your FMP plan: "premium" or "ultimate" (the default)
 ```
 
-Then start the server with `uv run fairband serve` and open http://127.0.0.1:8470. It runs while
-that terminal is open and starts the first download by itself.
+Then start the server with `uv run fairband serve` and open http://127.0.0.1:8470. The server
+runs for as long as that terminal is open, and it starts the first download on its own.
 
-`uv run fairband setup --remove` takes the start at login away; your keys file and your data stay.
-The start at login is built for Linux with systemd, for Windows and for WSL2. It was tried by hand
-on WSL2 and on Windows on 2026-12-02, and not yet on Linux without WSL. macOS has none yet: there
-setup does every other step.
+### Start on login
 
-After a `git pull`, restart the server that starts at login so it runs the new code: on Linux and
-WSL2 with `systemctl --user restart fairband.service`; on Windows end `pythonw.exe` in Task
-Manager, then sign in again or start it by hand. A `uv run fairband serve` of your own ends at once
-(code 3) while that server runs. Where the clone that ran setup is gone, take the start at login
-away by hand: on Linux and WSL2 run `systemctl --user disable --now fairband.service` and delete
-`~/.config/systemd/user/fairband.service`; on Windows and WSL2 delete the value `Fairband` under
-`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` (Registry Editor).
+Start on login works on Linux with systemd, on Windows, and on WSL2. I tested it by hand on WSL2
+and on Windows in December 2026, and not yet on Linux without WSL. macOS isn't supported yet:
+setup does everything else there.
+
+- To remove it, run `uv run fairband setup --remove`. Your keys file and your data are kept.
+- After a `git pull`, restart the background server so it runs the new code. On Linux and WSL2,
+  run `systemctl --user restart fairband.service`. On Windows, end `pythonw.exe` in Task
+  Manager, then sign in again or start the server manually.
+- While the background server is running, `uv run fairband serve` exits immediately with
+  code 3.
+- If you delete the clone you ran setup from, remove start on login by hand. On Linux and WSL2,
+  run `systemctl --user disable --now fairband.service` and delete
+  `~/.config/systemd/user/fairband.service`. On Windows and WSL2, delete the `Fairband` value
+  under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` in Registry Editor.
 
 See [docs/agents.md](docs/agents.md) for configuring automatic terminal launching from the UI,
 agent identity, and connecting other MCP hosts.
