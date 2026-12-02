@@ -205,7 +205,8 @@ class SystemdUnit(StartAtLogin):
         """``path`` as a sentence shows it: from ``~`` where it lies in the home folder, a
         character that is no UTF-8 written as its escape, so the sentence always prints."""
         home = self._system.home
-        shown = f"~/{path.relative_to(home).as_posix()}" if path.is_relative_to(home) else str(path)
+        inside = path.is_relative_to(home)
+        shown = f"~/{path.relative_to(home).as_posix()}" if inside else path.as_posix()
         return shown.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
