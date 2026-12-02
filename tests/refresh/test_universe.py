@@ -295,6 +295,19 @@ def test_each_name_pattern_ignoring_case(
     assert stored(conn)["ACME"].exclusion_reason == ("name pattern" if excluded else None)
 
 
+def test_symbol_pattern_excludes_units_whose_name_matches_no_name_pattern(
+    conn: sqlite3.Connection, clients: Clients, router: Router, policy: Policy, clock: Clock
+) -> None:
+    """The fixture's warrants meet the name rule first under policy v20, so this listing alone
+    reaches the symbol rule: units whose name says nothing, given back in the dot form."""
+    serve(router, listing("BOLT-U", companyName="Bolt Industries"), listing("ACME"))
+    result = build(conn, clients, policy, clock)
+    assert result.admitted == ("ACME",)
+    assert result.excluded["symbol pattern"] == 1 and result.excluded["name pattern"] == 0
+    units = stored(conn)["BOLT.U"]
+    assert (units.eligible, units.exclusion_reason) == (False, "symbol pattern")
+
+
 def test_exchange_compared_case_insensitively(
     conn: sqlite3.Connection, clients: Clients, router: Router, policy: Policy, clock: Clock
 ) -> None:
