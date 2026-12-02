@@ -1473,7 +1473,8 @@ ended with code 1 and `/var/lib/systemd/linger` stayed empty, so the Run value's
 before the Claude Code question there too, as he said again.
 
 Step 4, a restart of Windows and a logon with no terminal opened, failed at its first restart, about
-09:10: at the sign-in a message box showed `wslg.exe`'s usage text, and no server ran until his
+09:10 (this step's times are the machine's local time, UTC+3): at the sign-in a message box showed
+`wslg.exe`'s usage text, and no server ran until his
 first WSL terminal. WSL's kernel started at 09:10:27 and its instance a second later with no
 session; systemd started only at second 870 and `fairband.service` at second 876.75, at 09:25:03, 6
 seconds after that terminal made the first session (`ps`, `dmesg`, `journalctl -b`,
@@ -1487,9 +1488,12 @@ kernel started at 09:45:18 and `fairband.service` at second 12.89 (09:45:30); th
 process from then on, with no second start line in the journal, and no terminal was opened for 14
 minutes. A `claude` process of the research launch started at 09:59:47, from the **Test** button, so
 the unit's server opens the research window; his first terminal opened at 10:00:09. Step 5,
-`fairband setup --remove`, was done by his hands before the corrections were built; what was read of
-the machine before step 7 agrees with what `--remove` takes away and leaves: no unit file was there
-and no server answered on port 8470, while linger was still on and `.wslconfig` still held its line.
+`fairband setup --remove`, by his hands before the corrections were built, passed. It said "Fairband
+will no longer start at login: the systemd user unit fairband.service is stopped, disabled and
+deleted. The value Fairband of your Run key is deleted, so Windows no longer starts the distribution
+at logon. Linger and the line in .wslconfig are left as they are." Read after it, the unit's file
+was gone and no server answered on port 8470, and his user's linger entry stayed; the Run key was
+not read then, and at step 7 setup found the line of `.wslconfig` still there.
 Between steps 5 and 6 the corrections of the two entries before this one were built from the plan
 `docs/superpowers/plans/2026-12-02-setup-feedback-round.md` (the commits 4db2e99 to 2d6e0c0, 6,442
 tests), and steps 6 and 7 ran on them.
