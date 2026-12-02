@@ -28,7 +28,9 @@ label or a date:
   arrives as a one-item list or a bare object; ``period`` ``None``, ``as_of`` the observed date.
   The screener carries no ``isAdr``, so the ADR flag is read from here. The country, the
   company brief and the logo's address are not observations: ``profile_country``,
-  ``profile_brief`` and ``profile_logo`` read them from the stored payload.
+  ``profile_brief`` and ``profile_logo`` read them from the stored payload. Nor is the CIK:
+  ``profile_cik`` reads it from the payload when the fetch stores it, and the company table
+  keeps it (spec 2026-12-02 share classes, 5.1).
 - ``split``: ``numerator`` and ``denominator`` (unit ``shares``) for each ``splits`` row with a
   parseable ``date`` and two numbers above zero; ``period`` and ``as_of`` the split date. The two
   stay apart so a sentence can say 2-for-1 or 1-for-10; ``inputs_splits.splits_for`` reads them
@@ -91,6 +93,9 @@ _QUOTE = (
 )
 _QUARTER_LABEL = re.compile(r"Q([1-4])")
 _SHARE_CLASS = re.compile(r"[A-Z]+-[A-Z]")
+_DIGITS = re.compile(r"[0-9]+")
+# The characters JSON counts as white space; migration 014 trims the same four.
+_JSON_SPACE = " \t\n\r"
 
 
 @dataclass(frozen=True)
@@ -246,6 +251,29 @@ def profile_logo(payload: Any) -> str | None:
         return None
     image = row.get("image")
     return image if isinstance(image, str) and _LOGO.fullmatch(image) else None
+
+
+def profile_cik(payload: Any) -> str | None:
+    """The company's CIK (spec 2026-12-02 share classes, 5.1): ``cik_text`` of the profile
+    object's ``cik``; ``None`` without one. Two classes of one company share it."""
+    row = _profile(payload)
+    return None if row is None else cik_text(row.get("cik"))
+
+
+def cik_text(value: object) -> str | None:
+    """A CIK in one form whatever form FMP writes it in: the digits of a text or a whole number,
+    with the white space around a text and the leading zeros removed, so ``"0001652044"``,
+    ``"1652044"`` and ``1652044`` are one CIK. ``None`` for a boolean, a number that is not
+    whole, a text with any character that is not an ASCII digit, an empty text and zeros alone.
+    Migration 014 reads the CIKs on file by the same rule."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    digits = value.strip(_JSON_SPACE).lstrip("0")
+    return digits if _DIGITS.fullmatch(digits) else None
 
 
 def _profile(payload: Any) -> dict[str, Any] | None:

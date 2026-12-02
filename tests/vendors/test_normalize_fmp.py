@@ -10,11 +10,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from fairband.store.facts import FactRow
 from fairband.store.observations import ObservationRow
 from fairband.vendors.normalize_fmp import (
     ScreenerRow,
     as_reported_balance_facts,
+    cik_text,
     earnings_observations,
     estimate_observations,
     fx_closes,
@@ -22,6 +25,7 @@ from fairband.vendors.normalize_fmp import (
     peer_symbols,
     price_closes,
     profile_brief,
+    profile_cik,
     profile_country,
     profile_logo,
     profile_observations,
@@ -495,6 +499,41 @@ def test_profile_country() -> None:
     assert profile_country({"country": " TW "}) == "TW"
     for missing in ([{}], [{"country": ""}], [{"country": None}], [{"country": 7}], [], None, "US"):
         assert profile_country(missing) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "cik"),
+    [
+        ("0001652044", "1652044"),
+        ("1652044", "1652044"),
+        (" 0001652044 ", "1652044"),
+        (1652044, "1652044"),
+        ("", None),
+        (None, None),
+        ("N/A", None),
+        ("0000000000", None),
+        (True, None),
+        (16520.5, None),
+    ],
+)
+def test_a_cik_in_any_form(value: object, cik: str | None) -> None:
+    assert cik_text(value) == cik
+    assert profile_cik([{"symbol": "ALFA", "cik": value}]) == cik
+
+
+def test_a_profile_with_no_cik_gives_none() -> None:
+    assert profile_cik([{"symbol": "ALFA"}]) is None and profile_cik([]) is None
+
+
+def test_a_cik_reads_from_a_bare_object_and_in_ascii_digits_alone() -> None:
+    """A bare profile object reads like a one-item list (``profile_country``'s rule). A sign, a
+    decimal point or a digit of another script is no digit of a CIK, and nothing but a text or a
+    whole number is read."""
+    assert profile_cik({"cik": "0000001001"}) == "1001"
+    for value in ("-1001", "+1001", "1001.0", "10 01", "١٠٠١", -1001, False):
+        assert cik_text(value) is None, value
+    for payload in (None, "1001", [None], ["x"]):
+        assert profile_cik(payload) is None, payload
 
 
 def test_profile_brief() -> None:

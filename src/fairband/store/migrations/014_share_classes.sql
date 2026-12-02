@@ -1,0 +1,165 @@
+-- Share classes (spec 2026-12-02): a company above its tickers. One row a ticker; a row is
+-- never deleted, so a ticker that left the universe still names its company.
+CREATE TABLE company_ids (id INTEGER PRIMARY KEY AUTOINCREMENT);
+CREATE TABLE tickers (
+    symbol TEXT PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES company_ids (id),
+    cik TEXT,                           -- FMP's profile, digits with no leading zero
+    main INTEGER NOT NULL DEFAULT 0,    -- the ticker the engine reads the company through
+    linked INTEGER NOT NULL DEFAULT 0,  -- passed the link rule at the newest full refresh
+    first_refresh_id INTEGER,           -- the first full refresh that admitted it
+    last_refresh_id INTEGER             -- the newest
+);
+CREATE INDEX tickers_company ON tickers (company_id);
+CREATE INDEX tickers_cik ON tickers (cik);
+CREATE UNIQUE INDEX tickers_main ON tickers (company_id) WHERE main = 1;
+
+-- The fill (spec 5.1 and 5.13). A scratch table holds every ticker Fairband knows of, its CIK,
+-- the average volume its profile gives and, once numbered, its company id.
+CREATE TEMP TABLE share_class_fill (
+    symbol TEXT NOT NULL PRIMARY KEY,
+    cik TEXT,
+    volume REAL NOT NULL,
+    company_id INTEGER
+);
+
+-- First the tickers with a usable stored profile: the answer of the highest id to FMP's
+-- `profile` for the symbol with HTTP 200, no error and a payload that is JSON. The profile
+-- object is the payload's first item, or the payload itself when it is an object. Its `cik` is
+-- read as `fairband.vendors.normalize_fmp.cik_text` reads it: a text or a whole number, its JSON
+-- white space trimmed and its leading zeros removed; none where that leaves an empty text or a
+-- character that is no digit. A missing `averageVolume` reads as 0. The guard on the payload
+-- stands in each read, so that no order in which the conditions are read reaches one that is
+-- not JSON.
+INSERT INTO share_class_fill (symbol, cik, volume)
+WITH usable AS (
+    SELECT symbol, MAX(id) AS id
+    FROM vendor_responses
+    WHERE provider = 'fmp' AND endpoint = 'profile' AND symbol IS NOT NULL
+      AND http_status = 200 AND error IS NULL AND json_valid(payload)
+    GROUP BY symbol
+),
+payloads AS (
+    SELECT u.symbol, CASE WHEN json_valid(r.payload) THEN r.payload END AS payload
+    FROM usable u
+    JOIN vendor_responses r ON r.id = u.id
+),
+profiles AS (
+    SELECT symbol,
+           CASE
+             WHEN json_type(payload, '$[0]') = 'object' THEN json_extract(payload, '$[0]')
+             WHEN json_type(payload) = 'object' THEN payload
+           END AS profile
+    FROM payloads
+),
+fields AS (
+    SELECT symbol,
+           CASE
+             WHEN json_type(profile, '$.cik') IN ('text', 'integer')
+             THEN ltrim(trim(CAST(json_extract(profile, '$.cik') AS TEXT), char(32, 9, 10, 13)), '0')
+           END AS digits,
+           CASE
+             WHEN json_type(profile, '$.averageVolume') IN ('integer', 'real')
+             THEN json_extract(profile, '$.averageVolume')
+             ELSE 0
+           END AS volume
+    FROM profiles
+)
+SELECT symbol,
+       CASE WHEN digits <> '' AND digits NOT GLOB '*[^0-9]*' THEN digits END,
+       volume
+FROM fields;
+
+-- Then every other ticker that a snapshot or a research record of 5.7 names, with no CIK.
+INSERT OR IGNORE INTO share_class_fill (symbol, cik, volume)
+SELECT symbol, NULL, 0
+FROM (
+    SELECT symbol FROM snapshots
+    UNION SELECT symbol FROM moat_classes
+    UNION SELECT symbol FROM overrides
+    UNION SELECT symbol FROM notes
+    UNION SELECT symbol FROM findings
+    UNION SELECT symbol FROM kill_criteria
+    UNION SELECT symbol FROM news_items
+    UNION SELECT symbol FROM guidance
+    UNION SELECT symbol FROM derivations
+    UNION SELECT symbol FROM reports
+    UNION SELECT symbol FROM judgments
+    UNION SELECT symbol FROM work_items
+    UNION SELECT symbol FROM ledger
+    UNION SELECT symbol FROM secondary_valuations
+    UNION SELECT symbol FROM sensitivities
+    UNION SELECT symbol FROM held_reviews
+)
+WHERE symbol IS NOT NULL;
+
+-- The ids: one for each CIK, in the order of the CIK's first ticker by symbol; then one for each
+-- ticker with no CIK, in symbol order. The tickers of one CIK share its id.
+UPDATE share_class_fill
+SET company_id = numbered.id
+FROM (
+    SELECT symbol,
+           DENSE_RANK() OVER (
+             ORDER BY cik IS NULL, CASE WHEN cik IS NULL THEN symbol ELSE first END
+           ) AS id
+    FROM (SELECT symbol, cik, MIN(symbol) OVER (PARTITION BY cik) AS first FROM share_class_fill)
+) AS numbered
+WHERE numbered.symbol = share_class_fill.symbol;
+
+INSERT INTO company_ids (id)
+SELECT DISTINCT company_id FROM share_class_fill ORDER BY company_id;
+
+INSERT INTO tickers (symbol, company_id, cik)
+SELECT symbol, company_id, cik FROM share_class_fill ORDER BY symbol;
+
+-- The main ticker (spec 5.13): a company's one ticker; else, among its tickers that the latest
+-- universe admits (the eligible rows of the greatest refresh that admitted any, as
+-- `store.companies.latest_companies` reads it), first one whose newest snapshot has a value, then
+-- the highest average volume, then the alphabet. With none in the latest universe: the ticker
+-- with the newest snapshot, else the first in the alphabet. No ticker is linked until a full
+-- refresh rules so.
+WITH universe AS (
+    SELECT MAX(refresh_id) AS id FROM companies WHERE eligible
+),
+candidates AS (
+    SELECT f.symbol,
+           f.company_id,
+           f.volume,
+           EXISTS (
+             SELECT 1 FROM companies c
+             WHERE c.symbol = f.symbol AND c.refresh_id = (SELECT id FROM universe) AND c.eligible
+           ) AS admitted,
+           (SELECT MAX(s.id) FROM snapshots s WHERE s.symbol = f.symbol) AS newest
+    FROM share_class_fill f
+),
+ranked AS (
+    SELECT c.symbol,
+           ROW_NUMBER() OVER (
+             PARTITION BY c.company_id
+             ORDER BY c.admitted DESC,
+                      CASE WHEN c.admitted THEN COALESCE(
+                        (SELECT s.value IS NOT NULL FROM snapshots s WHERE s.id = c.newest), 0)
+                      END DESC,
+                      CASE WHEN c.admitted THEN c.volume END DESC,
+                      CASE WHEN NOT c.admitted THEN c.newest END DESC,
+                      c.symbol
+           ) AS place
+    FROM candidates c
+)
+UPDATE tickers SET main = 1 WHERE symbol IN (SELECT symbol FROM ranked WHERE place = 1);
+
+-- A ticker's first and last full refresh: the least and the greatest id of the full refreshes
+-- whose universe admits it.
+UPDATE tickers
+SET first_refresh_id = (
+        SELECT MIN(c.refresh_id)
+        FROM companies c
+        JOIN refreshes r ON r.id = c.refresh_id
+        WHERE c.symbol = tickers.symbol AND c.eligible AND r.kind = 'full'),
+    last_refresh_id = (
+        SELECT MAX(c.refresh_id)
+        FROM companies c
+        JOIN refreshes r ON r.id = c.refresh_id
+        WHERE c.symbol = tickers.symbol AND c.eligible AND r.kind = 'full');
+
+DROP TABLE temp.share_class_fill;

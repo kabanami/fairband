@@ -11,6 +11,7 @@ skipped and records nothing. Numbers parse to ``Decimal`` from a JSON number or 
 
 from fairband.vendors.normalize_fmp_observations import (
     ScreenerRow,
+    cik_text,
     close_rows,
     earnings_observations,
     estimate_observations,
@@ -19,6 +20,7 @@ from fairband.vendors.normalize_fmp_observations import (
     peer_symbols,
     price_closes,
     profile_brief,
+    profile_cik,
     profile_country,
     profile_logo,
     profile_observations,
@@ -36,6 +38,7 @@ from fairband.vendors.normalize_fmp_statements import (
 __all__ = [
     "ScreenerRow",
     "as_reported_balance_facts",
+    "cik_text",
     "close_rows",
     "earnings_observations",
     "estimate_observations",
@@ -44,6 +47,7 @@ __all__ = [
     "peer_symbols",
     "price_closes",
     "profile_brief",
+    "profile_cik",
     "profile_country",
     "profile_logo",
     "profile_observations",

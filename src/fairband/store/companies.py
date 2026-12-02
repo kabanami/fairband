@@ -5,6 +5,10 @@ admitted companies are the eligible rows of the greatest ``refresh_id`` that has
 whose screener admitted nobody (it records only excluded listings, and fails) never empties the
 screen; its rows, excluded ones among them, are those of the greatest ``refresh_id`` present.
 ``market_cap`` is decimal text.
+
+The admitted companies leave out the hidden tickers (spec 2026-12-02 share classes, 5.6): a
+ticker with a row in ``tickers`` that is neither its company's main ticker nor linked has no row
+on the Screen. A ticker with no row in ``tickers`` stands alone and stays (``store.tickers``).
 """
 
 import sqlite3
@@ -65,19 +69,28 @@ def insert_companies(conn: sqlite3.Connection, rows: Sequence[CompanyRow]) -> No
         )
 
 
-def latest_companies(conn: sqlite3.Connection, eligible_only: bool = True) -> list[CompanyRow]:
+def latest_companies(
+    conn: sqlite3.Connection, eligible_only: bool = True, mains_only: bool = False
+) -> list[CompanyRow]:
     """The latest universe, ordered by symbol: the admitted listings of the newest refresh that
-    admitted any, or, with ``eligible_only`` false, every row of the newest refresh with a row."""
+    admitted any, less the hidden tickers, or, with ``eligible_only`` false, every row of the
+    newest refresh with a row. ``mains_only`` leaves out every ticker that is not its company's
+    main ticker, a linked one among them, so each company counts once. A ticker with no row in
+    ``tickers`` stays in both."""
     if eligible_only:
-        rows = conn.execute(
-            "SELECT * FROM companies WHERE eligible AND refresh_id ="
-            " (SELECT MAX(refresh_id) FROM companies WHERE eligible) ORDER BY symbol"
+        where = (
+            "c.eligible AND c.refresh_id = (SELECT MAX(refresh_id) FROM companies WHERE eligible)"
         )
     else:
-        rows = conn.execute(
-            "SELECT * FROM companies WHERE refresh_id = (SELECT MAX(refresh_id) FROM companies)"
-            " ORDER BY symbol"
-        )
+        where = "c.refresh_id = (SELECT MAX(refresh_id) FROM companies)"
+    if mains_only:
+        where += " AND (t.symbol IS NULL OR t.main)"
+    elif eligible_only:
+        where += " AND (t.symbol IS NULL OR t.main OR t.linked)"
+    rows = conn.execute(
+        f"SELECT c.* FROM companies c LEFT JOIN tickers t ON t.symbol = c.symbol WHERE {where}"
+        " ORDER BY c.symbol"
+    )
     return [_company(r) for r in rows]
 
 

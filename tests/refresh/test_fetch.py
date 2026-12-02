@@ -5,10 +5,13 @@ import inspect
 import json
 import logging
 import sqlite3
+import threading
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 from urllib.parse import quote, quote_plus
 
 import pytest
@@ -21,8 +24,10 @@ from fairband.refresh import fetch as fetch_module
 from fairband.refresh.fetch import FetchOutcome, fetch_company
 from fairband.refresh.passthrough import Passthrough
 from fairband.schedule.results import stored_rows
+from fairband.store.db import connect
 from fairband.store.facts import facts_for
 from fairband.store.observations import observations_for
+from fairband.store.tickers import TickerRow, ticker_row
 from fairband.store.vendor import record_response, response_payload
 from fairband.vendors.fmp import Fmp, Period
 from fairband.vendors.normalize_fmp import price_closes
@@ -817,3 +822,77 @@ def test_the_fetch_asks_no_endpoint_its_plan_does_not_serve(
         assert outcome == FetchOutcome("ACME", calls=27, reused=0, failed=(), error=None)
         assert router.calls == Counter(dict.fromkeys(served, asked))
     assert responses(conn)["grades"]["observed_at"] == earlier.isoformat()
+
+
+# --- the company a stored profile places its ticker in (spec 2026-12-02 share classes, 5.1) ----
+
+
+def _profile_body(symbol: str, **fields: object) -> bytes:
+    """A synthetic profile of ``symbol`` holding ``fields``."""
+    profile = {"symbol": symbol, "companyName": f"{symbol} Corp", "isAdr": False, **fields}
+    return json.dumps([profile]).encode()
+
+
+def test_a_stored_profile_places_its_ticker_by_its_cik(
+    conn: sqlite3.Connection, clients: Clients, router: Router, clock: Clock, policy: Policy
+) -> None:
+    """The fetch stores ACME's profile, whose ``cik`` is ``"0000001001"``: ACME has a row of the
+    company table with the CIK ``1001``, a company of its own and its main ticker. BOLT's profile
+    holds no ``cik``: its row has none."""
+    router.symbol_bodies["profile", "ACME"] = _profile_body("ACME", cik="0000001001")
+    assert fetch(conn, clients, policy, clock).failed == ()
+    acme = ticker_row(conn, "ACME")
+    assert acme is not None and (acme.cik, acme.main, acme.linked) == ("1001", True, False)
+    assert fetch_company(conn, clients.fmp, "BOLT", policy, clock(), clients.secrets).error is None
+    bolt = ticker_row(conn, "BOLT")
+    assert bolt == TickerRow("BOLT", acme.company_id + 1, None, True, False, None, None)
+
+
+@pytest.mark.parametrize("unusable", ["empty list", "failed call"])
+def test_a_profile_that_is_not_stored_usable_places_nothing(
+    conn: sqlite3.Connection,
+    clients: Clients,
+    router: Router,
+    clock: Clock,
+    policy: Policy,
+    unusable: str,
+) -> None:
+    """A profile answer that gives no rows (FMP's empty list for a symbol it does not know), or a
+    failed call, gives the ticker no row: it stands alone until a usable profile is stored."""
+    if unusable == "empty list":
+        router.symbol_bodies["profile", "ACME"] = b"[]"
+    else:
+        router.fail.add("profile")
+    assert fetch(conn, clients, policy, clock).failed == ("profile",)
+    assert ticker_row(conn, "ACME") is None
+    assert count(conn, "tickers") == count(conn, "company_ids") == 0
+
+
+def test_two_fetches_of_one_cik_at_once_make_one_company(
+    tmp_path: Path,
+    conn: sqlite3.Connection,
+    clients: Clients,
+    router: Router,
+    clock: Clock,
+    policy: Policy,
+) -> None:
+    """Two fetch threads, each on its own connection to one store, released together, store the
+    profiles of two new tickers of one CIK (Review Focus 5): one company and one main ticker, not
+    two. The fetch places a ticker inside the profile's own transaction, after its insert took
+    the write lock."""
+    for symbol in ("ACME", "ACMB"):
+        router.symbol_bodies["profile", symbol] = _profile_body(symbol, cik="1001")
+    released = threading.Barrier(2, timeout=30)
+
+    def run(symbol: str) -> FetchOutcome:
+        with closing(connect(tmp_path / "f.db")) as own:
+            released.wait()
+            return fetch_company(own, clients.fmp, symbol, policy, clock(), clients.secrets)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(run, symbol) for symbol in ("ACME", "ACMB")]
+        outcomes = [future.result(timeout=120) for future in futures]
+    assert all("profile" not in outcome.failed for outcome in outcomes)
+    row = conn.execute("SELECT COUNT(DISTINCT company_id), SUM(main) FROM tickers").fetchone()
+    assert tuple(row) == (1, 1)
+    assert {r[0] for r in conn.execute("SELECT symbol FROM tickers")} == {"ACME", "ACMB"}

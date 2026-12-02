@@ -26,6 +26,8 @@ It takes the endpoints in a fixed order. For each one it:
 2. else calls the vendor, outside any transaction;
 3. then stores the response, its body scrubbed of ``secrets``, together with the facts and
    observations normalized from it in one transaction, so a response never stands without its rows.
+   A usable profile places its ticker in its company by the CIK it holds, in the same transaction
+   (spec 2026-12-02 share classes, 5.1; ``store.tickers.place``).
 
 A 200 whose payload gives no rows (FMP answers an unknown symbol with an empty list, and some
 failures with an error object) is stored with the error ``"unusable payload: <the first 80
@@ -78,6 +80,7 @@ from fairband.policy import Policy
 from fairband.store.db import transaction
 from fairband.store.facts import FactRow, insert_facts
 from fairband.store.observations import ObservationRow, insert_observations
+from fairband.store.tickers import place
 from fairband.store.vendor import latest_response, record_response
 from fairband.vendors.fmp import (
     ANNUAL_ESTIMATE_LIMIT,
@@ -94,6 +97,7 @@ from fairband.vendors.normalize_fmp import (
     fx_closes,
     peer_symbols,
     price_closes,
+    profile_cik,
     profile_observations,
     quote_observations,
     split_observations,
@@ -339,7 +343,9 @@ def _store(
     secrets: Sequence[str],
 ) -> str | None:
     """Store the response and its normalized rows in one transaction. Returns the error stored
-    with an unusable payload, else ``None``."""
+    with an unusable payload, else ``None``. A usable profile places its ticker in its company by
+    its CIK (``store.tickers.place``) in the same transaction: the response's insert took the
+    write lock, so two fetches that store profiles of one CIK at once make one company."""
     observed = response.observed_at
     payload = scrub(response.text, secrets)
     rows = _rows(call.endpoint, response.json, symbol, observed, now)
@@ -360,6 +366,8 @@ def _store(
             facts, observations = rows
             insert_facts(conn, [replace(f, response_id=response_id) for f in facts])
             insert_observations(conn, [replace(o, response_id=response_id) for o in observations])
+            if call.endpoint == "profile":
+                place(conn, symbol, profile_cik(response.json))
     return error
 
 

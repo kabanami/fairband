@@ -26,6 +26,8 @@ from fairband.store.overrides import drop_override, insert_override, override_ro
 from fairband.store.refreshes import create_refresh, finish_refresh, latest_refresh
 from fairband.store.reports import JudgmentRow, judgments_for
 from fairband.store.research import FindingRow, KillCriterionRow, finding_row, kill_criterion_row
+from fairband.store.tickers import ensure_company
+from fairband.vendors.normalize_fmp import cik_text
 
 _TABLES = {
     "schema_versions",
@@ -44,6 +46,8 @@ _TABLES = {
     "watchlist_entries",
     "results_checks",
     "results_candidates",
+    "tickers",
+    "company_ids",
 }
 _ALL = [
     "001_initial.sql",
@@ -59,6 +63,7 @@ _ALL = [
     "011_held_reviews.sql",
     "012_forward_pe_as_stated.sql",
     "013_results_check.sql",
+    "014_share_classes.sql",
 ]
 # The agents' records (spec 2026-11-06 Tier 2, section 17), each table's columns the record's
 # fields in order, as 005 made them and 006, 007 and 008 changed them: a judgment without its
@@ -173,7 +178,7 @@ def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
 
 def test_empty_db_migrates(conn: sqlite3.Connection) -> None:
     assert migrate(conn) == _ALL
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     assert migrate(conn) == []
     names = {r[0] for r in conn.execute("select name from sqlite_master where type='table'")}
     assert _TABLES <= names
@@ -216,7 +221,7 @@ def test_designation_columns_join_a_database_at_001(
         patched.setattr(db, "_MIGRATIONS", _migrations_dir(tmp_path, {}))
         assert migrate(conn) == ["001_initial.sql"]
     assert migrate(conn) == _ALL[1:]
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     columns = {r["name"]: r["type"] for r in conn.execute("pragma table_info(snapshots)")}
     assert (columns["price_to_value"], columns["designation"]) == ("REAL", "TEXT")
     assert (columns["stance5"], columns["stance3"]) == ("TEXT", "TEXT")
@@ -408,7 +413,7 @@ def test_migration_008_gives_a_record_its_currency(
 
     assert migrate(conn) == _ALL[7:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     at = datetime(2026, 11, 11, 9, 30, tzinfo=UTC)
     by_agent = {"principal": "agent", "actor": "claude-opus-5-5", "client": "claude-code/2.1"}
     assert finding_row(conn, 1) == FindingRow(
@@ -488,7 +493,7 @@ def test_migration_009_adds_the_launch_record(
 
     assert migrate(conn) == _ALL[8:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     recorded = conn.execute("select filename, checksum from schema_versions where version = 9")
     assert tuple(recorded.fetchone()) == (
         "009_launches.sql",
@@ -587,7 +592,7 @@ def test_migration_010_moves_the_applied_moat_overrides(
     assert migrate(conn) == _ALL[9:]
     finished = datetime.now(UTC)
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     columns = [
         (r["name"], r["type"], r["notnull"], r["pk"])
         for r in conn.execute("pragma table_info(moat_classes)")
@@ -733,7 +738,7 @@ def test_migration_011_marks_the_made_reviews_and_seeds_the_held_ones(
 
     assert migrate(conn) == _ALL[10:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     kinds = {r["id"]: (r["kind"], r["made_id"]) for r in conn.execute("select * from reviews")}
     assert kinds == {
         of_table: ("made", None),
@@ -848,7 +853,7 @@ def test_migration_012_restates_the_logged_forward_pe_to_the_analysts_eps(
 
     assert migrate(conn) == _ALL[11:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     forward = {
         (r["symbol"], r["day"]): r["pe_forward"]
         for r in conn.execute("select symbol, day, pe_forward from multiples_log")
@@ -891,7 +896,7 @@ def test_migration_013_adds_the_results_checks_records(
 
     assert migrate(conn) == _ALL[12:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     assert latest_refresh(conn) == run
     assert [tuple(r) for r in conn.execute("pragma table_info(refreshes)")] == refresh_columns
 
@@ -932,6 +937,370 @@ def test_migration_013_adds_the_results_checks_records(
         for origin, name in names
     )
     assert indexed == [("c", ["outcome", "symbol"]), ("pk", ["symbol", "accepted_at"])]
+
+
+# The research records of spec 2026-12-02 share classes, 5.7: each names a ticker in ``symbol``.
+_RECORD_TABLES = (
+    *("moat_classes", "overrides", "notes", "findings", "kill_criteria", "news_items"),
+    *("guidance", "derivations", "reports", "judgments", "work_items", "ledger"),
+    *("secondary_valuations", "sensitivities", "held_reviews"),
+)
+_STAMP_013 = "2026-12-01T09:30:00+00:00"
+
+
+def _at_013(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection) -> None:
+    """Migrate ``conn`` to 013, the schema before the company table."""
+    folder = _migrations_dir(tmp_path, {})
+    for filename in _ALL[1:13]:
+        (folder / filename).write_bytes(_packaged(filename))
+    with monkeypatch.context() as patched:
+        patched.setattr(db, "_MIGRATIONS", folder)
+        assert migrate(conn) == _ALL[:13]
+
+
+def _refresh_013(conn: sqlite3.Connection, kind: str) -> int:
+    cursor = conn.execute(
+        "insert into refreshes (kind, status, started_at, policy_version, method_version,"
+        " settings_hash) values (?, 'done', ?, 'p', 'm', 'h')",
+        (kind, _STAMP_013),
+    )
+    return int(cursor.lastrowid or 0)
+
+
+def _admit_013(
+    conn: sqlite3.Connection, refresh_id: int, symbols: list[str], eligible: bool = True
+) -> None:
+    """The universe rows of ``refresh_id`` for ``symbols``, admitted or excluded."""
+    conn.executemany(
+        "insert into companies (symbol, refresh_id, is_adr, eligible, observed_at)"
+        " values (?, ?, 0, ?, ?)",
+        [(symbol, refresh_id, eligible, _STAMP_013) for symbol in symbols],
+    )
+
+
+def _response_013(
+    conn: sqlite3.Connection,
+    symbol: str,
+    payload: object,
+    *,
+    provider: str = "fmp",
+    endpoint: str = "profile",
+    status: int = 200,
+    error: str | None = None,
+) -> None:
+    """A stored vendor answer for ``symbol``: FMP's profile unless told otherwise. A text payload
+    is stored as it is, anything else as its JSON."""
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    conn.execute(
+        "insert into vendor_responses (provider, endpoint, params, symbol, http_status,"
+        " observed_at, payload, error) values (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            provider,
+            endpoint,
+            json.dumps({"symbol": symbol}),
+            symbol,
+            status,
+            _STAMP_013,
+            text,
+            error,
+        ),
+    )
+
+
+def _snapshot_013(
+    conn: sqlite3.Connection, symbol: str, refresh_id: int, value: str | None
+) -> None:
+    """A snapshot of ``symbol``: valued at ``value``, or refused with none."""
+    conn.execute(
+        "insert into snapshots (symbol, refresh_id, created_at, value, refusal, data_date,"
+        " valid_until, flags, policy_version, method_version, result) values (?, ?, ?, ?, ?,"
+        " '2026-11-30', '2027-02-28', '[]', 'p', 'm', '{}')",
+        (symbol, refresh_id, _STAMP_013, value, None if value else "insufficient history"),
+    )
+
+
+def _name_in(conn: sqlite3.Connection, table: str, symbol: str) -> None:
+    """A row of ``table`` that names ``symbol``, every other column it requires a placeholder."""
+    values: dict[str, object] = {"symbol": symbol}
+    for column in conn.execute(f"pragma table_info({table})"):
+        if column["notnull"] and column["dflt_value"] is None and column["name"] != "symbol":
+            values[column["name"]] = 0 if column["type"] == "INTEGER" else "x"
+    marks = ", ".join("?" * len(values))
+    conn.execute(
+        f"insert into {table} ({', '.join(values)}) values ({marks})", tuple(values.values())
+    )
+
+
+def _tickers(conn: sqlite3.Connection) -> dict[str, sqlite3.Row]:
+    return {r["symbol"]: r for r in conn.execute("SELECT * FROM tickers")}
+
+
+@pytest.fixture
+def migrated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> sqlite3.Connection:
+    """A store at 013 migrated to 014 (spec 2026-12-02 share classes, 5.1 and 5.13). The stored
+    profiles: ALFA's CIK ``0000001001``, ALFB's ``1001``, BETA's ``0000002002``, GAMA's none and
+    EPSI's payload not JSON. DELT has a snapshot and no profile, EPSI a snapshot. Two full
+    refreshes and a scoped one between them: the first admits ALFA and BETA and excludes GAMA;
+    the third, the latest universe, admits ALFA, ALFB, BETA and GAMA and excludes EPSI. ALFA
+    trades more than ALFB and comes first in the alphabet, but its newest snapshot is refused and
+    ALFB's has a value."""
+    _at_013(tmp_path, monkeypatch, conn)
+    first, scoped, latest = (_refresh_013(conn, kind) for kind in ("full", "scoped", "full"))
+    _admit_013(conn, first, ["ALFA", "BETA"])
+    _admit_013(conn, first, ["GAMA"], eligible=False)
+    _admit_013(conn, latest, ["ALFA", "ALFB", "BETA", "GAMA"])
+    _admit_013(conn, latest, ["EPSI"], eligible=False)
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "0000001001", "averageVolume": 900}])
+    _response_013(conn, "ALFB", [{"symbol": "ALFB", "cik": "1001", "averageVolume": 100}])
+    _response_013(conn, "BETA", [{"symbol": "BETA", "cik": "0000002002"}])
+    _response_013(conn, "GAMA", [{"symbol": "GAMA"}])
+    _response_013(conn, "EPSI", "not json")
+    _snapshot_013(conn, "ALFA", first, "41.0")
+    _snapshot_013(conn, "ALFB", latest, "40.0")
+    _snapshot_013(conn, "ALFA", scoped, None)
+    _snapshot_013(conn, "DELT", latest, "12.0")
+    _snapshot_013(conn, "EPSI", latest, "7.0")
+    conn.commit()
+    assert migrate(conn) == _ALL[13:]
+    return conn
+
+
+def test_014_gives_each_ticker_its_company(migrated: sqlite3.Connection) -> None:
+    rows = {r["symbol"]: r for r in migrated.execute("SELECT * FROM tickers")}
+    assert rows["ALFA"]["company_id"] == rows["ALFB"]["company_id"]
+    assert rows["ALFA"]["cik"] == rows["ALFB"]["cik"] == "1001"
+    assert (rows["ALFA"]["main"], rows["ALFB"]["main"]) == (0, 1)  # the valued one
+    assert len({rows[s]["company_id"] for s in ("ALFB", "BETA", "GAMA", "DELT", "EPSI")}) == 5
+    assert rows["GAMA"]["cik"] is None and rows["EPSI"]["cik"] is None
+    assert all(rows[s]["main"] == 1 for s in ("BETA", "GAMA", "DELT", "EPSI"))
+    assert all(r["linked"] == 0 for r in rows.values())
+
+
+def test_014_numbers_the_companies_and_dates_the_tickers(migrated: sqlite3.Connection) -> None:
+    """One id for each CIK, in the order of the CIK's first ticker by symbol, then one for each
+    ticker with no CIK in symbol order; a company made after takes the next id. A ticker's first
+    and last refresh are the least and the greatest full refresh that admitted it: GAMA's
+    excluding row counts for nothing, and a ticker no universe admitted has neither."""
+    rows = _tickers(migrated)
+    ids = {symbol: row["company_id"] for symbol, row in rows.items()}
+    assert ids == {"ALFA": 1, "ALFB": 1, "BETA": 2, "DELT": 3, "EPSI": 4, "GAMA": 5}
+    assert [r[0] for r in migrated.execute("SELECT id FROM company_ids ORDER BY id")] == [
+        1,
+        2,
+        3,
+        4,
+        5,
+    ]
+    dates = {s: (r["first_refresh_id"], r["last_refresh_id"]) for s, r in rows.items()}
+    assert dates == {
+        "ALFA": (1, 3),
+        "ALFB": (3, 3),
+        "BETA": (1, 3),
+        "GAMA": (3, 3),
+        "DELT": (None, None),
+        "EPSI": (None, None),
+    }
+    assert ensure_company(migrated, "NEWT") == 6
+
+
+def test_014_makes_the_busier_of_two_valued_tickers_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """Every ticker is in the latest universe and its newest snapshot has a value: the higher
+    ``averageVolume`` of the usable profile is main, a missing one read as 0, and a tie goes to
+    the first in the alphabet. KAPB trades more than KAPA. LAMA's profile has no
+    ``averageVolume`` and LAMB's is 0, so LAMA, first in the alphabet, is main."""
+    _at_013(tmp_path, monkeypatch, conn)
+    full = _refresh_013(conn, "full")
+    _admit_013(conn, full, ["KAPA", "KAPB", "LAMA", "LAMB"])
+    for symbol, cik, volume in (
+        ("KAPA", "3003", 100),
+        ("KAPB", "3003", 900),
+        ("LAMA", "4004", None),
+        ("LAMB", "4004", 0),
+    ):
+        traded = {} if volume is None else {"averageVolume": volume}
+        _response_013(conn, symbol, [{"symbol": symbol, "cik": cik, **traded}])
+        _snapshot_013(conn, symbol, full, "10.0")
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    rows = _tickers(conn)
+    assert {s for s, r in rows.items() if r["main"]} == {"KAPB", "LAMA"}
+    assert rows["KAPA"]["company_id"] == rows["KAPB"]["company_id"] != rows["LAMA"]["company_id"]
+
+
+def test_014_makes_the_newest_snapshot_main_out_of_the_latest_universe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """No ticker of a company is in the latest universe: the one with the newest snapshot is main,
+    a refused one as much as a valued one; with no snapshot, the first in the alphabet. An older
+    universe and the profiles' volumes count for nothing here. MUAA trades more, comes first and
+    holds a valued snapshot, but MUAB's refused one is newer; NUAB trades more than NUAA, and
+    neither has a snapshot."""
+    _at_013(tmp_path, monkeypatch, conn)
+    older, latest = _refresh_013(conn, "full"), _refresh_013(conn, "full")
+    _admit_013(conn, older, ["MUAA", "MUAB", "NUAA", "NUAB"])
+    _admit_013(conn, latest, ["OTHR"])
+    _admit_013(conn, latest, ["MUAA"], eligible=False)
+    for symbol, cik, volume in (
+        ("MUAA", "5005", 900),
+        ("MUAB", "5005", 100),
+        ("NUAA", "6006", 100),
+        ("NUAB", "6006", 900),
+    ):
+        _response_013(conn, symbol, [{"symbol": symbol, "cik": cik, "averageVolume": volume}])
+    _snapshot_013(conn, "MUAA", older, "10.0")
+    _snapshot_013(conn, "MUAB", latest, None)
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    assert {s for s, r in _tickers(conn).items() if r["main"]} == {"MUAB", "NUAA"}
+
+
+def test_014_reads_a_cik_as_the_profile_parser_reads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """The fill reads each profile's CIK, from a one-item list or a bare object, as ``cik_text``
+    reads it (Review Focus 1): ``"0001652044"``, ``"1652044"``, the same with spaces and the
+    number ``1652044`` are one company, and every form that gives no CIK leaves its ticker a
+    company of its own."""
+    values: list[object] = [
+        *("0001652044", "1652044", " 0001652044 ", 1652044, "", None, "N/A", "0000000000"),
+        *(True, 16520.5, "-1001", "1001.0", "١٠", -1001, "\t0042\n", False),
+    ]
+    _at_013(tmp_path, monkeypatch, conn)
+    for i, value in enumerate(values):
+        _response_013(conn, f"L{i:02d}", [{"symbol": f"L{i:02d}", "cik": value}])
+        _response_013(conn, f"B{i:02d}", {"symbol": f"B{i:02d}", "cik": value})
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    rows = _tickers(conn)
+    assert {s: r["cik"] for s, r in rows.items()} == {
+        f"{shape}{i:02d}": cik_text(value) for i, value in enumerate(values) for shape in "LB"
+    }
+    google = {r["company_id"] for r in rows.values() if r["cik"] == "1652044"}
+    assert len(google) == 1 and sum(r["cik"] == "1652044" for r in rows.values()) == 8
+    alone = [r["company_id"] for r in rows.values() if r["cik"] is None]
+    assert len(alone) == len(set(alone)) == 22
+
+
+def test_014_reads_the_newest_usable_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """A usable profile is the stored answer of the highest id to FMP's ``profile`` for the
+    symbol with HTTP 200, no error and a payload that is JSON. ALFA's newer answers are a failed
+    call, a body stored with an error, a payload that is not JSON, another provider's answer and
+    another endpoint's: its older usable one is read. BETA's newer usable answer replaces its
+    older. GAMA has no usable answer and nothing else names it: it gets no row."""
+    _at_013(tmp_path, monkeypatch, conn)
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "1001"}])
+    _response_013(conn, "BETA", [{"symbol": "BETA", "cik": "2002"}])
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "9009"}], status=500)
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "9009"}], error="unusable payload: x")
+    _response_013(conn, "ALFA", '[{"symbol": "ALFA", "cik": "9009"')
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "9009"}], provider="gf")
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "9009"}], endpoint="quote")
+    _response_013(conn, "BETA", [{"symbol": "BETA", "cik": "0001001"}])
+    _response_013(conn, "GAMA", [{"symbol": "GAMA", "cik": "1001"}], status=404)
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    rows = _tickers(conn)
+    assert {s: r["cik"] for s, r in rows.items()} == {"ALFA": "1001", "BETA": "1001"}
+    assert rows["ALFA"]["company_id"] == rows["BETA"]["company_id"]
+
+
+def test_014_gives_a_row_to_each_ticker_a_record_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """A ticker that a research record of 5.7 names, and no profile or snapshot does (a note on a
+    company never fetched), is a company of its own with no CIK, its main ticker: each of the
+    fifteen tables is read. A ledger row that names no ticker gives no row."""
+    _at_013(tmp_path, monkeypatch, conn)
+    for table in _RECORD_TABLES:
+        _name_in(conn, table, table.upper())
+    conn.execute(
+        "insert into ledger (at, principal, kind, summary) values (?, 'owner', 'note', 'none')",
+        (_STAMP_013,),
+    )
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    rows = _tickers(conn)
+    assert {s: (r["cik"], r["main"], r["linked"]) for s, r in rows.items()} == {
+        table.upper(): (None, 1, 0) for table in _RECORD_TABLES
+    }
+    assert len({r["company_id"] for r in rows.values()}) == len(_RECORD_TABLES) == 15
+
+
+def test_migration_014_adds_the_company_table(conn: sqlite3.Connection) -> None:
+    """The company table (spec 2026-12-02 share classes, 5.1): one row a ticker, its company an id
+    of ``company_ids``, indexed by company and by CIK, with one main ticker a company at most. An
+    empty store gets both tables empty."""
+    migrate(conn)
+
+    def columns(table: str) -> list[tuple[str, str, int, int]]:
+        return [
+            (r["name"], r["type"], r["notnull"], r["pk"])
+            for r in conn.execute(f"pragma table_info({table})")
+        ]
+
+    assert columns("company_ids") == [("id", "INTEGER", 0, 1)]
+    assert columns("tickers") == [
+        ("symbol", "TEXT", 0, 1),
+        ("company_id", "INTEGER", 1, 0),
+        ("cik", "TEXT", 0, 0),
+        ("main", "INTEGER", 1, 0),
+        ("linked", "INTEGER", 1, 0),
+        ("first_refresh_id", "INTEGER", 0, 0),
+        ("last_refresh_id", "INTEGER", 0, 0),
+    ]
+    keys = [
+        (r["from"], r["table"], r["to"]) for r in conn.execute("pragma foreign_key_list(tickers)")
+    ]
+    assert keys == [("company_id", "company_ids", "id")]
+    indexes = {
+        r["name"]: (
+            r["unique"],
+            r["partial"],
+            [c["name"] for c in conn.execute(f"pragma index_info({r['name']})")],
+        )
+        for r in conn.execute("pragma index_list(tickers)")
+        if r["origin"] == "c"
+    }
+    assert indexes == {
+        "tickers_company": (0, 0, ["company_id"]),
+        "tickers_cik": (0, 0, ["cik"]),
+        "tickers_main": (1, 1, ["company_id"]),
+    }
+    for table in ("company_ids", "tickers"):
+        assert conn.execute(f"select count(*) from {table}").fetchone()[0] == 0, table
+    with conn:
+        conn.execute("insert into company_ids default values")
+        conn.execute("insert into tickers (symbol, company_id, main) values ('ALFA', 1, 1)")
+        conn.execute("insert into tickers (symbol, company_id) values ('ALFB', 1)")
+    with pytest.raises(sqlite3.IntegrityError), conn:
+        conn.execute("insert into tickers (symbol, company_id, main) values ('ALFC', 1, 1)")
+    with pytest.raises(sqlite3.IntegrityError), conn:
+        conn.execute("insert into tickers (symbol, company_id) values ('BETA', 2)")
+    assert dict(_tickers(conn)["ALFB"]) == {
+        "symbol": "ALFB",
+        "company_id": 1,
+        "cik": None,
+        "main": 0,
+        "linked": 0,
+        "first_refresh_id": None,
+        "last_refresh_id": None,
+    }
 
 
 def test_foreign_keys_enforced(conn: sqlite3.Connection) -> None:
@@ -1050,6 +1419,7 @@ def test_cli_migrate(tmp_path: Path) -> None:
         "Applied 011_held_reviews.sql",
         "Applied 012_forward_pe_as_stated.sql",
         "Applied 013_results_check.sql",
+        "Applied 014_share_classes.sql",
     ]
     assert (tmp_path / "data" / "fairband.db").is_file()
     second = run()

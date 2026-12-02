@@ -12,6 +12,7 @@ from fairband.store.companies import (
     latest_companies,
     latest_company,
 )
+from fairband.store.tickers import place, rule_classes
 
 T0 = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
 
@@ -100,3 +101,36 @@ def test_insert_companies_is_one_transaction(
         insert_companies(conn, [_company("AAPL", refresh_id), _company("MSFT", refresh_id + 99)])
     assert not conn.in_transaction
     assert latest_companies(conn, eligible_only=False) == []
+
+
+def test_latest_companies_leave_out_the_hidden_tickers(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """A ticker with a row in ``tickers`` that is neither its company's main ticker nor linked is
+    hidden (spec 2026-12-02 share classes, 5.6): it has no row on the Screen. ``mains_only`` also
+    leaves out the linked tickers. A ticker with no row in ``tickers`` stands alone and stays."""
+    refresh_id = new_refresh()
+    alfa, alfb, beta = (_company(s, refresh_id) for s in ("ALFA", "ALFB", "BETA"))
+    insert_companies(conn, [alfa, alfb, beta])
+    company_id = place(conn, "ALFA", "1001").company_id
+    place(conn, "ALFB", "1001")
+    assert latest_companies(conn) == [alfa, beta]
+    assert latest_companies(conn, mains_only=True) == [alfa, beta]
+    rule_classes(conn, {company_id: ("ALFA", ["ALFB"])}, refresh_id)
+    assert latest_companies(conn) == [alfa, alfb, beta]
+    assert latest_companies(conn, mains_only=True) == [alfa, beta]
+
+
+def test_every_row_of_the_newest_refresh_keeps_a_hidden_ticker(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """Without ``eligible_only`` the rows are the newest refresh's, a hidden ticker's among them;
+    ``mains_only`` leaves out every ticker that is not its company's main one there too."""
+    refresh_id = new_refresh()
+    alfa, alfb = _company("ALFA", refresh_id), _company("ALFB", refresh_id)
+    bank = _company("BANK", refresh_id, eligible=False)
+    insert_companies(conn, [alfa, alfb, bank])
+    place(conn, "ALFA", "1001")
+    place(conn, "ALFB", "1001")
+    assert latest_companies(conn, eligible_only=False) == [alfa, alfb, bank]
+    assert latest_companies(conn, eligible_only=False, mains_only=True) == [alfa, bank]
