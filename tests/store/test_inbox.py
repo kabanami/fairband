@@ -28,6 +28,7 @@ from fairband.store.inbox import (
 )
 from fairband.store.ledger import OWNER, Writer, record
 from fairband.store.snapshots import insert_snapshot
+from fairband.store.tickers import company_id_of
 from fairband.store.watchlists import add_symbol, create_watchlist
 
 NOW = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
@@ -136,6 +137,34 @@ def test_a_symbol_has_one_open_item(conn: sqlite3.Connection, core: int) -> None
     decline_item(conn, first, "covered last week", NOW)
     second = post_item(conn, "AAPL", "valuation review", "", 1, "agent", AGENT, NOW)
     assert open_item(conn, "AAPL") == work_item(conn, second)
+
+
+def test_a_company_has_one_open_item_across_its_tickers(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.11: an item posted under ALFB is stored under
+    ALFA, its company's main ticker, with its company; a second post under ALFA is refused while
+    it is open, and either ticker reads it. BETA, another company, posts its own."""
+    item_id = post_item(conn, "ALFB", "full report", "", None, "owner", OWNER, NOW)
+    item = work_item(conn, item_id)
+    assert item.symbol == "ALFA"
+    with pytest.raises(ItemOpen, match="^an item for ALFA is open$"):
+        post_item(conn, "ALFA", "valuation review", "", None, "agent", AGENT, NOW)
+    assert open_item(conn, "ALFB") == open_item(conn, "ALFA") == item
+    other = post_item(conn, "BETA", "full report", "", None, "owner", OWNER, NOW)
+    assert open_item(conn, "BETA") == work_item(conn, other)
+    stored = conn.execute("SELECT symbol, company_id FROM work_items ORDER BY id")
+    assert [tuple(r) for r in stored] == [
+        ("ALFA", company_id_of(conn, "ALFB")),
+        ("BETA", company_id_of(conn, "BETA")),
+    ]
+
+
+def test_an_item_for_a_ticker_with_no_row_gives_it_one(conn: sqlite3.Connection) -> None:
+    """Spec 2026-12-02 share classes, 5.1: a post that names a ticker with no row gives it its
+    company, and the item is stored under it, its own main ticker."""
+    item_id = post_item(conn, "NEWT", "full report", "", None, "owner", OWNER, NOW)
+    assert work_item(conn, item_id).symbol == "NEWT" and company_id_of(conn, "NEWT") is not None
 
 
 def test_decline_needs_a_reason(conn: sqlite3.Connection, core: int) -> None:

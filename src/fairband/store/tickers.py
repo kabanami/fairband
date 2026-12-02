@@ -23,9 +23,23 @@ ticker nor linked is hidden: it has no row on the Screen.
 2. a new ticker whose CIK a row holds joins that company, neither main nor linked until a full
    refresh rules so; where two companies hold the CIK, it joins the older, the lower id;
 3. any other new ticker, its CIK one no row holds or none, gets a new company id and is its main
-   ticker.
+   ticker;
+4. a ticker on file with no CIK, the one ticker of its company, that now gets a CIK a row of
+   another company holds, takes the CIK, and its company joins that one (``merge``): the two
+   are one company. Where two companies hold the CIK, it joins the older. A ticker on file with
+   no CIK whose company holds another ticker keeps its company by rule 1.
 
 ``rule_classes`` writes a full refresh's ruling: each company's main ticker and its linked ones.
+
+``merge`` makes two companies one (spec 5.7). The id that stays is the smaller, so the older
+company's; every row of ``tickers`` and of the fifteen tables of research records (``RECORDS``)
+that holds the other id takes it, and ``company_ids`` keeps the other, so it is never given again.
+The main ticker is the main ticker of the company joined; the tickers of the company that joins
+are neither main nor linked until a full refresh rules so. Where a record is one a company: the
+held review made last (``made_at``) stands; the owner's or an agent's moat class written last
+(``at``) stands, a file row of the moat table holding no company; the reports' revisions are
+numbered again from 1 in the order the reports were written (``id``); the open work items stay
+open, and the rule of one holds for the next post.
 
 Each write is one transaction that takes the write lock before it reads, so two connections that
 place two tickers of one CIK at once make one company. It joins the caller's transaction when
@@ -36,7 +50,7 @@ transaction that read first holds no write lock, and its first write is refused 
 in that case. ``fetch._store`` places a ticker after the profile's insert; the record writes
 (``store.ledger``, ``store.overrides``, ``store.research`` and the others of spec 5.7) take the
 company inside a transaction they begin immediate, and the web routes that call them begin
-theirs immediate.
+theirs immediate. ``merge`` begins its own immediate too, and ``place`` merges inside its own.
 """
 
 import sqlite3
@@ -46,6 +60,13 @@ from typing import Literal
 
 from fairband.store._codec import inserted_id
 from fairband.store.db import transaction
+
+# The research records of spec 5.7, each a table with a ``company_id`` column.
+RECORDS = (
+    *("moat_classes", "overrides", "notes", "findings", "kill_criteria", "news_items"),
+    *("guidance", "derivations", "reports", "judgments", "work_items", "ledger"),
+    *("secondary_valuations", "sensitivities", "held_reviews"),
+)
 
 
 @dataclass(frozen=True)
@@ -127,14 +148,23 @@ def same_company(conn: sqlite3.Connection, one: str, other: str) -> bool:
 
 
 def place(conn: sqlite3.Connection, symbol: str, cik: str | None) -> TickerRow:
-    """Put the ticker in its company by the CIK of its stored profile, by rules 1 to 3 of the
+    """Put the ticker in its company by the CIK of its stored profile, by rules 1 to 4 of the
     module's docstring, and return its row. ``cik`` is ``None`` when the profile gives none."""
     with transaction(conn, immediate=True):
-        if ticker_row(conn, symbol) is not None:
+        on_file = ticker_row(conn, symbol)
+        if on_file is not None:
+            # Rule 4: the one ticker of its company, with no CIK on file, that gets a CIK
+            # another company holds; read before the CIK is written, which the ticker's own
+            # company would then hold.
+            joined = None
+            if cik is not None and on_file.cik is None and _alone(conn, on_file.company_id):
+                joined = _company_of_cik(conn, cik)
             # Rule 1: a ticker on file keeps its company and takes the CIK given; with none
             # given, the CIK on file stays.
             if cik is not None:
                 conn.execute("UPDATE tickers SET cik = ? WHERE symbol = ?", (cik, symbol))
+            if joined is not None:
+                merge(conn, on_file.company_id, joined)
         else:
             joined = None if cik is None else _company_of_cik(conn, cik)
             if joined is not None:
@@ -167,6 +197,54 @@ def rule_classes(
             _rule(conn, company_id, main, "main", refresh_id)
             for symbol in linked:
                 _rule(conn, company_id, symbol, "linked", refresh_id)
+
+
+def merge(conn: sqlite3.Connection, joining: int, into: int) -> int:
+    """Make the companies ``joining`` and ``into`` one, by the rules of the module's docstring,
+    and return the id that stays, the smaller. Raises ``ValueError`` for one company named
+    twice."""
+    if joining == into:
+        raise ValueError(f"company {joining} cannot merge with itself")
+    stays, gone = min(joining, into), max(joining, into)
+    pair = (joining, into)
+    with transaction(conn, immediate=True):
+        # Cleared before the move: one main ticker a company is a unique index.
+        conn.execute("UPDATE tickers SET main = 0, linked = 0 WHERE company_id = ?", (joining,))
+        conn.execute("UPDATE tickers SET company_id = ? WHERE company_id = ?", (stays, gone))
+        conn.execute(
+            "DELETE FROM held_reviews WHERE company_id IN (?, ?) AND symbol <> (SELECT symbol"
+            " FROM held_reviews WHERE company_id IN (?, ?)"
+            " ORDER BY made_at DESC, review_id DESC LIMIT 1)",
+            (*pair, *pair),
+        )
+        conn.execute(
+            "DELETE FROM moat_classes WHERE source <> 'file' AND company_id IN (?, ?) AND"
+            " symbol <> (SELECT symbol FROM moat_classes WHERE source <> 'file'"
+            " AND company_id IN (?, ?) ORDER BY at DESC, rowid DESC LIMIT 1)",
+            (*pair, *pair),
+        )
+        # The revisions in two passes, the first to negative numbers: ``reports`` keeps its
+        # UNIQUE (symbol, revision) and (company_id, revision), which one pass could meet.
+        conn.execute(
+            "UPDATE reports SET revision = -numbered.revision, company_id = ? FROM (SELECT id,"
+            " ROW_NUMBER() OVER (ORDER BY id) AS revision FROM reports"
+            " WHERE company_id IN (?, ?)) AS numbered WHERE numbered.id = reports.id",
+            (stays, *pair),
+        )
+        conn.execute(
+            "UPDATE reports SET revision = -revision WHERE company_id = ? AND revision < 0",
+            (stays,),
+        )
+        for table in RECORDS:
+            conn.execute(f"UPDATE {table} SET company_id = ? WHERE company_id = ?", (stays, gone))
+    return stays
+
+
+def _alone(conn: sqlite3.Connection, company_id: int) -> bool:
+    """Whether the company has one ticker."""
+    row = conn.execute("SELECT COUNT(*) FROM tickers WHERE company_id = ?", (company_id,))
+    found: int = row.fetchone()[0]
+    return found == 1
 
 
 def _rule(

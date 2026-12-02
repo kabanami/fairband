@@ -81,7 +81,7 @@ _AGENT_COLUMNS = {
         *("id", "symbol", "mode", "note", "snapshot_id", "origin", "posted_by", "posted_actor"),
         *("posted_client", "posted_at", "state", "claimed_by", "claimed_at", "report_id"),
         *("reason", "finished_at", "expiry_valid_until", "expiry_review_id"),
-        "expiry_secondary_id",
+        *("expiry_secondary_id", "company_id"),
     ],
     "notes": [
         *("id", "symbol", "text", "principal", "actor", "client", "at", "override_id"),
@@ -131,7 +131,7 @@ _AGENT_COLUMNS = {
     "reports": [
         *("id", "symbol", "revision", "mode", "stance", "sections", "reuses_full_report_of"),
         *("snapshot_id", "review_id", "secondary_id", "work_item_id", "principal", "actor"),
-        *("client", "created_at"),
+        *("client", "created_at", "company_id"),
     ],
     "judgments": [
         *("id", "report_id", "symbol", "judgment", "decision", "override_id", "company_id"),
@@ -634,6 +634,7 @@ def test_migration_010_moves_the_applied_moat_overrides(
         ("client", "TEXT", 0, 0),
         ("at", "TEXT", 1, 0),
         ("snapshot_id", "INTEGER", 0, 0),
+        ("company_id", "INTEGER", 0, 0),
     ]
     assert [r["symbol"] for r in conn.execute("select symbol from moat_classes")] == ["TTMI"]
     assert moat_row(conn, "TTMI") == MoatRow(
@@ -780,6 +781,7 @@ def test_migration_011_marks_the_made_reviews_and_seeds_the_held_ones(
         "reading_refusal": None,
         "reading_at": None,
         "early_at": None,
+        "company_id": _tickers(conn)["ACME"]["company_id"],
     }
     assert (held["GAMA"]["review_id"], held["GAMA"]["made_at"]) == (
         lone,
@@ -1325,6 +1327,83 @@ def test_014_gives_each_research_record_its_company(
         assert (column["type"], column["notnull"], column["dflt_value"]) == ("INTEGER", 0, None)
         index = [c["name"] for c in conn.execute(f"pragma index_info({table}_company)")]
         assert index == ["company_id"], table
+
+
+def test_014_keeps_one_of_each_record_a_company(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.13: ALFA and ALFB, one CIK, each hold a held
+    review, a judged moat class, a report and an open work item; BETA holds two reports and a file
+    row of the moat table. After 014 the company holds one review, the newest made (ALFA's), one
+    judged class, the newest written (ALFB's), and the revisions 1 and 2 in the order the reports
+    were written (ALFB's first); both work items stay, and BETA's revisions and file row are as
+    they were. The four tables gain ``company_id``, a file row none, under the indexes of one a
+    company."""
+    _at_013(tmp_path, monkeypatch, conn)
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "1001"}])
+    _response_013(conn, "ALFB", [{"symbol": "ALFB", "cik": "1001"}])
+    _response_013(conn, "BETA", [{"symbol": "BETA", "cik": "2002"}])
+    conn.executemany(
+        "insert into held_reviews (symbol, review_id, made_at) values (?, ?, ?)",
+        [("ALFA", 2, "2026-11-20T09:30:00+00:00"), ("ALFB", 1, "2026-11-02T09:30:00+00:00")],
+    )
+    conn.executemany(
+        "insert into moat_classes (symbol, class, source, judged_on, principal, at)"
+        " values (?, ?, ?, '2026-11-01', ?, ?)",
+        [
+            ("ALFA", "Wide", "agent", "agent", "2026-11-01T09:30:00+00:00"),
+            ("ALFB", "Narrow", "owner", "owner", "2026-11-21T09:30:00+00:00"),
+            ("BETA", "None", "file", "system", "2026-11-01T09:30:00+00:00"),
+        ],
+    )
+    conn.executemany(
+        "insert into reports (symbol, revision, mode, stance, sections, snapshot_id, principal,"
+        " created_at) values (?, ?, 'full report', 'hold', '[]', 1, 'agent', ?)",
+        [(s, r, _STAMP_013) for s, r in (("ALFB", 1), ("BETA", 1), ("ALFA", 1), ("BETA", 2))],
+    )
+    conn.executemany(
+        "insert into work_items (symbol, mode, note, origin, posted_by, posted_at, state)"
+        " values (?, 'full report', '', 'owner', 'owner', ?, 'pending')",
+        [("ALFA", _STAMP_013), ("ALFB", _STAMP_013)],
+    )
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    ids = {symbol: row["company_id"] for symbol, row in _tickers(conn).items()}
+    alfa, beta = ids["ALFA"], ids["BETA"]
+    held = [
+        tuple(r) for r in conn.execute("select symbol, review_id, company_id from held_reviews")
+    ]
+    assert held == [("ALFA", 2, alfa)]
+    moat = [tuple(r) for r in conn.execute("select symbol, class, company_id from moat_classes")]
+    assert sorted(moat) == [("ALFB", "Narrow", alfa), ("BETA", "None", None)]
+    reports = conn.execute("select symbol, revision, company_id from reports order by id")
+    assert [tuple(r) for r in reports] == [
+        ("ALFB", 1, alfa),
+        ("BETA", 1, beta),
+        ("ALFA", 2, alfa),
+        ("BETA", 2, beta),
+    ]
+    items = conn.execute("select symbol, state, company_id from work_items order by id")
+    assert [tuple(r) for r in items] == [("ALFA", "pending", alfa), ("ALFB", "pending", alfa)]
+
+    def indexes(table: str) -> dict[str, tuple[int, int, list[str]]]:
+        """The indexes 014 adds on ``table``: unique or not, partial or not, the columns."""
+        return {
+            r["name"]: (
+                r["unique"],
+                r["partial"],
+                [c["name"] for c in conn.execute(f"pragma index_info({r['name']})")],
+            )
+            for r in conn.execute(f"pragma index_list({table})")
+            if r["origin"] == "c"
+        }
+
+    assert indexes("held_reviews") == {"held_reviews_company": (1, 0, ["company_id"])}
+    assert indexes("moat_classes") == {"moat_classes_judged": (1, 1, ["company_id"])}
+    assert indexes("reports") == {"reports_company_revision": (1, 0, ["company_id", "revision"])}
+    assert indexes("work_items") == {"work_items_company": (0, 0, ["company_id"])}
 
 
 def test_migration_014_adds_the_company_table(conn: sqlite3.Connection) -> None:

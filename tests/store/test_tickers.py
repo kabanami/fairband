@@ -2,18 +2,24 @@
 its linked tickers, placed by the CIK of its profile and ruled by a full refresh."""
 
 import sqlite3
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time
 
 import pytest
 
 from fairband.engine.secondary import Part, secondary_value
 from fairband.engine.sensitivity import SensitivityGrid
-from fairband.policy import load_policy
+from fairband.policy import Moat, load_policy
+from fairband.store.db import transaction
 from fairband.store.guidance import insert_guidance
+from fairband.store.inbox import ItemOpen, post_item, work_items
 from fairband.store.ledger import OWNER, record
+from fairband.store.moat import moat_row, set_moat
 from fairband.store.overrides import insert_override
-from fairband.store.reports import insert_judgments, insert_report
+from fairband.store.reports import insert_judgments, insert_report, reports_for
 from fairband.store.research import add_finding, add_kill_criterion, add_news_item, add_note
+from fairband.store.reviews import held_row, hold_review
 from fairband.store.secondary import insert_derivation, insert_secondary
 from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.tickers import (
@@ -24,6 +30,7 @@ from fairband.store.tickers import (
     hidden_tickers,
     linked_tickers,
     main_ticker,
+    merge,
     place,
     rule_classes,
     same_company,
@@ -281,3 +288,114 @@ def test_every_write_fills_the_company(written: sqlite3.Connection, table: str) 
     ).fetchone()[0]
     assert count == 0
     assert written.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] >= 2, table
+
+
+@dataclass(frozen=True)
+class Written:
+    """What ``records`` wrote under a ticker on a day: the made review the company holds and the
+    judged moat class."""
+
+    review_id: int | None
+    moat: Moat | None
+
+
+@pytest.fixture
+def records(conn: sqlite3.Connection) -> Callable[..., Written]:
+    """``records(symbol, day)`` writes, under the ticker and on the day, by the store's writes: a
+    made review that the company holds, a judged moat class, a report and an open work item; with
+    ``report_alone``, the report alone. A day's review id is its day of the month, and its class
+    Wide on an odd day, else Narrow."""
+
+    def write(symbol: str, day: date, *, report_alone: bool = False) -> Written:
+        at = datetime.combine(day, time(9, 30), UTC)
+        insert_report(conn, symbol, "full report", "hold", [], None, 1, None, None, None, OWNER, at)
+        if report_alone:
+            return Written(None, None)
+        moat: Moat = "Wide" if day.day % 2 else "Narrow"
+        hold_review(conn, symbol, day.day, at)
+        set_moat(conn, symbol, moat, OWNER, None, None, at)
+        post_item(conn, symbol, "full report", "", None, "owner", OWNER, at)
+        return Written(day.day, moat)
+
+    return write
+
+
+def test_two_companies_become_one(
+    conn: sqlite3.Connection, records: Callable[..., Written]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.1 rule 4 and 5.7: GAMA, written to before any profile
+    named it, has no CIK and is the one ticker of its company; its profile then gives ALFA's CIK,
+    and the two companies become one. The smaller id stays, ALFA stays the main ticker and GAMA is
+    hidden. Of the records one a company is allowed, the newest made review is held and the
+    newest class written stands; the reports are numbered again in the order they were written;
+    both open work items stay open, and the rule of one holds for the next post. The id that
+    went is never given again."""
+    gama = ensure_company(conn, "GAMA")  # a write named it before any profile: no CIK
+    records("GAMA", date(2026, 11, 1))
+    records("GAMA", date(2026, 11, 2), report_alone=True)  # GAMA's second report
+    alfa = place(conn, "ALFA", "1001").company_id
+    newest = records("ALFA", date(2026, 11, 20))
+    row = place(conn, "GAMA", "1001")  # rule 4
+    assert row.company_id == min(gama, alfa) == company_id_of(conn, "ALFA")
+    assert row.cik == "1001"
+    assert main_ticker(conn, "GAMA") == "ALFA" and hidden_tickers(conn) == {"GAMA"}
+    held = held_row(conn, "GAMA")
+    assert held is not None and held.review_id == newest.review_id
+    assert conn.execute("SELECT COUNT(*) FROM held_reviews").fetchone()[0] == 1
+    moat = moat_row(conn, "GAMA")
+    assert moat is not None and moat.moat == newest.moat
+    assert [(r.symbol, r.revision) for r in reports_for(conn, "ALFA")] == [
+        ("ALFA", 3),
+        ("GAMA", 2),
+        ("GAMA", 1),
+    ]
+    assert len(work_items(conn, "pending")) == 2
+    with pytest.raises(ItemOpen):
+        post_item(conn, "ALFA", "valuation review", "", None, "owner", OWNER, NOW)
+    assert ensure_company(conn, "NEWX") > max(gama, alfa)  # the id that went is not given again
+    assert not conn.in_transaction
+
+
+def test_a_merge_moves_every_record_to_the_id_that_stays(
+    conn: sqlite3.Connection, written: sqlite3.Connection
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: ``merge`` moves the records of all fifteen tables, the
+    eleven ``written`` holds under NEWT and the four of one a company, to the id that stays, the
+    smaller whichever company joins: here ALFA's company joins NEWT's, whose main ticker stays
+    main. The tickers of the joining company are neither main nor linked; ``company_ids`` keeps
+    both ids."""
+    alfa, newt = company_id_of(conn, "ALFA"), company_id_of(conn, "NEWT")
+    assert alfa is not None and newt is not None and alfa < newt
+    rule_classes(conn, {alfa: ("ALFA", ["ALFB"])}, 3)
+    hold_review(conn, "NEWT", 7, NOW)
+    set_moat(conn, "NEWT", "Wide", OWNER, None, None, NOW)
+    post_item(conn, "NEWT", "full report", "", None, "owner", OWNER, NOW)
+    assert merge(conn, alfa, newt) == alfa
+    assert main_ticker(conn, "ALFA") == "NEWT" and hidden_tickers(conn) == {"ALFA", "ALFB"}
+    assert [(r.symbol, r.revision) for r in reports_for(conn, "ALFA")] == [
+        ("NEWT", 2),
+        ("ALFB", 1),
+    ]
+    for table in (*ELEVEN, "moat_classes", "reports", "work_items", "held_reviews"):
+        found = conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE company_id = ?", (newt,)
+        ).fetchone()[0]
+        assert found == 0, table
+    ids = [r[0] for r in conn.execute("SELECT id FROM company_ids ORDER BY id")]
+    assert alfa in ids and newt in ids
+    assert not conn.in_transaction
+
+
+def test_a_ticker_with_no_cik_and_another_ticker_keeps_its_company(
+    conn: sqlite3.Connection,
+) -> None:
+    """Spec 2026-12-02 share classes, 5.1: rule 4 holds for the one ticker of its company alone.
+    GAMA has no CIK and its company holds GAMB too, so when its profile gives ALFA's CIK it keeps
+    its company by rule 1 and takes the CIK."""
+    gama = ensure_company(conn, "GAMA")
+    with transaction(conn, immediate=True):
+        conn.execute("INSERT INTO tickers (symbol, company_id) VALUES ('GAMB', ?)", (gama,))
+    alfa = place(conn, "ALFA", "1001").company_id
+    row = place(conn, "GAMA", "1001")
+    assert (row.company_id, row.cik, row.main) == (gama, "1001", True)
+    assert company_id_of(conn, "ALFA") == alfa != gama

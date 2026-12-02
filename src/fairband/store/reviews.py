@@ -24,18 +24,27 @@ day a refresh first found a reason. ``insert_review`` names a made review as the
 same transaction (``hold_review``), its state empty; ``clear_held`` removes the row, and
 ``set_held_state`` writes the facts.
 
-The company's current review (``latest_review``, ``latest_reviews``) is the review it holds, on
-the newest snapshot it stands on: the made review itself, or the newest held copy of it. A
-reading is never the current review, nor is a copy of a review the company held before. A
-company that holds none has none: ``clear_held`` ends it, and the applied overrides do not decide
-it. ``latest_review_on`` gives the newest made or held review on one snapshot.
+The held review is the company's (spec 2026-12-02 share classes, 5.7): its row stores the company
+of the ticker it was held under, which ``store.tickers.ensure_company`` gives a ticker with no
+row, and keeps the ticker in ``symbol``. ``hold_review`` writes the company's one row in place of
+its row under any of its tickers; ``clear_held``, ``held_row`` and ``set_held_state`` act on the
+company's row under any of its tickers, and a ticker with no row holds none; ``held_rows`` gives
+it under each of the company's tickers in ``tickers``. ``hold_review`` begins its transaction
+immediate, so the write lock is held before the ticker is read (``store.tickers``).
+
+A ticker's current review (``latest_review``, ``latest_reviews``) is its own review that stands
+for the review its company holds, on the newest snapshot it stands on: the made review itself, or
+the newest held copy of it. A reading is never the current review, nor is a copy of a review the
+company held before. A company that holds none has none: ``clear_held`` ends it, and the applied
+overrides do not decide it. ``latest_review_on`` gives the newest made or held review on one
+snapshot.
 
 The log keeps one row for each review written (10.6): the time, the company, the refresh, the
 snapshot and the review; the mechanical phase and value; the reviewed phase and value (no value on
 a refusal); the latest secondary value; the price; the mechanical designation; and the latest
 report's stance. ``latest_secondary_value`` and ``latest_stance`` read the two figures from the
-``secondary_valuations`` and ``reports`` tables, ``None`` while a company has none; the secondary
-valuation is the company's newest under any of its tickers (spec 2026-12-02 share classes, 5.7).
+``secondary_valuations`` and ``reports`` tables, ``None`` while a company has none; each is the
+company's newest under any of its tickers (spec 2026-12-02 share classes, 5.7).
 """
 
 import json
@@ -58,7 +67,7 @@ from fairband.store._codec import (
     load_stamp,
 )
 from fairband.store.db import transaction
-from fairband.store.tickers import company_id_of
+from fairband.store.tickers import company_id_of, ensure_company
 
 # A made review or a held copy of one, not a reading.
 _STANDS = "kind IN ('made', 'held')"
@@ -193,46 +202,58 @@ def insert_review(
 
 
 def hold_review(conn: sqlite3.Connection, symbol: str, review_id: int, at: datetime) -> None:
-    """Name the made review ``review_id`` as the one ``symbol`` holds, made ``at``, with an empty
-    state: the facts stored for the review it held before are gone with it."""
-    with transaction(conn):
+    """Name the made review ``review_id`` as the one the ticker's company holds, made ``at``, held
+    under ``symbol`` in place of its row under any of its tickers, with an empty state: the facts
+    stored for the review it held before are gone with it."""
+    with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
+        conn.execute("DELETE FROM held_reviews WHERE company_id = ?", (company_id,))
         conn.execute(
-            "INSERT INTO held_reviews (symbol, review_id, made_at) VALUES (?, ?, ?)"
-            " ON CONFLICT (symbol) DO UPDATE SET review_id = excluded.review_id,"
-            " made_at = excluded.made_at, read_again_at = NULL, newer_period = NULL,"
-            " dropped = '[]', reading_value = NULL, reading_refusal = NULL, reading_at = NULL,"
-            " early_at = NULL",
-            (symbol, review_id, dump_stamp(at)),
+            "INSERT INTO held_reviews (symbol, review_id, made_at, company_id) VALUES (?, ?, ?, ?)",
+            (symbol, review_id, dump_stamp(at), company_id),
         )
 
 
 def clear_held(conn: sqlite3.Connection, symbol: str) -> None:
-    """The company holds no review from here on; one that holds none stays so. Its reviews stay
-    on file."""
-    with transaction(conn):
-        conn.execute("DELETE FROM held_reviews WHERE symbol = ?", (symbol,))
+    """The ticker's company holds no review from here on; one that holds none stays so. Its
+    reviews stay on file."""
+    with transaction(conn, immediate=True):
+        company_id = company_id_of(conn, symbol)
+        if company_id is not None:
+            conn.execute("DELETE FROM held_reviews WHERE company_id = ?", (company_id,))
 
 
 def held_row(conn: sqlite3.Connection, symbol: str) -> HeldRow | None:
-    """The review the company holds with the facts of its state, if it holds one."""
-    row = conn.execute("SELECT * FROM held_reviews WHERE symbol = ?", (symbol,)).fetchone()
+    """The review the ticker's company holds with the facts of its state, if it holds one."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return None
+    row = conn.execute("SELECT * FROM held_reviews WHERE company_id = ?", (company_id,)).fetchone()
     return None if row is None else _held(row)
 
 
 def held_rows(conn: sqlite3.Connection) -> dict[str, HeldRow]:
-    """The held review of every company that holds one, by symbol."""
-    rows = conn.execute("SELECT * FROM held_reviews ORDER BY symbol")
-    return {r["symbol"]: _held(r) for r in rows}
+    """The held review of every company that holds one, under each of the company's tickers in
+    ``tickers``, by ticker."""
+    rows = conn.execute(
+        "SELECT t.symbol AS ticker, h.* FROM held_reviews h"
+        " JOIN tickers t ON t.company_id = h.company_id ORDER BY t.symbol"
+    )
+    return {r["ticker"]: _held(r) for r in rows}
 
 
 def set_held_state(conn: sqlite3.Connection, state: HeldRow) -> None:
-    """Write the facts of ``state`` on its company's row, when the company still holds the review
-    ``state`` names: a review made since keeps its own, empty state."""
-    with transaction(conn):
+    """Write the facts of ``state`` on the row of the company of ``state``'s ticker, when the
+    company still holds the review ``state`` names: a review made since keeps its own, empty
+    state."""
+    with transaction(conn, immediate=True):
+        company_id = company_id_of(conn, state.symbol)
+        if company_id is None:
+            return
         conn.execute(
             "UPDATE held_reviews SET read_again_at = ?, newer_period = ?, dropped = ?,"
             " reading_value = ?, reading_refusal = ?, reading_at = ?, early_at = ?"
-            " WHERE symbol = ? AND review_id = ?",
+            " WHERE company_id = ? AND review_id = ?",
             (
                 dump_stamp(state.read_again_at),
                 dump_date(state.newer_period),
@@ -241,17 +262,18 @@ def set_held_state(conn: sqlite3.Connection, state: HeldRow) -> None:
                 state.reading_refusal,
                 dump_stamp(state.reading_at),
                 dump_date(state.early_at),
-                state.symbol,
+                company_id,
                 state.review_id,
             ),
         )
 
 
 def latest_review(conn: sqlite3.Connection, symbol: str) -> ReviewRow | None:
-    """The company's current review (module docstring), if it has one."""
+    """The ticker's current review (module docstring), if it has one."""
     row = conn.execute(
         f"SELECT * FROM reviews WHERE symbol = ? AND {_STANDS} AND COALESCE(made_id, id) ="
-        " (SELECT review_id FROM held_reviews WHERE symbol = ?) ORDER BY id DESC LIMIT 1",
+        " (SELECT h.review_id FROM held_reviews h JOIN tickers t ON t.company_id = h.company_id"
+        " WHERE t.symbol = ?) ORDER BY id DESC LIMIT 1",
         (symbol, symbol),
     ).fetchone()
     return None if row is None else _review(row)
@@ -280,11 +302,12 @@ def reviews_for(conn: sqlite3.Connection, symbol: str) -> list[ReviewRow]:
 
 
 def latest_reviews(conn: sqlite3.Connection) -> dict[str, ReviewRow]:
-    """The current review of every company that has one, by symbol."""
+    """The current review of every ticker that has one, by ticker."""
     rows = conn.execute(
         "SELECT * FROM reviews WHERE id IN (SELECT MAX(r.id) FROM reviews r"
-        " JOIN held_reviews h ON h.symbol = r.symbol AND h.review_id = COALESCE(r.made_id, r.id)"
-        f" WHERE r.{_STANDS} GROUP BY r.symbol) ORDER BY symbol"
+        " JOIN tickers t ON t.symbol = r.symbol JOIN held_reviews h ON h.company_id ="
+        f" t.company_id AND h.review_id = COALESCE(r.made_id, r.id) WHERE r.{_STANDS}"
+        " GROUP BY r.symbol) ORDER BY symbol"
     )
     return {r["symbol"]: _review(r) for r in rows}
 
@@ -358,9 +381,12 @@ def latest_secondary_value(conn: sqlite3.Connection, symbol: str) -> float | Non
 
 
 def latest_stance(conn: sqlite3.Connection, symbol: str) -> str | None:
-    """The stance of the company's newest report; ``None`` without one."""
+    """The stance of the newest report of the ticker's company; ``None`` without one."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return None
     row = conn.execute(
-        "SELECT stance FROM reports WHERE symbol = ? ORDER BY id DESC LIMIT 1", (symbol,)
+        "SELECT stance FROM reports WHERE company_id = ? ORDER BY id DESC LIMIT 1", (company_id,)
     ).fetchone()
     return None if row is None else str(row["stance"])
 

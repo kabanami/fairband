@@ -22,6 +22,7 @@ from fairband.store.moat import (
     set_moat,
     set_snapshot,
 )
+from fairband.store.tickers import company_id_of
 
 AT = datetime(2026, 11, 21, 9, 30, tzinfo=UTC)
 LATER = AT + timedelta(hours=1)
@@ -202,6 +203,71 @@ def test_set_moat_and_file_moat(conn: sqlite3.Connection) -> None:
     assert moat_row(conn, "ZZZ") is None
 
 
+def test_a_judged_class_reads_under_every_ticker(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a company has one judged row, the owner's or an
+    agent's, read under each of its tickers. A class written under ALFA replaces the one written
+    under ALFB, which is removed, and keeps it as the class before it."""
+    set_moat(conn, "ALFB", "Narrow", OWNER, None, None, AT)
+    row = moat_row(conn, "ALFA")
+    assert row is not None and row.moat == "Narrow"
+    assert moat_classes(conn)["ALFA"] == moat_classes(conn)["ALFB"] == "Narrow"
+    set_moat(conn, "ALFA", "Wide", OWNER, None, None, AT)
+    judged = conn.execute("SELECT symbol, class FROM moat_classes WHERE source <> 'file'")
+    assert [tuple(r) for r in judged] == [("ALFA", "Wide")]
+    row = moat_row(conn, "ALFB")
+    assert row is not None and row.previous == "Narrow"
+    assert moat_row(conn, "BETA") is None and "BETA" not in moat_classes(conn)
+
+
+def test_the_files_row_of_the_main_ticker_comes_before_another_tickers(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: with no judged row, a company's class is the file's
+    row of its main ticker, else the file's row of another of its tickers. A symbol of the table
+    with no row in ``tickers`` reads its own row."""
+    load_moat_file(conn, _table({"ALFB": "Wide", "ZZZ": "None"}), AT)
+    row = moat_row(conn, "ALFA")
+    assert row is not None and row.moat == "Wide"  # the file names the other ticker alone
+    load_moat_file(conn, _table({"ALFA": "Narrow", "ALFB": "Wide", "ZZZ": "None"}), AT)
+    row = moat_row(conn, "ALFB")
+    assert row is not None and (row.symbol, row.moat) == ("ALFA", "Narrow")  # the main ticker
+    assert moat_classes(conn) == {"ALFA": "Narrow", "ALFB": "Narrow", "ZZZ": "None"}
+
+
+def test_back_to_the_file_gives_the_companys_file_class(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: the file's class written back removes the company's
+    judged row and gives the class then in force, the file's row of another of its tickers here;
+    a company none of whose tickers the file names has none, and nothing is written."""
+    files = _table({"ALFB": "Wide"})
+    load_moat_file(conn, files, AT)
+    set_moat(conn, "ALFA", "None", OWNER, None, None, AT)
+    returned = file_moat(conn, "ALFA", files, LATER)
+    assert returned == _file_row("ALFB", "Wide", LATER)
+    assert (
+        conn.execute("SELECT COUNT(*) FROM moat_classes WHERE source <> 'file'").fetchone()[0] == 0
+    )
+    before = _rows(conn)
+    with pytest.raises(KeyError):
+        file_moat(conn, "BETA", files, AT)
+    assert _rows(conn) == before
+
+
+def test_the_snapshot_is_cited_on_the_row_in_force(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: under any of the company's tickers, the snapshot is
+    cited on the row in force, the file's row of another ticker where it is that."""
+    load_moat_file(conn, _table({"ALFB": "Wide"}), AT)
+    set_snapshot(conn, "ALFA", 42)
+    assert moat_row(conn, "ALFB") == replace(_file_row("ALFB", "Wide", AT), snapshot_id=42)
+    with pytest.raises(KeyError):
+        set_snapshot(conn, "BETA", 42)
+
+
 def test_the_writes_join_the_callers_transaction(conn: sqlite3.Connection) -> None:
     """Inside the caller's transaction each write leaves the commit to it: a revalue that fails
     after the write takes the row back with it."""
@@ -214,3 +280,13 @@ def test_the_writes_join_the_callers_transaction(conn: sqlite3.Connection) -> No
         assert conn.in_transaction
         raise RuntimeError("the revalue failed")
     assert _rows(conn) == {"AAA": _file_row("AAA", "Wide", AT)}
+
+
+def test_a_judged_class_takes_its_company(conn: sqlite3.Connection) -> None:
+    """Spec 2026-12-02 share classes, 5.7: an owner's or an agent's row stores the company of its
+    ticker, which a ticker with no row gets at the write; a file row holds none."""
+    load_moat_file(conn, _table({"AAA": "Wide"}), AT)
+    set_moat(conn, "ZZZ", "Narrow", AGENT, "pricing power", [FILING], AT)
+    rows = {r["symbol"]: r["company_id"] for r in conn.execute("SELECT * FROM moat_classes")}
+    assert rows == {"AAA": None, "ZZZ": company_id_of(conn, "ZZZ")}
+    assert rows["ZZZ"] is not None

@@ -13,6 +13,13 @@ transaction; it joins the caller's when there is one, so the caller's ledger row
 it. Who declined an item is the ledger's (``decliners``; spec 2026-11-25 owner's inbox, 7.1): the
 writer of the newest row of kind ``decline`` that names it.
 
+A work item is its company's (spec 2026-12-02 share classes, 5.7 and 5.11): ``post_item`` stores
+the company of the ticker named, which ``store.tickers.ensure_company`` gives a ticker with no row,
+and stores as the item's symbol the company's main ticker at posting. The rule of one open item
+is the company's: ``post_item`` raises ``ItemOpen`` where the company has an open item under any of
+its tickers, and ``open_item`` reads the company's under any of them. ``post_item`` begins its
+transaction immediate, so the write lock is held before the ticker is read (``store.tickers``).
+
 Fairband posts no item by itself and drops none (spec 2026-11-25 owner's inbox, 8), so a read of
 the inbox writes nothing. A row the expiry rule wrote before it left still reads as stored: its
 origin ``expiry``, the system as its poster, the record it stood for in ``expiry_valid_until``,
@@ -29,6 +36,7 @@ from fairband.policy.settings import exchange_symbol
 from fairband.store._codec import dump_stamp, inserted_id, load_date, load_stamp
 from fairband.store.db import transaction
 from fairband.store.ledger import Principal, Writer
+from fairband.store.tickers import company_id_of, ensure_company, main_ticker
 
 Mode = Literal["valuation review", "full report"]
 State = Literal["pending", "claimed", "done", "declined", "dropped"]
@@ -80,19 +88,21 @@ def post_item(
     writer: Writer,
     at: datetime,
 ) -> int:
-    """Post a pending item for the company, by ``writer``; return its id."""
+    """Post a pending item for the ticker's company, under its main ticker, by ``writer``; return
+    its id."""
     symbol = exchange_symbol(symbol)
     if mode not in MODES:
         raise ValueError("a mode is valuation review or full report")
     with transaction(conn, immediate=True):
+        company_id = ensure_company(conn, symbol)
         if open_item(conn, symbol) is not None:
             raise ItemOpen(f"an item for {symbol} is open")
         cursor = conn.execute(
             "INSERT INTO work_items (symbol, mode, note, snapshot_id, origin, posted_by,"
-            " posted_actor, posted_client, posted_at, state)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+            " posted_actor, posted_client, posted_at, state, company_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
             (
-                symbol,
+                main_ticker(conn, symbol),
                 mode,
                 note,
                 snapshot_id,
@@ -101,6 +111,7 @@ def post_item(
                 writer.actor,
                 writer.client,
                 dump_stamp(at),
+                company_id,
             ),
         )
     return inserted_id(cursor)
@@ -144,10 +155,14 @@ def work_item(conn: sqlite3.Connection, item_id: int) -> WorkItem:
 
 
 def open_item(conn: sqlite3.Connection, symbol: str) -> WorkItem | None:
-    """The company's pending or claimed item, if it has one."""
+    """The newest pending or claimed item of the ticker's company, if it has one."""
+    company_id = company_id_of(conn, exchange_symbol(symbol))
+    if company_id is None:
+        return None
     row = conn.execute(
-        "SELECT * FROM work_items WHERE symbol = ? AND state IN (?, ?) ORDER BY id DESC LIMIT 1",
-        (exchange_symbol(symbol), *OPEN_STATES),
+        "SELECT * FROM work_items WHERE company_id = ? AND state IN (?, ?)"
+        " ORDER BY id DESC LIMIT 1",
+        (company_id, *OPEN_STATES),
     ).fetchone()
     return None if row is None else _item(row)
 

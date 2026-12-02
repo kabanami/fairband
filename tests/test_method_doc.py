@@ -2494,6 +2494,115 @@ def test_method_1_11_reads_a_company_s_records_under_each_of_its_tickers() -> No
     ) in agents
 
 
+def test_method_1_11_keeps_one_of_each_record_a_company() -> None:
+    """Spec 2026-12-02 share classes, 5.7, method 1.11: 4.9 says a company has one moat class,
+    the order in which its rows stand, and what a write under another ticker and the file's read
+    do; 14.6 says the held review is the company's; 16.1 says the revisions and the open work item
+    are; the 1.11 row says the same with the merge of two companies; and the Methodology page
+    says each where it speaks of the class, the reviewed value, the reports and the requests."""
+    four = _section(4)
+    nine = four[four.index("### 4.9 ") : four.index("### 4.9a")]
+    for words in (
+        (
+            "A company has one class, read under each of its tickers (spec 2026-12-02 share"
+            " classes, 5.7). The file and its rows in the table stay a row a ticker; the owner's"
+            " or an agent's class is one row of the company, stored under the ticker it was"
+            " written under."
+        ),
+        (
+            "The class in force is, in this order: the company's own row, the owner's or an"
+            " agent's; else the file's row of its main ticker; else the file's row of another of"
+            " its tickers, the first in symbol order. A ticker the store has never named reads its"
+            " own row."
+        ),
+        (
+            "A class written under one ticker removes the company's class written under another,"
+            " and that ticker has no row until the next read of the file writes its file's row"
+            " again. The read of the file never touches the company's own row, under whichever"
+            " ticker it stands, so the file's rows of its other tickers stand behind it."
+        ),
+        (
+            "The owner's return to the file's class removes the company's own row and writes the"
+            " file's row of each of its tickers the file holds."
+        ),
+    ):
+        assert words in nine, words
+    fourteen = _section(14)
+    held = fourteen[fourteen.index("### 14.6") : fourteen.index("### 14.7")]
+    assert (
+        "The held review is the company's (spec 2026-12-02 share classes, 5.7): a company holds"
+        " one review whichever of its tickers it was made under, a review made under one ticker"
+        " takes the place of the one held under another, and the held review and the facts of its"
+        " state are read under each of its tickers."
+    ) in held
+    sixteen = _section(16)
+    report = sixteen[sixteen.index("### 16.1") : sixteen.index("### 16.2")]
+    for words in (
+        (
+            "The revisions are the company's (spec 2026-12-02 share classes, 5.7): a report"
+            " written under any of its tickers is the company's next revision, and its reports are"
+            " read under each of its tickers, each keeping the ticker it was written under."
+        ),
+        (
+            "A company has one open work item at most, pending or claimed, whichever of its"
+            " tickers posts it, and the item is stored under the company's main ticker at posting."
+        ),
+    ):
+        assert words in report, words
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    for words in (
+        (
+            "The records of one a company are the company's (spec 2026-12-02 share classes 5.7;"
+            " 4.9, 14.6, 16.1): a company has one moat class, its own row, the owner's or an"
+            " agent's, else the file's row of its main ticker, else the file's row of another of"
+            " its tickers in symbol order, and a class written under one ticker removes the"
+            " company's class written under another; it holds one review; its reports are one"
+            " series of revisions; and it has one open work item at most, stored under its main"
+            " ticker."
+        ),
+        (
+            "Two companies become one where a ticker with no CIK on file, the one ticker of its"
+            " company, gets from its profile a CIK another company holds: the smaller id stays,"
+            " the held review made last and the class written last stand, the revisions are"
+            " numbered again from 1 in the order the reports were written, and open work items"
+            " stay open."
+        ),
+        (
+            "The engine reads the company's moat class through any of its tickers, so a main"
+            " ticker the file does not name, where it names another of the company's tickers, is"
+            ' valued on that ticker\'s class in place of the refusal "no moat class".'
+        ),
+        "Migration 014 keeps one of each where two tickers of one company each hold one",
+    ):
+        assert words in row, words
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    value = page[page.index('<section id="value">') :]
+    value = value[: value.index("</section>")]
+    assert (
+        "The newest class is in force, and the company is valued again at once. A company with"
+        " two listed share classes has one class, read under either ticker."
+    ) in value
+    agents = page[page.index('<section id="agents">') :]
+    agents = agents[: agents.index("</section>")]
+    for words in (
+        (
+            "A company with two listed share classes holds one reviewed value, whichever ticker it"
+            " was made under."
+        ),
+        (
+            "A company's reports are one series of revisions, whichever ticker each was written"
+            " under."
+        ),
+        (
+            "Request research in the drawer posts one. A company has one open request at a time,"
+            " whichever of its tickers posts it."
+        ),
+    ):
+        assert words in agents, words
+
+
 def _section_5a() -> str:
     """The text under the heading ``## 5a.``, to the next top-level heading."""
     text = METHOD.read_text(encoding="utf-8")

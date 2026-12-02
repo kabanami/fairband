@@ -234,3 +234,61 @@ ALTER TABLE sensitivities ADD COLUMN company_id INTEGER;
 UPDATE sensitivities
 SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = sensitivities.symbol);
 CREATE INDEX sensitivities_company ON sensitivities (company_id);
+
+-- The four tables that hold one record a company (spec 5.7): the held review, the owner's or an
+-- agent's moat class, the reports' revisions and the open work item. Each gains the company of its
+-- row's ticker, as the eleven above; a file row of the moat table is a row of the file's ticker and
+-- holds none. Where two tickers of one company each hold a record, the rules of one a company are
+-- the merge's (`store.tickers.merge`): the held review made last stands, the class written last
+-- stands, the revisions are numbered again from 1 in the order the reports were written, and every
+-- work item stays as it is.
+ALTER TABLE held_reviews ADD COLUMN company_id INTEGER;
+UPDATE held_reviews
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = held_reviews.symbol);
+DELETE FROM held_reviews
+WHERE symbol IN (
+    SELECT symbol
+    FROM (SELECT symbol,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY company_id ORDER BY made_at DESC, review_id DESC
+                 ) AS place
+          FROM held_reviews)
+    WHERE place > 1);
+CREATE UNIQUE INDEX held_reviews_company ON held_reviews (company_id);
+
+ALTER TABLE moat_classes ADD COLUMN company_id INTEGER;
+UPDATE moat_classes
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = moat_classes.symbol)
+WHERE source <> 'file';
+DELETE FROM moat_classes
+WHERE symbol IN (
+    SELECT symbol
+    FROM (SELECT symbol,
+                 ROW_NUMBER() OVER (PARTITION BY company_id ORDER BY at DESC, rowid DESC) AS place
+          FROM moat_classes
+          WHERE source <> 'file')
+    WHERE place > 1);
+CREATE UNIQUE INDEX moat_classes_judged ON moat_classes (company_id) WHERE source <> 'file';
+
+-- The revisions are numbered in two passes, the first to negative numbers: the table keeps its
+-- UNIQUE (symbol, revision), which one pass could meet among its own rows. A company whose reports
+-- name one ticker keeps its numbers.
+ALTER TABLE reports ADD COLUMN company_id INTEGER;
+UPDATE reports
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = reports.symbol);
+UPDATE reports
+SET revision = -numbered.revision
+FROM (
+    SELECT id, ROW_NUMBER() OVER (PARTITION BY company_id ORDER BY id) AS revision
+    FROM reports
+    WHERE company_id IN (
+        SELECT company_id FROM reports GROUP BY company_id HAVING COUNT(DISTINCT symbol) > 1)
+) AS numbered
+WHERE numbered.id = reports.id;
+UPDATE reports SET revision = -revision WHERE revision < 0;
+CREATE UNIQUE INDEX reports_company_revision ON reports (company_id, revision);
+
+ALTER TABLE work_items ADD COLUMN company_id INTEGER;
+UPDATE work_items
+SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = work_items.symbol);
+CREATE INDEX work_items_company ON work_items (company_id);

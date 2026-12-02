@@ -24,6 +24,7 @@ from fairband.store.reports import (
     reports_for,
     revisions_by_id,
 )
+from fairband.store.tickers import company_id_of
 
 NOW = datetime(2026, 11, 6, 9, 30, tzinfo=UTC)
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
@@ -184,6 +185,34 @@ def test_a_judgment_written_under_one_ticker_reads_under_the_other(
     with pytest.raises(KeyError):
         insert_judgments(conn, report_id, "ALFB", [JUDGMENT | {"override_id": theirs}])
     assert judgments_for(conn, report_id) == found
+
+
+def test_a_company_s_revisions_count_up_across_its_tickers(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a report under ALFA, then one under ALFB, hold the
+    company's revisions 1 and 2. Its report, its revisions and its newest under each of its
+    tickers are the company's, each keeping the ticker it was written under; BETA's revisions
+    count from 1 apart."""
+    first = _report(conn, "ALFA")
+    second = _report(conn, "ALFB")
+    other = _report(conn, "BETA")
+    assert [(r.id, r.symbol, r.revision) for r in reports_for(conn, "ALFA")] == [
+        (second, "ALFB", 2),
+        (first, "ALFA", 1),
+    ]
+    assert reports_for(conn, "ALFB") == reports_for(conn, "ALFA")
+    latest = latest_report(conn, "ALFA")
+    assert latest is not None and (latest.id, latest.revision) == (second, 2)
+    assert {s: r.id for s, r in latest_reports(conn).items()} == {
+        "ALFA": second,
+        "ALFB": second,
+        "BETA": other,
+    }
+    found = report_row(conn, other)
+    assert found is not None and found.revision == 1
+    stored = conn.execute("SELECT DISTINCT company_id FROM reports WHERE symbol LIKE 'ALF_'")
+    assert [r[0] for r in stored] == [company_id_of(conn, "ALFA")]
 
 
 def test_judgments_round_trip(conn: sqlite3.Connection) -> None:

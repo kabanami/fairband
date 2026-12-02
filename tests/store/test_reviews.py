@@ -15,6 +15,7 @@ from fairband.policy import load_policy
 from fairband.store.db import transaction
 from fairband.store.ledger import Writer
 from fairband.store.overrides import drop_override, insert_override
+from fairband.store.reports import insert_report
 from fairband.store.reviews import (
     HeldRow,
     LogRow,
@@ -206,6 +207,43 @@ def test_clearing_the_held_review_leaves_no_row(conn: sqlite3.Connection) -> Non
     assert found is not None and (found.review_id, found.made_at) == (1, LATER)
 
 
+def test_a_company_holds_one_review_under_every_ticker(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a company holds one review. A review held under ALFA
+    takes the place of the one held under ALFB, and the one row reads under each of the company's
+    tickers, keeping the ticker it was held under; its state is written and cleared under any of
+    them. BETA, another company, holds its own."""
+    hold_review(conn, "ALFB", 1, NOW)
+    hold_review(conn, "BETA", 3, NOW)
+    hold_review(conn, "ALFA", 2, LATER)
+    assert conn.execute("SELECT COUNT(*) FROM held_reviews").fetchone()[0] == 2
+    held = held_row(conn, "ALFB")
+    assert held == HeldRow("ALFA", 2, LATER, None, None, (), None, None, None, None)
+    assert held_rows(conn) == {"ALFA": held, "ALFB": held, "BETA": held_row(conn, "BETA")}
+    set_held_state(conn, replace(held, symbol="ALFB", early_at=date(2026, 11, 14)))
+    found = held_row(conn, "ALFA")
+    assert found is not None and found.early_at == date(2026, 11, 14)
+    clear_held(conn, "ALFB")
+    assert held_row(conn, "ALFA") is None and held_row(conn, "ALFB") is None
+    assert list(held_rows(conn)) == ["BETA"]
+
+
+def test_the_current_review_is_the_one_its_company_holds(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: a ticker's current review is its own review that
+    stands for the review its company holds, whichever ticker it was held under: a copy of the
+    review held under ALFA, written on ALFB's snapshot, is ALFB's."""
+    override_id = _applied(conn, "ALFA")
+    review = _review("ALFA", override_id)
+    made = insert_review(conn, review, "ALFA", 4, None, clock=lambda: NOW)
+    copy = insert_review(conn, review, "ALFB", 5, 3, kind="held", made_id=made, clock=lambda: NOW)
+    found = latest_review(conn, "ALFB")
+    assert found is not None and found.id == copy
+    assert {s: r.id for s, r in latest_reviews(conn).items()} == {"ALFA": made, "ALFB": copy}
+
+
 def test_the_state_reads_back_exactly(conn: sqlite3.Connection) -> None:
     """The facts a refresh stores for a held review (spec 5.3): the day a refresh first read it
     again, the newer period's end, the overrides the system dropped, the newest good reading or
@@ -262,8 +300,8 @@ def test_review_log_by_symbol(conn: sqlite3.Connection) -> None:
 
 
 def test_the_latest_secondary_value_and_stance(conn: sqlite3.Connection) -> None:
-    """Read from rows written straight to the two tables, a secondary valuation's with the
-    company of its ticker (spec 2026-12-02 share classes, 5.7), as its write stores it."""
+    """Read from rows written straight to the two tables, each with the company of its ticker
+    (spec 2026-12-02 share classes, 5.7), as its write stores it."""
     assert (latest_secondary_value(conn, "AAPL"), latest_stance(conn, "AAPL")) == (None, None)
     with transaction(conn, immediate=True):
         company_id = ensure_company(conn, "AAPL")
@@ -278,11 +316,25 @@ def test_the_latest_secondary_value_and_stance(conn: sqlite3.Connection) -> None
             )
             conn.execute(
                 "INSERT INTO reports (symbol, revision, mode, stance, sections, snapshot_id,"
-                " principal, created_at) VALUES ('AAPL', ?, 'full report', ?, '[]', 1, 'agent', ?)",
-                (revision, stance, NOW.isoformat()),
+                " principal, created_at, company_id)"
+                " VALUES ('AAPL', ?, 'full report', ?, '[]', 1, 'agent', ?, ?)",
+                (revision, stance, NOW.isoformat(), company_id),
             )
     assert (latest_secondary_value(conn, "AAPL"), latest_stance(conn, "AAPL")) == (
         42.25,
         "bullish",
     )
     assert (latest_secondary_value(conn, "MSFT"), latest_stance(conn, "MSFT")) == (None, None)
+
+
+def test_the_stance_is_the_company_s_newest_report_s(
+    conn: sqlite3.Connection, pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7: the stance the log reads is that of the company's
+    newest report, under whichever of its tickers it was written."""
+    for symbol, stance in (("ALFA", "hold"), ("ALFB", "buy")):
+        insert_report(
+            conn, symbol, "full report", stance, [], None, 1, None, None, None, AGENT, NOW
+        )
+    assert latest_stance(conn, "ALFA") == latest_stance(conn, "ALFB") == "buy"
+    assert latest_stance(conn, "BETA") is None
