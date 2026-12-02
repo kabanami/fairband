@@ -48,6 +48,11 @@ valuations, and where the price sits relative to value.
 
 ![Screener table with one row per company](docs/images/screen.png)
 
+### Live prices
+Live prices during US market hours.
+
+![Screener with live prices during US market hours](docs/images/live-prices.png)
+
 ### Company overview
 Company profile, mechanical and reviewed valuations (buy, fair, and trim levels), your agent's
 stance, price and volume chart, and key statistics.
