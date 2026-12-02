@@ -79,11 +79,13 @@ LOGIN_QUESTION = {
 }
 HERE = "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband."
 # What the progress says while no full run was seen, at the first one seen, and at the ends.
-CHECKING = "Checking whether a download is due. This takes about a minute."
+CHECKING = "Checking whether a download is due. This takes up to 90 seconds."
 FETCHING = "Fairband is fetching company data now. The page opens when the download ends."
 HOW_LONG = (
     "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
 )
+# Where the server runs apart, after the platform's sentence: the terminal may be closed.
+IF_CLOSED = f"If you close this terminal, open {ADDRESS} in your browser once the download ends."
 COMPLETE = "download complete  [####################] 100%"
 NO_DOWNLOAD = "No download started, so the data in the store is as it was."
 OPEN = f"Open {ADDRESS} in your browser."
@@ -416,6 +418,7 @@ def test_a_whole_setup_says_its_sentences_in_order(parts: Setup, machine: Machin
         FETCHING,
         HOW_LONG,
         DOWNLOAD["linux"],
+        IF_CLOSED,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -437,7 +440,7 @@ def test_what_becomes_of_the_download_follows_the_platform(
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    assert after(parts, DOWNLOAD[platform], 3) == [FETCHING_0_OF_10, COMPLETE, READY]
+    assert after(parts, DOWNLOAD[platform], 4) == [IF_CLOSED, FETCHING_0_OF_10, COMPLETE, READY]
     assert [line for line in parts.printed if "download goes on" in line or "Keep one" in line] == [
         DOWNLOAD[platform]
     ]
@@ -468,6 +471,8 @@ def test_a_setup_with_the_server_here_says_its_sentences_in_order(
         "Fairband stopped.",
         AGAIN,
     ]
+    # The server stops with this terminal, so no address is given for a terminal closed.
+    assert IF_CLOSED not in parts.printed
     # Every question is asked before the server starts; the page opens before READY.
     assert parts.started_at == [parts.printed.index(HERE)]
     assert parts.read_at[0] == parts.printed.index(FETCHING)
@@ -893,6 +898,7 @@ def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_orde
         FETCHING,
         HOW_LONG,
         DOWNLOAD["wsl"],
+        IF_CLOSED,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -930,6 +936,7 @@ def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order
         FETCHING,
         HOW_LONG,
         DOWNLOAD["wsl"],
+        IF_CLOSED,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -985,7 +992,7 @@ def test_a_run_that_ended_between_two_reads_ends_with_the_complete_line(
     assert run_setup(parts.build()) == 0
     lines = ["valuing 1,553 of 1,576  [###################.]  98%", COMPLETE]
     assert parts.drawn == (lines if terminal else [])
-    assert after(parts, DOWNLOAD["linux"], 3) == [*lines, READY]
+    assert after(parts, DOWNLOAD["linux"], 4) == [IF_CLOSED, *lines, READY]
 
 
 def test_a_download_that_failed_leaves_its_last_line_and_opens_the_page(parts: Setup) -> None:
@@ -1008,24 +1015,28 @@ def test_a_run_already_alive_at_the_first_read_is_not_preceded_by_the_checking_s
 
 @pytest.mark.parametrize(
     ("platform", "login"),
-    [("linux", "y"), ("wsl", "y"), ("windows", "y"), ("linux", "n")],
-    ids=["linux", "wsl", "windows", "the-server-here"],
+    [("linux", "y"), ("wsl", "y"), ("windows", "y"), ("other", "y"), ("linux", "n")],
+    ids=["linux", "wsl", "windows", "no-platform-sentence", "the-server-here"],
 )
 def test_the_first_full_run_seen_says_what_happens_and_how_long_it_takes(
-    parts: Setup, machine: Machine, platform: str, login: str
+    parts: Setup, machine: Machine, platform: Platform, login: str
 ) -> None:
     if platform == "wsl":
         machine.wsl()
     elif platform == "windows":
         machine.windows()
+    else:
+        machine.platform = platform
     parts.console_answers(KEY, "", login, "n")
     # The first read fails and the second holds no run: setup checks whether a download is due.
     parts.plays([None, NO_RUN, full_at(0, 10), full_at(5, 5), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    becomes = [DOWNLOAD[platform]] if login == "y" else []
-    said = [CHECKING, FETCHING, HOW_LONG, *becomes]
+    # Where the server runs apart: the platform's sentence, where it has one, then the address.
+    becomes = [*([DOWNLOAD[platform]] if platform in DOWNLOAD else []), IF_CLOSED]
+    said = [CHECKING, FETCHING, HOW_LONG, *(becomes if login == "y" else [])]
     assert after(parts, CHECKING, len(said)) == [*said[1:], FETCHING_0_OF_10]
-    assert [line for line in parts.printed if line in (*said, *DOWNLOAD.values())] == said
+    known = (*said, *DOWNLOAD.values(), IF_CLOSED)
+    assert [line for line in parts.printed if line in known] == said
 
 
 @pytest.mark.parametrize(
@@ -1262,10 +1273,11 @@ def test_ctrl_c_at_the_question_of_claude_code_with_no_server_started_says_setup
     assert parts.started_here == 0 and parts.waited == 0 and parts.read_at == []
 
 
+@pytest.mark.parametrize("stop", [KeyboardInterrupt(), EOFError()], ids=["ctrl-c", "end-of-input"])
 @pytest.mark.parametrize("platform", ["linux", "wsl", "windows"])
 @pytest.mark.parametrize("server", ["registered-now", "served-before"])
 def test_ctrl_c_at_the_question_of_claude_code_ends_with_130(
-    parts: Setup, machine: Machine, platform: str, server: str
+    parts: Setup, machine: Machine, platform: str, server: str, stop: BaseException
 ) -> None:
     if platform == "wsl":
         machine.wsl()
@@ -1273,7 +1285,7 @@ def test_ctrl_c_at_the_question_of_claude_code_ends_with_130(
         machine.windows()
     if server == "served-before":  # the start at login ran a server before setup began
         machine.serving, parts.login.is_serving, parts.login.is_registered = True, True, True
-    parts.console_answers(KEY, "", "y" if server == "registered-now" else "n", KeyboardInterrupt())
+    parts.console_answers(KEY, "", "y" if server == "registered-now" else "n", stop)
     assert run_setup(parts.build()) == 130
     assert parts.printed[-2:] == [CLAUDE_QUESTION, GOES_ON[platform]]
     # Setup stops before it starts, restarts or reads any server.

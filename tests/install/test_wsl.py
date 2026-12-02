@@ -376,6 +376,24 @@ def test_linger_names_the_user_id_un_gives(machine: Machine) -> None:
 
 
 @pytest.mark.parametrize(
+    ("printed", "name"),
+    [("a.b\n", "a.b"), ("a-b\n", "a-b"), ("ana$\n", "ana$"), ("ana\r\n", "ana")],
+    ids=["a-dot", "a-dash", "a-dollar-at-the-end", "a-crlf-end"],
+)
+def test_a_name_the_guard_accepts_reaches_loginctl_whole(
+    machine: Machine, printed: str, name: str
+) -> None:
+    # A Linux user's name may hold dots and dashes after its first letter, and end with a dollar.
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.answers[("id", "-un")] = Ran(0, printed)
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert [words for words in machine.ran if words[0] == "loginctl"] == [
+        ["loginctl", "enable-linger", name]
+    ]
+    assert said[1] == LINGER
+
+
+@pytest.mark.parametrize(
     ("answer", "why"),
     [
         (Ran(1, "id: cannot find name for user ID 1000\n"), "ended with code 1"),
@@ -651,7 +669,8 @@ def test_a_wslconfig_that_cannot_be_written_is_a_sentence_and_leaves_no_half_fil
 def test_a_linger_that_fails_is_a_sentence_and_the_other_steps_run(machine: Machine) -> None:
     # With no linger the unit starts only with a session of the user, so no Run value is put: at
     # each logon it would start the distribution with no Fairband in it, or with one that a closed
-    # session cuts. Linger's sentences say when Fairband starts; no later one speaks of the logon.
+    # session cuts. Linger's sentences say when Fairband starts; no later one says that Fairband
+    # starts at logon.
     machine.wsl(wslconfig=FOUNDERS, without="loginctl")
     said = WslStart(machine.system(), yes).register(machine.settings())
     assert said == [

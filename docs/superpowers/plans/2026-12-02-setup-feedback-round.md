@@ -60,8 +60,8 @@ Also found by the controller at step 2, to mend with request 1: the last progres
 
 ## Global Constraints
 
-- Work in this worktree alone: `/home/kaban/workspace/fairband/.claude/worktrees/automatic-refresh-install`.
-  Never `cd` to the main checkout. Push nothing.
+- Work in this worktree alone: `.claude/worktrees/automatic-refresh-install`. Never `cd` to the
+  main checkout. Push nothing.
 - Never print, log, store or commit a key: not in a URL, a log line, the database, an error
   message or a test fixture. Never read `~/.config/fairband/keys.toml`.
 - Never run on this machine: `fairband setup` (with or without `--remove`), `fairband serve`,
@@ -234,7 +234,10 @@ Also found by the controller at step 2, to mend with request 1: the last progres
 0. As today (no terminal: 2; a foreign server on the port: 1).
 1. The key, as today, with the plan asked by number (below).
 2. The start at login, as today, its question by platform (below).
-3. **Claude Code**: `_claude_code(parts)` runs here, before any server is started by setup.
+3. **Claude Code**: `_claude_code(parts)` runs here, before setup starts the server in this
+   terminal, starts one again or follows the download; a registration made at step 2 has already
+   started its server (so corrected by the final review, which found "before any server is
+   started by setup" untrue on a yes at step 2).
 4. The server, as today (kept running, started again, or started in this terminal), the wait for
    the port, the read of the state, the end with 1 where the server holds no key. **No page.**
 5. The progress (below).
@@ -284,7 +287,9 @@ alone, since setup started no server yet. A stop inside the registration stays
   alone, as today.
 - While no full run was seen yet, said once, before the first read's wait, and not at all where
   the first state read already holds a full run:
-  `Checking whether a download is due. This takes about a minute.`
+  `Checking whether a download is due. This takes up to 90 seconds.` (so corrected by the final
+  review: the scheduler ticks once as the server starts, not a minute after it, and setup waits
+  up to `NO_RUN_S` for a full run to show)
 - When the first full run is seen, said once, in this order, before its first line is drawn:
   `Fairband is fetching company data now. The page opens when the download ends.`
   `A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium.`
@@ -324,7 +329,7 @@ alone, since setup started no server yet. A stop inside the registration stays
   - `test_a_download_that_failed_leaves_its_last_line_and_opens_the_page`: no complete line; the
     browser's double opened; the sentence is the new one with `failed`.
   - rewrite `test_a_store_that_holds_its_data_is_ready_after_90_seconds_with_no_run`: says
-    `Checking whether a download is due. This takes about a minute.` first, then
+    `Checking whether a download is due. This takes up to 90 seconds.` first, then
     `No download started, so the data in the store is as it was.`, opens the page, says `READY`.
   - `test_a_run_already_alive_at_the_first_read_is_not_preceded_by_the_checking_sentence`.
   - `test_the_first_full_run_seen_says_what_happens_and_how_long_it_takes`: the two sentences,

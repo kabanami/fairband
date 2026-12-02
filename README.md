@@ -115,9 +115,11 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
      `.wslconfig` without which WSL stops Fairband with its last terminal. WSL reads that line at
      its next full start (a restart of Windows), and only with it does Fairband start when you log
      on to Windows.
-   - It offers to connect Claude Code (step 3). That is its last question.
-   - It starts the server, in that terminal until Ctrl-C where it does not start at login, and
-     follows the first download in the terminal, with its count and a bar, until it ends.
+   - It offers to connect Claude Code (step 3) where `claude` is on your path, its last question,
+     and prints the commands otherwise.
+   - It starts the server in that terminal, until Ctrl-C, where Fairband does not start at login
+     (setting that up has started the server already), and follows the first download in the
+     terminal, with its count and a bar, until it ends.
    - It opens http://127.0.0.1:8470 in your browser when the download ends, or after about a
      minute and a half where none is due.
 

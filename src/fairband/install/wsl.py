@@ -18,10 +18,10 @@ pieces start the server at the user's logon and keep it running:
 4. a value of the user's Run key that runs
    ``wslg.exe -d <distribution> --shell-type none -- /bin/true`` at logon. ``wslg.exe`` is WSL's
    own starter that opens no console; it stands in WSL's folder of the program files and is on no
-   ``PATH``. It knows ``-d``, ``-u``, ``--cd``, ``--shell-type`` and ``--`` alone, and shows its
-   usage text in a message box on any other word that starts with a dash, so the value runs
-   ``/bin/true`` through ``--shell-type none``, its exec mode: ``--exec`` is a word of
-   ``wsl.exe`` alone. Where that folder was asked and ``wslg.exe`` is not there,
+   ``PATH``. It knows ``-d`` (``--distribution``), ``-u`` (``--user``), ``--cd``, ``--shell-type``
+   and ``--``, and shows its usage text in a message box on any other word that starts with a
+   dash, so the value runs ``/bin/true`` through ``--shell-type none``, its exec mode: ``--exec``
+   is a word of ``wsl.exe`` alone. Where that folder was asked and ``wslg.exe`` is not there,
    ``wsl.exe -d <distribution> --exec /bin/true`` stands in its place, and its console window
    shows for a moment; where the folder cannot be asked, the value names its usual place,
    ``C:\\Program Files\\WSL\\wslg.exe``, which the WSL that reads the line of step 3 installs.
@@ -45,7 +45,7 @@ now; with linger and without the line, that Fairband starts with the distributio
 terminal opens, and stops when its last terminal closes, and how setup run again makes it start
 at logon. Where linger is not on, its own sentences say that Fairband starts only with a session
 of the user and, where the user's name was read, how to turn linger on by hand; no later sentence
-speaks of the logon.
+says that Fairband starts at logon.
 
 Each step's failure is a sentence and the next step runs, but the unit's: with no unit nothing
 else is done. ``setup`` never runs ``wsl --shutdown``, which ends every distribution and every

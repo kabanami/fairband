@@ -1,9 +1,10 @@
 """``fairband setup`` and ``fairband setup --remove`` (spec 2026-11-27 automatic refresh, 4.7):
 the one command of a new user's install, which puts the install's pieces together.
 
-``run_setup`` acts in this order. Every question is asked before setup starts a server, and the
-page opens last, after the progress, so that the user's attention is not split between the page
-and the terminal:
+``run_setup`` acts in this order. Every question is asked before setup starts the server in this
+terminal, starts one again or follows the download (a registration made at the question of the
+start at login has started its server already), and the page opens last, after the progress, so
+that the user's attention is not split between the page and the terminal:
 
 0. Where the standard input is no terminal it asks nothing and ends with 2. Where a server
    already answers on the port and it is not the one the start at login runs, it ends with 1
@@ -27,12 +28,12 @@ and the terminal:
    the variable, and the server starts in this terminal. Where the system has no start at login,
    that alone is said, the environment's key or not. Where whether it is set cannot be asked (a
    Run key that cannot be read), that is said, and it is taken as not set.
-3. **Claude Code**, before setup starts any server, so that no question waits behind the
-   download. Where the clone's folder is known, the two commands that register Fairband's tools
-   and link the research playbook carry its path; they run on a yes where ``claude`` is on the
-   path, the link's folder made first where it is missing, and are printed otherwise, the line
-   that makes that folder before the link's. A registration or a link already there is said, and
-   is no failure.
+3. **Claude Code**, before setup starts the server in this terminal, starts one again or follows
+   the download, so that no question waits behind the download. Where the clone's folder is
+   known, the two commands that register Fairband's tools and link the research playbook carry
+   its path; they run on a yes where ``claude`` is on the path, the link's folder made first
+   where it is missing, and are printed otherwise, the line that makes that folder before the
+   link's. A registration or a link already there is said, and is no failure.
 4. **The server.** Where the start at login ran a server before setup began, it is started again
    only where the keys file was written in this run, so that it reads the new key; else it keeps
    running, and no refresh under way is cut. A registration made in this run has started its
@@ -44,22 +45,26 @@ and the terminal:
    Where that read fails or the answer does not carry the word, the progress looks for it in each
    answer it reads until one does. No page is opened yet.
 5. **The progress.** Where that first read holds no full run alive, setup says that it checks
-   whether a download is due, which takes about a minute: the server's scheduler makes its first
-   tick a minute after it starts. Setup reads the refresh's state every 2 seconds. The first full
-   run seen says that Fairband is fetching company data, that the page opens when the download
-   ends and how long a full download takes on each plan; where the start at login runs the
-   server, it then says what becomes of the download on this platform: on Windows it goes on with
-   the terminal closed; on Linux while the user stays logged in, as systemd stops a user's
-   services at the last logout where no linger keeps them; on WSL while one of its terminals
-   stays open, as WSL stops the distribution once its last terminal closes. A full run alive is
-   drawn as one line, its stage's count, a bar and its percent, written again in place on a
-   terminal and printed every 30 seconds elsewhere, until no run is alive after a full one was
-   seen; then the newest full run on record says how it ended. One that ended ``done`` ends with
-   the complete line, drawn in place of the last, since a run may end between two reads; one that
-   failed, was cancelled or was interrupted leaves its last line. Where no full run came in 90
-   seconds, that no download started is said: the store holds its data already. A state that
-   cannot be read keeps the last line and is read again; a server that answers nothing for a
-   minute ends setup with 1.
+   whether a download is due, which takes up to 90 seconds, since the terminal would otherwise
+   be silent for that wait, with no page open. The server's scheduler ticks once as the server
+   starts and then every minute, so a server that setup just started has most often begun a
+   download that is due by that first read; the wait of 90 seconds for a full run to show covers
+   the next tick of a server that ran before setup began. Setup reads the refresh's state every 2
+   seconds. The first full run seen says that Fairband is fetching company data, that the page
+   opens when the download ends and how long a full download takes on each plan; where the start
+   at login runs the server, it then says what becomes of the download on this platform: on
+   Windows it goes on with the terminal closed; on Linux while the user stays logged in, as
+   systemd stops a user's services at the last logout where no linger keeps them; on WSL while
+   one of its terminals stays open, as WSL stops the distribution once its last terminal closes.
+   Then the address to open in the browser once the download ends, since a user who closes this
+   terminal sees no page open. A full run alive is drawn as one line, its stage's count, a bar
+   and its percent, written again in place on a terminal and printed every 30 seconds elsewhere,
+   until no run is alive after a full one was seen; then the newest full run on record says how
+   it ended. One that ended ``done`` ends with the complete line, drawn in place of the last,
+   since a run may end between two reads; one that failed, was cancelled or was interrupted
+   leaves its last line. Where no full run came in 90 seconds, that no download started is said:
+   the store holds its data already. A state that cannot be read keeps the last line and is read
+   again; a server that answers nothing for a minute ends setup with 1.
    What the next start of Windows does on WSL is said by the registration's own sentences, which
    know what was changed (``.wslconfig``, linger, the Run value); the flow cannot tell.
 6. **The page**, at each end of the progress but a server that holds no key or stopped
@@ -73,14 +78,15 @@ and the terminal:
 Ctrl-C or the end of the input at any question ends setup with 130. At a question the start at
 login asks while it registers (on WSL, the one of ``.wslconfig``), part of it may already be set
 (the unit, started, and linger), so the sentence says so and that ``fairband setup --remove``
-takes it away. At the question of Claude Code setup has started no server: where the start at
-login runs one, as it did before setup began or as registered in this run, the sentence says
-that it goes on running, as below; else that setup stopped, and no more. Once the server is
-started the sentence says what becomes of it: one started at login goes on running, on Linux while
-the user stays logged in and on WSL while one of its terminals stays open, and the child stops
-with the terminal's Ctrl-C, which reaches it too; setup waits for it to end and says how to start
-it again. Wherever setup waits for the child after a failure, the sentence says that Ctrl-C stops
-it. A stop while the progress runs opens no page.
+takes it away. At the question of Claude Code no server runs in this terminal: where the start at
+login runs one, as it did before setup began or as its registration in this run started it, the
+sentence says that it goes on running, as below; else, setup having started none, that setup
+stopped, and no more. Once the server is started the sentence says what becomes of it: one
+started at login goes on running, on Linux while the user stays logged in and on WSL while one of
+its terminals stays open, and the child stops with the terminal's Ctrl-C, which reaches it too;
+setup waits for it to end and says how to start it again. Wherever setup waits for the child
+after a failure, the sentence says that Ctrl-C stops it. A stop while the progress runs opens no
+page.
 
 ``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
 left behind is taken away too. It asks nothing and touches no key.
@@ -207,14 +213,20 @@ _GOES_ON_WHILE = {
     "wsl": " while a WSL terminal stays open",
 }
 _BAR = 20  # the characters of the progress's bar
-# Said while no full run was seen: the server's scheduler makes its first tick a minute after it
-# starts (``fairband.schedule.scheduler.TICK_S``), and the terminal would be silent till then.
-_CHECKING = "Checking whether a download is due. This takes about a minute."
+# Said while no full run was seen: setup waits up to ``NO_RUN_S`` for one to show, and the
+# terminal would otherwise be silent for that wait, with no page open. The server's scheduler
+# ticks once as the server starts and then every ``TICK_S`` (``fairband.schedule.scheduler``), so
+# a server that setup just started has most often begun a download that is due by setup's first
+# read; the wait covers the next tick of a server that ran before setup began.
+_CHECKING = f"Checking whether a download is due. This takes up to {NO_RUN_S} seconds."
 # Said when the first full run is seen, before its first line.
 _FETCHING = "Fairband is fetching company data now. The page opens when the download ends."
 _HOW_LONG = (
     "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
 )
+# Said where the server runs apart, after the platform's sentence of ``_DOWNLOAD``: a user who
+# closes the terminal, as that sentence allows, would see no page open and have no address.
+_IF_CLOSED = f"If you close this terminal, open {ADDRESS} in your browser once the download ends."
 # Drawn in place of the last line where the run ended done: a run may end between two reads.
 _COMPLETE = f"download complete  [{'#' * _BAR}] 100%"
 _NO_DOWNLOAD = "No download started, so the data in the store is as it was."
@@ -381,7 +393,9 @@ def run_setup(parts: Parts) -> int:
     try:
         _claude_code(parts)
     except (KeyboardInterrupt, EOFError):
-        # Setup has started no server yet: one runs apart from it where the start at login runs.
+        # No server runs in this terminal yet. One runs apart from it where the start at login
+        # served before setup began, or was registered in this run, which started it; else setup
+        # has started none.
         console.say(_goes_on(parts) if ran_before or registered else _STOPPED)
         return 130
     child: Callable[[], int] | None = None
@@ -602,7 +616,8 @@ def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str 
     being looked at for it until one carries the word. Where ``answer`` holds no full run, that
     setup checks whether a download is due is said first. The first full run seen says what
     happens and how long it takes, and, where the server runs ``apart`` from this terminal, what
-    becomes of the download on this platform."""
+    becomes of the download on this platform and the address to open if the terminal is
+    closed."""
     console = parts.console
     seen = key_said = False
     elapsed = silent = 0
@@ -655,12 +670,17 @@ def _full_run(answer: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
 def _say_the_download_begins(parts: Parts, apart: bool) -> None:
     """What the first full run seen says before its first line: that Fairband fetches company
     data, that the page opens when it ends and how long it takes; then, where the server runs
-    ``apart`` from this terminal, what becomes of the download on this platform."""
+    ``apart`` from this terminal, what becomes of the download on this platform, where
+    ``_DOWNLOAD`` holds a sentence for it, and the address to open once it ends if the terminal
+    is closed."""
     parts.console.say(_FETCHING)
     parts.console.say(_HOW_LONG)
+    if not apart:
+        return
     becomes = _DOWNLOAD.get(parts.system.platform)
-    if apart and becomes is not None:
+    if becomes is not None:
         parts.console.say(becomes)
+    parts.console.say(_IF_CLOSED)
 
 
 def _ended(answer: Mapping[str, Any]) -> str:

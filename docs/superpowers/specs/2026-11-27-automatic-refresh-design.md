@@ -602,8 +602,10 @@ The founder looks at the live page before each merge, as for any page change.
 
 As built (`src/fairband/install/`; the plan's rulings and the build's decisions are in section
 11). `fairband setup`, run in a terminal after `uv sync`, acts in this order. Every question comes
-before setup starts a server, and the page opens last, after the progress, so that the user's
-attention is not split between the page and the terminal (the founder, 2026-12-02):
+before setup starts the server in the terminal, starts one again or follows the download (a
+registration made at the question of the start at login has started its server already), and the
+page opens last, after the progress, so that the user's attention is not split between the page
+and the terminal (the founder, 2026-12-02):
 
 0. Where its standard input is no terminal it asks nothing, says "Run fairband setup in a
    terminal: it asks for your FMP key." and ends with 2. Where a server already answers on port
@@ -634,7 +636,8 @@ attention is not split between the page and the terminal (the founder, 2026-12-0
    Run key that cannot be read), that is said and it is taken as not set. A Ctrl-C at a question the
    registration asks (on WSL, the one of `.wslconfig`) says that Fairband may already be set to
    start at login and that `fairband setup --remove` takes that away.
-3. **Claude Code**, the last question, before setup starts any server: the two commands that
+3. **Claude Code**, the last question where `claude` is on the path, before setup starts the
+   server in the terminal, starts one again or follows the download: the two commands that
    register Fairband's tools and link the research playbook, with the clone's path where it is
    known, run on a yes where `claude` is on the path, `~/.claude/skills` made first where it is
    missing; else they are printed, the line that makes that folder before the link's. On Windows
@@ -647,26 +650,32 @@ attention is not split between the page and the terminal (the founder, 2026-12-0
    way. Else the server starts as the terminal's child, its output in `server.log` in the data
    folder. Setup waits up to 60 seconds for the port, then reads the refresh's state: where the
    server holds no key (`fmpKey` false, 4.6 point 15) it says so and ends with 1. No page is
-   opened yet. The server's first tick, a minute after its start, starts the first pull (4.5).
+   opened yet. The scheduler ticks once as the server starts and then every minute (4.1), and its
+   first tick starts a full refresh that is due, as the first pull of a new store is (4.5), so a
+   server that setup just started has most often begun the download by setup's first read.
 5. **The first download**, in the terminal alone. Where the first read of the state holds no full
-   run, setup says "Checking whether a download is due. This takes about a minute.", since the
-   terminal would be silent until the first tick. The first full run seen says "Fairband is
-   fetching company data now. The page opens when the download ends." and "A full download takes
-   about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."; then, where the start at
-   login runs the server, what becomes of the download: on Windows it goes on if the terminal is
-   closed; on Linux while the user stays logged in, as systemd stops a user's services at the last
-   logout where no linger keeps them; on WSL the user keeps one WSL terminal open until it ends,
-   since WSL stops a distribution once its last terminal closes; what the next start of Windows
-   does is said by the registration's own sentences, which know what was changed. Setup draws
-   the run's progress from `/api/refresh/current` as one line, counted as the page's run bar
-   counts it, with a bar of 20 characters and the percent, both rounded down, ASCII alone and at
-   most 79 characters (`fetching 461 of 1,570  [#####...............]  29%`). A run that ended
-   `done` ends on `download complete  [####################] 100%`, drawn in place of the last
-   line, since a run may end between two reads and leave the last count short of the full one.
-   Where no full run comes within 90 seconds (the store holds its data), setup says "No download
-   started, so the data in the store is as it was." Where the server is the terminal's child,
-   setup has said to keep the terminal open, and Ctrl-C stops both. A server that stops answering
-   ends setup with 1, with no page.
+   run, setup says "Checking whether a download is due. This takes up to 90 seconds.": setup
+   waits up to 90 seconds for a full run to show, which covers the next tick of a server that ran
+   before setup began, and the terminal would otherwise be silent for that wait, with no page
+   open. The first full run seen says "Fairband is fetching company data now. The page opens when
+   the download ends." and "A full download takes about 20 to 30 minutes on the Ultimate plan and
+   about 70 on Premium."; then, where the start at login runs the server, what becomes of the
+   download: on Windows it goes on if the terminal is closed; on Linux while the user stays
+   logged in, as systemd stops a user's services at the last logout where no linger keeps them;
+   on WSL the user keeps one WSL terminal open until it ends, since WSL stops a distribution once
+   its last terminal closes; what the next start of Windows does is said by the registration's
+   own sentences, which know what was changed. After it, since a user who closes the terminal
+   sees no page open, setup says "If you close this terminal, open http://127.0.0.1:8470 in your
+   browser once the download ends." Setup draws the run's progress from `/api/refresh/current` as
+   one line, counted as the page's run bar counts it, with a bar of 20 characters and the
+   percent, both rounded down, ASCII alone and at most 79 characters
+   (`fetching 461 of 1,570  [#####...............]  29%`). A run that ended `done` ends on
+   `download complete  [####################] 100%`, drawn in place of the last line, since a run
+   may end between two reads and leave the last count short of the full one. Where no full run
+   comes within 90 seconds (the store holds its data), setup says "No download started, so the
+   data in the store is as it was." Where the server is the terminal's child, setup has said to
+   keep the terminal open, and Ctrl-C stops both. A server that stops answering ends setup with
+   1, with no page.
 6. **The page.** Setup then opens the page in the browser (on WSL through `explorer.exe`), or
    prints the address, and says its last sentence: "Fairband is ready at http://127.0.0.1:8470"
    after a download that ended `done` or none within 90 seconds. One that failed, was cancelled or
@@ -714,10 +723,10 @@ The start at login, per system:
   on, so setup reads `wsl.exe --version` first and on an older WSL, or one whose version it
   cannot read, leaves the file alone and says so; and a value of the user's Run key that runs
   `wslg.exe -d <distribution> --shell-type none -- /bin/true` at logon, `wslg.exe` being WSL's
-  starter that opens no console. `wslg.exe` knows `-d`, `-u`, `--cd`, `--shell-type` and `--`
-  alone and shows its usage text in a message box on any other word that starts with a dash, so
-  the value runs `/bin/true` through `--shell-type none`, its exec mode; `--exec` is a word of
-  `wsl.exe` alone. Where `wslg.exe` is not found, the value is
+  starter that opens no console. `wslg.exe` knows `-d` (`--distribution`), `-u` (`--user`),
+  `--cd`, `--shell-type` and `--`, and shows its usage text in a message box on any other word
+  that starts with a dash, so the value runs `/bin/true` through `--shell-type none`, its exec
+  mode; `--exec` is a word of `wsl.exe` alone. Where `wslg.exe` is not found, the value is
   `wsl.exe -d <distribution> --exec /bin/true`, whose console shows for a moment; where its folder
   cannot be asked, it names its usual place, `C:\Program Files\WSL\wslg.exe`. WSL's init starts
   the distribution's systemd only when the first session of it is made, so a distribution that
@@ -735,15 +744,15 @@ The start at login, per system:
   Windows logon. Where linger is not on, no value is put either, one an earlier setup left is
   deleted, and linger's sentences say why it is not on, that Fairband starts only with a session
   of the user, and, where the user's name was read, the command that turns it on by hand; no
-  later sentence speaks of the logon. The unit also carries the `PATH` and `WSL_DISTRO_NAME` of
-  setup's environment, which the user manager's lacks, so the server it starts finds `wt.exe` and
-  opens the research window; a `PATH` with a control character is left out with a sentence, and
-  `WSL_INTEROP`, one session's socket, is not carried. A unit that cannot be registered ends the
-  step; any other piece that fails is a sentence, and the next is set. Windows' places are asked
-  from inside WSL, through `cmd.exe /d /u /c echo` (no AutoRun), read as UTF-16 so a user name
-  outside ASCII is kept, and `wslpath -u`; the Run value is put through `reg.exe` and read back,
-  and one that reads back otherwise is deleted before the line to set it by hand is given, as an
-  unquoted path in it is ambiguous.
+  later sentence says that Fairband starts at logon. The unit also carries the `PATH` and
+  `WSL_DISTRO_NAME` of setup's environment, which the user manager's lacks, so the server it
+  starts finds `wt.exe` and opens the research window; a `PATH` with a control character is left
+  out with a sentence, and `WSL_INTEROP`, one session's socket, is not carried. A unit that cannot
+  be registered ends the step; any other piece that fails is a sentence, and the next is set.
+  Windows' places are asked from inside WSL, through `cmd.exe /d /u /c echo` (no AutoRun), read as
+  UTF-16 so a user name outside ASCII is kept, and `wslpath -u`; the Run value is put through
+  `reg.exe` and read back, and one that reads back otherwise is deleted before the line to set it
+  by hand is given, as an unquoted path in it is ambiguous.
 - **macOS**, and a Linux with no systemd user session: no start at login; setup says so and does
   every other step.
 
@@ -842,40 +851,52 @@ live one.
    last run costs about 45,000 calls and 1 GB, so it runs once, with the founder's word.
 3. **Install**, on the founder's machine by his own hands, as he answered the plan's three
    questions on 2026-12-01, in the order of the plan's Task 8, step 4, which holds each step's
-   expectations in full; the acceptance passes where every one of them holds. In short: first
-   the machine's state is read and the server he runs by hand on port 8470 is stopped, since
-   setup refuses to go on while a server it did not register answers there. On WSL2,
-   `fairband setup` with `FAIRBAND_DATA_DIR` and `XDG_CONFIG_HOME` set to two empty folders, a
-   no to the start at login and a no to the Claude Code question (a yes acts on his real home
-   whatever the scratch folders) reaches a valued Screen with no press on the page: the key
-   asked hidden and checked, the keys file his alone in the scratch folder, the
-   server in the terminal with its log in the scratch data folder, the page opened on Windows on
-   the first pull's sentence, the commands printed on the no, the progress, then the table and
-   setup's end sentence, and the key nowhere in the terminal; the first pull, about 45,000 calls
-   and 1.2 GB, is seen there, since his own store is full ("ok option B"). Then on his own
-   account, the two variables unset, setup keeps his keys file, registers the unit, whose server
-   answers and whose sentence names the interpreter it starts, turns linger on, adds on his yes
-   a blank line, `[general]` and `instanceIdleTimeout=-1` to `.wslconfig` (the one line alone
-   where `[general]` is there), every other line kept, and puts the Run value, read back; no
-   download starts where no full refresh is due, and setup says ready after 90 seconds, else it
-   follows the one due. A restart of Windows, or `wsl --shutdown` and a sign-out, then a logon
-   with no terminal opened: the page loads within a few minutes and still loads ten minutes
-   later. Only that step shows the distribution staying up with no terminal: before WSL's next
-   full start it stops after its last terminal closes, as setup says. `systemctl --user status
-   fairband.service` and `wsl.exe --version` are recorded then, and with the unit's server running
-   the Agents section's **Test** (or **Request research**) opens the research window; where it
-   does not, the readout says so and this design documents the limit. `--remove` then takes the
-   unit and the Run value away and stops the unit's server, and leaves linger and `.wslconfig`.
-   On native Windows ("yes"), with every server in WSL stopped, since one answers on Windows'
-   localhost too: a clone, `uv sync` and `fairband setup` in a Windows terminal with a yes to the
-   start at login; the key asked hidden, the Run value and its sentence naming the `pythonw.exe`
-   it starts, no console window that stays, `server.log` growing, still growing and the page
-   still answering after the terminal is closed in the middle of the first download, the first
-   pull to its end in a second store, the server still answering after setup has ended, the page
-   loading after a sign-out and a sign-in with no terminal, and `--remove`, whose way to stop the
-   server that still runs is tried in Task Manager. Last, he chooses the state he keeps: a start
-   at login he keeps is set by setup run from the main checkout after the merge, since the unit
-   and the Run value name the interpreter of the clone that ran setup; where he keeps none,
+   expectations in full; the acceptance passes where every one of them holds. Where that step's
+   expectations of what setup asks and shows differ from those below, set again after the
+   corrections of 2026-12-02 (11), these hold. In short: first the machine's state is read and
+   the server he runs by hand on port 8470 is stopped, since setup refuses to go on while a
+   server it did not register answers there. On WSL2, `fairband setup` with `FAIRBAND_DATA_DIR`
+   and `XDG_CONFIG_HOME` set to two empty folders, a no to the start at login and a no to the
+   Claude Code question (a yes acts on his real home whatever the scratch folders) reaches a
+   valued Screen with no press on the page, in this order: the questions (the key asked hidden
+   and checked, the plan asked by its number, the start at login asked "when you log in to
+   Windows"), with the keys file his alone in the scratch folder; the Claude Code question and,
+   on the no, the commands printed; the server in the terminal with its log in the scratch data
+   folder; the checking sentence, where the first read holds no run, then the two sentences of
+   the download; the progress with its bar; the complete line; the page opened on Windows on the
+   valued table; and the sentence that Fairband is ready; the key shows nowhere in the terminal.
+   The first pull, about 45,000 calls and 1.2 GB, is seen there, since his own store is full
+   ("ok option B"). Then on his own account, the two variables unset: setup keeps his keys file
+   and, on his yes to the start at login, registers the unit, whose server answers and whose
+   sentence names the interpreter it starts, turns linger on with `loginctl enable-linger` and
+   the name `id -un` prints, adds on his yes a blank line, `[general]` and
+   `instanceIdleTimeout=-1` to `.wslconfig` (the one line alone where `[general]` is there),
+   every other line kept, and puts the Run value, read back as
+   `"C:\Program Files\WSL\wslg.exe" -d <distribution> --shell-type none -- /bin/true`; then the
+   Claude Code step. Where no full refresh is due, setup says the checking sentence, then after
+   90 seconds that no download started, opens the page and says that Fairband is ready; where one
+   is due, it says, after the checking sentence where the first read holds no run, the two
+   sentences of the download, what becomes of it on WSL and the address to open if the terminal
+   is closed, then the progress with its bar, the complete line, the page and ready. A restart of
+   Windows, or `wsl --shutdown` and a sign-out, then a logon with no terminal opened: the page
+   loads within a few minutes and still loads ten minutes later. Only that step shows the
+   distribution staying up with no terminal: before WSL's next full start it stops after its last
+   terminal closes, as setup says.
+   `systemctl --user status fairband.service` and `wsl.exe --version` are recorded then, and with
+   the unit's server running the Agents section's **Test** (or **Request research**) opens the
+   research window; where it does not, the readout says so and this design documents the limit.
+   `--remove` then takes the unit and the Run value away and stops the unit's server, and leaves
+   linger and `.wslconfig`. On native Windows ("yes"), with every server in WSL stopped, since one
+   answers on Windows' localhost too: a clone, `uv sync` and `fairband setup` in a Windows
+   terminal with a yes to the start at login; the key asked hidden, the Run value and its
+   sentence naming the `pythonw.exe` it starts, no console window that stays, `server.log`
+   growing; the terminal closed in the middle of the first download, `server.log` still growing
+   and the address the terminal gave still answering; the first pull to its end in a second
+   store, the server still answering after setup has ended, the page loading after a sign-out
+   and a sign-in with no terminal, and `--remove`, whose way to stop the server that still runs
+   is tried in Task Manager. Last, he chooses the state he keeps: a start at login he keeps is
+   set by setup run from the main checkout after the merge, since the unit and the Run value name
+   the interpreter of the clone that ran setup; where he keeps none,
    `loginctl disable-linger <your user's name>` and the line taken out of `.wslconfig` by hand
    undo what `--remove` leaves. Native Linux is not tried ("no need to test on a Linux box"): the
    unit is the one WSL uses. A clean new Windows user is for later, before other people are told
@@ -1356,19 +1377,20 @@ one word of a Linux user's name, so a word that starts with a dash never reaches
 is not on, setup says why and, where the name was read, the command that turns it on by hand,
 puts no Run value and deletes one an earlier setup left (B-339's first leftover, now out of that
 row), since the distribution started at logon would start the unit for no longer than the value's
-session lasts, or none. (2) At the Windows logon a message box showed `wslg.exe`'s usage text, and no server ran
-until a WSL terminal opened. Microsoft's public source of WSL (`src/windows/common/WslClient.cpp`,
-`WslgMain`) gives the cause: `wslg.exe` accepts `-d`/`--distribution`, `-u`/`--user`, `--cd`,
-`--shell-type <standard|login|none>` and `--` alone and refuses any other word that starts with a
-dash, and `--exec` is a word of `wsl.exe` alone. With the value
-`"C:\Program Files\WSL\wslg.exe" -d Ubuntu --shell-type none -- /bin/true`, set by hand, a restart
-of Windows showed no message box, systemd started `fairband.service` 12 seconds after WSL's kernel
-with no terminal opened, the server ran as one process for the 14 minutes before the first
-terminal, and the **Test** button opened the research window; setup now puts that form. The
-value with `wsl.exe`, where `wslg.exe` is not found, keeps `--exec /bin/true`, which `wsl.exe`
-knows. The same source says, at the socket that starts the distribution's init, that WSL's init
-starts systemd only when the first session is made, so a distribution that Windows only touches
-runs no unit: the value's command, that first session, is what starts Fairband at the logon.
+session lasts, or none. (2) At the Windows logon a message box showed `wslg.exe`'s usage text,
+and no server ran until a WSL terminal opened. Microsoft's public source of WSL
+(`src/windows/common/WslClient.cpp`, `WslgMain`) gives the cause: `wslg.exe` accepts
+`-d`/`--distribution`, `-u`/`--user`, `--cd`, `--shell-type <standard|login|none>` and `--` alone
+and refuses any other word that starts with a dash, and `--exec` is a word of `wsl.exe` alone.
+With the value `"C:\Program Files\WSL\wslg.exe" -d Ubuntu --shell-type none -- /bin/true`, set by
+hand, a restart of Windows showed no message box, systemd started `fairband.service` 12 seconds
+after WSL's kernel with no terminal opened, the server ran as one process for the 14 minutes
+before the first terminal, and the **Test** button opened the research window; setup now puts
+that form. The value with `wsl.exe`, where `wslg.exe` is not found, keeps `--exec /bin/true`,
+which `wsl.exe` knows. The same source says, at the socket that starts the distribution's init,
+that WSL's init starts systemd only when the first session is made, so a distribution that
+Windows only touches runs no unit: the value's command, that first session, is what starts
+Fairband at the logon.
 
 The founder gave three requests at the same acceptance, 2026-12-02, on what setup asks and shows,
 built from the same plan, Task 2 (`install/flow.py`); each is in the body (4.7). (1) The page and
@@ -1382,21 +1404,29 @@ works"; and "the page should be opened after all answers in the terminal have be
 that the user's attention is not split between the page and the terminal." 4.7 had opened the page
 as soon as the server answered, so that it showed the first pull's sentence at once, and asked the
 Claude Code question after it, before the download's long wait, which a user may not stay for. He
-overruled that order. The Claude Code question now comes before setup starts any server, so every
-question is answered first, and the page opens once the progress has ended: on a download that
-ended, whatever its status, or on none within 90 seconds; not where the server holds no key or
-stops answering, nor at a Ctrl-C. The terminal says that Fairband is fetching company data, that
-the page opens when the download ends and how long a full download takes on each plan, then draws
-the count with a bar of 20 characters and the percent, both rounded down, ASCII alone and at most
-79 characters, so the line fits an 80-column terminal and a Windows console's code page. While no
-full run is seen it says that setup checks whether a download is due, which takes about a minute,
-since the scheduler's first tick comes a minute after the server starts and the terminal would be
-silent till then; where none comes within 90 seconds it says that no download started. A Ctrl-C at
-the Claude Code question, where setup has started no server, says "Setup stopped." alone, and that
-the server goes on running where the start at login runs one. The same step showed the last line
-stay at `valuing 1,553 of 1,576`, short of the full count, since the run ended between two reads: a
-run that ended `done` now ends on `download complete  [####################] 100%`, drawn in place
-of the last line. (2) On "Your FMP plan, ultimate or premium [ultimate]:": "its not clear to the
+overruled that order. The Claude Code question now comes before setup starts the server in the
+terminal, starts one again or follows the download (a registration made at the question of the
+start at login has started its server already), so every question is answered first, and the page
+opens once the progress has ended: on a download that ended, whatever its status, or on none
+within 90 seconds; not where the server holds no key or stops answering, nor at a Ctrl-C. The
+terminal says that Fairband is fetching company data, that the page opens when the download ends
+and how long a full download takes on each plan, then draws the count with a bar of 20 characters
+and the percent, both rounded down, ASCII alone and at most 79 characters, so the line fits an
+80-column terminal and a Windows console's code page. The final review of the round found that a
+user who closes the terminal, as the platform's sentence allows where the start at login runs the
+server, had no address before the end, the page opening only then: there setup now says "If you
+close this terminal, open http://127.0.0.1:8470 in your browser once the download ends." While no
+full run is seen it says that setup checks whether a download is due, which takes up to 90
+seconds: the scheduler ticks once as the server starts and then every minute (4.1), so a server
+that setup just started has most often begun a download that is due by setup's first read, and
+the wait of 90 seconds for a full run to show covers the next tick of a server that ran before
+setup began; the terminal would otherwise be silent for that wait, with no page open. Where none
+comes within 90 seconds it says that no download started. A Ctrl-C at the Claude Code question
+says "Setup stopped." alone where no server runs apart from setup, and that the server goes on
+running where the start at login runs one. The same step showed the last line stay at
+`valuing 1,553 of 1,576`, short of the full count, since the run ended between two reads: a run
+that ended `done` now ends on `download complete  [####################] 100%`, drawn in place of
+the last line. (2) On "Your FMP plan, ultimate or premium [ultimate]:": "its not clear to the
 user what the input options are, is it possible to make it clear?" Setup now says the plans as a
 numbered list and asks "Type 1 or 2, then press Enter (Enter alone means 1):"; a plan's name is
 still taken in any case, and any other answer says "Type 1 or 2." and asks again, without the
