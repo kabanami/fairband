@@ -15,7 +15,11 @@ ticker nor linked is hidden: it has no row on the Screen.
 
 ``place`` puts a ticker by the CIK of its profile:
 
-1. a ticker on file keeps its company, whatever its CIK reads now, and takes the CIK given;
+1. a ticker on file keeps its company, whatever its CIK reads now, and takes the CIK its profile
+   gives. A profile that gives no CIK (FMP's error object, a field FMP leaves out) says nothing
+   about the company, and the CIK on file stays: the design's "the row's ``cik`` is updated" is
+   read as updated to the CIK the profile gives. Migration 014 reads a ticker's CIK the same
+   way, from its newest usable profile that gives one;
 2. a new ticker whose CIK a row holds joins that company, neither main nor linked until a full
    refresh rules so; where two companies hold the CIK, it joins the older, the lower id;
 3. any other new ticker, its CIK one no row holds or none, gets a new company id and is its main
@@ -118,11 +122,13 @@ def same_company(conn: sqlite3.Connection, one: str, other: str) -> bool:
 
 def place(conn: sqlite3.Connection, symbol: str, cik: str | None) -> TickerRow:
     """Put the ticker in its company by the CIK of its stored profile, by rules 1 to 3 of the
-    module's docstring, and return its row."""
+    module's docstring, and return its row. ``cik`` is ``None`` when the profile gives none."""
     with transaction(conn, immediate=True):
         if ticker_row(conn, symbol) is not None:
-            # Rule 1: a ticker on file keeps its company and takes the CIK given.
-            conn.execute("UPDATE tickers SET cik = ? WHERE symbol = ?", (cik, symbol))
+            # Rule 1: a ticker on file keeps its company and takes the CIK given; with none
+            # given, the CIK on file stays.
+            if cik is not None:
+                conn.execute("UPDATE tickers SET cik = ? WHERE symbol = ?", (cik, symbol))
         else:
             joined = None if cik is None else _company_of_cik(conn, cik)
             if joined is not None:

@@ -848,6 +848,23 @@ def test_a_stored_profile_places_its_ticker_by_its_cik(
     assert bolt == TickerRow("BOLT", acme.company_id + 1, None, True, False, None, None)
 
 
+def test_a_later_profile_with_no_cik_keeps_the_cik_on_file(
+    conn: sqlite3.Connection, clients: Clients, router: Router, clock: Clock, policy: Policy
+) -> None:
+    """ACME's profile with the CIK ``1001`` is stored; a later profile answer is FMP's error
+    object with HTTP 200, which the fetch stores as a usable profile with no CIK. It says nothing
+    about the company: ACME keeps the CIK on file."""
+    router.symbol_bodies["profile", "ACME"] = _profile_body("ACME", cik="0000001001")
+    fetch(conn, clients, policy, clock)
+    router.symbol_bodies["profile", "ACME"] = ERROR_BODY
+    fetch(conn, clients, policy, clock, force=True)
+    newest = responses(conn)["profile"]
+    assert (newest["payload"], newest["error"]) == (ERROR_BODY.decode(), None)
+    acme = ticker_row(conn, "ACME")
+    assert acme is not None and (acme.cik, acme.main) == ("1001", True)
+    assert count(conn, "tickers") == count(conn, "company_ids") == 1
+
+
 @pytest.mark.parametrize("unusable", ["empty list", "failed call"])
 def test_a_profile_that_is_not_stored_usable_places_nothing(
     conn: sqlite3.Connection,

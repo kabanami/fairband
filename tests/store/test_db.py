@@ -1218,6 +1218,33 @@ def test_014_reads_the_newest_usable_profile(
     assert rows["ALFA"]["company_id"] == rows["BETA"]["company_id"]
 
 
+def test_014_reads_the_newest_usable_profile_that_gives_a_cik(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """A ticker's CIK is the CIK of its newest usable profile that gives one, as ``place`` keeps
+    it: ALFA's newest profile is FMP's error object, stored with HTTP 200 and no error, which
+    gives none, and its older profile's ``1001`` stands. ALFB's profile gives ``1001`` too, so the
+    two are one company. GAMA's profiles give none: it has no CIK and a company of its own. The
+    volume is the newest usable profile's: ALFA's error object reads as 0, so ALFB, which trades,
+    is main."""
+    _at_013(tmp_path, monkeypatch, conn)
+    full = _refresh_013(conn, "full")
+    _admit_013(conn, full, ["ALFA", "ALFB", "GAMA"])
+    _response_013(conn, "ALFA", [{"symbol": "ALFA", "cik": "0000001001", "averageVolume": 900}])
+    _response_013(conn, "GAMA", [{"symbol": "GAMA"}])
+    _response_013(conn, "ALFA", {"Error Message": "x"})
+    _response_013(conn, "GAMA", {"Error Message": "x"})
+    _response_013(conn, "ALFB", [{"symbol": "ALFB", "cik": "1001", "averageVolume": 100}])
+    conn.commit()
+
+    assert migrate(conn) == _ALL[13:]
+
+    rows = _tickers(conn)
+    assert {s: r["cik"] for s, r in rows.items()} == {"ALFA": "1001", "ALFB": "1001", "GAMA": None}
+    assert rows["ALFA"]["company_id"] == rows["ALFB"]["company_id"] != rows["GAMA"]["company_id"]
+    assert {s for s, r in rows.items() if r["main"]} == {"ALFB", "GAMA"}
+
+
 def test_014_gives_a_row_to_each_ticker_a_record_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
 ) -> None:

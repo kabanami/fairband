@@ -42,6 +42,15 @@ def test_a_ticker_on_file_keeps_its_company_whatever_its_cik_reads(
     assert (again.company_id, again.cik) == (alfa.company_id, "2002")
 
 
+def test_a_profile_with_no_cik_keeps_the_cik_on_file(conn: sqlite3.Connection) -> None:
+    """A profile that gives no CIK (FMP's error object, a field FMP leaves out) says nothing about
+    the company: the ticker on file keeps its CIK, and a new ticker of that CIK placed after it
+    still joins its company."""
+    alfa = place(conn, "ALFA", "1001")
+    assert place(conn, "ALFA", None) == alfa
+    assert place(conn, "ALFB", "1001").company_id == alfa.company_id
+
+
 def test_a_ticker_with_no_cik_is_a_company_of_its_own(conn: sqlite3.Connection) -> None:
     assert place(conn, "GAMA", None).company_id != place(conn, "DELT", None).company_id
 
@@ -139,7 +148,8 @@ def test_a_placed_ticker_keeps_a_ruled_row_and_a_company_takes_new_ids(
     alfa = place(conn, "ALFA", "1001")
     place(conn, "ALFB", "1001")
     rule_classes(conn, {alfa.company_id: ("ALFA", ["ALFB"])}, 9)
-    assert place(conn, "ALFB", None) == TickerRow("ALFB", alfa.company_id, None, False, True, 9, 9)
+    placed = place(conn, "ALFB", "2002")
+    assert placed == TickerRow("ALFB", alfa.company_id, "2002", False, True, 9, 9)
     ids = {alfa.company_id, ensure_company(conn, "NOTE"), place(conn, "GAMA", None).company_id}
     assert len(ids) == 3
     assert not conn.in_transaction

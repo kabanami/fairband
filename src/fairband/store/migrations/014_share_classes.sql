@@ -23,37 +23,36 @@ CREATE TEMP TABLE share_class_fill (
     company_id INTEGER
 );
 
--- First the tickers with a usable stored profile: the answer of the highest id to FMP's
--- `profile` for the symbol with HTTP 200, no error and a payload that is JSON. The profile
--- object is the payload's first item, or the payload itself when it is an object. Its `cik` is
--- read as `fairband.vendors.normalize_fmp.cik_text` reads it: a text or a whole number, its JSON
--- white space trimmed and its leading zeros removed; none where that leaves an empty text or a
--- character that is no digit. A missing `averageVolume` reads as 0. The guard on the payload
--- stands in each read, so that no order in which the conditions are read reaches one that is
--- not JSON.
+-- First the tickers with a usable stored profile: an answer to FMP's `profile` for the symbol
+-- with HTTP 200, no error and a payload that is JSON. The profile object is the payload's first
+-- item, or the payload itself when it is an object. Its `cik` is read as
+-- `fairband.vendors.normalize_fmp.cik_text` reads it: a text or a whole number, its JSON white
+-- space trimmed and its leading zeros removed; none where that leaves an empty text or a
+-- character that is no digit. A ticker's CIK is the CIK of its newest usable profile that gives
+-- one, and none when no usable profile gives one: a profile with no CIK (FMP's error object, a
+-- field FMP leaves out) says nothing about the company, as `store.tickers.place` reads it. Its
+-- volume is the `averageVolume` of its newest usable profile, a missing one read as 0. The guard
+-- on the payload stands in each read, so that no order in which the conditions are read reaches
+-- one that is not JSON.
 INSERT INTO share_class_fill (symbol, cik, volume)
 WITH usable AS (
-    SELECT symbol, MAX(id) AS id
+    SELECT id, symbol, CASE WHEN json_valid(payload) THEN payload END AS payload
     FROM vendor_responses
     WHERE provider = 'fmp' AND endpoint = 'profile' AND symbol IS NOT NULL
       AND http_status = 200 AND error IS NULL AND json_valid(payload)
-    GROUP BY symbol
-),
-payloads AS (
-    SELECT u.symbol, CASE WHEN json_valid(r.payload) THEN r.payload END AS payload
-    FROM usable u
-    JOIN vendor_responses r ON r.id = u.id
 ),
 profiles AS (
-    SELECT symbol,
+    SELECT id,
+           symbol,
            CASE
              WHEN json_type(payload, '$[0]') = 'object' THEN json_extract(payload, '$[0]')
              WHEN json_type(payload) = 'object' THEN payload
            END AS profile
-    FROM payloads
+    FROM usable
 ),
 fields AS (
-    SELECT symbol,
+    SELECT id,
+           symbol,
            CASE
              WHEN json_type(profile, '$.cik') IN ('text', 'integer')
              THEN ltrim(trim(CAST(json_extract(profile, '$.cik') AS TEXT), char(32, 9, 10, 13)), '0')
@@ -64,11 +63,24 @@ fields AS (
              ELSE 0
            END AS volume
     FROM profiles
+),
+parsed AS (
+    SELECT id,
+           symbol,
+           CASE WHEN digits <> '' AND digits NOT GLOB '*[^0-9]*' THEN digits END AS cik,
+           volume
+    FROM fields
+),
+ranked AS (
+    SELECT symbol,
+           ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY id DESC) AS newest,
+           FIRST_VALUE(cik) OVER (PARTITION BY symbol ORDER BY cik IS NULL, id DESC) AS cik,
+           volume
+    FROM parsed
 )
-SELECT symbol,
-       CASE WHEN digits <> '' AND digits NOT GLOB '*[^0-9]*' THEN digits END,
-       volume
-FROM fields;
+SELECT symbol, cik, volume
+FROM ranked
+WHERE newest = 1;
 
 -- Then every other ticker that a snapshot or a research record of 5.7 names, with no CIK.
 INSERT OR IGNORE INTO share_class_fill (symbol, cik, volume)
