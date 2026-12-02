@@ -43,13 +43,7 @@ CONTROLS = Path(__file__).parents[2] / "src" / "fairband" / "web" / "static" / "
 NO_RUN: dict[str, Any] = {"refresh": None, "fmpKey": True}
 CLAUDE_QUESTION = "Register Fairband's tools and its research playbook in Claude Code now? [Y/n]: "
 LATER = "To connect Claude Code to Fairband later, run these commands:"
-# What becomes of the download, and of the server at a Ctrl-C, where the start at login runs it.
-DOWNLOAD = {
-    "linux": "The download goes on while you stay logged in to this computer.",
-    # What the next start of Windows does is the registration's own sentences to say.
-    "wsl": "Keep one WSL terminal open until the download ends.",
-    "windows": "The download goes on if you close this terminal.",
-}
+# What becomes of the server at a Ctrl-C where the start at login runs it.
 GOES_ON = {
     "linux": (
         f"Setup stopped; Fairband's server goes on running at {ADDRESS} while you stay logged in "
@@ -84,24 +78,13 @@ FETCHING = "Fairband is fetching company data now. The page opens when the downl
 HOW_LONG = (
     "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
 )
-# Where the server runs apart, after the platform's sentence: the terminal may be closed. On WSL
-# the distribution stops with its last terminal, so the sentence speaks of this one and another.
-IF_CLOSED = f"If you close this terminal, open {ADDRESS} in your browser once the download ends."
-IF_CLOSED_ON_WSL = (
-    f"If you close this one and keep another open, open {ADDRESS} in your browser once the "
-    "download ends."
-)
+# Where the server runs apart, on every platform, after HOW_LONG (the founder, 2026-12-02).
+KEEP_OPEN = "Keep this terminal open until the download ends."
 COMPLETE = "download complete  [####################] 100%"
 NO_DOWNLOAD = "No download started, so the data in the store is as it was."
 OPEN = f"Open {ADDRESS} in your browser."
 FETCHING_0_OF_10 = "fetching 0 of 10  [....................]   0%"
 FETCHING_5_OF_10 = "fetching 5 of 10  [##########..........]  50%"
-
-
-def if_closed(platform: str) -> str:
-    """The sentence of a terminal closed, said after the platform's where the server runs
-    apart."""
-    return IF_CLOSED_ON_WSL if platform == "wsl" else IF_CLOSED
 
 
 def did_not_end_done(ended_so: str) -> str:
@@ -428,8 +411,7 @@ def test_a_whole_setup_says_its_sentences_in_order(parts: Setup, machine: Machin
         *claude_lines(parts, machine),
         FETCHING,
         HOW_LONG,
-        DOWNLOAD["linux"],
-        IF_CLOSED,
+        KEEP_OPEN,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -438,29 +420,6 @@ def test_a_whole_setup_says_its_sentences_in_order(parts: Setup, machine: Machin
     # progress's last line, before READY.
     assert parts.read_at[0] == parts.printed.index(FETCHING)
     assert parts.opened == [ADDRESS] and parts.opened_at == [parts.printed.index(READY)]
-
-
-@pytest.mark.parametrize("platform", ["linux", "wsl", "windows"])
-def test_what_becomes_of_the_download_follows_the_platform(
-    parts: Setup, machine: Machine, platform: str
-) -> None:
-    if platform == "wsl":
-        machine.wsl()
-    elif platform == "windows":
-        machine.windows()
-    parts.console_answers(KEY, "", "y", "n")
-    parts.plays([full_at(0, 10), ended(("full", "done"))])
-    assert run_setup(parts.build()) == 0
-    assert after(parts, DOWNLOAD[platform], 4) == [
-        if_closed(platform),
-        FETCHING_0_OF_10,
-        COMPLETE,
-        READY,
-    ]
-    assert [line for line in parts.printed if "download goes on" in line or "Keep one" in line] == [
-        DOWNLOAD[platform]
-    ]
-    assert "start of Windows" not in parts.said() and "by itself" not in parts.said()
 
 
 def test_a_setup_with_the_server_here_says_its_sentences_in_order(
@@ -487,8 +446,8 @@ def test_a_setup_with_the_server_here_says_its_sentences_in_order(
         "Fairband stopped.",
         AGAIN,
     ]
-    # The server stops with this terminal, so no address is given for a terminal closed.
-    assert IF_CLOSED not in parts.printed
+    # HERE already says to keep this terminal open, so the download does not say it again.
+    assert KEEP_OPEN not in parts.printed
     # Every question is asked before the server starts; the page opens before READY.
     assert parts.started_at == [parts.printed.index(HERE)]
     assert parts.read_at[0] == parts.printed.index(FETCHING)
@@ -913,8 +872,7 @@ def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_orde
         *claude_lines(parts, machine),
         FETCHING,
         HOW_LONG,
-        DOWNLOAD["wsl"],
-        IF_CLOSED_ON_WSL,
+        KEEP_OPEN,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -951,8 +909,7 @@ def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order
         *claude_lines(parts, machine),
         FETCHING,
         HOW_LONG,
-        DOWNLOAD["wsl"],
-        IF_CLOSED_ON_WSL,
+        KEEP_OPEN,
         FETCHING_0_OF_10,
         COMPLETE,
         READY,
@@ -1008,7 +965,7 @@ def test_a_run_that_ended_between_two_reads_ends_with_the_complete_line(
     assert run_setup(parts.build()) == 0
     lines = ["valuing 1,553 of 1,576  [###################.]  98%", COMPLETE]
     assert parts.drawn == (lines if terminal else [])
-    assert after(parts, DOWNLOAD["linux"], 4) == [IF_CLOSED, *lines, READY]
+    assert after(parts, KEEP_OPEN, 3) == [*lines, READY]
 
 
 def test_a_download_that_failed_leaves_its_last_line_and_opens_the_page(parts: Setup) -> None:
@@ -1032,7 +989,7 @@ def test_a_run_already_alive_at_the_first_read_is_not_preceded_by_the_checking_s
 @pytest.mark.parametrize(
     ("platform", "login"),
     [("linux", "y"), ("wsl", "y"), ("windows", "y"), ("other", "y"), ("linux", "n")],
-    ids=["linux", "wsl", "windows", "no-platform-sentence", "the-server-here"],
+    ids=["linux", "wsl", "windows", "another-system", "the-server-here"],
 )
 def test_the_first_full_run_seen_says_what_happens_and_how_long_it_takes(
     parts: Setup, machine: Machine, platform: Platform, login: str
@@ -1047,12 +1004,11 @@ def test_the_first_full_run_seen_says_what_happens_and_how_long_it_takes(
     # The first read fails and the second holds no run: setup checks whether a download is due.
     parts.plays([None, NO_RUN, full_at(0, 10), full_at(5, 5), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    # Where the server runs apart: the platform's sentence, where it has one, then the address.
-    becomes = [*([DOWNLOAD[platform]] if platform in DOWNLOAD else []), if_closed(platform)]
-    said = [CHECKING, FETCHING, HOW_LONG, *(becomes if login == "y" else [])]
+    # Where the server runs apart, on every platform, one sentence to keep this terminal open;
+    # where it runs here, HERE has said so already.
+    said = [CHECKING, FETCHING, HOW_LONG, *([KEEP_OPEN] if login == "y" else [])]
     assert after(parts, CHECKING, len(said)) == [*said[1:], FETCHING_0_OF_10]
-    known = (*said, *DOWNLOAD.values(), IF_CLOSED, IF_CLOSED_ON_WSL)
-    assert [line for line in parts.printed if line in known] == said
+    assert [line for line in parts.printed if line in (*said, KEEP_OPEN)] == said
 
 
 @pytest.mark.parametrize(

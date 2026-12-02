@@ -51,16 +51,12 @@ that the user's attention is not split between the page and the terminal:
    download that is due by that first read; the wait of 90 seconds for a full run to show covers
    the next tick of a server that ran before setup began. Setup reads the refresh's state every 2
    seconds. The first full run seen says that Fairband is fetching company data, that the page
-   opens when the download ends and how long a full download takes on each plan; where the start
-   at login runs the server, it then says what becomes of the download on this platform: on
-   Windows it goes on with the terminal closed; on Linux while the user stays logged in, as
-   systemd stops a user's services at the last logout where no linger keeps them; on WSL while
-   one of its terminals stays open, as WSL stops the distribution once its last terminal closes.
-   There alone, where the server runs apart from this terminal, it says after that sentence the
-   address to open in the browser once the download ends, since a user who closes this terminal
-   sees no page open: on WSL if this terminal is closed while another stays open, since the
-   distribution stops with its last terminal; elsewhere if this terminal is closed. A full run
-   alive is drawn as one line, its stage's count, a bar and its percent, written again in place
+   opens when the download ends and how long a full download takes on each plan; where the server
+   runs apart from this terminal, on every platform, it then says to keep this terminal open
+   until the download ends, since on WSL the distribution stops with its last terminal and
+   elsewhere the page opens by itself only while setup runs. Where the server runs in this
+   terminal, the sentence that says so has already said to keep it open. A full run alive is
+   drawn as one line, its stage's count, a bar and its percent, written again in place
    on a terminal and printed every 30 seconds elsewhere, until no run is alive after a full one
    was seen; then the newest full run on record says how it ended. One that ended ``done`` ends
    with the complete line, drawn in place of the last, since a run may end between two reads; one
@@ -200,16 +196,9 @@ _NO_KEY = (
     "The server holds no FMP key, so it downloads nothing. Run fairband setup again and give the "
     "key."
 )
-# What becomes of the download where the start at login runs the server, by platform: WSL stops
+# What becomes of the server at a Ctrl-C where the start at login runs it, by platform: WSL stops
 # the distribution once its last terminal closes, and systemd stops a user's services at the last
-# logout, where no linger keeps them. What the next start of Windows does on WSL is said by the
-# registration's own sentences, which know what was changed.
-_DOWNLOAD = {
-    "linux": "The download goes on while you stay logged in to this computer.",
-    "wsl": "Keep one WSL terminal open until the download ends.",
-    "windows": "The download goes on if you close this terminal.",
-}
-# The same at a Ctrl-C, for the server.
+# logout, where no linger keeps them.
 _STOPPED_GOES_ON = f"Setup stopped; Fairband's server goes on running at {ADDRESS}"
 _GOES_ON_WHILE = {
     "linux": " while you stay logged in to this computer",
@@ -227,16 +216,10 @@ _FETCHING = "Fairband is fetching company data now. The page opens when the down
 _HOW_LONG = (
     "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
 )
-# Said where the server runs apart, after the platform's sentence of ``_DOWNLOAD``: a user who
-# closes the terminal, as that sentence allows, would see no page open and have no address. On WSL
-# the distribution stops with its last terminal, so the sentence speaks of this one and another.
-_IF_CLOSED = f"If you close this terminal, open {ADDRESS} in your browser once the download ends."
-_IF_CLOSED_ON = {
-    "wsl": (
-        f"If you close this one and keep another open, open {ADDRESS} in your browser once the "
-        "download ends."
-    ),
-}
+# Said where the server runs apart, on every platform, after ``_HOW_LONG`` (the founder,
+# 2026-12-02): on WSL the distribution stops with its last terminal, and elsewhere the page opens by
+# itself only while setup runs. Where the server runs here, ``_HERE`` has said so already.
+_KEEP_OPEN = "Keep this terminal open until the download ends."
 # Drawn in place of the last line where the run ended done: a run may end between two reads.
 _COMPLETE = f"download complete  [{'#' * _BAR}] 100%"
 _NO_DOWNLOAD = "No download started, so the data in the store is as it was."
@@ -625,9 +608,8 @@ def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str 
     ``SILENT_S`` seconds; ``_KEYLESS`` where an answer says the server holds no key, each answer
     being looked at for it until one carries the word. Where ``answer`` holds no full run, that
     setup checks whether a download is due is said first. The first full run seen says what
-    happens and how long it takes, and, where the server runs ``apart`` from this terminal, what
-    becomes of the download on this platform and the address to open if the terminal is
-    closed."""
+    happens and how long it takes, and, where the server runs ``apart`` from this terminal, to
+    keep this terminal open until the download ends."""
     console = parts.console
     seen = key_said = False
     elapsed = silent = 0
@@ -680,18 +662,11 @@ def _full_run(answer: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
 def _say_the_download_begins(parts: Parts, apart: bool) -> None:
     """What the first full run seen says before its first line: that Fairband fetches company
     data, that the page opens when it ends and how long it takes; then, where the server runs
-    ``apart`` from this terminal, what becomes of the download on this platform, where
-    ``_DOWNLOAD`` holds a sentence for it, and the address to open once it ends if the terminal
-    is closed, on WSL if this one is closed while another stays open."""
+    ``apart`` from this terminal, on every platform, to keep this terminal open until it ends."""
     parts.console.say(_FETCHING)
     parts.console.say(_HOW_LONG)
-    if not apart:
-        return
-    platform = parts.system.platform
-    becomes = _DOWNLOAD.get(platform)
-    if becomes is not None:
-        parts.console.say(becomes)
-    parts.console.say(_IF_CLOSED_ON.get(platform, _IF_CLOSED))
+    if apart:
+        parts.console.say(_KEEP_OPEN)
 
 
 def _ended(answer: Mapping[str, Any]) -> str:

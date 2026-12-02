@@ -134,9 +134,9 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
    ```
 
 The first download pulls data for every company from FMP, which takes about 20 to 30 minutes on
-the Ultimate plan and about 70 on Premium, and the Screen fills when it ends; setup says whether
-you can close its terminal before then. The database in `~/.local/share/fairband` will grow to
-several gigabytes.
+the Ultimate plan and about 70 on Premium, and the Screen fills when it ends; keep setup's
+terminal open until then. The database in `~/.local/share/fairband` will grow to several
+gigabytes.
 
 After that, prices update by themselves while the page is shown during US trading hours, every
 10 seconds by default (a setting under **Automatic updates** on the Settings page), and the

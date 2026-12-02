@@ -293,7 +293,9 @@ alone, since setup started no server yet. A stop inside the registration stays
 - When the first full run is seen, said once, in this order, before its first line is drawn:
   `Fairband is fetching company data now. The page opens when the download ends.`
   `A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium.`
-  then, where the server runs apart, today's sentence of `_DOWNLOAD` for the platform.
+  then, where the server runs apart, on every platform:
+  `Keep this terminal open until the download ends.` (so set by the founder after the final
+  review, in place of the platform's sentence of `_DOWNLOAD` and the address to open)
 - When a full run that was seen ended `done`, drawn in place of the last line (said, where
   `draw` is `None`): `download complete  [####################] 100%`
 - Where no full run came in `NO_RUN_S` seconds, said before the page opens:

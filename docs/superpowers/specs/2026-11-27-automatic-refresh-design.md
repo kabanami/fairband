@@ -660,17 +660,11 @@ and the terminal (the founder, 2026-12-02):
    before setup began, and the terminal would otherwise be silent for that wait, with no page
    open. The first full run seen says "Fairband is fetching company data now. The page opens when
    the download ends." and "A full download takes about 20 to 30 minutes on the Ultimate plan and
-   about 70 on Premium."; then, where the start at login runs the server, what becomes of the
-   download: on Windows it goes on if the terminal is closed; on Linux while the user stays
-   logged in, as systemd stops a user's services at the last logout where no linger keeps them;
-   on WSL the user keeps one WSL terminal open until it ends, since WSL stops a distribution once
-   its last terminal closes. There alone, where the server runs apart from the terminal, setup
-   says after that sentence the address to open, since a user who closes the terminal sees no
-   page open: "If you close this terminal, open http://127.0.0.1:8470 in your browser once the
-   download ends.", and on WSL, where the distribution stops with its last terminal, "If you
-   close this one and keep another open, open http://127.0.0.1:8470 in your browser once the
-   download ends." What the next start of Windows does is said by the registration's own
-   sentences, which know what was changed. Setup draws the run's progress from
+   about 70 on Premium."; then, where the server runs apart from the terminal, on every platform,
+   "Keep this terminal open until the download ends.", since on WSL the distribution stops with
+   its last terminal and elsewhere the page opens by itself only while setup runs. What the next
+   start of Windows does is said by the registration's own sentences, which know what was
+   changed. Setup draws the run's progress from
    `/api/refresh/current` as one line, counted as the page's run bar counts it, with a bar of 20
    characters and the percent, both rounded down, ASCII alone and at most 79 characters
    (`fetching 461 of 1,570  [#####...............]  29%`). A run that ended `done` ends on
@@ -880,9 +874,9 @@ live one.
    Claude Code step. Where no full refresh is due, setup says the checking sentence, then after
    90 seconds that no download started, opens the page and says that Fairband is ready; where one
    is due, it says, after the checking sentence where the first read holds no run, the two
-   sentences of the download, that one WSL terminal is kept open until it ends and the address to
-   open if this terminal is closed while another stays open, then the progress with its bar, the
-   complete line, the page and ready. A restart of Windows, or `wsl --shutdown` and a sign-out,
+   sentences of the download and the sentence to keep this terminal open until the download
+   ends, then the progress with its bar, the complete line, the page and ready. A restart of
+   Windows, or `wsl --shutdown` and a sign-out,
    then a logon with no terminal opened: the page loads within a few minutes and still loads ten
    minutes later. Only that step shows the distribution staying up with no terminal: before WSL's
    next full start it stops after its last terminal closes, as setup says.
@@ -894,8 +888,10 @@ live one.
    answers on Windows' localhost too: a clone, `uv sync` and `fairband setup` in a Windows
    terminal with a yes to the start at login; the key asked hidden, the Run value and its
    sentence naming the `pythonw.exe` it starts, no console window that stays, `server.log`
-   growing; the terminal closed in the middle of the first download, `server.log` still growing
-   and the address the terminal gave still answering; the first pull to its end in a second
+   growing; the two sentences of the download, the sentence to keep this terminal open until the
+   download ends and the progress with its bar; the terminal closed all the same in the middle of
+   the first download, to see the server go on: `server.log` still growing and
+   http://127.0.0.1:8470 still answering; the first pull to its end in a second
    store, the server still answering after setup has ended, the page loading after a sign-out
    and a sign-in with no terminal, and `--remove`, whose way to stop the server that still runs
    is tried in Task Manager. Last, he chooses the state he keeps: a start at login he keeps is
@@ -1416,20 +1412,21 @@ within 90 seconds; not where the server holds no key or stops answering, nor at 
 terminal says that Fairband is fetching company data, that the page opens when the download ends
 and how long a full download takes on each plan, then draws the count with a bar of 20 characters
 and the percent, both rounded down, ASCII alone and at most 79 characters, so the line fits an
-80-column terminal and a Windows console's code page. The final review of the round found that a
-user who closes the terminal, as the platform's sentence allows where the start at login runs the
-server, had no address before the end, the page opening only then: there setup now says "If you
-close this terminal, open http://127.0.0.1:8470 in your browser once the download ends.", and on
-WSL, since the distribution stops with its last terminal, a sentence of this terminal and another,
-"If you close this one and keep another open, open http://127.0.0.1:8470 in your browser once the
-download ends." While no full run is seen it says that setup checks whether a download is due,
-which takes up to 90 seconds: the scheduler ticks once as the server starts and then every minute
-(4.1), so a server that setup just started has most often begun a download that is due by setup's
-first read, and the wait of 90 seconds for a full run to show covers the next tick of a server
-that ran before setup began; the terminal would otherwise be silent for that wait, with no page
-open. Where none comes within 90 seconds it says that no download started. A Ctrl-C at the Claude
-Code question says "Setup stopped." alone where no server runs apart from setup, and that the
-server goes on running where the start at login runs one. The same step showed the last line
+80-column terminal and a Windows console's code page. On the sentences that then said what
+becomes of the download on each platform and the address to open if the terminal was closed, he
+asked: "why not say something simple like please keep this window open until the download is
+complete or something to that effect?" Where the server runs apart from the terminal, setup now
+says in their place, on every platform, after how long a full download takes, one sentence, "Keep
+this terminal open until the download ends.", since on WSL the distribution stops with its last
+terminal and elsewhere the page opens by itself only while setup runs. While no full run is seen it
+says that setup checks whether a download is due, which takes up to 90 seconds: the scheduler ticks
+once as the server starts and then every minute (4.1), so a server that setup just started has most
+often begun a download that is due by setup's first read, and the wait of 90 seconds for a full run
+to show covers the next tick of a server that ran before setup began; the terminal would otherwise
+be silent for that wait, with no page open. Where none comes within 90 seconds it says that no
+download started. A Ctrl-C at the Claude Code question says "Setup stopped." alone where no server
+runs apart from setup, and that the server goes on running where the start at login runs one. The
+same step showed the last line
 stay at `valuing 1,553 of 1,576`, short of the full count, since the run ended between two reads:
 a run that ended `done` now ends on `download complete  [####################] 100%`, drawn in
 place of the last line. (2) On "Your FMP plan, ultimate or premium [ultimate]:": "its not clear
