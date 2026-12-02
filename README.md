@@ -166,8 +166,9 @@ Then start the server with `uv run fairband serve` and open http://127.0.0.1:847
 that terminal is open and starts the first download by itself.
 
 `uv run fairband setup --remove` takes the start at login away; your keys file and your data stay.
-The start at login is built for Linux with systemd, for Windows and for WSL2, and has not yet been
-tried on a real machine on any of them. macOS has none yet: there setup does every other step.
+The start at login is built for Linux with systemd, for Windows and for WSL2. It was tried by hand
+on WSL2 and on Windows on 2026-12-02, and not yet on Linux without WSL. macOS has none yet: there
+setup does every other step.
 
 After a `git pull`, restart the server that starts at login so it runs the new code: on Linux and
 WSL2 with `systemctl --user restart fairband.service`; on Windows end `pythonw.exe` in Task

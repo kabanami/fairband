@@ -15,11 +15,12 @@ other. Backlog item B-332. The founder approved the design on 2026-11-27, after 
 reader's corrections (section 11). Part 1, the prices, is live since 2026-12-01. Part 2, the data,
 built from the plan `docs/superpowers/plans/2026-12-01-automatic-refresh-data.md`, is live since
 the same day; its acceptance (7, point 2) passed, and where the build departed from this document
-the body now says what was built (the decision log, section 11). Part 3, the install, is built
-from the plan `docs/superpowers/plans/2026-12-01-automatic-refresh-install.md` on the branch
-`worktree-automatic-refresh-install` and not merged; where the build departed from this document
-the body says what was built (section 11), and its acceptance (7, point 3) is still to run, by the
-founder's own hands.
+the body now says what was built (the decision log, section 11). Part 3, the install, built from
+the plan `docs/superpowers/plans/2026-12-01-automatic-refresh-install.md` on the branch
+`worktree-automatic-refresh-install` and corrected from the plan
+`docs/superpowers/plans/2026-12-02-setup-feedback-round.md`, was merged into main on 2026-12-02;
+its acceptance (7, point 3) passed the same day, by the founder's own hands, and where the build
+departed from this document the body says what was built (section 11).
 
 No valuation moves. Nothing here changes the engine, the classifier, the universe rule or a policy
 value, so the method version stays `fairband-mechanical/1.10` and the policy `fairband-policy-v19`.
@@ -766,9 +767,10 @@ appends its output to that file, for a server with no console. The sentence of a
 the server's log at its start, from `fairband refresh` and in a refused refresh's notice, names
 `fairband setup` first.
 
-A server started by hand needs none of it: what is due runs at its start. The start at login has
-not run on a real machine yet: its tests run on doubles of the system, and the acceptance (7,
-point 3) is to come.
+A server started by hand needs none of it: what is due runs at its start. The start at login ran
+on a real machine first in the acceptance of 2026-12-02 (7, point 3; its readout is in 11), by the
+founder's hands, on WSL2 (WSL 2.6.1.0) and on native Windows (10.0.26200.9974); it has not run on
+a Linux without WSL, whose unit is the one WSL uses. Its tests run on doubles of the system.
 
 ### 4.8 What stays as it is
 
@@ -796,7 +798,9 @@ Three plans, in this order. Each ends with the page live and the founder's word 
    README's Quickstart written again around it, and the Screen's no-key sentence of 4.6 point 15,
    which names the command. The plan
    `docs/superpowers/plans/2026-12-01-automatic-refresh-install.md`; built on the branch
-   `worktree-automatic-refresh-install` and not merged; its acceptance (7, point 3) is open.
+   `worktree-automatic-refresh-install`, corrected after its acceptance's first five steps from
+   the plan `docs/superpowers/plans/2026-12-02-setup-feedback-round.md`, and merged into main on
+   2026-12-02; its acceptance (7, point 3) passed the same day.
 
 ## 6. Constraints
 
@@ -969,9 +973,9 @@ live one.
   the server.
 - A start at login is the advised form on each system, not a system service. A Windows service
   runs in session 0 and could not open the research window.
-- The founder's WSL (2.6.1, systemd on, linger off) stops a distribution after its last terminal
-  closes. Microsoft: "systemd services will NOT keep your WSL instance alive." The four pieces of
-  4.7 are the documented way.
+- The founder's WSL before part 3's acceptance (2.6.1, systemd on, linger off) stopped a
+  distribution after its last terminal closed. Microsoft: "systemd services will NOT keep your WSL
+  instance alive." The four pieces of 4.7 are the documented way.
 - The vendors' documents, read on 2026-12-01 for the plan of part 3 (its rulings 1 to 3), say
   what 4.7 rests on. Microsoft's, of WSL: `.wslconfig` reads `instanceIdleTimeout` under
   `[general]` from WSL 2.5.4, and at -1 no distribution is stopped when its last client ends;
@@ -986,8 +990,8 @@ live one.
   console, and a program under it has no standard output. The plan's own reasoning, not a
   vendor's statement, set aside a shortcut in the Startup folder: made from Python, it needs the
   script host's COM object, whose future under the removal of VBScript Microsoft does not state.
-  The start at login has not run on a real machine: the build of part 3 tests it on doubles, and
-  its acceptance (7, point 3) is to come.
+  The build of part 3 tests the start at login on doubles; its acceptance (7, point 3) ran it on
+  a real machine on 2026-12-02, on WSL2 and on native Windows, and not on a Linux without WSL (11).
 
 ### 10.4 The mockup's measures (headless Chromium on the founder's machine, 2026-11-27)
 
@@ -1286,14 +1290,14 @@ started nothing.
 The build of part 3, the install, 2026-12-01, from the plan
 `docs/superpowers/plans/2026-12-01-automatic-refresh-install.md`, on the branch
 `worktree-automatic-refresh-install` (the commits f265dac to 316a90a, 6,358 tests, then the
-documents and the look), not merged. The plan made eight rulings, Claude's, each open to the
-founder; the body now says each (4.7), and the documents they rest on are in 10.3. (1) Windows
-starts Fairband from a value of the user's Run key, not from a shortcut in the Startup folder nor
-from a logon task: a shortcut made from Python needs the script host's COM object, whose future
-under the removal of VBScript Microsoft does not state, a logon task for any user needs an
-administrator's rights, and the Run value needs neither and serves Windows and WSL2 alike. (2) On
-WSL2 that value runs `wslg.exe`, which opens no console. (3) `instanceIdleTimeout` goes under
-`[general]` of `.wslconfig`, from WSL 2.5.4, on a second yes, and setup never runs
+documents and the look), merged into main on 2026-12-02. The plan made eight rulings, Claude's,
+each open to the founder; the body now says each (4.7), and the documents they rest on are in
+10.3. (1) Windows starts Fairband from a value of the user's Run key, not from a shortcut in the
+Startup folder nor from a logon task: a shortcut made from Python needs the script host's COM
+object, whose future under the removal of VBScript Microsoft does not state, a logon task for any
+user needs an administrator's rights, and the Run value needs neither and serves Windows and WSL2
+alike. (2) On WSL2 that value runs `wslg.exe`, which opens no console. (3) `instanceIdleTimeout`
+goes under `[general]` of `.wslconfig`, from WSL 2.5.4, on a second yes, and setup never runs
 `wsl --shutdown`. (4) Setup checks the key with one call before it writes it, so a wrong key does
 not show as three failed downloads. (5) Setup refuses to go on where a server it did not register
 answers: the server reads its key once, at its start, so it would not read the new one; and a
@@ -1362,8 +1366,9 @@ and `cmd.exe` runs with `/d`, since it ran the user's AutoRun. (11) The test tha
 Run key runs in the CI alone, since it wrote the Run key of any Windows machine that ran the suite.
 (12) "The first download failed." replaces "ended failed", which read badly; and on Windows the
 sentence of a server that already answers says that one inside WSL is stopped there, since it named
-`pythonw.exe` alone. The acceptance of part 3 (7, point 3) is still to run with the founder, by his
-own hands, since it changes his machine and a full stop of WSL ends every terminal.
+`pythonw.exe` alone. The acceptance of part 3 (7, point 3) ran with the founder, by his own hands,
+since it changes his machine and a full stop of WSL ends every terminal; its readout is in the
+last four paragraphs of this section.
 
 The acceptance of part 3 by the founder's hands, 2026-12-02, on WSL 2.6.1.0 and Windows
 10.0.26200, found two faults in the start at login on WSL, corrected from the plan
@@ -1436,6 +1441,104 @@ name is still taken in any case, and any other answer says "Type 1 or 2." and as
 the list. (3) On "Start Fairband when you log in? [Y/n]:": "the question here is not clear ... Be
 specific, say when you login to windows." The question now names Windows on Windows and on WSL2,
 whose start at login is set for the Windows logon, and this computer on Linux.
+
+Part 3's acceptance ran on 2026-12-02 on the founder's machine and, but for step 1, by his own hands
+(7, point 3), in the eight steps of the plan's Task 8, step 4: Windows 10.0.26200.9974 and WSL
+2.6.1.0, with WSL's kernel 6.6.87.2-1 and WSLg 1.0.66 (`wsl.exe --version`, read at step 4), and the
+distribution `Ubuntu` with systemd 255. The two faults that steps 3 and 4 found, and the founder's
+requests, are the two entries before this one. Step 4 passed at its second restart of Windows, and
+steps 6 and 7 passed. Step 1: on his word Claude read that no refresh ran, his store's newest run,
+221, having ended `done`, and stopped with SIGTERM the server he had started by hand on port 8470,
+which ran apart from any terminal; the port was then free. Step 2, setup in a WSL terminal on two
+empty scratch folders, with a no to the start at login and to the Claude Code question, ran the
+first download in the order built then: run 1, a full refresh, ended `done` in 18 minutes 38 seconds
+(03:05:41 to 03:24:19 UTC), and left a store of 1,278,935,040 bytes and a `server.log` of 6,928,527
+bytes in the scratch data folder. The server held the key (`fmpKey` true), the keys file was of mode
+600 in a folder of mode 700, and the key showed nowhere in the terminal, whose question showed
+nothing typed. The terminal said where the key was saved, that the server ran in it and where its
+log was; on the no it printed Claude Code's three commands (`claude mcp add`, `mkdir -p`, `ln -s`);
+it drew the progress in place, said "Fairband is ready at http://127.0.0.1:8470" and that Fairband
+ran in it until Ctrl-C, and at Ctrl-C "Fairband stopped." and "Start it again with: uv run fairband
+serve". Its last progress line stayed at `valuing 1,553 of 1,576`, short of the full count, since
+the read every 2 seconds missed the run's end, which the complete line now mends; and the page
+opened before the download ended, which his first request changed. Step 3, setup on his own account
+with the two variables unset, kept his keys file on a no to replacing its key; wrote, enabled and
+started the unit, whose server answered on port 8470 on his store with its key and whose sentence
+named the main checkout's interpreter from `~`; added on his yes a blank line, `[general]` and
+`instanceIdleTimeout=-1` at the end of `.wslconfig`, every earlier line kept; put the Run value and
+read it back; left Claude Code's registration, which `claude mcp add` said was there, and the
+playbook's link, which was there too; and said ready with no download. Its `loginctl enable-linger`
+ended with code 1 and `/var/lib/systemd/linger` stayed empty, so the Run value's sentence left out
+"and Fairband in it"; on his word Claude then turned linger on with his user's name. The page opened
+before the Claude Code question there too, as he said again.
+
+Step 4, a restart of Windows and a logon with no terminal opened, failed at its first restart, about
+09:10: at the sign-in a message box showed `wslg.exe`'s usage text, and no server ran until his
+first WSL terminal. WSL's kernel started at 09:10:27 and its instance a second later with no
+session; systemd started only at second 870 and `fairband.service` at second 876.75, at 09:25:03, 6
+seconds after that terminal made the first session (`ps`, `dmesg`, `journalctl -b`,
+`systemd-analyze`). On his word, with a limit agreed with him of one more restart, after which
+Claude would advise taking the start at sign-in on WSL away if no server ran at the sign-in, Claude
+ran `wslg.exe -d Ubuntu --shell-type none -- /bin/true` once from the WSL shell, which ended with
+code 0 in 0.09 seconds with no output and no message box, and set the Run value to that command,
+with `wslg.exe`'s full path, by hand with `reg.exe add /f`; it read back the same. The second
+restart passed; in his words, "I performed the steps, all seems to be in place and working". WSL's
+kernel started at 09:45:18 and `fairband.service` at second 12.89 (09:45:30); the server ran as one
+process from then on, with no second start line in the journal, and no terminal was opened for 14
+minutes. A `claude` process of the research launch started at 09:59:47, from the **Test** button, so
+the unit's server opens the research window; his first terminal opened at 10:00:09. Step 5,
+`fairband setup --remove`, was done by his hands before the corrections were built; what was read of
+the machine before step 7 agrees with what `--remove` takes away and leaves: no unit file was there
+and no server answered on port 8470, while linger was still on and `.wslconfig` still held its line.
+Between steps 5 and 6 the corrections of the two entries before this one were built from the plan
+`docs/superpowers/plans/2026-12-02-setup-feedback-round.md` (the commits 4db2e99 to 2d6e0c0, 6,442
+tests), and steps 6 and 7 ran on them.
+
+Step 6, setup on native Windows in his Windows account, from a clone of the pushed branch at
+2d6e0c0, passed, with one part not shown. In his words: "all worked as described, when I signed back
+in and opened the browser, the server was still downloading the data". Setup asked the key hidden
+and the plan by its number (he answered 1); said where the key was saved; asked "Start Fairband when
+you log in to Windows? [Y/n]:" (he pressed Enter); and said that the Run value starts the
+`pythonw.exe` of the clone's virtual environment, "which opens no console window", where its log is,
+and "Task Manager's Startup apps can turn this start off." On a no to Claude Code it printed the
+three commands (`claude mcp add`, `cmd.exe /c mkdir`, `cmd.exe /c mklink /J`); then it said
+"Fairband is fetching company data now. The page opens when the download ends.", how long a full
+download takes and "Keep this terminal open until the download ends.", and drew
+`fetching 188 of 1,579  [##..................]  11%`. He closed the terminal on purpose, and the
+page still loaded; after a sign-out and a sign-in with no terminal opened, the page loaded and the
+download ran; and `--remove` said that the Run value was deleted and that a server that still runs
+is ended as `pythonw.exe` in Task Manager, which worked. The store's own record, read from WSL: run
+1, full, started at 13:45:46 UTC and was closed as interrupted in its fetch at 13:49:58 UTC by the
+server the sign-in started, whose first tick started run 2, full, at 13:49:59 UTC; run 2 was still
+marked running in its fetch when that server was ended at about 13:54 UTC, and the store held about
+0.57 GB. Step 7, the state he keeps, ran at about 17:34 local time from the main checkout at
+2d6e0c0, into which the branch had been merged by fast-forward on his word, and passed: he kept the
+start at login on WSL, after he had turned linger off by hand (`loginctl disable-linger`) so that
+setup had to turn it on. Setup asked "A keys file is already at ~/.config/fairband/keys.toml.
+Replace its FMP key? [y/N]:" (no) and "Start Fairband when you log in to Windows? [Y/n]:" (yes);
+wrote, enabled and started the unit, its sentence naming the main checkout's interpreter; said
+"Linger is on for your user: systemd starts Fairband when this distribution starts, with no terminal
+open."; said that `.wslconfig` already held the line under `[general]`, and asked nothing of it; and
+put the Run value `"C:\Program Files\WSL\wslg.exe" -d Ubuntu --shell-type none -- /bin/true`, the
+string that passed step 4's second restart, so no further restart was asked. On a no to Claude Code
+it printed the three commands, then said "Checking whether a download is due. This takes up to 90
+seconds." and "No download started, so the data in the store is as it was.", the store's newest full
+refresh having ended `done` on 2026-12-01; it opened the page and said "Fairband is ready at
+http://127.0.0.1:8470". Afterwards the page answered 200, his user's linger entry was there, the
+unit's file was there, and one server ran, started at 17:34:19 from the main checkout's interpreter.
+This step showed on a real machine for the first time linger turned on by setup with the user's
+name, and the corrected order where no download is due: the check, no download, the page, ready.
+
+What was not shown by hand. No download ran to its end under the corrected texts, so neither the
+complete line nor the page that setup opens after a download was seen: step 2's download ran in the
+order before the corrections, and step 6's was ended after about 9 minutes. No download ran to its
+end on native Windows at all. The start at login was not tried on a Linux without WSL nor on a WSL
+older than 2.6.1.0, and the Run value's `wsl.exe` form, which setup puts where `wslg.exe` is not
+found, was not tried at all. Setup puts the Run value from WSL 2.5.4 on, and the source of
+`wslg.exe` from 2.5.4 to 2.6.0 was not read, so whether it knows `--shell-type` there is not known.
+The tests cover each of these on doubles of the system (`tests/install/`), which show what setup
+says, writes and runs, not what a real system does with it. They are B-341's leftover (14), with two
+checks that the build left to the acceptance and that it did not make.
 
 ## 12. The mockup
 
