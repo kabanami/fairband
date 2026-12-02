@@ -30,7 +30,7 @@ from fairband.store.tickers import (
     hidden_tickers,
     linked_tickers,
     main_ticker,
-    main_tickers,
+    mains_on_file,
     merge,
     place,
     rule_classes,
@@ -100,17 +100,22 @@ def test_a_ruling_sets_main_and_linked_and_clears_the_rest(conn: sqlite3.Connect
     assert ticker_row(conn, "ALFB").last_refresh_id == 8
 
 
-def test_every_company_s_main_ticker(conn: sqlite3.Connection) -> None:
-    """The main tickers on file, one a company, a ticker of no company left out: what a full
-    refresh reads before its ``classes`` stage places a ticker (spec 2026-12-02 share classes,
-    5.4)."""
-    assert main_tickers(conn) == set()
+def test_the_main_tickers_on_file_are_those_a_full_refresh_admitted(
+    conn: sqlite3.Connection,
+) -> None:
+    """What a full refresh reads before its ``classes`` stage places a ticker (spec 2026-12-02
+    share classes, 5.4): each company's main ticker that a full refresh admitted, one with a
+    ``last_refresh_id``. A ticker placed as the main ticker of a new company is not one until a
+    refresh rules it, nor is a linked one."""
+    assert mains_on_file(conn) == set()
     alfa = place(conn, "ALFA", "1001")
     place(conn, "ALFB", "1001")
-    place(conn, "BETA", "2002")
-    assert main_tickers(conn) == {"ALFA", "BETA"}
+    beta = place(conn, "BETA", "2002")
+    assert mains_on_file(conn) == set()
     rule_classes(conn, {alfa.company_id: ("ALFB", ["ALFA"])}, 7)
-    assert main_tickers(conn) == {"ALFB", "BETA"}
+    assert mains_on_file(conn) == {"ALFB"}
+    rule_classes(conn, {alfa.company_id: ("ALFA", []), beta.company_id: ("BETA", [])}, 8)
+    assert mains_on_file(conn) == {"ALFA", "BETA"}
 
 
 def test_a_company_lists_its_main_ticker_first_then_the_alphabet(

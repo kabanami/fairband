@@ -133,9 +133,13 @@ def company_tickers(conn: sqlite3.Connection, company_id: int) -> list[TickerRow
     return [_ticker_row(row) for row in rows]
 
 
-def main_tickers(conn: sqlite3.Connection) -> set[str]:
-    """Every company's main ticker, a company that left the universe among them."""
-    return {str(row["symbol"]) for row in conn.execute("SELECT symbol FROM tickers WHERE main")}
+def mains_on_file(conn: sqlite3.Connection) -> set[str]:
+    """The main tickers on file (spec 2026-12-02 share classes, 5.4): each company's main ticker
+    that a full refresh admitted, so one with a ``last_refresh_id``, which ``rule_classes`` and
+    migration 014's fill give. A company that left the universe keeps its own. A ticker placed as
+    the main ticker of a new company is not one until a full refresh rules it."""
+    rows = conn.execute("SELECT symbol FROM tickers WHERE main AND last_refresh_id IS NOT NULL")
+    return {str(row["symbol"]) for row in rows}
 
 
 def hidden_tickers(conn: sqlite3.Connection) -> set[str]:

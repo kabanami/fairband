@@ -21,7 +21,8 @@ and raises ``ValueError("screener returned no rows")``. Either failure comes bef
 call: no ticker is placed and nothing of the refresh's universe is recorded.
 
 The rules. Per row of the default answer in payload order, then per row of the wider answer whose
-symbol the default answer does not hold:
+symbol the default answer does not hold in any row, so a listing the default answer skips stays
+skipped whatever the wider answer, reused apart from it, says:
 
 1. the exchange, upper-cased, is not one of ``policy.universe.exchanges`` (an OTC listing, or no
    exchange): skipped;
@@ -57,11 +58,16 @@ takes the write lock before it reads, it groups the named tickers by company, an
    the exclusion list set aside;
 2. its tickers that can have a row are its named tickers that pass with the list; the main ticker
    is ``classes.main_of`` over them, the main ticker on file being the company's ticker of
-   ``Listing.mains_on_file``, its main ticker before the refresh placed any ticker, the one that is
-   still main where a merge left two;
+   ``Listing.mains_on_file``: its main ticker before the refresh placed any ticker, if a full
+   refresh admitted it (``store.tickers.mains_on_file``), the one that is still main where a merge
+   left two. A ticker placed as the main ticker of a company of its own, which no refresh
+   admitted, is not on file;
 3. each other is a candidate: one that passes ``classes.links`` against the main ticker, on the
-   newest stored ``profile`` and ``income-annual`` answers of the two, is admitted, linked; one
-   that fails is recorded, not eligible, ``"share class"``;
+   newest usable ``profile`` and ``income-annual`` answers of the two observed less than
+   ``reuse_hours`` before ``Listing.now``, is admitted, linked; one that fails is recorded, not
+   eligible, ``"share class"``. That is the window in which the fetch reuses an answer, so the
+   rule reads this refresh's answers: where this refresh's call failed, an older answer is not
+   read, and the ticker has no profile or no statement;
 4. a ticker of the wider answer alone that passes and whose company is not in the universe is
    recorded, not eligible, ``"share class"``;
 5. a ticker of the default answer with a reason is recorded with it; one of the wider answer alone
@@ -108,7 +114,7 @@ from fairband.store.db import transaction
 from fairband.store.tickers import (
     company_id_of,
     company_tickers,
-    main_tickers,
+    mains_on_file,
     rule_classes,
     ticker_row,
 )
@@ -138,14 +144,17 @@ _DASHES = re.compile("[-\u2013\u2014]")  # hyphen, en dash, em dash
 
 @dataclass(frozen=True)
 class Listing:
-    """The two screener answers as the rules read them (module docstring). ``observed_at`` is the
-    default answer's. ``rows`` holds the default answer's rows that pass rules 1 to 3, then the
-    wider answer's others that pass them, by symbol; ``default`` the symbols of ``rows`` the
-    default answer holds. ``reasons`` gives each symbol's reason by rules 4 to 8, ``None`` where
-    it passes, and ``beside_list`` the symbols that pass with the manual exclusion list set aside.
-    ``mains_on_file`` holds the main tickers of ``tickers`` as the listing was read, before the
-    ``classes`` stage places any ticker. ``skipped`` counts the default answer's skipped rows."""
+    """The two screener answers as the rules read them (module docstring). ``now`` is the
+    refresh's, which ``list_universe`` was given; ``observed_at`` is the default answer's.
+    ``rows`` holds the default answer's rows that pass rules 1 to 3, then the rows of the wider
+    answer whose symbols the default answer does not hold that pass them, by symbol; ``default``
+    the symbols of ``rows`` the default answer holds. ``reasons`` gives each symbol's reason by
+    rules 4 to 8, ``None`` where it passes, and ``beside_list`` the symbols that pass with the
+    manual exclusion list set aside. ``mains_on_file`` holds the main tickers on file
+    (``store.tickers.mains_on_file``) as the listing was read, before the ``classes`` stage places
+    any ticker. ``skipped`` counts the default answer's skipped rows."""
 
+    now: datetime
     observed_at: datetime
     rows: Mapping[str, ScreenerRow]
     default: frozenset[str]
@@ -199,11 +208,13 @@ def list_universe(
         else:
             rows[row.symbol] = row
     default = frozenset(rows)
+    held = {row.symbol for row in default_rows}  # a skipped one among them
     for row in wide_rows:
-        if row.symbol not in rows and _listed(row, universe, exchanges):
+        if row.symbol not in held and row.symbol not in rows and _listed(row, universe, exchanges):
             rows[row.symbol] = row
     beside = replace(universe, manual_exclusions=())
     return Listing(
+        now=now,
         observed_at=observed_at,
         rows=rows,
         default=default,
@@ -213,7 +224,7 @@ def list_universe(
             for symbol, row in rows.items()
             if _exclusion(row, beside, names, symbols) is None
         ),
-        mains_on_file=frozenset(main_tickers(conn)),
+        mains_on_file=frozenset(mains_on_file(conn)),
         skipped=skipped,
     )
 
@@ -259,7 +270,7 @@ def record_universe(
             rowed = [symbol for symbol in tickers if listing.reasons[symbol] is None]
             if not rowed:
                 continue  # every ticker excluded by the list: rule 5 records them
-            main, linked = _ruling(conn, company_id, rowed, listing, universe)
+            main, linked = _ruling(conn, company_id, rowed, listing, policy)
             admitted += [main, *linked]
             mains.append(main)
             share_class.update(s for s in rowed if s != main and s not in linked)
@@ -345,14 +356,16 @@ def _ruling(
     company_id: int | None,
     rowed: Sequence[str],
     listing: Listing,
-    universe: UniversePolicy,
+    policy: Policy,
 ) -> tuple[str, list[str]]:
     """The company's main ticker among ``rowed``, its tickers that can have a row, and its linked
     tickers in symbol order (rules 2 and 3)."""
     if len(rowed) == 1:
         return rowed[0], []
-    facts = {symbol: _facts(conn, symbol, listing) for symbol in rowed}
+    window = timedelta(hours=policy.refresh.reuse_hours)
+    facts = {symbol: _facts(conn, symbol, listing, window) for symbol in rowed}
     main = main_of(list(facts.values()), _on_file(conn, company_id, listing))
+    universe = policy.universe
     linked = [s for s in sorted(rowed) if s != main and links(facts[main], facts[s], universe)]
     return main, linked
 
@@ -366,23 +379,35 @@ def _on_file(conn: sqlite3.Connection, company_id: int | None, listing: Listing)
     return next((row.symbol for row in rows if row.symbol in listing.mains_on_file), None)
 
 
-def _facts(conn: sqlite3.Connection, symbol: str, listing: Listing) -> ClassFacts:
-    """The ticker's facts for the link rule, from its newest stored profile and annual income
-    statement, called as ``fetch`` calls them."""
-    profile = _stored(conn, "profile", symbol, {})
-    income = _stored(
-        conn, "income-annual", symbol, {"period": "annual", "limit": str(STATEMENT_YEARS)}
-    )
+def _facts(
+    conn: sqlite3.Connection, symbol: str, listing: Listing, window: timedelta
+) -> ClassFacts:
+    """The ticker's facts for the link rule, from its profile and annual income statement of
+    this refresh (``_stored``), called as ``fetch`` calls them."""
+    profile = _stored(conn, "profile", symbol, {}, listing.now - window)
+    statement = {"period": "annual", "limit": str(STATEMENT_YEARS)}
+    income = _stored(conn, "income-annual", symbol, statement, listing.now - window)
     return ClassFacts(
         symbol, symbol in listing.default, profile_listing(profile), newest_income(income)
     )
 
 
-def _stored(conn: sqlite3.Connection, endpoint: str, symbol: str, params: dict[str, str]) -> Any:
-    """The parsed payload of the newest usable FMP answer to the ticker's call; ``None`` without
-    one or when it does not parse."""
+def _stored(
+    conn: sqlite3.Connection,
+    endpoint: str,
+    symbol: str,
+    params: dict[str, str],
+    after: datetime,
+) -> Any:
+    """The parsed payload of the newest usable FMP answer to the ticker's call when it was
+    observed after ``after``; ``None`` without one, when the newest is older, or when it does not
+    parse. ``after`` is the refresh's start less the reuse window: every answer the stage reused
+    or stored is later, and an answer the fetch would not reuse at the refresh's start is not read
+    in place of one this refresh's call failed to give."""
     response = latest_response(conn, PROVIDER, endpoint, symbol, {"symbol": symbol, **params})
-    text = None if response is None else response_payload(conn, response.id)
+    if response is None or response.observed_at <= after:
+        return None
+    text = response_payload(conn, response.id)
     try:
         return None if text is None else json.loads(text)
     except json.JSONDecodeError:

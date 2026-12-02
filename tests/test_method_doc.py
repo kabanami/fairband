@@ -2668,6 +2668,21 @@ def test_method_1_11_links_a_company_s_equal_share_classes() -> None:
         ),
         "about two calls a candidate",
         (
+            "A row of the wider answer whose symbol the default answer holds is not read, so a"
+            " listing the default answer skips stays skipped."
+        ),
+        (
+            "The main ticker on file is the company's main ticker once a full refresh has admitted"
+            " it. A ticker that became the main ticker of a company of its own when its profile"
+            " was first read, and that no full refresh has admitted, is not on file."
+        ),
+        (
+            "The rule reads the profiles and the annual income statements of this refresh: the"
+            " answers observed within 24 hours of its start, the window in which the fetch reuses"
+            " an answer. Where this refresh's call failed, an older answer is not read in its"
+            " place. A ticker whose profile or statement could not be read links to nothing."
+        ),
+        (
             'A 429 in the stage ends the refresh `failed`, "rate limited by FMP: stopped after 0'
             ' companies", with no universe recorded.'
         ),

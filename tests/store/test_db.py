@@ -26,7 +26,7 @@ from fairband.store.overrides import drop_override, override_row
 from fairband.store.refreshes import create_refresh, finish_refresh, latest_refresh
 from fairband.store.reports import JudgmentRow, judgments_for
 from fairband.store.research import FindingRow, KillCriterionRow, finding_row, kill_criterion_row
-from fairband.store.tickers import ensure_company
+from fairband.store.tickers import ensure_company, mains_on_file
 from fairband.vendors.normalize_fmp import cik_text
 
 _TABLES = {
@@ -1122,6 +1122,15 @@ def test_014_numbers_the_companies_and_dates_the_tickers(migrated: sqlite3.Conne
         "EPSI": (None, None),
     }
     assert ensure_company(migrated, "NEWT") == 6
+
+
+def test_014_puts_the_main_tickers_a_universe_admitted_on_file(
+    migrated: sqlite3.Connection,
+) -> None:
+    """The next full refresh keeps a company's main ticker where a full refresh admitted it
+    (spec 2026-12-02 share classes, 5.4): the fill dates ALFB, BETA and GAMA, main tickers of the
+    latest universe, and leaves DELT and EPSI, main tickers no universe admitted, undated."""
+    assert mains_on_file(migrated) == {"ALFB", "BETA", "GAMA"}
 
 
 def test_014_makes_the_busier_of_two_valued_tickers_main(

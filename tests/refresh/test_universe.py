@@ -766,3 +766,80 @@ def test_a_429_in_the_classes_stage_fails_the_run_before_its_universe(
         assert rows.fetchone()[0] == 0
     assert {company.refresh_id for company in rows_of(env).values()} == {first}
     assert env.items(second) == []
+
+
+def test_a_statement_that_fails_at_this_refresh_is_not_read_from_an_earlier_one(
+    env: Env, router: Router
+) -> None:
+    """Spec 2026-12-02 share classes, 5.3: the rule reads the answers of this refresh, within the
+    reuse window. NEWT.A serves NEWT's statement at the first refresh and links; at the next, past
+    the window, it serves an empty list, which is stored with its error: the first refresh's
+    statement is not read, and NEWT.A is ``share class``."""
+    serve_classes(router)
+    newt = router.symbol_bodies[("income-annual", "NEWT")]
+    router.symbol_bodies[("income-annual", "NEWT-A")] = newt.replace(b"NEWT", b"NEWT-A")
+    build_on(env)
+    with closing(env.connect()) as conn:
+        assert linked_tickers(conn, "NEWT") == ["NEWT.A"]
+    next_refresh(env, SCREENER, [*SCREENER, *WIDER])
+    router.symbol_bodies[("income-annual", "NEWT-A")] = b"[]"
+    result = build_on(env)
+    assert "NEWT.A" not in result.admitted
+    newt_a = rows_of(env)["NEWT.A"]
+    assert (newt_a.eligible, newt_a.exclusion_reason) == (False, "share class")
+    with closing(env.connect()) as conn:
+        assert linked_tickers(conn, "NEWT") == []
+
+
+def test_a_profile_that_fails_at_this_refresh_is_not_read_from_an_earlier_one(
+    env: Env, router: Router
+) -> None:
+    """ACME.B links at the first refresh. At the next, past the reuse window, its profile
+    answers 500 at every try: the first refresh's profile is not read, so it has no price this
+    refresh, and ACME.B is ``share class``."""
+    serve_classes(router)
+    build_on(env)
+    next_refresh(env, SCREENER, [*SCREENER, *WIDER])
+    router.fail_once[("profile", "ACME-B")] = 99
+    result = build_on(env)
+    assert "ACME.B" not in result.admitted
+    acme_b = rows_of(env)["ACME.B"]
+    assert (acme_b.eligible, acme_b.exclusion_reason) == (False, "share class")
+    with closing(env.connect()) as conn:
+        assert linked_tickers(conn, "ACME") == []
+
+
+def test_a_row_the_default_answer_skips_stays_skipped_whatever_the_wider_answer_says(
+    env: Env, router: Router
+) -> None:
+    """The two answers are reused apart, so they can disagree. SMAL is below the $2 billion floor
+    in the default answer and above it in the wider one: the default answer holds it, so the
+    wider row is not read, and SMAL stays skipped, neither fetched nor recorded."""
+    serve_classes(router)
+    small = listing("SMAL", 1.5 * B, companyName="Smal Corp")
+    router.bodies["screener"] = answer([*SCREENER, small])
+    router.bodies["screener-wide"] = answer([*SCREENER, {**small, "marketCap": 3 * B}, *WIDER])
+    result = build_on(env)
+    assert "SMAL" not in result.admitted and "SMAL" not in rows_of(env)
+    assert result.excluded["skipped"] == 2  # the fixture universe's one, and SMAL
+    assert router.symbol_calls["SMAL"] == 0
+
+
+def test_a_main_ticker_no_refresh_admitted_is_not_on_file(env: Env, router: Router) -> None:
+    """Spec 2026-12-02 share classes, 5.4: the main ticker on file is one a full refresh
+    admitted. LONE.B, of the wider answer alone, is placed at the first refresh as the main ticker
+    of a company of its own, which no refresh admits. At the next, the default answer holds LONE
+    with the same CIK: LONE is the main ticker, the default answer's one, and LONE.B is judged
+    against it by the link rule, and links."""
+    serve_classes(router)
+    build_on(env)
+    with closing(env.connect()) as conn:
+        assert main_ticker(conn, "LONE.B") == "LONE.B"
+    serve_ticker(router, "LONE", "ACME", 0.50, 100.0, cik="1999")
+    default = [*SCREENER, listing("LONE", 3 * B, companyName="Lone Corp")]
+    next_refresh(env, default, [*default, *WIDER])
+    result = build_on(env)
+    assert "LONE" in result.mains and "LONE.B" in result.admitted
+    with closing(env.connect()) as conn:
+        assert main_ticker(conn, "LONE.B") == "LONE"
+        assert linked_tickers(conn, "LONE") == ["LONE.B"]
