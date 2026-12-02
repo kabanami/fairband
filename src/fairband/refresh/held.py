@@ -27,7 +27,8 @@ new one. A linked ticker's copy writes no log row: the log is the main ticker's.
 ``refresh.copies.copy_review`` gives each linked ticker its copy of a review written on the main
 ticker (``moved``, at ρ = 1), and a price refresh carries the held review onto each ticker's new
 record, a linked ticker's from its own copy. ``moved`` reads a snapshot of another ticker as it
-reads one of its own: the copy takes that snapshot's ticker, price, date and rate.
+reads one of its own: the copy takes that snapshot's ticker, price, date and rate, and its price
+columns, the price facts and the ``closes`` input, which are that ticker's own.
 
 The figures that follow the price (the implied growth and its sensitivities, the expected return,
 the multiples, the long-runway flag) are rebuilt by ``route.reprice`` only under the price
@@ -277,7 +278,28 @@ def moved(previous: ReviewRow, snapshot: SnapshotRow, rho: float, policy: Policy
     splits of ratio ``rho`` (module docstring): the held review's carry, and a linked ticker's
     copy of a review written on the main ticker (``refresh.copies.copy_review``). The result
     takes ``snapshot``'s ticker, so a snapshot of another ticker of the company moves the review
-    as one of its own ticker does."""
+    as one of its own ticker does; on another ticker's snapshot it also takes that snapshot's
+    price columns, its price facts and its ``closes`` input, which are the ticker's own."""
+    review = _moved(previous, snapshot, rho, policy)
+    if previous.symbol == snapshot.symbol:
+        return review
+    return replace(review, result=_price_columns_of(review.result, snapshot.result))
+
+
+def _price_columns_of(result: ValuationResult, of: ValuationResult) -> ValuationResult:
+    """``result`` with the price facts and the ``closes`` input of ``of``, each where both hold
+    it."""
+    facts = of.intermediates.get("price_facts")
+    if facts is not None and "price_facts" in result.intermediates:
+        result = replace(result, intermediates=result.intermediates | {"price_facts": facts})
+    closes = next((i for i in of.inputs if i.name == "closes"), None)
+    if closes is None:
+        return result
+    return replace(result, inputs=tuple(closes if i.name == "closes" else i for i in result.inputs))
+
+
+def _moved(previous: ReviewRow, snapshot: SnapshotRow, rho: float, policy: Policy) -> Review:
+    """``moved``'s review before the price columns of another ticker."""
     held = replace(previous.result, symbol=snapshot.symbol)
     bridge = tuple(BridgeLine(**line) for line in previous.bridge)
     price, price_date = snapshot.price, snapshot.price_date

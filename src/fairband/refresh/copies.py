@@ -7,20 +7,23 @@ in the transaction of the record it copies, so the main ticker's record and its 
 together or not at all.
 
 ``copy_snapshot`` writes, for each linked ticker of the result's company that holds a stored quote
-price (``inputs.latest_price``) above zero, the main ticker's result repriced at that price and its
-date under the linked ticker's symbol (``route.reprice``), as a price refresh reprices a snapshot.
-The copy holds of its own the price and its date, price ÷ value and its word, the figures that
-follow the price and the flags ``reprice`` reads again on it; where the result holds
-``price_facts``, the copy's are read from the linked ticker's own closes on the valuation's day
-(``route_steps.price_facts_for``). The value, the levels, the phase, the route, the inputs, the
-other flags, the data date and the validity window are the company's. The copy names the snapshot
+price (``inputs.latest_quote``) above zero, the main ticker's result repriced at that price and its
+date under the linked ticker's symbol (``route.reprice``), as a price refresh reprices a snapshot,
+its price input citing that quote's date and stamps. The copy holds of its own the price and its
+date, price ÷ value and its word, the figures that follow the price and the flags ``reprice`` reads
+again on it, and its price columns: where the result holds ``price_facts``, the copy's are read
+from the linked ticker's own closes on the valuation's day (``route_steps.price_facts_for``), and
+its ``closes`` input counts and cites those closes (``inputs.cited_closes``). The value, the
+levels, the phase, the route, the other inputs, the other flags, the data date and the validity
+window are the company's. The copy names the snapshot
 it was made from (``source_snapshot_id``), and its multiples are logged as a main ticker's are. A
 linked ticker with no stored quote price gets none; the value stage marks its item ``failed``,
 ``NO_PRICE``.
 
 ``copy_review`` writes a review written on the main ticker's snapshot for each linked ticker whose
 newest snapshot is a copy of the same valuation (``refs.same_snapshot_rows``): the review moved
-onto that snapshot at the linked ticker's price (``held.moved``, at ρ = 1), a made review as a
+onto that snapshot at the linked ticker's price, with its price facts and its ``closes`` input
+(``held.moved``, at ρ = 1), a made review as a
 ``held`` copy and a ``held`` copy or a reading as its own kind, each naming the made review. A
 linked ticker whose snapshot already holds a copy of that made review gets no second one. A copy
 writes no row of the review log and none of the ledger: the log is the main ticker's.
@@ -43,10 +46,10 @@ from datetime import date, datetime
 
 from fairband.engine.route import reprice
 from fairband.engine.route_steps import price_facts_for
-from fairband.engine.types import ValuationResult
+from fairband.engine.types import Provenance, ValuationResult
 from fairband.policy import Policy
 from fairband.refresh.held import moved
-from fairband.refresh.inputs import latest_price, stored_closes
+from fairband.refresh.inputs import cited_closes, latest_quote
 from fairband.reports.refs import same_snapshot_rows
 from fairband.store.db import transaction
 from fairband.store.multiples import log_snapshot
@@ -55,6 +58,7 @@ from fairband.store.snapshots import insert_snapshot, latest_snapshot, snapshot_
 from fairband.store.tickers import linked_tickers, main_ticker, ticker_row
 
 NO_PRICE = "no price"  # the item of a linked ticker with no stored quote price
+_UNKNOWN = Provenance("unknown", None, None, None)  # as ``route_steps.data`` cites no closes
 
 
 def company_symbols(conn: sqlite3.Connection, names: Sequence[str]) -> tuple[str, ...]:
@@ -91,13 +95,21 @@ def copy_snapshot(
     copies: dict[str, int] = {}
     with transaction(conn, immediate=True):
         for symbol in linked_tickers(conn, result.symbol):
-            price, price_date = latest_price(conn, symbol)
-            if price is None or price_date is None or not (math.isfinite(price) and price > 0):
+            quote = latest_quote(conn, symbol)
+            price = None if quote is None or quote.value is None else float(quote.value)
+            if quote is None or price is None or quote.as_of is None:
                 continue
-            copy = reprice(replace(result, symbol=symbol), price, price_date, policy)
-            if "price_facts" in copy.intermediates:
-                facts = price_facts_for(stored_closes(conn, symbol), price, today)
-                copy = replace(copy, intermediates=copy.intermediates | {"price_facts": facts})
+            if not (math.isfinite(price) and price > 0):
+                continue
+            copy = reprice(
+                replace(result, symbol=symbol),
+                price,
+                quote.as_of,
+                policy,
+                observed_at=quote.observed_at,
+                entered_at=quote.entered_at,
+            )
+            copy = _own_closes(copy, *cited_closes(conn, symbol), today)
             copy_id = insert_snapshot(
                 conn, copy, refresh_id, source_snapshot_id=snapshot_id, clock=clock
             )
@@ -144,3 +156,24 @@ def copy_review(
                 clock=clock,
             )
     return copies
+
+
+def _own_closes(
+    copy: ValuationResult,
+    closes: tuple[tuple[date, float], ...],
+    cited: Provenance | None,
+    today: date,
+) -> ValuationResult:
+    """``copy`` with its price columns read from the linked ticker's own ``closes`` on ``today``,
+    where it holds them, and its ``closes`` input counting and citing them (``cited``), as
+    ``build_inputs`` and the route would for the ticker (module docstring)."""
+    if "price_facts" in copy.intermediates and copy.price is not None:
+        facts = price_facts_for(closes, copy.price, today)
+        copy = replace(copy, intermediates=copy.intermediates | {"price_facts": facts})
+    inputs = tuple(
+        replace(i, value=float(len(closes)), provenance=cited or _UNKNOWN)
+        if i.name == "closes"
+        else i
+        for i in copy.inputs
+    )
+    return replace(copy, inputs=inputs)

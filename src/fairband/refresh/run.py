@@ -69,7 +69,10 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   with a copy, or ``failed``, "no price", with no stored quote price, unless its item already
   reads ``failed``, and counts in the stage's numbers as its main ticker does. A company whose
   main ticker failed earlier in the refresh is not valued, and its linked tickers listed in the
-  stage count ``failed`` and read the main ticker's reason.
+  stage count ``failed`` and read the main ticker's reason, or ``MAIN_NOT_FETCHED`` where a 429
+  stopped the fetch before it reached the main ticker. A ticker listed that is hidden by then,
+  one its own fetch placed in another company on file, is ``skipped``, "share class", is not
+  valued, and counts neither as valued nor as failed.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7).
 
 Every kind but a revalue fetches, so without an FMP client (the server's worker without a key)
@@ -221,6 +224,9 @@ NO_COMPANY_ADMITTED = "universe admitted no company"
 NO_COMPANY_RANKED = "deciles rank no company"
 _FMP = "FMP"  # the provider a 429 names: every call a refresh makes is FMP's
 _RATE_LIMITED = "data fetch incomplete: rate limited"
+# A linked ticker's item where a 429 stopped the fetch before its main ticker (spec 2026-12-02
+# share classes, 5.6).
+MAIN_NOT_FETCHED = "main ticker {main} not fetched"
 
 
 @dataclass(frozen=True)
@@ -375,10 +381,11 @@ class Refresh:
         save_deciles(conn, refresh_id, deciles, self._clock())
         self._report(refresh_id, "deciles", len(symbols), 0)
         self._backfill(conn, refresh_id)
-        valued = self._value_stage(conn, refresh_id, fetched.symbols)
+        listed = self._skip_hidden(conn, refresh_id, fetched.symbols)
+        valued = self._value_stage(conn, refresh_id, listed)
         if valued is None:
             return "cancelled", None, None
-        self._done(conn, refresh_id, fetched, valued)
+        self._done(conn, refresh_id, valued, fetched.failed + len(listed) - valued)
         snapshots = refresh_snapshots(conn, refresh_id)
         return "done", None, calibration(universe.admitted, universe.excluded, snapshots)
 
@@ -403,10 +410,11 @@ class Refresh:
         """The stages of a scoped refresh of the companies ``names`` names by any of their
         tickers (module docstring); the status and message to finish it with. Its fetch and its
         rates make every call again, whatever the reuse window (``force``). The symbols fetched
-        are named again before the value stage, since a fetch can place a new ticker in a company
-        on file, which leaves it hidden; a symbol whose fetch failed is not valued."""
+        are named again before the value stage, since a fetch can place a ticker in a company on
+        file, which leaves it hidden and names that company; a symbol whose item reads ``failed``,
+        its own fetch's failure or its main ticker's, is not valued, and keeps its item."""
         symbols = company_symbols(conn, names)
-        self._skip_hidden(conn, refresh_id, names, symbols)
+        self._skip_hidden(conn, refresh_id, names)
         fetched = self._fetch_pending(conn, fmp, refresh_id, symbols, force=True)
         fetched = self._rates(conn, fmp, refresh_id, fetched, force=True)
         stopped = self._stopped(conn, refresh_id, fetched)
@@ -414,12 +422,14 @@ class Refresh:
             return stopped
         self._backfill(conn, refresh_id)
         failed = {item.symbol for item in items(conn, refresh_id) if item.status == "failed"}
-        named = tuple(s for s in company_symbols(conn, fetched.symbols) if s not in failed)
-        self._skip_hidden(conn, refresh_id, fetched.symbols, named)
+        listed = self._skip_hidden(conn, refresh_id, fetched.symbols)
+        named = tuple(s for s in company_symbols(conn, listed) if s not in failed)
         valued = self._value_stage(conn, refresh_id, named)
         if valued is None:
             return "cancelled", None, None
-        self._done(conn, refresh_id, replace(fetched, symbols=named), valued)
+        hidden = hidden_tickers(conn)
+        reached = {s for s in (*symbols, *named) if s not in hidden}
+        self._done(conn, refresh_id, valued, len(reached) - valued)
         return "done", None, None
 
     def _revalue(
@@ -430,13 +440,14 @@ class Refresh:
         symbols = _revalue_symbols(conn) if names is None else company_symbols(conn, names)
         self._list_pending(conn, refresh_id, symbols)
         if names is not None:
-            self._skip_hidden(conn, refresh_id, names, symbols)
+            self._skip_hidden(conn, refresh_id, names)
+        symbols = self._skip_hidden(conn, refresh_id, symbols)
         self._backfill(conn, refresh_id)
         valued = self._value_stage(conn, refresh_id, symbols)
         if valued is None:
             return "cancelled", None, None
         # The store's facts stand in for a fetch: every company counts as fetched.
-        self._done(conn, refresh_id, _Fetched(symbols, 0, None), valued)
+        self._done(conn, refresh_id, valued, len(symbols) - valued)
         if names is not None:
             return "done", None, None
         snapshots = refresh_snapshots(conn, refresh_id)
@@ -462,21 +473,17 @@ class Refresh:
                 upsert_item(conn, refresh_id, symbol, "pending", None, self._clock())
 
     def _skip_hidden(
-        self,
-        conn: sqlite3.Connection,
-        refresh_id: int,
-        names: Sequence[str],
-        symbols: Sequence[str],
-    ) -> None:
-        """Mark each of ``names`` that ``symbols``, the names as ``company_symbols`` gives them,
-        leaves out ``skipped``, "share class": a hidden ticker, valued through its company's main
-        ticker."""
-        hidden = [name for name in names if name not in symbols]
-        if not hidden:
-            return
-        with transaction(conn):
-            for name in hidden:
-                upsert_item(conn, refresh_id, name, "skipped", SHARE_CLASS, self._clock())
+        self, conn: sqlite3.Connection, refresh_id: int, names: Sequence[str]
+    ) -> tuple[str, ...]:
+        """Mark each of ``names`` that is a hidden ticker (``hidden_tickers``) ``skipped``, "share
+        class": its company is valued through its main ticker, and it is not. The others, in
+        order."""
+        with transaction(conn, immediate=True):
+            hidden = hidden_tickers(conn)
+            for name in names:
+                if name in hidden:
+                    upsert_item(conn, refresh_id, name, "skipped", SHARE_CLASS, self._clock())
+        return tuple(name for name in names if name not in hidden)
 
     def _rates(
         self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int, fetched: _Fetched, force: bool
@@ -510,18 +517,20 @@ class Refresh:
         symbols fetched are valued and the run fails; after a cancel it is cancelled."""
         if fetched.limited_by is not None:
             self._backfill(conn, refresh_id)
-            self._value_stage(conn, refresh_id, fetched.symbols)
+            self._value_stage(
+                conn, refresh_id, self._skip_hidden(conn, refresh_id, fetched.symbols)
+            )
             reached = len(fetched.symbols) + fetched.failed
             return "failed", rate_limited(fetched.limited_by, reached), None
         if self._cancel.is_set():
             return "cancelled", None, None
         return None
 
-    def _done(
-        self, conn: sqlite3.Connection, refresh_id: int, fetched: _Fetched, valued: int
-    ) -> None:
+    def _done(self, conn: sqlite3.Connection, refresh_id: int, valued: int, failed: int) -> None:
+        """The ``done`` stage: the symbols valued, and those that failed, a ticker skipped as a
+        share class in neither."""
         set_stage(conn, refresh_id, "done")
-        self._report(refresh_id, "done", valued, fetched.failed + len(fetched.symbols) - valued)
+        self._report(refresh_id, "done", valued, failed)
 
     def _classes_stage(
         self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int, listing: Listing
@@ -689,12 +698,14 @@ class Refresh:
     def _failed_with(
         self, conn: sqlite3.Connection, refresh_id: int, main: str, tickers: Sequence[str]
     ) -> None:
-        """Mark ``tickers``, those of ``main``'s company the value stage lists, ``failed`` with
-        ``main``'s reason: its fetch failed earlier in the refresh, and its refusal and its copies
-        stand. A linked ticker whose own fetch ended after that failure reads it so too."""
+        """Mark ``tickers``, those of ``main``'s company the value stage lists, ``failed``: with
+        ``main``'s reason where its fetch failed earlier in the refresh, its refusal and its copies
+        standing, so a linked ticker whose own fetch ended after that failure reads it too; else,
+        where a 429 stopped the fetch before it reached ``main``, ``MAIN_NOT_FETCHED``."""
         with transaction(conn, immediate=True):
             found = (i for i in items(conn, refresh_id) if i.symbol == main)
             reason = next((i.error for i in found if i.status == "failed"), None)
+            reason = reason or MAIN_NOT_FETCHED.format(main=main)
             for symbol in tickers:
                 upsert_item(conn, refresh_id, symbol, "failed", reason, self._clock())
 

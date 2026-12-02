@@ -390,8 +390,14 @@ def _currency(
 def latest_price(conn: sqlite3.Connection, symbol: str) -> tuple[float | None, date | None]:
     """The price of the newest stored quote and its date, as ``build_inputs`` reads them;
     ``(None, None)`` when the store holds no quote price for ``symbol``."""
-    row = _field(observations_for(conn, symbol, "quote"), "price")
+    row = latest_quote(conn, symbol)
     return (None, None) if row is None else (_float(row), row.as_of)
+
+
+def latest_quote(conn: sqlite3.Connection, symbol: str) -> ObservationRow | None:
+    """The newest stored quote's price row, the one ``build_inputs`` cites for the price input,
+    its date and its stamps with it; ``None`` when the store holds no quote price."""
+    return _field(observations_for(conn, symbol, "quote"), "price")
 
 
 def _quarter_estimates(
@@ -560,6 +566,12 @@ def stored_closes(conn: sqlite3.Connection, symbol: str) -> _Closes:
     """The closes ``build_inputs`` reads, oldest first, without building the rest: the report
     export's price table reads them (``reports.charts``)."""
     return _closes(conn, symbol)[0]
+
+
+def cited_closes(conn: sqlite3.Connection, symbol: str) -> _Cited[_Closes]:
+    """The closes ``build_inputs`` reads, oldest first, and the provenance of the ``closes``
+    input, ``None`` without closes: a linked ticker's copy reads its own (``copies``)."""
+    return _closes(conn, symbol)
 
 
 def _closes(conn: sqlite3.Connection, symbol: str) -> _Cited[_Closes]:

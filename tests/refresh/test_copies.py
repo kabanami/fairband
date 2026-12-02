@@ -23,14 +23,16 @@ from vendor_double import FIXTURES
 
 from fairband.config import DEFAULT_PORT, Settings
 from fairband.engine.route_steps import price_facts_for
+from fairband.engine.types import TaggedInput, ValuationResult
 from fairband.refresh import run as run_module
 from fairband.refresh.copies import NO_PRICE, company_symbols
 from fairband.refresh.inputs import stored_closes
-from fairband.refresh.run import Kind, revalue_company
+from fairband.refresh.run import Kind, Progress, revalue_company
 from fairband.store.db import transaction
+from fairband.store.observations import ObservationRow, observations_for
 from fairband.store.reviews import ReviewRow, held_row, latest_review, review_log
 from fairband.store.snapshots import SnapshotRow, latest_snapshot
-from fairband.store.tickers import company_id_of, rule_classes
+from fairband.store.tickers import company_id_of, hidden_tickers, main_ticker, rule_classes
 from fairband.web import reviews_api
 from fairband.web.app import create_app
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
@@ -142,6 +144,18 @@ def same_reviewed_value(conn: sqlite3.Connection) -> None:
     assert review_log(conn, "ACME.B") == []
 
 
+def stored_quote(env: Env, symbol: str) -> ObservationRow:
+    """The ticker's newest stored quote price, the row a copy's price input cites."""
+    with closing(env.connect()) as conn:
+        rows = [r for r in observations_for(conn, symbol, "quote") if r.field == "price"]
+    return max(rows, key=lambda r: r.response_id)
+
+
+def named(result: ValuationResult, name: str) -> TaggedInput:
+    """The result's input ``name``."""
+    return next(i for i in result.inputs if i.name == name)
+
+
 def reviews_of(env: Env, symbol: str) -> tuple[ReviewRow, SnapshotRow]:
     """The ticker's current review and its newest snapshot."""
     with closing(env.connect()) as conn:
@@ -160,9 +174,31 @@ def test_a_linked_ticker_shows_the_companys_value_at_its_own_price(env: Env) -> 
     assert main.value is not None
     assert copy.price_to_value == pytest.approx(90.0 / main.value)
     assert copy.result.symbol == "ACME.B"
-    price = next(i for i in copy.result.inputs if i.name == "price")
+    price, quote = named(copy.result, "price"), stored_quote(env, "ACME.B")
     assert (price.value, price.provenance.as_of) == (90.0, copy.price_date)
+    assert (price.provenance.observed_at, price.provenance.entered_at) == (
+        quote.observed_at,
+        quote.entered_at,
+    )
     assert ("ACME.B", "valued", None) in env.items(env.last().id)
+
+
+def test_a_copy_cites_the_linked_ticker_s_own_quote_where_its_fetch_failed(env: Env) -> None:
+    """Past the reuse window ACME.B's quote fails at every try: its copy is at the quote on file,
+    and its price input cites that quote's date and stamps, not the main ticker's new quote's."""
+    before = stored_quote(env, "ACME.B")
+    env.clock.now += timedelta(hours=env.policy.refresh.reuse_hours)
+    env.router.fail_once[("quote", "ACME-B")] = 99
+    refresh_id = env.refresh().run("full")
+    main, copy = env.snapshot("ACME"), env.snapshot("ACME.B")
+    assert copy.refresh_id == refresh_id and copy.source_snapshot_id == main.id
+    price = named(copy.result, "price").provenance
+    assert (price.as_of, price.observed_at, price.entered_at) == (
+        before.as_of,
+        before.observed_at,
+        before.entered_at,
+    )
+    assert named(main.result, "price").provenance.observed_at != before.observed_at
 
 
 def test_a_copy_reads_its_price_columns_from_its_own_closes(env: Env) -> None:
@@ -171,7 +207,7 @@ def test_a_copy_reads_its_price_columns_from_its_own_closes(env: Env) -> None:
         (FIXTURES / "fmp" / "historical-price-eod-full.ACME.json").read_text(encoding="utf-8")
     )
     lower = [r | {"symbol": "ACME-B", "close": r["close"] * 0.9} for r in history]
-    env.router.symbol_bodies[("price-history", "ACME-B")] = json.dumps(lower).encode()
+    env.router.symbol_bodies[("price-history", "ACME-B")] = json.dumps(lower[1:]).encode()
     env.run(["ACME.B"])
     main, copy = env.snapshot("ACME"), env.snapshot("ACME.B")
     with closing(env.connect()) as conn:
@@ -180,7 +216,33 @@ def test_a_copy_reads_its_price_columns_from_its_own_closes(env: Env) -> None:
     assert facts is not None
     assert copy.result.intermediates["price_facts"] == facts
     mine = main.result.intermediates["price_facts"]
-    assert facts["high_52w"] == pytest.approx(0.9 * mine["high_52w"])
+    assert facts["high_52w"] == pytest.approx(max(close for _, close in closes))
+    assert facts["high_52w"] < 0.9 * mine["high_52w"]
+    # The closes input counts and cites ACME.B's own closes: the answer, newest first, lacks the
+    # newest close of ACME's.
+    own, its = named(copy.result, "closes"), named(main.result, "closes")
+    assert own.value == len(closes) == (its.value or 0) - 1
+    assert own.provenance.as_of == closes[-1][0] != its.provenance.as_of
+
+
+def test_a_review_copy_reads_its_price_columns_from_the_linked_ticker(env: Env) -> None:
+    """ACME.B's closes are its own, as above; a review written on ACME is copied to ACME.B with
+    ACME.B's price facts and closes input, so a cite of the copy's 52-week figures reads ACME.B's
+    own."""
+    history = json.loads(
+        (FIXTURES / "fmp" / "historical-price-eod-full.ACME.json").read_text(encoding="utf-8")
+    )
+    lower = [r | {"symbol": "ACME-B", "close": r["close"] * 0.9} for r in history]
+    env.router.symbol_bodies[("price-history", "ACME-B")] = json.dumps(lower[1:]).encode()
+    env.run(["ACME.B"])
+    status, body = post_override(env, "ACME")
+    assert status == 201, body
+    main, _ = reviews_of(env, "ACME")
+    copy, snapshot = reviews_of(env, "ACME.B")
+    facts = snapshot.result.intermediates["price_facts"]
+    assert copy.result.intermediates["price_facts"] == facts
+    assert facts != main.result.intermediates["price_facts"]
+    assert named(copy.result, "closes") == named(snapshot.result, "closes")
 
 
 def test_the_engine_values_a_company_once_in_every_act(
@@ -379,3 +441,88 @@ def test_the_main_ticker_carries_a_held_review_made_under_another_of_the_company
     with closing(env.connect()) as conn:
         assert [row.symbol for row in review_log(conn, "ACME")] == ["ACME"]  # the write's alone
         assert review_log(conn, "ACME.B")[0].review_id == main.id
+
+
+@pytest.mark.parametrize("linked_first", [False, True])
+def test_a_scoped_refresh_whose_main_ticker_fails_marks_the_linked_ticker_failed(
+    env: Env,
+    built: list[str],
+    valued: list[str],
+    linked_first: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review Focus 3 on a scoped refresh, one fetch at a time: ACME's quote fails at every try,
+    whether ACME.B's fetch ends before ACME's or after it. Both items read ``failed`` with ACME's
+    reason, ACME.B's newest snapshot is the copy of ACME's refusal, and neither is valued."""
+    if linked_first:
+        real = run_module.company_symbols
+
+        def reversed_symbols(conn: sqlite3.Connection, names: Any) -> tuple[str, ...]:
+            return tuple(reversed(real(conn, names)))
+
+        monkeypatch.setattr(run_module, "company_symbols", reversed_symbols)
+    env.router.fail_once[("quote", "ACME")] = 99
+    refresh_id = env.refresh(workers=1).run("scoped", ["ACME.B"])
+    assert env.last().status == "done"
+    main, copy = env.snapshot("ACME"), env.snapshot("ACME.B")
+    assert main.refusal is not None and main.refusal.startswith("data fetch failed")
+    assert copy.refusal == main.refusal and copy.source_snapshot_id == main.id
+    assert env.items(refresh_id) == [
+        ("ACME", "failed", main.refusal),
+        ("ACME.B", "failed", main.refusal),
+    ]
+    assert {"ACME", "ACME.B"}.isdisjoint([*built, *valued])
+
+
+def test_a_429_before_the_main_ticker_marks_the_linked_ticker_failed_naming_it(
+    env: Env, built: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One fetch at a time, ACME.B, then AXLE, then ACME: ACME.B is fetched, AXLE's quote answers
+    429 at every try, and the fetch stops with ACME still ``pending``. The value stage does not
+    value ACME.B, and its item reads ``failed`` with a reason that names its main ticker."""
+    monkeypatch.setattr(
+        run_module, "company_symbols", lambda conn, names: ("ACME.B", "AXLE", "ACME")
+    )
+    env.router.fail_status = 429
+    env.router.fail_once[("quote", "AXLE")] = 99
+    refresh_id = env.refresh(workers=1).run("scoped", ["ACME", "AXLE"])
+    assert env.last().status == "failed"
+    items = {symbol: (status, error) for symbol, status, error in env.items(refresh_id)}
+    assert items["ACME"] == ("pending", None)
+    assert items["ACME.B"] == ("failed", "main ticker ACME not fetched")
+    assert items["AXLE"] == ("failed", "data fetch incomplete: rate limited")
+    assert "ACME" not in built and "ACME.B" not in built
+    assert env.snapshot("ACME.B").refresh_id != refresh_id
+
+
+def test_a_ticker_its_fetch_hides_is_skipped_and_its_company_valued_once(
+    env_without_universe: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding 3 of the review: NEWT's profile gives ACME's CIK, and its first call fails at every
+    try. The ``classes`` stage leaves NEWT with no row, so the universe admits it as a company of
+    its own; the fetch stage reads its profile again and places it in ACME's company, neither main
+    nor linked (``store.tickers.place``, rule 2). The value stage gives it the item ``skipped``,
+    "share class", values ACME's company once, through ACME, and the counts hold."""
+    env = env_without_universe
+    serve_classes(env.router)
+    [profile] = json.loads(env.router.symbol_bodies[("profile", "NEWT")])
+    newt = [profile | {"cik": f"{1001:010d}"}]  # ACME's CIK
+    env.router.symbol_bodies[("profile", "NEWT")] = json.dumps(newt).encode()
+    env.router.fail_once[("profile", "NEWT")] = env.policy.refresh.attempts
+    valued: list[str] = []
+    real = run_module.value_company
+
+    def spy(inputs: Any, *args: Any) -> Any:
+        valued.append(inputs.symbol)
+        return real(inputs, *args)
+
+    monkeypatch.setattr(run_module, "value_company", spy)
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    with closing(env.connect()) as conn:
+        assert "NEWT" in hidden_tickers(conn) and main_ticker(conn, "NEWT") == "ACME"
+        assert latest_snapshot(conn, "NEWT") is None
+    assert ("NEWT", "skipped", SHARE_CLASS) in env.items(refresh_id)
+    assert sorted(valued) == ["ACME", "AXLE", "KRON", "MILD"]
+    done = [p for p in env.progress if p.stage == "done"]
+    assert done == [Progress(refresh_id, "done", 5, 0, 0, None)]  # ACME, ACME.B, AXLE, KRON, MILD

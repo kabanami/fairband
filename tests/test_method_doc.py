@@ -2758,6 +2758,16 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
         ),
         "In the value stage's numbers a linked ticker counts as its main ticker does.",
         (
+            "Where a 429 stopped the fetch before it reached the main ticker, a linked ticker that"
+            ' was fetched is not valued, and its item reads `failed`, "main ticker <symbol> not'
+            ' fetched".'
+        ),
+        (
+            "A ticker that its own fetch places in another company on file, so neither main nor"
+            ' linked, is not valued: its item reads `skipped`, "share class", and the company is'
+            " valued once, through its main ticker."
+        ),
+        (
             "A scoped refresh, a revalue that names companies and a moat class's write name a"
             " company by any of its tickers: each values the main ticker and writes the copies. A"
             " ticker of the company that no full refresh linked is not valued, and a refresh that"
@@ -2792,7 +2802,8 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
     held = " ".join(fourteen[fourteen.index("### 14.6") : fourteen.index("### 14.7")].split())
     assert (
         "The main ticker carries the company's held review whichever of the company's tickers it"
-        " was made under, from that review's newest copy under any of them. A linked ticker"
+        " was made under: from its own newest copy of that review, else, where it holds none,"
+        " from the review's newest copy under any of the company's tickers. A linked ticker"
         " (section 10) takes its copy of the review written on the main ticker's snapshot, and a"
         " price refresh carries the held review onto a linked ticker's new record at its own"
         " quote with no log row: the log is the main ticker's."
