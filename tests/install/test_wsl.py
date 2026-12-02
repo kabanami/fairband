@@ -7,6 +7,7 @@ program, Windows' or Linux's, or reads or writes the real ``.wslconfig``."""
 
 import codecs
 import os
+import shlex
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,8 @@ FOUNDERS = (
     "[wsl2]\r\nmemory=20GB\r\nswap=16GB\r\n\r\n[experimental]\r\nautoMemoryReclaim=gradual\r\n"
 )
 RUN = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
-WSLG_VALUE = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --exec /bin/true'
+# wslg.exe knows --shell-type none, its exec mode, and not --exec, a word of wsl.exe alone.
+WSLG_VALUE = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --shell-type none -- /bin/true'
 WSL_EXE_VALUE = "wsl.exe -d Ubuntu --exec /bin/true"
 # cmd.exe with /d, so the user's AutoRun does not run.
 ECHO_PROFILE = ("cmd.exe", "/d", "/u", "/c", "echo", "%USERPROFILE%")
@@ -48,10 +50,16 @@ LINGER = (
     "Linger is on for your user: systemd starts Fairband when this distribution starts, with no "
     "terminal open."
 )
+# Linger names the user `id -un` gives (the double's is ana): a WSL shell is in no logind session.
 LINGER_FAILED = (
-    "The command `loginctl enable-linger` ended with code 127, so Fairband starts only when a "
-    "session of your user opens in this distribution, as a WSL terminal does, and stops when the "
-    "last one closes."
+    "The command `loginctl enable-linger ana` ended with code 127, so linger was not turned on."
+)
+WITHOUT_LINGER = (
+    "Without linger, Fairband starts only when a session of your user opens in this distribution, "
+    "as a WSL terminal does, and stops when the last one closes."
+)
+LINGER_BY_HAND = (
+    "To turn linger on by hand, run `loginctl enable-linger ana`, then run fairband setup again."
 )
 WRITTEN = (
     "{} now holds instanceIdleTimeout=-1 under [general], which WSL reads at its next full start: "
@@ -345,14 +353,53 @@ def test_register_does_the_four_steps_in_order(machine: Machine) -> None:
     )
     programs = [argv[0] for argv in machine.ran]
     assert programs.index("systemctl") < programs.index("loginctl") < programs.index("reg.exe")
-    assert ["loginctl", "enable-linger"] in machine.ran
+    assert ["loginctl", "enable-linger", "ana"] in machine.ran
     assert machine.wslconfig_text().endswith("[general]\r\ninstanceIdleTimeout=-1\r\n")
     assert "every WSL distribution" in asked[0] and "next full start" in asked[0]
     assert (
         machine.run_key.get("Fairband")
-        == '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --exec /bin/true'
+        == '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --shell-type none -- /bin/true'
     )
     assert ["wsl.exe", "--shutdown"] not in machine.ran and said
+
+
+def test_linger_names_the_user_id_un_gives(machine: Machine) -> None:
+    # A WSL shell is in no logind session, so `loginctl enable-linger` with no user named finds
+    # no owner and ends with 1.
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.answers[("id", "-un")] = Ran(0, "ana\n")
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    named = machine.ran.index(["loginctl", "enable-linger", "ana"])
+    assert machine.ran.index(["id", "-un"]) < named
+    assert ["loginctl", "enable-linger"] not in machine.ran
+    assert said[1] == LINGER
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        (Ran(1, "id: cannot find name for user ID 1000\n"), "ended with code 1"),
+        (Ran(0, ""), "gave no plain name"),
+        (Ran(0, "-rf\n"), "gave no plain name"),
+        (Ran(0, "two words\n"), "gave no plain name"),
+    ],
+    ids=["a-failed-run", "nothing", "a-word-that-starts-with-a-dash", "two-words"],
+)
+def test_a_user_s_name_that_cannot_be_read_turns_no_linger_on(
+    machine: Machine, answer: Ran, why: str
+) -> None:
+    machine.wsl(wslconfig=FOUNDERS)
+    machine.answers[("id", "-un")] = answer
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert not any(words[0] == "loginctl" for words in machine.ran)
+    assert said == [
+        REGISTERED,
+        f"Your user's name could not be read (`id -un` {why}), so linger was not turned on.",
+        WITHOUT_LINGER,
+        WRITTEN.format(wslconfig(machine)),
+    ]
+    assert not any(s.startswith("To turn linger on by hand") for s in said)
+    assert machine.run_key.values == {}
 
 
 def test_register_says_each_step_and_asks_with_the_path_and_the_lines(machine: Machine) -> None:
@@ -602,21 +649,30 @@ def test_a_wslconfig_that_cannot_be_written_is_a_sentence_and_leaves_no_half_fil
 
 
 def test_a_linger_that_fails_is_a_sentence_and_the_other_steps_run(machine: Machine) -> None:
-    # With no linger the unit starts only with a session of the user: no later sentence says that
-    # Fairband starts at logon.
+    # With no linger the unit starts only with a session of the user, so no Run value is put: at
+    # each logon it would start the distribution with no Fairband in it, or with one that a closed
+    # session cuts. Linger's sentences say when Fairband starts; no later one speaks of the logon.
     machine.wsl(wslconfig=FOUNDERS, without="loginctl")
     said = WslStart(machine.system(), yes).register(machine.settings())
     assert said == [
         REGISTERED,
         LINGER_FAILED,
+        WITHOUT_LINGER,
+        LINGER_BY_HAND,
         WRITTEN.format(wslconfig(machine)),
-        (
-            "Windows will start the distribution Ubuntu when you log on, from WSL's next full "
-            f"start (a restart of Windows): the value Fairband of your Run key runs `{WSLG_VALUE}`."
-        ),
     ]
     assert IDLE_LINE in machine.wslconfig_text()
-    assert machine.run_key.values == {"Fairband": WSLG_VALUE}
+    assert machine.run_key.values == {}
+    assert not any(words[:2] == ["reg.exe", "add"] for words in machine.ran)
+
+
+def test_a_linger_that_fails_takes_an_older_run_value_away(machine: Machine) -> None:
+    machine.wsl(wslconfig=FOUNDERS, without="loginctl")
+    machine.run_key.put("Fairband", WSLG_VALUE)
+    machine.run_key.put("Other", "other.exe")
+    said = WslStart(machine.system(), yes).register(machine.settings())
+    assert machine.run_key.values == {"Other": "other.exe"}
+    assert said[-2:] == [WRITTEN.format(wslconfig(machine)), DELETED]
 
 
 def test_a_linger_that_fails_and_a_no_say_nothing_after_linger_s_sentence_of_fairband(
@@ -625,7 +681,14 @@ def test_a_linger_that_fails_and_a_no_say_nothing_after_linger_s_sentence_of_fai
     machine.wsl(wslconfig=FOUNDERS, without="loginctl")
     machine.run_key.put("Fairband", WSLG_VALUE)
     said = WslStart(machine.system(), lambda q: False).register(machine.settings())
-    assert said == [REGISTERED, LINGER_FAILED, f"{wslconfig(machine)} is left as it is.", DELETED]
+    assert said == [
+        REGISTERED,
+        LINGER_FAILED,
+        WITHOUT_LINGER,
+        LINGER_BY_HAND,
+        f"{wslconfig(machine)} is left as it is.",
+        DELETED,
+    ]
     assert machine.run_key.values == {}
 
 
@@ -649,7 +712,7 @@ def test_with_no_reg_exe_the_value_is_given_to_add_by_hand(machine: Machine) -> 
         (
             "To start the distribution Ubuntu at logon all the same, run `reg add "
             f'{RUN} /v Fairband /t REG_SZ /d "\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu '
-            '--exec /bin/true" /f` in a Command Prompt.'
+            '--shell-type none -- /bin/true" /f` in a Command Prompt.'
         ),
     ]
     assert IDLE_LINE in machine.wslconfig_text() and machine.run_key.values == {}
@@ -730,14 +793,14 @@ def test_where_the_place_of_wslg_cannot_be_asked_the_line_by_hand_names_its_usua
         (
             "To start the distribution Ubuntu at logon all the same, run `reg add "
             f'{RUN} /v Fairband /t REG_SZ /d "\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu '
-            '--exec /bin/true" /f` in a Command Prompt.'
+            '--shell-type none -- /bin/true" /f` in a Command Prompt.'
         ),
     ]
 
 
 SET_BY_HAND = (
     f"`reg add {RUN} /v Fairband /t REG_SZ /d "
-    '"\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu --exec /bin/true" /f`'
+    '"\\"C:\\Program Files\\WSL\\wslg.exe\\" -d Ubuntu --shell-type none -- /bin/true" /f`'
 )
 
 
@@ -810,8 +873,27 @@ def test_a_distribution_of_letters_digits_dots_underscores_and_dashes_is_taken(
     machine.wsl(distribution="Ubuntu-24.04_b")
     WslStart(machine.system(), yes).register(machine.settings())
     assert machine.run_key.values == {
-        "Fairband": '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu-24.04_b --exec /bin/true'
+        "Fairband": (
+            '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu-24.04_b --shell-type none -- /bin/true'
+        )
     }
+
+
+# wslg.exe's own words, as Microsoft's source reads them (WslClient.cpp, WslgMain): it shows its
+# usage text in a message box on any other word that starts with a dash.
+WSLG_WORDS = {"-d", "--distribution", "-u", "--user", "--cd", "--shell-type", "--"}
+
+
+def test_the_value_for_wslg_uses_only_words_wslg_exe_knows(machine: Machine) -> None:
+    machine.wsl(wslconfig=FOUNDERS)
+    WslStart(machine.system(), yes).register(machine.settings())
+    value = machine.run_key.values["Fairband"]
+    assert value == WSLG_VALUE
+    words = shlex.split(value, posix=False)
+    assert words[0] == '"C:\\Program Files\\WSL\\wslg.exe"'
+    assert words[1:] == ["-d", "Ubuntu", "--shell-type", "none", "--", "/bin/true"]
+    command = words[1 : words.index("--")]
+    assert all(word in WSLG_WORDS for word in command if word.startswith("-"))
 
 
 # restart, serves, registered and remove.

@@ -28,7 +28,8 @@ environment and home:
   distribution named in ``WSL_DISTRO_NAME``. Drive C: lies in ``mnt/c`` of the temporary home:
   ``wslpath -u`` turns any path of a drive into its place there, and ``cmd.exe /d /u /c echo``
   names ``%USERPROFILE%`` ``C:\\Users\\Owner`` (``profile``) and ``%ProgramFiles%``
-  ``C:\\Program Files``, where ``WSL\\wslg.exe`` stands (``wslg``). ``wsl.exe --version`` prints
+  ``C:\\Program Files``, where ``WSL\\wslg.exe`` stands (``wslg``). ``id -un`` prints the user's
+  name ``ana`` (``USER``), so linger has a user to name. ``wsl.exe --version`` prints
   ``version_output``; ``.wslconfig`` in the profile folder holds ``wslconfig`` as UTF-8 bytes, its
   line ends kept, where one is given. ``reg.exe query``, ``add ... /f`` and ``delete ... /f`` of a
   value of the Run key act on ``run_key`` and print and end as ``reg.exe`` does. ``without`` names
@@ -49,6 +50,8 @@ WSL_VERSION_OUTPUT = (
     "WSL version: 2.6.1.0\nKernel version: 6.6.87.2-1\nWSLg version: 1.0.66\nWindows version: "
     "10.0.26100.4652\n"
 )
+# The user's name ``id -un`` prints on the WSL form.
+USER = "ana"
 # The Run key as ``reg.exe`` is given it, and as its query prints it.
 _REG_RUN_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 _REG_RUN_KEY_PRINTED = r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run"
@@ -146,6 +149,7 @@ class Machine:
             self.answers[(*echo, "%ProgramFiles%")] = Ran(0, "C:\\Program Files\r\n")
         if "wsl.exe" not in missing:
             self.answers[("wsl.exe", "--version")] = Ran(0, version_output)
+        self.answers[("id", "-un")] = Ran(0, f"{USER}\n")
 
     def wslconfig_text(self) -> str:
         """``.wslconfig`` in the WSL form's profile folder, as text, its line ends as they are."""

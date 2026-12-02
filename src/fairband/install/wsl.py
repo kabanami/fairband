@@ -4,34 +4,48 @@ Windows client (a terminal, ``wsl.exe``) ends, and systemd's services do not kee
 pieces start the server at the user's logon and keep it running:
 
 1. the systemd user unit of ``fairband.install.systemd``;
-2. ``loginctl enable-linger``, with no argument and no root: the user's systemd manager, and so
-   the unit, starts when the distribution boots, with no login session open;
+2. ``loginctl enable-linger <user>``, with no root, the user named as ``id -un`` prints it: the
+   user's systemd manager, and so the unit, starts when the distribution boots, with no login
+   session open. The user is named because a WSL shell is in no logind session, so ``loginctl``
+   with no user named finds no session's owner to take and ends with 1. A name that cannot be
+   read, or that is not one word of a Linux user's name, runs no ``loginctl``, so a word that
+   starts with a dash never reaches it;
 3. ``instanceIdleTimeout=-1`` under ``[general]`` in ``.wslconfig`` in the Windows user's profile
    folder, which WSL reads from 2.5.4 on, at its next full start (a restart of Windows, or
    ``wsl --shutdown``): no distribution of that user is stopped when its last client ends. The
    file applies to every distribution, so ``register`` shows the change and makes it on the
    user's yes alone;
-4. a value of the user's Run key that runs ``wslg.exe -d <distribution> --exec /bin/true`` at
-   logon. ``wslg.exe`` is WSL's own starter that opens no console; it stands in WSL's folder of
-   the program files and is on no ``PATH``. Where that folder was asked and it is not there,
-   ``wsl.exe`` stands in its place, and its console window shows for a moment; where the folder
-   cannot be asked, the value names its usual place, ``C:\\Program Files\\WSL\\wslg.exe``, which
-   the WSL that reads the line of step 3 installs.
+4. a value of the user's Run key that runs
+   ``wslg.exe -d <distribution> --shell-type none -- /bin/true`` at logon. ``wslg.exe`` is WSL's
+   own starter that opens no console; it stands in WSL's folder of the program files and is on no
+   ``PATH``. It knows ``-d``, ``-u``, ``--cd``, ``--shell-type`` and ``--`` alone, and shows its
+   usage text in a message box on any other word that starts with a dash, so the value runs
+   ``/bin/true`` through ``--shell-type none``, its exec mode: ``--exec`` is a word of
+   ``wsl.exe`` alone. Where that folder was asked and ``wslg.exe`` is not there,
+   ``wsl.exe -d <distribution> --exec /bin/true`` stands in its place, and its console window
+   shows for a moment; where the folder cannot be asked, the value names its usual place,
+   ``C:\\Program Files\\WSL\\wslg.exe``, which the WSL that reads the line of step 3 installs.
+   WSL's init starts the distribution's systemd only when the first session of it is made, so a
+   distribution that Windows only touches runs no unit: the value's command, that first session,
+   is what starts Fairband at the logon.
 
-The Run value is put only where the line of step 3 stands in ``.wslconfig`` after that step: it
-was there already, or it was written now. Without the line the distribution started at logon
-stops again about 15 seconds later, and with linger the unit's server would start and be cut
-with it, a refresh its first tick began among it. So in every other case (a no, a WSL older than
-2.5.4, a version that cannot be read, no profile folder, a file that is a symbolic link or cannot
-be read or written) no value is put, and a value an earlier setup left is deleted where the Run
-key can be read; where it cannot, nothing is said of it, as no value is known to be there (a
-``reg.exe`` WSL cannot run now, with Windows programs switched off, most likely put none before).
-Each case says what is true of it: with the line, that Windows starts the distribution at logon,
-and Fairband in it, from WSL's next full start where the line was written now; without it, that
-Fairband starts with the distribution, when a WSL terminal opens, and stops when its last terminal
-closes, and how setup run again makes it start at logon. Where linger fails, its own sentence says
-that Fairband starts only with a session of the user, and no later sentence says that Fairband
-starts at logon.
+The Run value is put only where linger is on and the line of step 3 stands in ``.wslconfig`` after
+that step: it was there already, or it was written now. Without the line the distribution started
+at logon stops again about 15 seconds later, and with linger the unit's server would start and be
+cut with it, a refresh its first tick began among it. Without linger the distribution started at
+logon starts the unit for no longer than the value's session lasts, which can cut a refresh too,
+or starts none and holds memory to no purpose. So in every other case (linger not on, a no, a WSL
+older than 2.5.4, a version that cannot be read, no profile folder, a file that is a symbolic link
+or cannot be read or written) no value is put, and a value an earlier setup left is deleted where
+the Run key can be read; where it cannot, nothing is said of it, as no value is known to be there
+(a ``reg.exe`` WSL cannot run now, with Windows programs switched off, most likely put none
+before). Each case says what is true of it: with linger and the line, that Windows starts the
+distribution at logon, and Fairband in it, from WSL's next full start where the line was written
+now; with linger and without the line, that Fairband starts with the distribution, when a WSL
+terminal opens, and stops when its last terminal closes, and how setup run again makes it start
+at logon. Where linger is not on, its own sentences say that Fairband starts only with a session
+of the user and, where the user's name was read, how to turn linger on by hand; no later sentence
+speaks of the logon.
 
 Each step's failure is a sentence and the next step runs, but the unit's: with no unit nothing
 else is done. ``setup`` never runs ``wsl --shutdown``, which ends every distribution and every
@@ -82,6 +96,8 @@ _IDLE_VALUE = "-1"
 _DRIVE_C = Path("/mnt/c")
 # A distribution's name, as WSL allows it.
 _DISTRIBUTION = re.compile(r"[A-Za-z0-9._-]+")
+# A Linux user's name, which never starts with a dash, so loginctl takes no option for it.
+_USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\$?")
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 _HEADER = re.compile(r"\[([^\]]*)\]\s*(?:[#;].*)?")
 # A value as reg.exe query prints it: four spaces, its name, its type and its data, four apart.
@@ -96,6 +112,10 @@ type _Idle = Literal["there", "written"] | None
 _LINGER = (
     "Linger is on for your user: systemd starts Fairband when this distribution starts, with no "
     "terminal open."
+)
+_WITHOUT_LINGER = (
+    "Without linger, Fairband starts only when a session of your user opens in this distribution, "
+    "as a WSL terminal does, and stops when the last one closes."
 )
 _LEFT_SO = "so it is left as it is."
 _NO_VERSION = "The version of WSL could not be read, so .wslconfig is left as it is."
@@ -262,20 +282,20 @@ class WslStart(StartAtLogin):
         return self._unit.registered()
 
     def register(self, settings: Settings) -> list[str]:
-        """The unit, linger, the line of ``.wslconfig`` on a yes, then the Run value where that
-        line stands, else an earlier value taken away, in this order, each step's sentences in
-        the answer in turn. The unit's ``NotAvailable`` goes out, and then nothing else is done;
-        any other step's failure is a sentence, and the next step runs."""
+        """The unit, linger, the line of ``.wslconfig`` on a yes, then the Run value where linger
+        is on and that line stands, else an earlier value taken away, in this order, each step's
+        sentences in the answer in turn. The unit's ``NotAvailable`` goes out, and then nothing
+        else is done; any other step's failure is a sentence, and the next step runs."""
         said = self._unit.register(settings)
         lingers, lingered = self._linger()
         idle, idled = self._idle_off()
-        said += [lingered, idled]
-        if idle is None:
-            said += self._take_away()
-            if lingers:  # else linger's own sentence says when Fairband starts
-                said += _NO_LOGON
+        said += [*lingered, idled]
+        if lingers and idle is not None:
+            said += self._run_value(written=idle == "written")
         else:
-            said += self._run_value(lingers, written=idle == "written")
+            said += self._take_away()
+            if lingers:  # else linger's own sentences say when Fairband starts
+                said += _NO_LOGON
         return said
 
     def restart(self) -> None:
@@ -294,16 +314,27 @@ class WslStart(StartAtLogin):
         said.append(_LEFT)
         return said
 
-    def _linger(self) -> tuple[bool, str]:
-        """Linger turned on, and its sentence; false where ``loginctl`` failed."""
-        ran = self._system.run(["loginctl", "enable-linger"], None)
+    def _linger(self) -> tuple[bool, list[str]]:
+        """Linger turned on for the user ``id -un`` names, and its sentences; false where the name
+        cannot be read, or is not one word of a user's name, and no ``loginctl`` runs, or where
+        ``loginctl`` failed."""
+        ran = self._system.run(["id", "-un"], None)
+        name = ran.out.strip()
+        if ran.code != 0 or not _USER.fullmatch(name):
+            why = f"ended with code {ran.code}" if ran.code != 0 else "gave no plain name"
+            return False, [
+                f"Your user's name could not be read (`id -un` {why}), so linger was not turned on.",
+                _WITHOUT_LINGER,
+            ]
+        command = f"loginctl enable-linger {name}"
+        ran = self._system.run(["loginctl", "enable-linger", name], None)
         if ran.code != 0:
-            return False, (
-                f"The command `loginctl enable-linger` ended with code {ran.code}, so Fairband "
-                "starts only when a session of your user opens in this distribution, as a WSL "
-                "terminal does, and stops when the last one closes."
-            )
-        return True, _LINGER
+            return False, [
+                f"The command `{command}` ended with code {ran.code}, so linger was not turned on.",
+                _WITHOUT_LINGER,
+                f"To turn linger on by hand, run `{command}`, then run fairband setup again.",
+            ]
+        return True, [_LINGER]
 
     def _idle_off(self) -> tuple[_Idle, str]:
         """``.wslconfig`` with the idle line, where WSL reads it and the user says yes: whether
@@ -348,17 +379,23 @@ class WslStart(StartAtLogin):
             "every WSL window."
         )
 
-    def _run_value(self, lingers: bool, written: bool) -> list[str]:
-        """The Run value that starts the distribution at logon, put and read back. Its sentence
-        says that Fairband starts in it where linger is on, and from WSL's next full start where
-        the line of ``.wslconfig`` was ``written`` now."""
+    def _run_value(self, written: bool) -> list[str]:
+        """The Run value that starts the distribution, and Fairband in it, at logon, put and read
+        back; run only where linger is on. Its sentence says from WSL's next full start where the
+        line of ``.wslconfig`` was ``written`` now."""
         name = self._system.environ.get("WSL_DISTRO_NAME", "")
         if not _DISTRIBUTION.fullmatch(name):
             return [_NO_DISTRIBUTION]
         program, note = self._wslg()
         said = [] if note is None else [note]
+        # --exec is a word of wsl.exe alone; wslg.exe runs a command through its exec mode.
+        words = (
+            [program, "-d", name, "--exec", "/bin/true"]
+            if program == "wsl.exe"
+            else [program, "-d", name, "--shell-type", "none", "--", "/bin/true"]
+        )
         try:
-            value = run_value([program, "-d", name, "--exec", "/bin/true"])
+            value = run_value(words)
         except NotAvailable as refused:
             return [*said, str(refused)]
         line = subprocess.list2cmdline(
@@ -375,11 +412,10 @@ class WslStart(StartAtLogin):
             return [*said, str(refused), by_hand]
         if put != value:
             return [*said, *self._misread(value, line)]
-        fairband = ", and Fairband in it," if lingers else ""
         when = ", from WSL's next full start (a restart of Windows)" if written else ""
         started = (
-            f"Windows will start the distribution {name}{fairband} when you log on{when}: the "
-            f"value {RUN_NAME} of your Run key runs `{value}`."
+            f"Windows will start the distribution {name}, and Fairband in it, when you log "
+            f"on{when}: the value {RUN_NAME} of your Run key runs `{value}`."
         )
         return [*said, started]
 

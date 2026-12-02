@@ -686,32 +686,44 @@ The start at login, per system:
   with its parent. The sentence of the registration names the `pythonw.exe` it starts.
 - **WSL2:** the Linux unit and three pieces more, since WSL stops a distribution soon after its
   last terminal closes and systemd's services do not keep it alive (10.3):
-  `loginctl enable-linger`, with no root, so the user's systemd starts the unit as the
-  distribution boots; `instanceIdleTimeout=-1` under `[general]` of `.wslconfig` in the Windows
-  user's profile folder, which WSL reads from 2.5.4 on, so setup reads `wsl.exe --version` first
-  and on an older WSL, or one whose version it cannot read, leaves the file alone and says so;
-  and a value of the user's Run key that runs `wslg.exe -d <distribution> --exec /bin/true` at
-  logon, `wslg.exe` being WSL's starter that opens no console (where it is not found, `wsl.exe`,
-  whose console shows for a moment; where its folder cannot be asked, its usual place,
-  `C:\Program Files\WSL\wslg.exe`). The line of `.wslconfig` applies to every distribution and
-  takes effect at WSL's next full start, so setup shows the change and makes it on a second yes,
-  keeps every other line and its line ends, leaves alone a file that is a symbolic link, and
-  never runs `wsl --shutdown`. The Run value is put only where that line stands after its step,
-  there already or written now: without it the distribution started at logon stops again about
-  15 seconds later and can cut a refresh its first tick began. Else no value is put, one an earlier
-  setup left is deleted, and setup says that Fairband starts with the distribution, when a WSL
-  terminal opens, and stops when its last terminal closes, and that setup run again with a yes
-  to the question makes it start at the Windows logon. Where linger fails, its sentence says that
-  Fairband starts only with a session of the user, and no later one says otherwise. The unit
-  also carries the `PATH` and `WSL_DISTRO_NAME` of setup's environment, which the user manager's
-  lacks, so the server it starts finds `wt.exe` and opens the research window; a `PATH` with a
-  control character is left out with a sentence, and `WSL_INTEROP`, one session's socket, is not
-  carried. A unit that cannot be registered ends the step; any other piece that fails is a
-  sentence, and the next is set. Windows' places are asked from inside WSL, through
-  `cmd.exe /d /u /c echo` (no AutoRun), read as UTF-16 so a user name outside ASCII is kept, and
-  `wslpath -u`; the Run value is put through `reg.exe` and read back, and one that reads back
-  otherwise is deleted before the line to set it by hand is given, as an unquoted path in it is
-  ambiguous.
+  `loginctl enable-linger <user>`, with no root, the user named as `id -un` prints it, so the
+  user's systemd starts the unit as the distribution boots (a WSL shell is in no logind session,
+  so `loginctl` with no user named finds no owner and fails; a name that cannot be read, or that
+  is not one word of a Linux user's name, runs no `loginctl`); `instanceIdleTimeout=-1` under
+  `[general]` of `.wslconfig` in the Windows user's profile folder, which WSL reads from 2.5.4
+  on, so setup reads `wsl.exe --version` first and on an older WSL, or one whose version it
+  cannot read, leaves the file alone and says so; and a value of the user's Run key that runs
+  `wslg.exe -d <distribution> --shell-type none -- /bin/true` at logon, `wslg.exe` being WSL's
+  starter that opens no console. `wslg.exe` knows `-d`, `-u`, `--cd`, `--shell-type` and `--`
+  alone and shows its usage text in a message box on any other word that starts with a dash, so
+  the value runs `/bin/true` through `--shell-type none`, its exec mode; `--exec` is a word of
+  `wsl.exe` alone. Where `wslg.exe` is not found, the value is
+  `wsl.exe -d <distribution> --exec /bin/true`, whose console shows for a moment; where its folder
+  cannot be asked, it names its usual place, `C:\Program Files\WSL\wslg.exe`. WSL's init starts
+  the distribution's systemd only when the first session of it is made, so a distribution that
+  Windows only touches runs no unit: the value's command, that first session, is what starts
+  Fairband at the logon. The line of `.wslconfig` applies to every distribution and takes effect
+  at WSL's next full start, so setup shows the change and makes it on a second yes, keeps every
+  other line and its line ends, leaves alone a file that is a symbolic link, and never runs
+  `wsl --shutdown`. The Run value is put only where linger is on and that line stands after its
+  step, there already or written now: without the line the distribution started at logon stops
+  again about 15 seconds later and can cut a refresh its first tick began; without linger it
+  starts the unit for no longer than the value's session lasts, or none. Where linger is on and
+  the line is not there, no value is put, one an earlier setup left is deleted, and setup says
+  that Fairband starts with the distribution, when a WSL terminal opens, and stops when its last
+  terminal closes, and that setup run again with a yes to the question makes it start at the
+  Windows logon. Where linger is not on, no value is put either, one an earlier setup left is
+  deleted, and linger's sentences say why it is not on, that Fairband starts only with a session
+  of the user, and, where the user's name was read, the command that turns it on by hand; no
+  later sentence speaks of the logon. The unit also carries the `PATH` and `WSL_DISTRO_NAME` of
+  setup's environment, which the user manager's lacks, so the server it starts finds `wt.exe` and
+  opens the research window; a `PATH` with a control character is left out with a sentence, and
+  `WSL_INTEROP`, one session's socket, is not carried. A unit that cannot be registered ends the
+  step; any other piece that fails is a sentence, and the next is set. Windows' places are asked
+  from inside WSL, through `cmd.exe /d /u /c echo` (no AutoRun), read as UTF-16 so a user name
+  outside ASCII is kept, and `wslpath -u`; the Run value is put through `reg.exe` and read back,
+  and one that reads back otherwise is deleted before the line to set it by hand is given, as an
+  unquoted path in it is ambiguous.
 - **macOS**, and a Linux with no systemd user session: no start at login; setup says so and does
   every other step.
 
@@ -844,9 +856,10 @@ live one.
    server that still runs is tried in Task Manager. Last, he chooses the state he keeps: a start
    at login he keeps is set by setup run from the main checkout after the merge, since the unit
    and the Run value name the interpreter of the clone that ran setup; where he keeps none,
-   `loginctl disable-linger` and the line taken out of `.wslconfig` by hand undo what `--remove`
-   leaves. Native Linux is not tried ("no need to test on a Linux box"): the unit is the one WSL
-   uses. A clean new Windows user is for later, before other people are told to install.
+   `loginctl disable-linger <your user's name>` and the line taken out of `.wslconfig` by hand
+   undo what `--remove` leaves. Native Linux is not tried ("no need to test on a Linux box"): the
+   unit is the one WSL uses. A clean new Windows user is for later, before other people are told
+   to install.
 
 ## 8. Left to the builder
 
@@ -924,13 +937,16 @@ live one.
   `wslg.exe` starts a program of a distribution with no console window. Microsoft's, of Windows:
   a logon task of the Task Scheduler for any user needs an administrator's rights, while a value
   in the user's own Run key needs none and shows in Task Manager's Startup apps, where the user
-  can turn it off. systemd's `loginctl enable-linger`, with no user named, needs no root, and the
-  user's manager then starts as the system boots. Python's: `pythonw.exe` opens no console, and a
-  program under it has no standard output. The plan's own reasoning, not a vendor's statement,
-  set aside a shortcut in the Startup folder: made from Python, it needs the script host's COM
-  object, whose future under the removal of VBScript Microsoft does not state. The start at login
-  has not run on a real machine: the build of part 3 tests it on doubles, and its acceptance (7,
-  point 3) is to come.
+  can turn it off. systemd's `loginctl enable-linger`, with no user named, takes the owner of the
+  caller's session and needs no root, and the user's manager then starts as the system boots.
+  That holds in a desktop session; a WSL shell is in no logind session, so there the command with
+  no user named ends with 1, while with the user's own name it ends with 0 and asks no password
+  (both measured in part 3's acceptance on 2026-12-02; 11). Python's: `pythonw.exe` opens no
+  console, and a program under it has no standard output. The plan's own reasoning, not a
+  vendor's statement, set aside a shortcut in the Startup folder: made from Python, it needs the
+  script host's COM object, whose future under the removal of VBScript Microsoft does not state.
+  The start at login has not run on a real machine: the build of part 3 tests it on doubles, and
+  its acceptance (7, point 3) is to come.
 
 ### 10.4 The mockup's measures (headless Chromium on the founder's machine, 2026-11-27)
 
@@ -1307,6 +1323,32 @@ Run key runs in the CI alone, since it wrote the Run key of any Windows machine 
 sentence of a server that already answers says that one inside WSL is stopped there, since it named
 `pythonw.exe` alone. The acceptance of part 3 (7, point 3) is still to run with the founder, by his
 own hands, since it changes his machine and a full stop of WSL ends every terminal.
+
+The acceptance of part 3 by the founder's hands, 2026-12-02, on WSL 2.6.1.0 and Windows
+10.0.26200, found two faults in the start at login on WSL, corrected from the plan
+`docs/superpowers/plans/2026-12-02-setup-feedback-round.md`, Task 1; each is in the body (4.7,
+10.3). (1) `loginctl enable-linger`, run by setup with no user named, ended with code 1: with no
+argument logind takes the owner of the caller's session, and a WSL shell is in none
+(`/proc/self/cgroup` reads `0::/init.scope`, `XDG_SESSION_ID` is empty). On his machine
+`loginctl enable-linger` with his user's name ended with code 0 and asked no password. Setup now
+names the user `id -un` prints, and runs no `loginctl` where that name cannot be read or is not
+one word of a Linux user's name, so a word that starts with a dash never reaches it. Where linger
+is not on, setup says why and, where the name was read, the command that turns it on by hand,
+puts no Run value and deletes one an earlier setup left (B-339's first leftover, now out of that
+row), since the distribution started at logon would start the unit for no longer than the value's
+session lasts, or none. (2) At the Windows logon a message box showed `wslg.exe`'s usage text, and no server ran
+until a WSL terminal opened. Microsoft's public source of WSL (`src/windows/common/WslClient.cpp`,
+`WslgMain`) gives the cause: `wslg.exe` accepts `-d`/`--distribution`, `-u`/`--user`, `--cd`,
+`--shell-type <standard|login|none>` and `--` alone and refuses any other word that starts with a
+dash, and `--exec` is a word of `wsl.exe` alone. With the value
+`"C:\Program Files\WSL\wslg.exe" -d Ubuntu --shell-type none -- /bin/true`, set by hand, a restart
+of Windows showed no message box, systemd started `fairband.service` 12 seconds after WSL's kernel
+with no terminal opened, the server ran as one process for the 14 minutes before the first
+terminal, and the **Test** button opened the research window; setup now puts that form. The
+value with `wsl.exe`, where `wslg.exe` is not found, keeps `--exec /bin/true`, which `wsl.exe`
+knows. The same source says, at the socket that starts the distribution's init, that WSL's init
+starts systemd only when the first session is made, so a distribution that Windows only touches
+runs no unit: the value's command, that first session, is what starts Fairband at the logon.
 
 ## 12. The mockup
 

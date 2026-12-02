@@ -762,7 +762,7 @@ def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_orde
     parts.console_answers(KEY, "", "y", "y", "n")  # the key, the plan, login, .wslconfig, Claude
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(on_wsl(parts, machine)) == 0
-    value = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --exec /bin/true'
+    value = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --shell-type none -- /bin/true'
     assert parts.printed[3:] == [
         "Start Fairband when you log in? [Y/n]: ",
         # The registration asks its question, then the flow says what it did.
