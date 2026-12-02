@@ -12,7 +12,9 @@ Routes and parameters, checked on 2026-11-01 against the FMP stable documentatio
 documented response example):
 
 - ``company-screener``: ``exchange``, ``marketCapMoreThan``, ``isEtf``, ``isFund``,
-  ``isActivelyTrading``, ``limit``. Confirmed.
+  ``isActivelyTrading``, ``limit``. Confirmed. ``includeAllShareClasses=true`` lists every share
+  class of a company, where the default lists one (two live calls of 2026-12-02, spec 2026-12-02
+  share classes, 5.2 and section 8).
 - ``profile``: ``symbol``. Confirmed.
 - ``quote``: ``symbol``; ``batch-quote``: ``symbols`` (comma-separated). Both confirmed as routes.
   The documentation lists ``batch-quote`` for the higher plans only, and with no key here it is
@@ -160,6 +162,8 @@ _SCREENER_PARAMS = {
     "isActivelyTrading": "true",
     "limit": "10000",
 }
+# The parameter that adds a company's other share classes (spec 2026-12-02 share classes, 5.2).
+_ALL_CLASSES = {"includeAllShareClasses": "true"}
 
 
 def to_fmp_symbol(symbol: str) -> str:
@@ -188,8 +192,11 @@ class Fmp:
         """The HTTP client's limiter, which paces every call this adapter makes."""
         return self._http.limiter
 
-    def screener(self) -> VendorResponse:
-        return self._get("company-screener", _SCREENER_PARAMS)
+    def screener(self, all_classes: bool = False) -> VendorResponse:
+        """The universe request; with ``all_classes``, the same request for every share class of
+        a company (``includeAllShareClasses=true``)."""
+        params = {**_SCREENER_PARAMS, **_ALL_CLASSES} if all_classes else _SCREENER_PARAMS
+        return self._get("company-screener", params)
 
     def profile(self, symbol: str) -> VendorResponse:
         return self._get("profile", {"symbol": to_fmp_symbol(symbol)})

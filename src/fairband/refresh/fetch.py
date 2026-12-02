@@ -16,7 +16,11 @@ endpoint left out is neither called, reused nor failed; what the store holds of 
 plan's time stays, unread by the fetch.
 
 ``fetch_company`` refuses to run inside a transaction: vendor calls run outside write transactions.
-It takes the endpoints in a fixed order. For each one it:
+It takes the endpoints in a fixed order, or, given ``only``, those of them ``only`` names: the
+refresh's ``classes`` stage asks a ticker's profile alone (``PROFILE``), or its profile and its
+annual income statement (``CLASS_CALLS``), before the universe is recorded (spec 2026-12-02 share
+classes, 5.5; ``refresh.universe``), and the fetch that follows reuses them as it reuses any
+fresh answer. For each one it:
 
 1. reuses the newest HTTP 200 response without an error to the same call (provider, endpoint,
    symbol and params) when it was observed less than the policy's ``reuse_hours`` before ``now``,
@@ -69,7 +73,7 @@ left out of the key in the same way.
 
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -160,6 +164,11 @@ STATEMENT_ENDPOINTS = frozenset(
         "balance-quarter",
     }
 )
+# The calls the ``classes`` stage asks for a ticker (spec 2026-12-02 share classes, 5.5): the
+# profile of a ticker whose company is not known yet, then the profile and the annual income
+# statement the link rule reads.
+PROFILE = frozenset({"profile"})
+CLASS_CALLS = frozenset({"profile", "income-annual"})
 _DETAIL_CHARS = 80  # of an unusable payload, kept as its error
 _PENDING = 0  # the response id normalized rows carry until their response is recorded
 
@@ -200,8 +209,10 @@ def fetch_company(
     now: datetime,
     secrets: Sequence[str],
     force: bool = False,
+    only: Collection[str] | None = None,
 ) -> FetchOutcome:
-    """Fetch ``symbol``'s endpoints that are not fresh in the store, and store what comes back.
+    """Fetch ``symbol``'s endpoints that are not fresh in the store, and store what comes back;
+    with ``only``, the endpoints it names alone.
 
     ``now`` judges freshness and is every stored row's ``entered_at``; a response's ``observed_at``
     is the client's. ``secrets`` are the vendor keys, scrubbed from every stored text. Raises
@@ -213,7 +224,8 @@ def fetch_company(
     calls = reused = 0
     failed: list[str] = []
     rate_limited = False
-    for call in _calls(fmp, symbol, now.date()):
+    asked = _calls(fmp, symbol, now.date())
+    for call in asked if only is None else [c for c in asked if c.endpoint in only]:
         latest = latest_response(conn, call.provider, call.endpoint, symbol, call.params)
         if not force and latest is not None and now - latest.observed_at < window:
             reused += 1

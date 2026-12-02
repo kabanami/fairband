@@ -36,6 +36,19 @@ def test_forty_settings_in_the_spec_order() -> None:
         setting("refresh.gf_reuse_days")
 
 
+def test_the_excluded_symbols_say_a_company_stays_through_another_class() -> None:
+    """Spec 2026-12-02 share classes, 5.12: an excluded ticker leaves the universe, and its
+    company stays through another of its share classes."""
+    excluded = setting("universe.manual_exclusions")
+    assert (excluded.label, excluded.description) == (
+        "Excluded symbols",
+        (
+            "Symbols kept out of the universe whatever their size or industry. A company with"
+            " another share class stays, through that class."
+        ),
+    )
+
+
 def test_the_groups_run_in_the_spec_order_and_each_name_once() -> None:
     order = ("valuation", "flags", "validity", "universe", "refresh")
     groups = [s.group for s in SETTINGS]

@@ -52,6 +52,9 @@ _FMP_ENDPOINTS = {
 _FISCAL_PERIOD_ROUTES = {"financial-reports-json"}
 # The routes that name their one company in a parameter other than ``symbol``.
 _SYMBOL_PARAMS = {"news/stock": "symbols"}
+# The screener's wider call, which sends ``includeAllShareClasses=true`` (spec 2026-12-02 share
+# classes, 5.2), counted and answered under a name of its own.
+WIDE = "screener-wide"
 
 
 class Router:
@@ -69,8 +72,11 @@ class Router:
     unless set); an endpoint and symbol in ``fail_once`` answer it as many times as their count,
     then as they would. An endpoint and symbol in ``symbol_bodies`` answer 200 with that body
     instead of the fixture, and so, for every symbol, does an endpoint in ``bodies``;
-    ``symbol_bodies`` comes first. A request with no fixture answers 404. The fetch workers call it
-    from several threads, so it counts under a lock.
+    ``symbol_bodies`` comes first. A request with no fixture answers 404. The screener's wider
+    call is the endpoint ``screener-wide``: it answers ``bodies["screener-wide"]``, else the
+    default call's body, ``bodies["screener"]`` or the fixture, so a test that sets no wider answer
+    gets the default one twice and keeps its universe. The fetch workers call it from several
+    threads, so it counts under a lock.
     """
 
     def __init__(self) -> None:
@@ -102,6 +108,8 @@ class Router:
         if failing_once or endpoint in self.fail or symbol in self.fail_symbols:
             return httpx.Response(self.fail_status)
         body = self.symbol_bodies.get((endpoint, symbol), self.bodies.get(endpoint))
+        if body is None and endpoint == WIDE:
+            body = self.bodies.get("screener")
         if body is None:
             if not fixture.is_file():
                 return httpx.Response(404, json={"Error Message": f"no fixture {fixture.name}"})
@@ -121,6 +129,8 @@ def _resolve(request: httpx.Request) -> tuple[str, str, Path]:
     shared = FIXTURES / "fmp" / (".".join(part for part in parts[:2] if part) + ".json")
     if not fixture.is_file() and shared.is_file():
         fixture = shared
+    if name == "screener" and request.url.params.get("includeAllShareClasses") == "true":
+        name = WIDE
     return (f"{name}-{period}" if period else name), symbol, fixture
 
 

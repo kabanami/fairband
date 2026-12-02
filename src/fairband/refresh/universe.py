@@ -1,38 +1,81 @@
-"""The universe: one FMP screener call turned into the ``companies`` rows of a refresh (spec 6.1).
+"""The universe: two FMP screener answers turned into the ``companies`` rows of a refresh and the
+ruling of each company's share classes (spec 6.1; spec 2026-12-02 share classes, 5.2 to 5.5).
 
-``build_universe`` refuses to run inside a transaction. It reads the newest screener response
-observed less than ``reuse_hours`` before ``now`` (stored as ``fetch`` stores a call: provider
-``fmp``, endpoint ``screener``, params ``{}``, no symbol), else calls ``Fmp.screener`` and stores
-the response, its body scrubbed of ``secrets``. Either way the rows are parsed from the scrubbed
-text, so no key reaches a ``companies`` row. Then, per screener row in payload order:
+A full refresh builds it in three steps, so the runner can fetch between them on its own threads
+(``refresh.run``): ``list_universe`` reads the two answers; the refresh's ``classes`` stage
+fetches the profiles and statements the link rule reads, the calls of ``unplaced`` and then of
+``class_groups``; ``record_universe`` records the universe. ``build_universe`` runs the three for
+a caller with no threads, one ticker at a time.
+
+The two answers. ``list_universe`` refuses to run inside a transaction. It reads the default
+answer, ``Fmp.screener()``, stored as ``fetch`` stores a call (provider ``fmp``, endpoint
+``screener``, params ``{}``, no symbol), then the wider answer, ``Fmp.screener(all_classes=True)``,
+which lists every share class of a company, stored under the same endpoint with the params
+``{"includeAllShareClasses": "true"}``. Each is the newest stored response to its own call
+observed less than ``reuse_hours`` before ``now``, else a new call whose response is stored first,
+its body scrubbed of ``secrets``. Either way the rows are parsed from the scrubbed text, so no key
+reaches a ``companies`` row. A ``VendorError`` from either call is stored as ``fetch`` stores one
+(its status, its scrubbed message, no payload) and propagates. A payload that gives no rows is
+stored with the error ``"unusable payload: <the first 80 characters>"``, so it is never reused,
+and raises ``ValueError("screener returned no rows")``. Either failure comes before any company
+call: no ticker is placed and nothing of the refresh's universe is recorded.
+
+The rules. Per row of the default answer in payload order, then per row of the wider answer whose
+symbol the default answer does not hold:
 
 1. the exchange, upper-cased, is not one of ``policy.universe.exchanges`` (an OTC listing, or no
    exchange): skipped;
 2. an ETF, a fund, or not actively trading: skipped;
 3. no market cap, or one below ``cap_floor_usd``: skipped;
-4. the symbol is one of ``manual_exclusions``: recorded, not eligible, ``"manual exclusion"``,
-   whatever the rules below say;
-5. the symbol is one of ``manual_admissions``: admitted as in rule 9, whatever its industry, name
-   or symbol, so the rules below are not checked;
-6. the industry is excluded (below): recorded, not eligible, ``"industry: <industry>"``;
+4. the symbol is one of ``manual_exclusions``: ``"manual exclusion"``, whatever the rules below
+   say;
+5. the symbol is one of ``manual_admissions``: it passes whatever its industry, name or symbol,
+   so the rules below are not checked;
+6. the industry is excluded (below): ``"industry: <industry>"``;
 7. the name matches one of ``name_exclude_patterns`` (``re.search``, ignoring case), a note, a
-   debenture or a preferred share whose symbol carries no suffix: recorded, not eligible,
-   ``"name pattern"``;
-8. the symbol matches one of ``symbol_exclude_patterns`` (``re.search``): recorded, not eligible,
-   ``"symbol pattern"``;
-9. else admitted, eligible, in the cap band of the largest floor at or below its market cap.
+   debenture, a preferred share or a warrant whose symbol carries no suffix: ``"name pattern"``;
+8. the symbol matches one of ``symbol_exclude_patterns`` (``re.search``): ``"symbol pattern"``;
+9. else it passes.
 
 A skipped row stores nothing (spec 6.1 records only the listings that fail the industry or symbol
-rule, and the growth routes spec 5.17 adds the name rule); ``UniverseResult.excluded`` counts it
-under ``"skipped"`` so the calibration can show it. A row whose symbol an earlier row already
-recorded is skipped too, so the first row recorded is kept.
-Symbols are in the exchange form ``screener_rows`` returns (``BRK.B``, ``XYZ.U``), and so are the
-manual exclusions and admissions, matched exactly. The symbols rule 5 admits are logged in one
-INFO line in screener order, ``manual admission: V, MA``, when there are any. A recorded row
-carries the screener's name, exchange, sector, industry, country and market cap; ``is_adr`` is
-false and ``currency`` ``None`` because the screener does not carry them (the profile and the
-statements give them, ``refresh.inputs``); only an admitted row has a cap band. The rows go in one
-transaction, with ``observed_at`` the screener response's.
+rule, and the growth routes spec 5.17 adds the name rule); ``UniverseResult.excluded`` counts the
+default answer's under ``"skipped"`` so the calibration can show them. A row whose symbol an
+earlier row already holds is skipped too, so the first row is kept. Symbols are in the exchange
+form ``screener_rows`` returns (``BRK.B``, ``XYZ.U``), and so are the manual exclusions and
+admissions, matched exactly.
+
+The share classes. A ticker's company is its row of ``tickers`` (``store.tickers``); a ticker with
+no row stands alone. The named tickers are those whose company must be known: the tickers of the
+default answer that pass rules 4 to 8 with the manual exclusion list set aside (``beside_list``),
+and the tickers of the wider answer alone that pass them. The ``classes`` stage fetches the
+profile of each named ticker with no CIK on file (``unplaced``), which places it in its company,
+then the profile and the annual income statement of each named ticker of a company that holds two
+or more (``class_groups``). ``record_universe`` makes no vendor call. In one transaction, which
+takes the write lock before it reads, it groups the named tickers by company, and:
+
+1. a company is in the universe when one of its tickers is in the default answer and passes with
+   the exclusion list set aside;
+2. its tickers that can have a row are its named tickers that pass with the list; the main ticker
+   is ``classes.main_of`` over them, the main ticker on file being the company's ticker of
+   ``Listing.mains_on_file``, its main ticker before the refresh placed any ticker, the one that is
+   still main where a merge left two;
+3. each other is a candidate: one that passes ``classes.links`` against the main ticker, on the
+   newest stored ``profile`` and ``income-annual`` answers of the two, is admitted, linked; one
+   that fails is recorded, not eligible, ``"share class"``;
+4. a ticker of the wider answer alone that passes and whose company is not in the universe is
+   recorded, not eligible, ``"share class"``;
+5. a ticker of the default answer with a reason is recorded with it; one of the wider answer alone
+   with a reason is neither recorded nor counted.
+
+It writes the ``companies`` rows and rules each company's main and linked tickers
+(``store.tickers.rule_classes``); a ticker with no row in ``tickers`` is its own main ticker and is
+not ruled. An admitted ticker, main or linked, is eligible, in the cap band of its own screener
+row: the band of the largest floor at or below its market cap. The admissions rule 5 makes are
+logged in one INFO line in the order of the admitted tickers, ``manual admission: V, MA``, when
+there are any. A recorded row carries the screener's name, exchange, sector, industry, country and
+market cap; ``is_adr`` is false and ``currency`` ``None`` because the screener does not carry them
+(the profile and the statements give them, ``refresh.inputs``); only an admitted row has a cap
+band. The rows carry ``observed_at``, the default answer's.
 
 The industry match: the policy lists FMP's industry strings for banks, insurers, REITs and shell
 companies (SPACs), and six financial industries FMP files lenders, insurers and investment banks
@@ -45,28 +88,39 @@ string the list does not name, in any dash style: ``Banks—Regional``, ``Insura
 ``REIT - Data Center``; ``Banking Software`` is not excluded (``banking`` is not ``banks``). The
 first full refresh confirms the live vocabulary: its calibration counts the exclusions by reason,
 so a leak shows.
-
-A ``VendorError`` from the screener is stored as ``fetch`` stores one (its status, its scrubbed
-message, no payload) and propagates. A payload that gives no rows is stored with the error
-``"unusable payload: <the first 80 characters>"``, so it is never reused, and raises
-``ValueError("screener returned no rows")``.
 """
 
 import json
 import logging
 import re
 import sqlite3
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 from fairband.policy import Policy, UniversePolicy
+from fairband.refresh.classes import ClassFacts, links, main_of
+from fairband.refresh.fetch import CLASS_CALLS, PROFILE, STATEMENT_YEARS, fetch_company
 from fairband.store.companies import CompanyRow, insert_companies
+from fairband.store.db import transaction
+from fairband.store.tickers import (
+    company_id_of,
+    company_tickers,
+    main_tickers,
+    rule_classes,
+    ticker_row,
+)
 from fairband.store.vendor import latest_response, record_response, response_payload
 from fairband.vendors.fmp import Fmp
 from fairband.vendors.http import VendorError
-from fairband.vendors.normalize_fmp import ScreenerRow, screener_rows
+from fairband.vendors.normalize_fmp import (
+    ScreenerRow,
+    newest_income,
+    profile_listing,
+    screener_rows,
+)
 from fairband.vendors.scrub import scrub
 
 logger = logging.getLogger("fairband.refresh")
@@ -74,21 +128,165 @@ logger = logging.getLogger("fairband.refresh")
 PROVIDER = "fmp"
 ENDPOINT = "screener"
 SKIPPED = "skipped"
+SHARE_CLASS = "share class"
 _PARAMS: dict[str, str] = {}
-_REASONS = ("industry", "name pattern", "symbol pattern", "manual exclusion", SKIPPED)
+_WIDE_PARAMS = {"includeAllShareClasses": "true"}  # the wider answer's, every share class
+_REASONS = ("industry", "name pattern", "symbol pattern", "manual exclusion", SHARE_CLASS, SKIPPED)
 _DETAIL_CHARS = 80  # of an unusable payload, kept as its error
 _DASHES = re.compile("[-\u2013\u2014]")  # hyphen, en dash, em dash
 
 
 @dataclass(frozen=True)
+class Listing:
+    """The two screener answers as the rules read them (module docstring). ``observed_at`` is the
+    default answer's. ``rows`` holds the default answer's rows that pass rules 1 to 3, then the
+    wider answer's others that pass them, by symbol; ``default`` the symbols of ``rows`` the
+    default answer holds. ``reasons`` gives each symbol's reason by rules 4 to 8, ``None`` where
+    it passes, and ``beside_list`` the symbols that pass with the manual exclusion list set aside.
+    ``mains_on_file`` holds the main tickers of ``tickers`` as the listing was read, before the
+    ``classes`` stage places any ticker. ``skipped`` counts the default answer's skipped rows."""
+
+    observed_at: datetime
+    rows: Mapping[str, ScreenerRow]
+    default: frozenset[str]
+    reasons: Mapping[str, str | None]
+    beside_list: frozenset[str]
+    mains_on_file: frozenset[str]
+    skipped: int
+
+
+@dataclass(frozen=True)
 class UniverseResult:
-    """``admitted`` holds the admitted symbols in screener order. ``excluded`` counts the rows not
-    admitted by reason, every reason present: ``industry``, ``name pattern``, ``symbol pattern``
-    and ``manual exclusion`` (recorded with that reason) and ``skipped`` (not recorded)."""
+    """``admitted`` holds the admitted tickers, main and linked, company by company in the order
+    of each company's first ticker in the answers, a company's main ticker before its linked ones
+    in symbol order; ``mains`` the main tickers in that order. ``excluded`` counts the rows not
+    admitted by reason, every reason present: ``industry``, ``name pattern``, ``symbol pattern``,
+    ``manual exclusion`` and ``share class`` (recorded with that reason) and ``skipped`` (the
+    default answer's, not recorded)."""
 
     refresh_id: int
     admitted: tuple[str, ...]
+    mains: tuple[str, ...]
     excluded: dict[str, int]
+
+
+def list_universe(
+    conn: sqlite3.Connection,
+    fmp: Fmp,
+    policy: Policy,
+    now: datetime,
+    secrets: Sequence[str],
+) -> Listing:
+    """The two screener answers, each reused or called afresh, read by the rules.
+
+    ``now`` judges a stored response's freshness; ``secrets`` are the vendor keys, scrubbed from
+    every stored text. Raises ``ValueError`` when ``conn`` is in a transaction or either answer
+    gives no rows, and lets a ``VendorError`` through.
+    """
+    if conn.in_transaction:
+        raise ValueError("list_universe must not run inside a transaction")
+    default_rows, observed_at = _screener(conn, fmp, policy, now, secrets, all_classes=False)
+    wide_rows, _ = _screener(conn, fmp, policy, now, secrets, all_classes=True)
+    universe = policy.universe
+    exchanges = {exchange.upper() for exchange in universe.exchanges}
+    names = [re.compile(pattern, re.IGNORECASE) for pattern in universe.name_exclude_patterns]
+    symbols = [re.compile(pattern) for pattern in universe.symbol_exclude_patterns]
+    rows: dict[str, ScreenerRow] = {}
+    skipped = 0
+    for row in default_rows:
+        if row.symbol in rows or not _listed(row, universe, exchanges):
+            skipped += 1
+        else:
+            rows[row.symbol] = row
+    default = frozenset(rows)
+    for row in wide_rows:
+        if row.symbol not in rows and _listed(row, universe, exchanges):
+            rows[row.symbol] = row
+    beside = replace(universe, manual_exclusions=())
+    return Listing(
+        observed_at=observed_at,
+        rows=rows,
+        default=default,
+        reasons={symbol: _exclusion(row, universe, names, symbols) for symbol, row in rows.items()},
+        beside_list=frozenset(
+            symbol
+            for symbol, row in rows.items()
+            if _exclusion(row, beside, names, symbols) is None
+        ),
+        mains_on_file=frozenset(main_tickers(conn)),
+        skipped=skipped,
+    )
+
+
+def unplaced(conn: sqlite3.Connection, listing: Listing) -> list[str]:
+    """The named tickers (module docstring) with no CIK on file, in the answers' order: the
+    ``classes`` stage fetches their profiles first, which places them."""
+    return [
+        symbol
+        for symbol in _named(listing)
+        if (row := ticker_row(conn, symbol)) is None or row.cik is None
+    ]
+
+
+def class_groups(conn: sqlite3.Connection, listing: Listing) -> list[str]:
+    """The named tickers of each company that holds two or more of them, company by company: the
+    ``classes`` stage fetches their profiles and annual income statements, once ``unplaced``'s
+    are placed."""
+    return [
+        symbol
+        for _, tickers in _companies(conn, _named(listing))
+        if len(tickers) > 1
+        for symbol in tickers
+    ]
+
+
+def record_universe(
+    conn: sqlite3.Connection, listing: Listing, policy: Policy, refresh_id: int
+) -> UniverseResult:
+    """Record ``refresh_id``'s universe from ``listing`` and the answers the store holds, rule
+    each company's main and linked tickers in the same transaction, and return what was
+    admitted (module docstring). Makes no vendor call."""
+    universe = policy.universe
+    admitted: list[str] = []
+    mains: list[str] = []
+    share_class: set[str] = set()
+    rulings: dict[int, tuple[str, list[str]]] = {}
+    with transaction(conn, immediate=True):
+        for company_id, tickers in _companies(conn, _named(listing)):
+            if not any(s in listing.default and s in listing.beside_list for s in tickers):
+                share_class.update(tickers)  # the wider answer's alone: rule 4
+                continue
+            rowed = [symbol for symbol in tickers if listing.reasons[symbol] is None]
+            if not rowed:
+                continue  # every ticker excluded by the list: rule 5 records them
+            main, linked = _ruling(conn, company_id, rowed, listing, universe)
+            admitted += [main, *linked]
+            mains.append(main)
+            share_class.update(s for s in rowed if s != main and s not in linked)
+            if company_id is not None:
+                rulings[company_id] = (main, linked)
+        excluded = dict.fromkeys(_REASONS, 0)
+        excluded[SKIPPED] = listing.skipped
+        recorded: list[CompanyRow] = []
+        rowed_in = set(admitted)
+        for symbol, row in listing.rows.items():
+            if symbol in rowed_in:
+                reason = None
+            elif symbol in share_class:
+                reason = SHARE_CLASS
+            elif symbol in listing.default:
+                reason = listing.reasons[symbol]
+            else:
+                continue  # the wider answer's alone, with a reason: rule 5
+            if reason is not None:
+                excluded[reason.partition(":")[0]] += 1
+            recorded.append(_company(row, refresh_id, listing.observed_at, reason, universe))
+        insert_companies(conn, recorded)
+        rule_classes(conn, rulings, refresh_id)
+    by_list = [symbol for symbol in admitted if symbol in universe.manual_admissions]
+    if by_list:
+        logger.info("manual admission: %s", ", ".join(by_list))
+    return UniverseResult(refresh_id, tuple(admitted), tuple(mains), excluded)
 
 
 def build_universe(
@@ -99,37 +297,96 @@ def build_universe(
     now: datetime,
     secrets: Sequence[str],
 ) -> UniverseResult:
-    """Record ``refresh_id``'s universe from the screener and return what was admitted.
+    """Record ``refresh_id``'s universe and return what was admitted: ``list_universe``, the
+    calls of ``unplaced`` then of ``class_groups`` one ticker at a time, each reused while fresh,
+    and ``record_universe``.
 
-    ``now`` judges the stored response's freshness; ``secrets`` are the vendor keys, scrubbed from
-    every stored text. Raises ``ValueError`` when ``conn`` is in a transaction or the screener
-    gives no rows, and lets a ``VendorError`` through.
+    ``now`` judges the stored responses' freshness; ``secrets`` are the vendor keys, scrubbed from
+    every stored text. Raises ``ValueError`` when ``conn`` is in a transaction or a screener
+    answer gives no rows, and lets a ``VendorError`` from the screener through.
     """
     if conn.in_transaction:
         raise ValueError("build_universe must not run inside a transaction")
-    rows, observed_at = _screener(conn, fmp, policy, now, secrets)
-    universe = policy.universe
-    exchanges = {exchange.upper() for exchange in universe.exchanges}
-    names = [re.compile(pattern, re.IGNORECASE) for pattern in universe.name_exclude_patterns]
-    symbols = [re.compile(pattern) for pattern in universe.symbol_exclude_patterns]
-    recorded: dict[str, CompanyRow] = {}
-    admitted: list[str] = []
-    excluded = dict.fromkeys(_REASONS, 0)
-    for row in rows:
-        if row.symbol in recorded or not _listed(row, universe, exchanges):
-            excluded[SKIPPED] += 1
-            continue
-        reason = _exclusion(row, universe, names, symbols)
-        if reason is None:
-            admitted.append(row.symbol)
-        else:
-            excluded[reason.partition(":")[0]] += 1
-        recorded[row.symbol] = _company(row, refresh_id, observed_at, reason, universe)
-    insert_companies(conn, list(recorded.values()))
-    by_list = [symbol for symbol in admitted if symbol in universe.manual_admissions]
-    if by_list:
-        logger.info("manual admission: %s", ", ".join(by_list))
-    return UniverseResult(refresh_id, tuple(admitted), excluded)
+    listing = list_universe(conn, fmp, policy, now, secrets)
+    for symbol in unplaced(conn, listing):
+        fetch_company(conn, fmp, symbol, policy, now, secrets, only=PROFILE)
+    for symbol in class_groups(conn, listing):
+        fetch_company(conn, fmp, symbol, policy, now, secrets, only=CLASS_CALLS)
+    return record_universe(conn, listing, policy, refresh_id)
+
+
+def _named(listing: Listing) -> list[str]:
+    """The tickers whose company must be known (module docstring), in the answers' order."""
+    return [
+        symbol
+        for symbol in listing.rows
+        if (
+            symbol in listing.beside_list
+            if symbol in listing.default
+            else listing.reasons[symbol] is None
+        )
+    ]
+
+
+def _companies(
+    conn: sqlite3.Connection, symbols: Sequence[str]
+) -> list[tuple[int | None, list[str]]]:
+    """``symbols`` by company, each company in the order of its first ticker: its id and its
+    tickers; a ticker with no row in ``tickers`` alone, with no id."""
+    groups: dict[int | str, list[str]] = {}
+    for symbol in symbols:
+        company_id = company_id_of(conn, symbol)
+        groups.setdefault(symbol if company_id is None else company_id, []).append(symbol)
+    return [(key if isinstance(key, int) else None, tickers) for key, tickers in groups.items()]
+
+
+def _ruling(
+    conn: sqlite3.Connection,
+    company_id: int | None,
+    rowed: Sequence[str],
+    listing: Listing,
+    universe: UniversePolicy,
+) -> tuple[str, list[str]]:
+    """The company's main ticker among ``rowed``, its tickers that can have a row, and its linked
+    tickers in symbol order (rules 2 and 3)."""
+    if len(rowed) == 1:
+        return rowed[0], []
+    facts = {symbol: _facts(conn, symbol, listing) for symbol in rowed}
+    main = main_of(list(facts.values()), _on_file(conn, company_id, listing))
+    linked = [s for s in sorted(rowed) if s != main and links(facts[main], facts[s], universe)]
+    return main, linked
+
+
+def _on_file(conn: sqlite3.Connection, company_id: int | None, listing: Listing) -> str | None:
+    """The company's main ticker before the refresh: its ticker of ``mains_on_file``, the one
+    still main first (``company_tickers`` lists it first) where a merge left two."""
+    if company_id is None:
+        return None
+    rows = company_tickers(conn, company_id)
+    return next((row.symbol for row in rows if row.symbol in listing.mains_on_file), None)
+
+
+def _facts(conn: sqlite3.Connection, symbol: str, listing: Listing) -> ClassFacts:
+    """The ticker's facts for the link rule, from its newest stored profile and annual income
+    statement, called as ``fetch`` calls them."""
+    profile = _stored(conn, "profile", symbol, {})
+    income = _stored(
+        conn, "income-annual", symbol, {"period": "annual", "limit": str(STATEMENT_YEARS)}
+    )
+    return ClassFacts(
+        symbol, symbol in listing.default, profile_listing(profile), newest_income(income)
+    )
+
+
+def _stored(conn: sqlite3.Connection, endpoint: str, symbol: str, params: dict[str, str]) -> Any:
+    """The parsed payload of the newest usable FMP answer to the ticker's call; ``None`` without
+    one or when it does not parse."""
+    response = latest_response(conn, PROVIDER, endpoint, symbol, {"symbol": symbol, **params})
+    text = None if response is None else response_payload(conn, response.id)
+    try:
+        return None if text is None else json.loads(text)
+    except json.JSONDecodeError:
+        return None
 
 
 def _screener(
@@ -138,10 +395,14 @@ def _screener(
     policy: Policy,
     now: datetime,
     secrets: Sequence[str],
+    *,
+    all_classes: bool,
 ) -> tuple[list[ScreenerRow], datetime]:
-    """The screener rows and when they were observed: from the newest fresh stored response, else
-    from a new call, which is stored first."""
-    latest = latest_response(conn, PROVIDER, ENDPOINT, None, _PARAMS)
+    """One answer's rows and when they were observed, the wider answer's with ``all_classes``:
+    from the newest fresh stored response to its call, else from a new call, which is stored
+    first."""
+    params = _WIDE_PARAMS if all_classes else _PARAMS
+    latest = latest_response(conn, PROVIDER, ENDPOINT, None, params)
     if latest is not None and now - latest.observed_at < timedelta(
         hours=policy.refresh.reuse_hours
     ):
@@ -150,10 +411,10 @@ def _screener(
         if rows:
             return rows, latest.observed_at
     try:
-        response = fmp.screener()
+        response = fmp.screener(all_classes=all_classes)
     except VendorError as exc:
         message = scrub(str(exc), secrets)
-        record_response(conn, PROVIDER, ENDPOINT, _PARAMS, None, exc.status, None, message, now)
+        record_response(conn, PROVIDER, ENDPOINT, params, None, exc.status, None, message, now)
         raise
     payload = scrub(response.text, secrets)
     rows = _rows(payload)
@@ -163,7 +424,7 @@ def _screener(
         conn,
         PROVIDER,
         ENDPOINT,
-        _PARAMS,
+        params,
         None,
         response.status,
         payload,

@@ -97,6 +97,7 @@ CALIBRATION = {
             "name pattern": 0,
             "symbol pattern": 0,
             "manual exclusion": 0,
+            "share class": 0,
             "skipped": 1,
         },
     },
@@ -186,8 +187,11 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
     assert sum(calibration["phases"].values()) == calibration["total"]
     assert calibration["valued"] + sum(calibration["refused"].values()) == calibration["total"]
 
+    # The classes stage reads each company's profile, which the fetch then reuses (spec
+    # 2026-12-02 share classes, 5.5).
     assert list(dict.fromkeys(p.stage for p in env.progress)) == [
         "universe",
+        "classes",
         "fetch",
         "rates",
         "deciles",
@@ -196,6 +200,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
         "value",
         "done",
     ]
+    assert Progress(refresh_id, "classes", 5, 0, 0, None) in env.progress
     stages = ("universe", "rates", "deciles", "done")
     assert [p for p in env.progress if p.stage in stages] == [
         Progress(refresh_id, "universe", 0, 0, 0, None),
@@ -303,7 +308,11 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
         ("NEWT", "pending", None),
     ]
     assert deciles(env) is None and env.snapshots() == []
-    assert env.router.symbol_calls == Counter({"": 1, "ACME": 29, "AXLE": 29})
+    # The two screener answers, every company's profile in the classes stage, and the two
+    # companies fetched.
+    assert env.router.symbol_calls == Counter(
+        {"": 2, "ACME": 29, "AXLE": 29, "KRON": 1, "MILD": 1, "NEWT": 1}
+    )
     assert "rates" not in {p.stage for p in env.progress}  # a cancelled fetch runs no rates
 
     env.router.symbol_calls.clear()
@@ -312,8 +321,8 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
     second = env.refresh().run("full")
     row = env.last()
     assert (row.id, row.status) == (second, "done") and second == first + 1
-    # No screener call; KRON's pair is fetched, now that KRON is.
-    assert env.router.symbol_calls == Counter({"MILD": 29, "NEWT": 29, "KRON": 29, "USDSEK": 1})
+    # No screener call and no profile, each reused; KRON's pair is fetched, now that KRON is.
+    assert env.router.symbol_calls == Counter({"MILD": 28, "NEWT": 28, "KRON": 28, "USDSEK": 1})
     assert Progress(second, "fetch", 5, 0, 0, None) in env.progress
     assert env.items(second) == [(symbol, "valued", None) for symbol in ADMITTED]
     assert {refresh for refresh, _ in universe(env).values()} == {second}
@@ -385,7 +394,8 @@ def test_full_refresh_rate_limited_saves_no_deciles(env_fixture_universe: Env) -
     saves none from part of the universe."""
     env = env_fixture_universe
     env.router.fail_status = 429
-    env.router.fail_symbols.add("MILD")
+    # MILD's quote, which the classes stage does not ask, answers 429 at every try.
+    env.router.fail_once[("quote", "MILD")] = 99
     refresh_id = env.refresh(workers=1).run("full")
     row = env.last()
     assert (row.status, row.message, row.calibration) == (
@@ -409,6 +419,7 @@ def test_full_refresh_rate_limited_saves_no_deciles(env_fixture_universe: Env) -
     # A 429 in the fetch stage asks FMP for no rate.
     assert list(dict.fromkeys(p.stage for p in env.progress)) == [
         "universe",
+        "classes",
         "fetch",
         "backfill",
         "moat",
@@ -435,7 +446,7 @@ def test_a_single_429_does_not_end_the_run(env_fixture_universe: Env, sleeps: li
     # The quote is asked once a company, ACME's twice; every other call once.
     assert env.router.calls["quote"] == len(ADMITTED) + 1
     assert env.router.symbol_calls == Counter(
-        {"": 1, "ACME": 30, "AXLE": 29, "KRON": 29, "MILD": 29, "NEWT": 29, "USDSEK": 1}
+        {"": 2, "ACME": 30, "AXLE": 29, "KRON": 29, "MILD": 29, "NEWT": 29, "USDSEK": 1}
     )
     assert sleeps == [env.policy.refresh.rate_limit_hold_s]  # the one hold, and no other sleep
 
@@ -460,18 +471,20 @@ def test_a_single_429_holds_every_worker_on_a_paced_run(
     hold = int(env.policy.refresh.rate_limit_hold_s)
     assert hold == env.policy.refresh.rate_limit_hold_s == 60
     fmp_calls = sum(env.router.symbol_calls.values())
-    # The screener, 29 a company and ACME's retry, then the rates stage's one call, KRON's
-    # USDSEK.
-    assert fmp_calls == 1 + 29 * len(ADMITTED) + 1 + 1
+    # The two screener answers, 29 a company and ACME's retry, then the rates stage's one call,
+    # KRON's USDSEK.
+    assert fmp_calls == 2 + 29 * len(ADMITTED) + 1 + 1
     # k calls took the slots at 0 to k - 1 s before the hold (the first slot is now: no sleep);
     # the retry slept the hold; the hold put every later call at 60 s or after, one a second.
     k = len([s for s in sleeps if s < hold]) + 1
     assert sorted(sleeps) == sorted([*range(1, k), hold, *range(hold, hold + fmp_calls - k)])
-    # The fetch stage's line: its calls (all but the screener's, which waited none, and the pair's,
-    # the last, after the stage), their waits (every sleep but the retry's hold and the pair's) and
-    # the one hold.
-    waited = sum(sleeps) - hold - max(sleeps)
-    assert f"FMP pace: waited {waited:.1f} s over {fmp_calls - 2} calls, 1 holds" in caplog.text
+    # The fetch stage's line: its calls, all but the six before it (the two screener answers, the
+    # first of which waited none, and the classes stage's five profiles, which waited 1 to 6 s)
+    # and the pair's, the last, after the stage; their waits (every sleep but those six's, the
+    # retry's hold and the pair's); and the one hold.
+    before = sum(range(1, 7))
+    waited = sum(sleeps) - before - hold - max(sleeps)
+    assert f"FMP pace: waited {waited:.1f} s over {fmp_calls - 8} calls, 1 holds" in caplog.text
 
 
 def test_full_refresh_admitting_no_company_fails(env_fixture_universe: Env) -> None:
@@ -665,6 +678,7 @@ def test_a_429_in_the_rates_stage_ends_the_run(env_fixture_universe: Env) -> Non
     ]
     assert list(dict.fromkeys(p.stage for p in env.progress)) == [
         "universe",
+        "classes",
         "fetch",
         "rates",
         "backfill",
@@ -786,10 +800,13 @@ def test_cli_full_refresh_prints_calibration(
     use_cli(env, monkeypatch, tmp_path)
     assert cli.main(["refresh"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[:3] == [
-        "universe: 0 done, 0 failed, 0 to go",
+    assert out[:2] == ["universe: 0 done, 0 failed, 0 to go", "classes: 0 done, 0 failed, 5 to go"]
+    # The classes stage's second pass asks for no ticker: no company holds two.
+    fetch = out.index("fetch: 0 done, 0 failed, 5 to go")
+    assert out[fetch - 3 : fetch] == [
+        "classes: 5 done, 0 failed, 0 to go",
+        "classes: 0 done, 0 failed, 0 to go",
         "universe: 5 done, 0 failed, 0 to go",
-        "fetch: 0 done, 0 failed, 5 to go",
     ]
     rates = out.index("rates: 0 done, 0 failed, 1 to go")
     assert out[rates + 1] == "rates: 1 done, 0 failed, 0 to go"

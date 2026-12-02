@@ -54,8 +54,9 @@ values, the founder's of 2026-11-23: the margins of safety, 20%, 30% and 40% fro
 the fair band, 0.90 to 1.10, and the trim multiple, 1.35. v20 (spec 2026-12-02 share classes, 5.2
 and 5.3) adds a last name pattern, the word warrant or warrants, and the four values of the link
 rule of a share class to the universe table, none a setting: ``link_statement_tolerance``,
-``link_dividend_tolerance``, ``link_dividend_floor`` and ``link_price_ratio``. No load check bounds
-them.
+``link_dividend_tolerance``, ``link_dividend_floor`` and ``link_price_ratio``. The load checks
+them last (``settings.check``): the two tolerances and the floor 0 or more, the ratio 1 or more,
+each finite.
 
 ``in_currency`` restates the policy for a company in another currency (spec 2026-11-10 7.3): the
 five nominal USD rates, the required return, the terminal growth, the inflation addition, the cap

@@ -788,6 +788,56 @@ def _history_years(tmp_path: Path, years: int) -> Path:
     return copy
 
 
+def _link_value(tmp_path: Path, name: str, value: str) -> Path:
+    """A copy of the packaged file with the universe's link value ``name`` written as ``value``."""
+    text = _packaged_bytes().decode()
+    old = f"\n{name} = {V20_LINK_VALUES[name]}\n"
+    assert text.count(old) == 1
+    copy = tmp_path / "policy.toml"
+    copy.write_text(text.replace(old, f"\n{name} = {value}\n"), encoding="utf-8")
+    return copy
+
+
+@pytest.mark.parametrize(
+    ("name", "rule"),
+    [
+        ("link_statement_tolerance", "universe.link_statement_tolerance: must be 0% or more"),
+        ("link_dividend_tolerance", "universe.link_dividend_tolerance: must be 0% or more"),
+        ("link_dividend_floor", "universe.link_dividend_floor: must be 0 or more"),
+    ],
+)
+@pytest.mark.parametrize("value", ["-0.001", "nan", "inf"])
+def test_a_link_tolerance_or_floor_outside_its_range_is_refused(
+    tmp_path: Path, name: str, rule: str, value: str
+) -> None:
+    """Spec 2026-12-02 share classes, 5.3: no link value is a setting, so the file is the only
+    way in; ``load_policy`` refuses a tolerance or the floor below 0, a NaN or an infinity."""
+    with pytest.raises(ValueError, match=f"^{re.escape(rule)}$"):
+        load_policy(_link_value(tmp_path, name, value))
+
+
+@pytest.mark.parametrize("value", ["0.99", "0.0", "nan", "inf"])
+def test_a_link_price_ratio_below_one_is_refused(tmp_path: Path, value: str) -> None:
+    """A ratio below 1 would link no ticker, not even one at the main ticker's own price."""
+    rule = "universe.link_price_ratio: must be 1 or more"
+    with pytest.raises(ValueError, match=f"^{re.escape(rule)}$"):
+        load_policy(_link_value(tmp_path, "link_price_ratio", value))
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("link_statement_tolerance", 0.0),
+        ("link_dividend_tolerance", 0.0),
+        ("link_dividend_floor", 0.0),
+        ("link_price_ratio", 1.0),
+    ],
+)
+def test_the_link_values_at_their_ends_load(tmp_path: Path, name: str, value: float) -> None:
+    universe = load_policy(_link_value(tmp_path, name, str(value))).universe
+    assert getattr(universe, name) == value
+
+
 def test_a_rate_history_shorter_than_a_year_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"^refresh\.fx_history_years: must be at least 1 year$"):
         load_policy(_history_years(tmp_path, 0))

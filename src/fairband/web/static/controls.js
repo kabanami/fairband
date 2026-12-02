@@ -72,7 +72,8 @@
   var FAILED_REASONS = ['data fetch failed', 'data fetch incomplete', 'valuation failed'];
   /* The server's stage names as the run bar's lowercase verb phrases (spec 4.3). */
   var STAGE_WORDS = {
-    universe: 'reading the universe', deciles: 'ranking', fetch: 'fetching',
+    universe: 'reading the universe', classes: 'reading share classes', deciles: 'ranking',
+    fetch: 'fetching',
     rates: 'fetching exchange rates', backfill: 'reading stored statements', value: 'valuing',
     quotes: 'fetching prices', fx: 'quoting exchange rates', reprice: 'repricing',
     moat: 'reading the moat table', done: 'finishing'

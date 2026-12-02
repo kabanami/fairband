@@ -1584,6 +1584,9 @@ def test_controls_js_run_bar() -> None:
         # the moat table read into the database, and a moat write's revalue (spec 2026-11-19 8.4,
         # 8.6)
         ("moat", "reading the moat table"),
+        # the profiles and statements a full refresh reads of the share classes (spec 2026-12-02
+        # share classes, 5.5)
+        ("classes", "reading share classes"),
     ):
         assert f"{stage}: '{word}'" in script, stage
     assert "progressLine" not in script

@@ -30,7 +30,11 @@ label or a date:
   company brief and the logo's address are not observations: ``profile_country``,
   ``profile_brief`` and ``profile_logo`` read them from the stored payload. Nor is the CIK:
   ``profile_cik`` reads it from the payload when the fetch stores it, and the company table
-  keeps it (spec 2026-12-02 share classes, 5.1).
+  keeps it (spec 2026-12-02 share classes, 5.1). Nor are the four fields the universe reads of a
+  share class (spec 2026-12-02 share classes, 5.3 and 5.4): ``profile_listing`` reads the CIK,
+  the ``price``, the ``lastDividend`` and the ``averageVolume`` from the stored payload, and
+  ``newest_income`` the date, the revenue and the net income of the newest row of an annual
+  income statement.
 - ``split``: ``numerator`` and ``denominator`` (unit ``shares``) for each ``splits`` row with a
   parseable ``date`` and two numbers above zero; ``period`` and ``as_of`` the split date. The two
   stay apart so a sentence can say 2-for-1 or 1-for-10; ``inputs_splits.splits_for`` reads them
@@ -96,6 +100,18 @@ _SHARE_CLASS = re.compile(r"[A-Z]+-[A-Z]")
 _DIGITS = re.compile(r"[0-9]+")
 # The characters JSON counts as white space; migration 014 trims the same four.
 _JSON_SPACE = " \t\n\r"
+
+
+@dataclass(frozen=True)
+class ProfileListing:
+    """What the universe reads of a profile (spec 2026-12-02 share classes, 5.3 and 5.4): the
+    CIK (``cik_text``), the price, ``None`` where it is no number, and the last dividend and the
+    average volume, each 0 where it is missing or no number."""
+
+    cik: str | None
+    price: float | None
+    last_dividend: float
+    average_volume: float
 
 
 @dataclass(frozen=True)
@@ -274,6 +290,33 @@ def cik_text(value: object) -> str | None:
         return None
     digits = value.strip(_JSON_SPACE).lstrip("0")
     return digits if _DIGITS.fullmatch(digits) else None
+
+
+def profile_listing(payload: Any) -> ProfileListing | None:
+    """The CIK, the price, the last dividend and the average volume of the profile object, a
+    bare object or the first object of a list; ``None`` when the payload holds no object."""
+    row = _profile(payload)
+    if row is None:
+        return None
+    price = number(row.get("price"))
+    return ProfileListing(
+        cik=cik_text(row.get("cik")),
+        price=None if price is None else float(price),
+        last_dividend=float(number(row.get("lastDividend")) or 0),
+        average_volume=float(number(row.get("averageVolume")) or 0),
+    )
+
+
+def newest_income(payload: Any) -> tuple[date, float, float] | None:
+    """The date, the revenue and the net income of the annual income statement's row of the
+    latest ``date`` among the rows that hold all three, in whatever order the payload lists
+    them; ``None`` where no row holds all three."""
+    rows = []
+    for row, when in dated(payload):
+        revenue, net_income = number(row.get("revenue")), number(row.get("netIncome"))
+        if revenue is not None and net_income is not None:
+            rows.append((when, float(revenue), float(net_income)))
+    return max(rows, key=lambda row: row[0], default=None)
 
 
 def _profile(payload: Any) -> dict[str, Any] | None:

@@ -15,6 +15,7 @@ import pytest
 from fairband.store.facts import FactRow
 from fairband.store.observations import ObservationRow
 from fairband.vendors.normalize_fmp import (
+    ProfileListing,
     ScreenerRow,
     as_reported_balance_facts,
     cik_text,
@@ -22,11 +23,13 @@ from fairband.vendors.normalize_fmp import (
     estimate_observations,
     fx_closes,
     fx_quote_observations,
+    newest_income,
     peer_symbols,
     price_closes,
     profile_brief,
     profile_cik,
     profile_country,
+    profile_listing,
     profile_logo,
     profile_observations,
     quote_observations,
@@ -534,6 +537,41 @@ def test_a_cik_reads_from_a_bare_object_and_in_ascii_digits_alone() -> None:
         assert cik_text(value) is None, value
     for payload in (None, "1001", [None], ["x"]):
         assert profile_cik(payload) is None, payload
+
+
+def test_a_profile_s_listing() -> None:
+    """Spec 2026-12-02 share classes, 5.3 and 5.4: the CIK, the price, the last dividend and the
+    average volume the link rule and the main ticker's order read; a missing dividend or volume
+    reads 0, a price that is no number reads ``None``, and a payload with no profile object gives
+    none."""
+    assert profile_listing(load("profile.ACME")) == ProfileListing(None, 50.0, 1.0, 0.0)
+    row = {"cik": "0001652044", "price": "12.5", "lastDividend": None, "averageVolume": 2_500_000}
+    assert profile_listing([row]) == ProfileListing("1652044", 12.5, 0.0, 2_500_000.0)
+    assert profile_listing({"price": 0, "lastDividend": "0.26", "averageVolume": "x"}) == (
+        ProfileListing(None, 0.0, 0.26, 0.0)
+    )
+    assert profile_listing([{"price": True}]) == ProfileListing(None, None, 0.0, 0.0)
+    for payload in ([], None, "ACME", [None], {"Error Message": "Limit Reach"}):
+        expected = None if not isinstance(payload, dict) else ProfileListing(None, None, 0.0, 0.0)
+        assert profile_listing(payload) == expected, payload
+
+
+def test_the_newest_income_statement_row() -> None:
+    """The row of the latest ``date`` among those that hold a date, a revenue and a net income,
+    in any order: its date, revenue and net income; ``None`` where no row holds all three."""
+    assert newest_income(load("income-statement.annual.ACME")) == (
+        date(2025, 12, 31),
+        1.2e9,
+        1.8e8,
+    )
+    rows = [
+        {"date": "2024-12-31", "revenue": 10, "netIncome": -2},
+        {"date": "2025-12-31", "revenue": 12},  # no net income
+        {"date": "2023-12-31", "revenue": "9", "netIncome": "1"},
+    ]
+    assert newest_income(rows) == (date(2024, 12, 31), 10.0, -2.0)
+    for payload in ([], [{"date": "2025-12-31", "netIncome": 1}], None, {"date": "2025-12-31"}):
+        assert newest_income(payload) is None, payload
 
 
 def test_profile_brief() -> None:

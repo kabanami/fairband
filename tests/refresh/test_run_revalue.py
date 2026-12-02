@@ -271,7 +271,7 @@ def test_every_refresh_that_values_loads_the_moat_file_first(env_valued: Env) ->
     env = env_valued
     assert moat_rows(env) == file_rows(env.moat)  # the fixture's full refresh loaded it
     runs: tuple[tuple[Kind, list[str] | None, list[str]], ...] = (
-        ("full", None, ["universe", "fetch", "rates", "deciles"]),
+        ("full", None, ["universe", "classes", "fetch", "rates", "deciles"]),
         ("scoped", ["ACME"], ["fetch", "rates"]),
         ("revalue", None, []),
     )

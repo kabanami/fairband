@@ -3,11 +3,22 @@
 ``Refresh.run(kind, symbols)`` records the policy and starts a ``running`` refresh (while another
 runs, ``create_refresh`` raises ``RefreshRunning``). A full refresh first runs:
 
-- ``universe``: ``build_universe`` records the screener's universe, called afresh or reused within
-  ``reuse_hours``, under the refresh; the admitted symbols are the refresh's symbols. A
-  ``VendorError`` or an empty screener (``ValueError``) ends the run ``failed`` and is raised again;
-  a universe that admits no company ends it ``failed``, "universe admitted no company", before
-  any fetch.
+- ``universe``: ``list_universe`` reads the screener's two answers, the default one and the wider
+  one of every share class, each called afresh or reused within ``reuse_hours`` (spec 2026-12-02
+  share classes, 5.2). A ``VendorError`` or a screener answer with no rows (``ValueError``) ends
+  the run ``failed`` and is raised again, before any company call: no universe is recorded.
+- ``classes`` (spec 2026-12-02 share classes, 5.5): the fetch stage's threads, with no item and no
+  refusal written, fetch the profile of each ticker ``universe.unplaced`` names, which places it
+  in its company, then the profile and the annual income statement of each ticker
+  ``universe.class_groups`` names, read once the first pass ended; each call is reused within
+  ``reuse_hours``, and the fetch stage reuses them in turn. The stage counts a ticker fetched, or
+  failed where a call failed or its fetch raised; a failed ticker does not fail the run. A 429
+  ends the run ``failed``, "rate limited by FMP: stopped after 0 companies", and a cancel ends it
+  ``cancelled``, either with no universe recorded and no fetch stage. Then, back in the stage
+  ``universe``, ``record_universe`` records the universe under the refresh and rules each
+  company's main and linked tickers; the admitted tickers, main and linked, are the refresh's
+  symbols. A universe that admits no company ends the run ``failed``, "universe admitted no
+  company", before any fetch.
 
 A scoped refresh takes the symbols it is given. Both then list each symbol ``pending`` and run:
 
@@ -144,12 +155,18 @@ from fairband.policy.moat import MoatTable, load_moat_table
 from fairband.policy.tax import TaxTable
 from fairband.refresh.backfill import backfill_statement_facts
 from fairband.refresh.deciles import deciles_for_universe
-from fairband.refresh.fetch import FetchOutcome, fetch_company
+from fairband.refresh.fetch import CLASS_CALLS, PROFILE, FetchOutcome, fetch_company
 from fairband.refresh.inputs import build_inputs, latest_price
 from fairband.refresh.rates import currencies_of, fetch_rates
 from fairband.refresh.reviews import follow_snapshot, review_refusal
 from fairband.refresh.run_price import PriceRefresh, rate_limited
-from fairband.refresh.universe import build_universe
+from fairband.refresh.universe import (
+    Listing,
+    class_groups,
+    list_universe,
+    record_universe,
+    unplaced,
+)
 from fairband.store.companies import latest_companies
 from fairband.store.db import transaction
 from fairband.store.moat import load_moat_file
@@ -316,7 +333,14 @@ class Refresh:
     def _full(self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int) -> _Finish:
         """The stages of a full refresh; the status, message and calibration to finish it with."""
         self._stage(conn, refresh_id, "universe", 0)
-        universe = build_universe(conn, fmp, self._policy, refresh_id, self._clock(), self._secrets)
+        listing = list_universe(conn, fmp, self._policy, self._clock(), self._secrets)
+        classes = self._classes_stage(conn, fmp, refresh_id, listing)
+        if classes.limited_by is not None:
+            return "failed", rate_limited(classes.limited_by, 0), None
+        if self._cancel.is_set():
+            return "cancelled", None, None
+        set_stage(conn, refresh_id, "universe")
+        universe = record_universe(conn, listing, self._policy, refresh_id)
         symbols = universe.admitted
         self._report(refresh_id, "universe", len(symbols), 0)
         if not symbols:
@@ -454,6 +478,18 @@ class Refresh:
         set_stage(conn, refresh_id, "done")
         self._report(refresh_id, "done", valued, fetched.failed + len(fetched.symbols) - valued)
 
+    def _classes_stage(
+        self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int, listing: Listing
+    ) -> _Fetched:
+        """The ``classes`` stage (module docstring): the profiles of ``unplaced``, then the
+        profiles and the annual income statements of ``class_groups``; what the second pass left,
+        or the first where a 429 or a cancel stopped it."""
+        first = self._fetch_stage(conn, fmp, refresh_id, unplaced(conn, listing), False, PROFILE)
+        if first.limited_by is not None or self._cancel.is_set():
+            return first
+        groups = class_groups(conn, listing)
+        return self._fetch_stage(conn, fmp, refresh_id, groups, False, CLASS_CALLS)
+
     def _fetch_stage(
         self,
         conn: sqlite3.Connection,
@@ -461,11 +497,17 @@ class Refresh:
         refresh_id: int,
         symbols: Sequence[str],
         force: bool,
+        only: frozenset[str] | None = None,
     ) -> _Fetched:
         """Fetch ``symbols`` until all are fetched, a cancel or a 429, each call made again with
         ``force``. An exception here gives up the fetches in flight and puts their symbols back to
-        ``pending`` before it propagates."""
-        self._stage(conn, refresh_id, "fetch", len(symbols))
+        ``pending`` before it propagates.
+
+        With ``only``, the stage is ``classes``: each fetch asks the endpoints ``only`` names, no
+        item and no refusal is written, and a symbol counts failed where one of its calls failed,
+        its fetch raised or a 429 stopped it."""
+        stage = "fetch" if only is None else "classes"
+        self._stage(conn, refresh_id, stage, len(symbols))
         pace = fmp.limiter.totals()
         workers = self._policy.refresh.workers
         waiting = deque(symbols)
@@ -481,8 +523,9 @@ class Refresh:
                         break
                     symbol = waiting.popleft()
                     now = self._clock()
-                    upsert_item(conn, refresh_id, symbol, "fetching", None, now)
-                    self._start_fetch(fmp, symbol, now, finished, force)
+                    if only is None:
+                        upsert_item(conn, refresh_id, symbol, "fetching", None, now)
+                    self._start_fetch(fmp, symbol, now, finished, force, only)
                     running.append(symbol)
                 if not running:
                     break
@@ -496,17 +539,21 @@ class Refresh:
                 elif result.rate_limited:
                     limited_by = _FMP
                     reason = _RATE_LIMITED
-                else:
+                elif only is None:
                     reason = result.error
+                else:
+                    reason = ", ".join(result.failed) or None
                 if reason is None:
-                    upsert_item(conn, refresh_id, symbol, "fetched", None, self._clock())
+                    if only is None:
+                        upsert_item(conn, refresh_id, symbol, "fetched", None, self._clock())
                     fetched.append(symbol)
                 else:
-                    self._fail(conn, refresh_id, symbol, reason)
+                    if only is None:
+                        self._fail(conn, refresh_id, symbol, reason)
                     failed += 1
                 left = len(symbols) - len(fetched) - failed
                 current = running[0] if running else None
-                self._report(refresh_id, "fetch", len(fetched), failed, left, current)
+                self._report(refresh_id, stage, len(fetched), failed, left, current)
         except BaseException:
             # It reads, then writes, while the given-up fetches still write: a deferred
             # transaction could not upgrade its read (SQLITE_BUSY at once, no busy wait), so it
@@ -516,13 +563,14 @@ class Refresh:
                     if item.status == "fetching":
                         upsert_item(conn, refresh_id, item.symbol, "pending", None, self._clock())
             raise
-        paced = fmp.limiter.totals().since(pace)
-        logger.info(
-            "FMP pace: waited %.1f s over %d calls, %d holds",
-            paced.waited_s,
-            paced.calls,
-            paced.holds,
-        )
+        if only is None:
+            paced = fmp.limiter.totals().since(pace)
+            logger.info(
+                "FMP pace: waited %.1f s over %d calls, %d holds",
+                paced.waited_s,
+                paced.calls,
+                paced.holds,
+            )
         return _Fetched(tuple(fetched), failed, limited_by)
 
     def _start_fetch(
@@ -532,16 +580,17 @@ class Refresh:
         now: datetime,
         finished: queue.Queue[_Result],
         force: bool,
+        only: frozenset[str] | None = None,
     ) -> None:
         """Fetch ``symbol`` on a daemon thread of its own (module docstring), with a connection
-        of its own, each call made again with ``force``; the outcome, or what the fetch raised,
-        goes to ``finished``."""
+        of its own, each call made again with ``force``, the endpoints ``only`` names alone where
+        it is given; the outcome, or what the fetch raised, goes to ``finished``."""
 
         def fetch() -> None:
             try:
                 with closing(self._conn_factory()) as conn:
                     outcome = fetch_company(
-                        conn, fmp, symbol, self._policy, now, self._secrets, force
+                        conn, fmp, symbol, self._policy, now, self._secrets, force, only
                     )
             except BaseException as exc:  # noqa: BLE001 - handed to the run, which decides
                 finished.put((symbol, exc))

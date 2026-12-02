@@ -125,6 +125,7 @@ type _KeyStep = Literal["written", "kept", "environment"]
 # The words of each stage of a run, as the page's run bar says them (controls.js, STAGE_WORDS).
 STAGE_WORDS = {
     "universe": "reading the universe",
+    "classes": "reading share classes",
     "deciles": "ranking",
     "fetch": "fetching",
     "rates": "fetching exchange rates",

@@ -457,7 +457,8 @@ SETTINGS: tuple[Setting, ...] = (
         "universe.manual_exclusions",
         "universe",
         "Excluded symbols",
-        "Symbols kept out of the universe whatever their size or industry.",
+        "Symbols kept out of the universe whatever their size or industry. A company with another"
+        " share class stays, through that class.",
         "symbols",
         "full",
         "a list of symbols",
@@ -616,8 +617,10 @@ def check(policy: Policy) -> None:
     are not settings and so are only ever the file's (spec 2026-11-09, section 11; spec
     2026-11-10, section 9; spec 2026-11-13, sections 7.1, 8 and 12.5). Then the range of the
     value v16 gains with the thin rule, ``thin_revenue_step_max`` (spec 2026-11-14, section
-    6.2), no setting either, and last the mark's count v17 adds, ``warning_mark_min``, at least
-    1 (spec 2026-11-19 7.4). The cap v12 adds, ``return_without_goodwill_cap``, is a setting
+    6.2), no setting either, then the mark's count v17 adds, ``warning_mark_min``, at least 1
+    (spec 2026-11-19 7.4), and last the four link values v20 adds, no settings either: the two
+    tolerances and the dividend floor 0 or more, the price ratio 1 or more, each finite (spec
+    2026-12-02 share classes, 5.3). The cap v12 adds, ``return_without_goodwill_cap``, is a setting
     since 2026-11-15 and is checked after the Wide spread (``method.md`` 4.6 rule 5); v17's
     ``one_time_items_share`` is checked where ``nri_flag_share``, the setting it replaces, was."""
     p, u, f = policy, policy.universe, policy.refresh
@@ -775,3 +778,10 @@ def check(policy: Policy) -> None:
         raise ValueError("thin_revenue_step_max: must be 0% or more")
     if not p.warning_mark_min >= 1:
         raise ValueError("warning_mark_min: must be at least 1")
+    for name in ("link_statement_tolerance", "link_dividend_tolerance"):
+        if not (isfinite(getattr(u, name)) and getattr(u, name) >= 0):
+            raise ValueError(f"universe.{name}: must be 0% or more")
+    if not (isfinite(u.link_dividend_floor) and u.link_dividend_floor >= 0):
+        raise ValueError("universe.link_dividend_floor: must be 0 or more")
+    if not (isfinite(u.link_price_ratio) and u.link_price_ratio >= 1):
+        raise ValueError("universe.link_price_ratio: must be 1 or more")

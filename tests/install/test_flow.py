@@ -1590,6 +1590,14 @@ def test_no_progress_line_is_wider_than_79_characters(stage: str) -> None:
     assert len(line) <= 79 and line.isascii()
 
 
+def test_the_classes_stage_counts_the_tickers_it_reads() -> None:
+    """Spec 2026-12-02 share classes: the stage ``classes`` reads share classes and counts the
+    tickers whose profile or statement it reads, as the fetch counts companies."""
+    assert STAGE_WORDS["classes"] == "reading share classes"
+    line = progress_line({"stage": "classes", "done": 3, "failed": 1, "remaining": 7})
+    assert line == "reading share classes 4 of 11  [#######.............]  36%"
+
+
 def test_the_stage_words_are_the_page_s() -> None:
     table = re.search(r"var STAGE_WORDS = \{(.*?)\};", CONTROLS.read_text(), re.DOTALL)
     assert table is not None

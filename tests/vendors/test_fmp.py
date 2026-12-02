@@ -85,6 +85,21 @@ ROUTES = [
             "limit": "10000",
         },
     ),
+    # Every share class of a company (spec 2026-12-02 share classes, 5.2).
+    _route(
+        "screener-all-classes",
+        lambda f: f.screener(all_classes=True),
+        "company-screener",
+        {
+            "exchange": "NYSE,NASDAQ,AMEX",
+            "marketCapMoreThan": "2000000000",
+            "isEtf": "false",
+            "isFund": "false",
+            "isActivelyTrading": "true",
+            "limit": "10000",
+            "includeAllShareClasses": "true",
+        },
+    ),
     _route("profile", lambda f: f.profile("BRK.B"), "profile", {"symbol": "BRK-B"}),
     _route("peers", lambda f: f.peers("BRK.B"), "stock-peers", {"symbol": "BRK-B"}),
     _route("splits", lambda f: f.splits("BRK.B"), "splits", {"symbol": "BRK-B"}),

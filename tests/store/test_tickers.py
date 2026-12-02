@@ -30,6 +30,7 @@ from fairband.store.tickers import (
     hidden_tickers,
     linked_tickers,
     main_ticker,
+    main_tickers,
     merge,
     place,
     rule_classes,
@@ -97,6 +98,19 @@ def test_a_ruling_sets_main_and_linked_and_clears_the_rest(conn: sqlite3.Connect
     rule_classes(conn, {alfa.company_id: ("ALFB", [])}, 8)
     assert linked_tickers(conn, "ALFB") == [] and ticker_row(conn, "ALFB").first_refresh_id == 7
     assert ticker_row(conn, "ALFB").last_refresh_id == 8
+
+
+def test_every_company_s_main_ticker(conn: sqlite3.Connection) -> None:
+    """The main tickers on file, one a company, a ticker of no company left out: what a full
+    refresh reads before its ``classes`` stage places a ticker (spec 2026-12-02 share classes,
+    5.4)."""
+    assert main_tickers(conn) == set()
+    alfa = place(conn, "ALFA", "1001")
+    place(conn, "ALFB", "1001")
+    place(conn, "BETA", "2002")
+    assert main_tickers(conn) == {"ALFA", "BETA"}
+    rule_classes(conn, {alfa.company_id: ("ALFB", ["ALFA"])}, 7)
+    assert main_tickers(conn) == {"ALFB", "BETA"}
 
 
 def test_a_company_lists_its_main_ticker_first_then_the_alphabet(

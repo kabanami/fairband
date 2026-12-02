@@ -1057,7 +1057,7 @@ def test_serve_on_an_empty_store_starts_the_first_pull_at_the_first_tick(
         return fmp, (KEY,)
 
     monkeypatch.setattr(cli, "build_clients", clients)
-    monkeypatch.setattr(run_module, "build_universe", gate.holding(run_module.build_universe))
+    monkeypatch.setattr(run_module, "list_universe", gate.holding(run_module.list_universe))
     seen: list[Any] = []
 
     def run_app(app: Any, **kwargs: Any) -> None:

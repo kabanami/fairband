@@ -539,7 +539,7 @@ def test_the_write_calls_no_vendor(
     def no_call(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("the moat write calls no vendor")
 
-    for name in ("fetch_company", "fetch_rates", "build_universe", "backfill_statement_facts"):
+    for name in ("fetch_company", "fetch_rates", "list_universe", "backfill_statement_facts"):
         monkeypatch.setattr(run, name, no_call)
     with closing(connect(db_path)) as conn:
         stored = conn.execute("SELECT COUNT(*) FROM vendor_responses").fetchone()[0]

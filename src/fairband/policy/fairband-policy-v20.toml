@@ -385,9 +385,10 @@ manual_admissions = ["V", "MA", "GPN"]
 # The link rule of a share class (spec 2026-12-02 share classes 5.3; the trial of 2026-12-02): a
 # candidate links to its company's main ticker when the newest annual income statements of the two
 # end on one date and their revenue and net income each differ by no more than
-# link_statement_tolerance of the larger, their profiles' lastDividend by no more than the larger
-# of link_dividend_floor, in the profile's currency, and link_dividend_tolerance of the larger, and
-# the candidate's price is from 1 / link_price_ratio to link_price_ratio times the main ticker's.
+# link_statement_tolerance of the larger of the two in size, their profiles' lastDividend by no
+# more than the larger of link_dividend_floor, in the profile's currency, and
+# link_dividend_tolerance of the larger, and the candidate's price is from 1 / link_price_ratio to
+# link_price_ratio times the main ticker's.
 link_statement_tolerance = 0.001
 link_dividend_tolerance = 0.01
 link_dividend_floor = 0.005

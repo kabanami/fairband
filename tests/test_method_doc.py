@@ -2608,3 +2608,100 @@ def _section_5a() -> str:
     text = METHOD.read_text(encoding="utf-8")
     start = text.index("\n## 5a. ")
     return text[start : text.index("\n## ", start + 1)]
+
+
+def test_method_1_11_links_a_company_s_equal_share_classes() -> None:
+    """Spec 2026-12-02 share classes, 5.2 to 5.5: section 1 says the universe reads two screener
+    answers, which company is in it, which of its tickers can have a row, the main ticker's
+    order, the link rule's three tests with the four policy values, the reason ``share class``
+    and the stage ``classes``; section 2 names the second screener call, the profile's four
+    fields and the annual income statement the rule reads; 4.1 sends the reader to section 1 for
+    the universe's other values; the 1.11 row says the rule in short and reads a net loss by its
+    size; and the Methodology page says it in its own words."""
+    universe = load_policy().universe
+    one = " ".join(_section(1).split())
+    for words in (
+        (
+            "Two FMP `company-screener` calls per full refresh, each reused for 24 hours (spec"
+            " 2026-12-02 share classes, 5.2): the default answer, which lists one listing a"
+            " company, and the wider answer, the same request with `includeAllShareClasses=true`,"
+            " which lists every share class of a company."
+        ),
+        (
+            "A company is in the universe when one of its tickers is in the default answer and"
+            " passes rules 1 to 6, the manual exclusion list set aside. So the user's exclusion of"
+            " one ticker does not remove a company that has another."
+        ),
+        (
+            "The company's tickers that can have a row are its tickers of either answer that pass"
+            " rules 1 to 6, the exclusion list included."
+        ),
+        (
+            "The main ticker is, in this order: the company's main ticker on file before the"
+            " refresh, while it can have a row, in whichever answer FMP lists it; else its ticker"
+            " of the default answer with the highest `averageVolume` in its profile; else, when"
+            " the user excluded every ticker of the default answer, the one of its other tickers"
+            " with the highest. A tie goes to the first in the alphabet, and a missing"
+            " `averageVolume` reads 0."
+        ),
+        (
+            "the revenue and the net income each differ by no more than"
+            f" `universe.link_statement_tolerance` ({universe.link_statement_tolerance:g}) of the"
+            " larger of the two in size"
+        ),
+        (
+            "the profiles' `lastDividend`, a missing one read as 0, differ by no more than the"
+            f" larger of `universe.link_dividend_floor` ({universe.link_dividend_floor:g}, in the"
+            " profile's currency) and `universe.link_dividend_tolerance`"
+            f" ({universe.link_dividend_tolerance:g}) of the larger dividend"
+        ),
+        (
+            "both profiles' prices are numbers above zero, and the candidate's is from 1 ÷"
+            f" `universe.link_price_ratio` ({universe.link_price_ratio:g}) to that ratio times the"
+            " main ticker's"
+        ),
+        (
+            "A candidate that links is admitted as a linked ticker, with the cap band of its own"
+            " screener row. One that fails is recorded with the reason `share class` and gets no"
+            " screen row; so is a ticker of the wider answer alone that passes rules 1 to 6 and"
+            " whose company is not in the universe."
+        ),
+        "about two calls a candidate",
+        (
+            'A 429 in the stage ends the refresh `failed`, "rate limited by FMP: stopped after 0'
+            ' companies", with no universe recorded.'
+        ),
+        (
+            "Either screener answer that fails or gives no rows ends the refresh `failed` before"
+            " any company call: no universe is recorded, the last universe stands, and the company"
+            " table is as it was."
+        ),
+    ):
+        assert words in one, words
+    two = _section(2)
+    assert "`company-screener`, twice: as asked, and with `includeAllShareClasses=true`" in two
+    profile = next(x for x in two.splitlines() if x.startswith("| Profile:"))
+    for field in ("`cik`", "`price`", "`lastDividend`", "`averageVolume`"):
+        assert field in profile, field
+    income = next(x for x in two.splitlines() if x.startswith("| Income statement, balance"))
+    assert "the link rule's test of the statements (section 1)" in income
+    assert "The other universe and refresh values are in sections 1 and 2." in _section(4)
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert "that share of the larger of the two in size;" in row
+    assert "the larger figure" not in row
+    assert (
+        "The universe reads two screener answers, the default one and the wider one with"
+        " `includeAllShareClasses=true`, and links a company's equal share classes (spec"
+        " 2026-12-02 share classes 5.2 to 5.5; section 1):"
+    ) in row
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    what = page[page.index('<section id="what">') :]
+    what = what[: what.index("</section>")]
+    assert (
+        "A company can list more than one class of share. Fairband reads the company through one"
+        " of them, its main ticker. It shows another class too when its yearly results, its"
+        " dividend and its price match the main ticker's. A class that differs in any of the"
+        " three, such as one paid a larger dividend, is left out."
+    ) in what

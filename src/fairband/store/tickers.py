@@ -133,6 +133,11 @@ def company_tickers(conn: sqlite3.Connection, company_id: int) -> list[TickerRow
     return [_ticker_row(row) for row in rows]
 
 
+def main_tickers(conn: sqlite3.Connection) -> set[str]:
+    """Every company's main ticker, a company that left the universe among them."""
+    return {str(row["symbol"]) for row in conn.execute("SELECT symbol FROM tickers WHERE main")}
+
+
 def hidden_tickers(conn: sqlite3.Connection) -> set[str]:
     """The tickers with a row that are neither their company's main ticker nor linked."""
     rows = conn.execute("SELECT symbol FROM tickers WHERE NOT main AND NOT linked")
