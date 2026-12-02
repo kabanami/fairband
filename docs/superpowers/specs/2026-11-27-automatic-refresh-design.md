@@ -601,7 +601,9 @@ The founder looks at the live page before each merge, as for any page change.
 ### 4.7 Setup and the start at login
 
 As built (`src/fairband/install/`; the plan's rulings and the build's decisions are in section
-11). `fairband setup`, run in a terminal after `uv sync`, acts in this order:
+11). `fairband setup`, run in a terminal after `uv sync`, acts in this order. Every question comes
+before setup starts a server, and the page opens last, after the progress, so that the user's
+attention is not split between the page and the terminal (the founder, 2026-12-02):
 
 0. Where its standard input is no terminal it asks nothing, says "Run fairband setup in a
    terminal: it asks for your FMP key." and ends with 2. Where a server already answers on port
@@ -610,49 +612,67 @@ As built (`src/fairband/install/`; the plan's rulings and the build's decisions 
    Windows gives no way to tell whose server answers, nor to stop it, so there any server that
    answers is one to stop by hand: one started on Windows shows in Task Manager as `pythonw.exe`,
    and one that runs inside WSL, which answers on Windows' localhost too, is stopped there.
-1. **The key.** It asks for the FMP key with the input hidden, and for the plan, Ultimate or
-   Premium, then asks FMP for one company's profile with that key, on one try. A key FMP refuses
-   (a 401 or a 403) is asked again, three keys at most, after which setup ends with nothing
-   changed; a key that could not be checked is taken, and that is said. The key and the plan are
-   written to `~/.config/fairband/keys.toml` through a temporary file of mode 600 from its first
-   byte that takes the file's place whole, the folder made with mode 700 where it is missing; a
-   file already there keeps its other names and loses its comments. With a key in the file, setup
-   asks before it replaces it, and a no keeps the file. Where `FAIRBAND_FMP_KEY` holds a key, it
-   asks none and writes nothing. No sentence, question, command, log line, unit, Run value or
-   error carries the key.
-2. **The start at login**, on a yes to "Start Fairband when you log in?", where the system has one
-   (below). One it cannot set is said, and the server starts in the terminal. Where the key comes
-   from `FAIRBAND_FMP_KEY` it is not offered: a server started at login cannot read that variable,
-   and no key is written into a unit or a Run value, so setup says to unset it and run setup
-   again, which saves the key in the keys file. Where whether it is set cannot be asked (a Run
-   key that cannot be read), that is said and it is taken as not set. A Ctrl-C at a question the
+1. **The key.** It asks for the FMP key with the input hidden ("FMP API key (the input is
+   hidden):"), and for the plan by its number: it says "Your FMP plan:", "1. Ultimate" and "2.
+   Premium", then asks "Type 1 or 2, then press Enter (Enter alone means 1):". An empty answer is
+   Ultimate, and a plan's name in any case is taken too; any other answer says "Type 1 or 2." and
+   asks again, without the list. Then it asks FMP for one company's profile with that key, on one
+   try. A key FMP refuses (a 401 or a 403) is asked again, three keys at most, after which setup
+   ends with nothing changed; a key that could not be checked is taken, and that is said. The key
+   and the plan are written to `~/.config/fairband/keys.toml` through a temporary file of mode 600
+   from its first byte that takes the file's place whole, the folder made with mode 700 where it
+   is missing; a file already there keeps its other names and loses its comments. With a key in
+   the file, setup asks before it replaces it, and a no keeps the file. Where `FAIRBAND_FMP_KEY`
+   holds a key, it asks none and writes nothing. No sentence, question, command, log line, unit,
+   Run value or error carries the key.
+2. **The start at login**, on a yes to "Start Fairband when you log in to Windows?" on Windows and
+   on WSL2, or to "Start Fairband when you log in to this computer?" on Linux, where the system
+   has one (below). One it cannot set is said, and the server starts in the terminal. Where the
+   key comes from `FAIRBAND_FMP_KEY` it is not offered: a server started at login cannot read that
+   variable, and no key is written into a unit or a Run value, so setup says to unset it and run
+   setup again, which saves the key in the keys file. Where whether it is set cannot be asked (a
+   Run key that cannot be read), that is said and it is taken as not set. A Ctrl-C at a question the
    registration asks (on WSL, the one of `.wslconfig`) says that Fairband may already be set to
    start at login and that `fairband setup --remove` takes that away.
-3. **The server.** A registration made in this run has started it. A server of the registration
+3. **Claude Code**, the last question, before setup starts any server: the two commands that
+   register Fairband's tools and link the research playbook, with the clone's path where it is
+   known, run on a yes where `claude` is on the path, `~/.claude/skills` made first where it is
+   missing; else they are printed, the line that makes that folder before the link's. On Windows
+   the link is a junction (`cmd.exe /c mklink /J`). A Ctrl-C at its question says that Fairband's
+   server goes on running where the start at login runs one (it ran before setup began, or was
+   registered in this run), and "Setup stopped." alone otherwise, since setup started none.
+4. **The server.** A registration made in this run has started it. A server of the registration
    that ran before setup is started again only where setup wrote the keys file in this run, so it
    reads the new key; with the key kept it keeps running, since a restart cuts a refresh under
    way. Else the server starts as the terminal's child, its output in `server.log` in the data
    folder. Setup waits up to 60 seconds for the port, then reads the refresh's state: where the
-   server holds no key (`fmpKey` false, 4.6 point 15) it says so and ends with 1. Then it opens the
-   page in the browser (on WSL through `explorer.exe`), or prints the address. The server's first
-   tick starts the first pull (4.5).
-4. **Claude Code**, before the download's long wait, which a user may not stay for: the two
-   commands that register Fairband's tools and link the research playbook, with the clone's path
-   where it is known, run on a yes where `claude` is on the path, `~/.claude/skills` made first
-   where it is missing; else they are printed, the line that makes that folder before the link's.
-   On Windows the link is a junction (`cmd.exe /c mklink /J`).
-5. **The first download.** Setup draws its progress in the terminal from `/api/refresh/current`,
-   counted as the page's run bar counts it. Where the start at login runs the server, the first
-   full run seen says what becomes of the download: on Windows it goes on if the terminal is
+   server holds no key (`fmpKey` false, 4.6 point 15) it says so and ends with 1. No page is
+   opened yet. The server's first tick, a minute after its start, starts the first pull (4.5).
+5. **The first download**, in the terminal alone. Where the first read of the state holds no full
+   run, setup says "Checking whether a download is due. This takes about a minute.", since the
+   terminal would be silent until the first tick. The first full run seen says "Fairband is
+   fetching company data now. The page opens when the download ends." and "A full download takes
+   about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."; then, where the start at
+   login runs the server, what becomes of the download: on Windows it goes on if the terminal is
    closed; on Linux while the user stays logged in, as systemd stops a user's services at the last
    logout where no linger keeps them; on WSL the user keeps one WSL terminal open until it ends,
    since WSL stops a distribution once its last terminal closes; what the next start of Windows
-   does is said by the registration's own sentences, which know what was changed. Where the
-   server is the terminal's child, setup has said to keep the terminal open, and Ctrl-C stops
-   both. A download that ended `done`, or none seen within 90 seconds (the store holds its data),
-   ends on "Fairband is ready at http://127.0.0.1:8470"; one that failed, was cancelled or was
-   interrupted is said so ("The first download failed."), not called ready, and the scheduler
-   tries again by itself (4.5). A server that stops answering ends setup with 1.
+   does is said by the registration's own sentences, which know what was changed. Setup draws
+   the run's progress from `/api/refresh/current` as one line, counted as the page's run bar
+   counts it, with a bar of 20 characters and the percent, both rounded down, ASCII alone and at
+   most 79 characters (`fetching 461 of 1,570  [#####...............]  29%`). A run that ended
+   `done` ends on `download complete  [####################] 100%`, drawn in place of the last
+   line, since a run may end between two reads and leave the last count short of the full one.
+   Where no full run comes within 90 seconds (the store holds its data), setup says "No download
+   started, so the data in the store is as it was." Where the server is the terminal's child,
+   setup has said to keep the terminal open, and Ctrl-C stops both. A server that stops answering
+   ends setup with 1, with no page.
+6. **The page.** Setup then opens the page in the browser (on WSL through `explorer.exe`), or
+   prints the address, and says its last sentence: "Fairband is ready at http://127.0.0.1:8470"
+   after a download that ended `done` or none within 90 seconds. One that failed, was cancelled or
+   was interrupted is said so ("The first download failed. The status line of the page says why.
+   Fairband tries again by itself."), is not called ready, and the scheduler tries again by
+   itself (4.5).
 
 The start at login, per system:
 
@@ -1349,6 +1369,40 @@ value with `wsl.exe`, where `wslg.exe` is not found, keeps `--exec /bin/true`, w
 knows. The same source says, at the socket that starts the distribution's init, that WSL's init
 starts systemd only when the first session is made, so a distribution that Windows only touches
 runs no unit: the value's command, that first session, is what starts Fairband at the logon.
+
+The founder gave three requests at the same acceptance, 2026-12-02, on what setup asks and shows,
+built from the same plan, Task 2 (`install/flow.py`); each is in the body (4.7). (1) The page and
+the download: "the page should not open after answering the 'Start Fairband when you log in?
+[Y/n]'. the loading of data should happen in the terminal with no page opened yet. the terminal
+should mention it is fetching company data, and it should show the count or a progress bar"; "that
+fetch should only be in the terminal, and the page should not open yet until after the setup is
+complete ... its confusing to the user that you open a page, but the terminal still has setup
+questions that need to be answered"; "you can show the count and a progress bar together if that
+works"; and "the page should be opened after all answers in the terminal have been supplied so
+that the user's attention is not split between the page and the terminal." 4.7 had opened the page
+as soon as the server answered, so that it showed the first pull's sentence at once, and asked the
+Claude Code question after it, before the download's long wait, which a user may not stay for. He
+overruled that order. The Claude Code question now comes before setup starts any server, so every
+question is answered first, and the page opens once the progress has ended: on a download that
+ended, whatever its status, or on none within 90 seconds; not where the server holds no key or
+stops answering, nor at a Ctrl-C. The terminal says that Fairband is fetching company data, that
+the page opens when the download ends and how long a full download takes on each plan, then draws
+the count with a bar of 20 characters and the percent, both rounded down, ASCII alone and at most
+79 characters, so the line fits an 80-column terminal and a Windows console's code page. While no
+full run is seen it says that setup checks whether a download is due, which takes about a minute,
+since the scheduler's first tick comes a minute after the server starts and the terminal would be
+silent till then; where none comes within 90 seconds it says that no download started. A Ctrl-C at
+the Claude Code question, where setup has started no server, says "Setup stopped." alone, and that
+the server goes on running where the start at login runs one. The same step showed the last line
+stay at `valuing 1,553 of 1,576`, short of the full count, since the run ended between two reads: a
+run that ended `done` now ends on `download complete  [####################] 100%`, drawn in place
+of the last line. (2) On "Your FMP plan, ultimate or premium [ultimate]:": "its not clear to the
+user what the input options are, is it possible to make it clear?" Setup now says the plans as a
+numbered list and asks "Type 1 or 2, then press Enter (Enter alone means 1):"; a plan's name is
+still taken in any case, and any other answer says "Type 1 or 2." and asks again, without the
+list. (3) On "Start Fairband when you log in? [Y/n]:": "the question here is not clear ... Be
+specific, say when you login to windows." The question now names Windows on Windows and on WSL2,
+whose start at login is set for the Windows logon, and this computer on Linux.
 
 ## 12. The mockup
 

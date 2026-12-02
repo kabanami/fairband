@@ -67,6 +67,36 @@ NO_KEY = (
 )
 AGAIN = "Start it again with: uv run fairband serve"
 MKDIR = "    mkdir -p ~/.claude/skills"
+KEY_QUESTION = "FMP API key (the input is hidden): "
+# The plan's question: these three lines said, then the question asked.
+PLAN_LINES = ["Your FMP plan:", "  1. Ultimate", "  2. Premium"]
+PLAN_QUESTION = "Type 1 or 2, then press Enter (Enter alone means 1): "
+TYPE_1_OR_2 = "Type 1 or 2."
+LOGIN_QUESTION = {
+    "linux": "Start Fairband when you log in to this computer? [Y/n]: ",
+    "wsl": "Start Fairband when you log in to Windows? [Y/n]: ",
+    "windows": "Start Fairband when you log in to Windows? [Y/n]: ",
+}
+HERE = "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband."
+# What the progress says while no full run was seen, at the first one seen, and at the ends.
+CHECKING = "Checking whether a download is due. This takes about a minute."
+FETCHING = "Fairband is fetching company data now. The page opens when the download ends."
+HOW_LONG = (
+    "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
+)
+COMPLETE = "download complete  [####################] 100%"
+NO_DOWNLOAD = "No download started, so the data in the store is as it was."
+OPEN = f"Open {ADDRESS} in your browser."
+FETCHING_0_OF_10 = "fetching 0 of 10  [....................]   0%"
+FETCHING_5_OF_10 = "fetching 5 of 10  [##########..........]  50%"
+
+
+def did_not_end_done(ended_so: str) -> str:
+    """The last sentence of a first download that did not end done."""
+    return (
+        f"The first download {ended_so}. The status line of the page says why. Fairband tries "
+        "again by itself."
+    )
 
 
 def full_at(done: int, remaining: int, stage: str = "fetch") -> dict[str, Any]:
@@ -88,6 +118,26 @@ def after(parts: "Setup", line: str, count: int) -> list[str]:
     """The ``count`` lines said after ``line``, where it is first said."""
     at = parts.printed.index(line)
     return parts.printed[at + 1 : at + 1 + count]
+
+
+def key_lines(machine: Machine) -> list[str]:
+    """What the key's step says and asks where the key is typed and the plan is an empty
+    answer."""
+    saved = f"Your FMP key is saved in {keys_path(machine.settings())}."
+    return [KEY_QUESTION, *PLAN_LINES, PLAN_QUESTION, saved]
+
+
+def claude_lines(parts: "Setup", machine: Machine) -> list[str]:
+    """The Claude Code question on a no, and the commands printed after it."""
+    assert parts.repo is not None
+    target = parts.repo / "playbook" / "fairband-research"
+    return [
+        CLAUDE_QUESTION,
+        LATER,
+        "    " + shlex.join(mcp_add(parts.repo)),
+        MKDIR,
+        "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
+    ]
 
 
 class Login:
@@ -154,6 +204,9 @@ class Setup:
       unless ``child_serves`` is false; ``child_code``: what the wait for one answers
       (``child_exits_with``); ``waited``: the waits for it.
     - ``opens``: whether the browser opens; ``opened``: the addresses asked.
+    - ``read_at``, ``started_at`` and ``opened_at``: for each read of the refresh state, each
+      server started here and each page opened, the number of lines in ``printed`` before it, so
+      a test reads where among the lines it came.
     - ``slept``: the seconds slept, counted and not slept."""
 
     def __init__(self, machine: Machine, repo: Path) -> None:
@@ -177,6 +230,9 @@ class Setup:
         self.waited = 0
         self.opens = True
         self.opened: list[str] = []
+        self.read_at: list[int] = []
+        self.started_at: list[int] = []
+        self.opened_at: list[int] = []
         self.slept = 0.0
 
     def console_answers(self, *answers: str | BaseException) -> None:
@@ -239,12 +295,14 @@ class Setup:
         return self.checks.pop(0) if len(self.checks) > 1 else self.checks[0]
 
     def _current(self) -> Mapping[str, Any] | None:
+        self.read_at.append(len(self.printed))
         state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
         if isinstance(state, BaseException):
             raise state
         return state
 
     def _start_here(self) -> Callable[[], int]:
+        self.started_at.append(len(self.printed))
         self.started_here += 1
         if self.child_serves:
             self.machine.serving = True
@@ -255,6 +313,7 @@ class Setup:
         return self.child_code
 
     def _open_page(self, address: str) -> bool:
+        self.opened_at.append(len(self.printed))
         self.opened.append(address)
         return self.opens
 
@@ -335,8 +394,12 @@ def test_a_whole_setup_keeps_the_key_in_the_keys_file_alone(parts: Setup, machin
     everything += "".join(path.read_text() for path in files_outside_the_keys_file(machine))
     assert KEY not in everything
     assert (machine.home / ".config" / "systemd" / "user" / "fairband.service").is_file()
-    assert parts.hidden_questions == ["FMP API key (the input is hidden): "]
-    assert parts.drawn == ["fetching 0 of 1,570", "fetching 461 of 1,570"]
+    assert parts.hidden_questions == [KEY_QUESTION]
+    assert parts.drawn == [
+        "fetching 0 of 1,570  [....................]   0%",
+        "fetching 461 of 1,570  [#####...............]  29%",
+        COMPLETE,
+    ]
     assert READY in parts.printed
     assert parts.opened == [ADDRESS]
 
@@ -345,24 +408,22 @@ def test_a_whole_setup_says_its_sentences_in_order(parts: Setup, machine: Machin
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    assert parts.repo is not None
-    target = parts.repo / "playbook" / "fairband-research"
     assert parts.printed == [
-        "FMP API key (the input is hidden): ",
-        "Your FMP plan, ultimate or premium [ultimate]: ",
-        f"Your FMP key is saved in {keys_path(machine.settings())}.",
-        "Start Fairband when you log in? [Y/n]: ",
+        *key_lines(machine),
+        LOGIN_QUESTION["linux"],
         "Fairband will start at login.",
-        CLAUDE_QUESTION,
-        LATER,
-        "    " + shlex.join(mcp_add(parts.repo)),
-        MKDIR,
-        "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
+        *claude_lines(parts, machine),
+        FETCHING,
+        HOW_LONG,
         DOWNLOAD["linux"],
-        "fetching 0 of 10",
+        FETCHING_0_OF_10,
+        COMPLETE,
         READY,
     ]
-    assert parts.opened == [ADDRESS]
+    # Every question is asked before the state is first read, and the page opens after the
+    # progress's last line, before READY.
+    assert parts.read_at[0] == parts.printed.index(FETCHING)
+    assert parts.opened == [ADDRESS] and parts.opened_at == [parts.printed.index(READY)]
 
 
 @pytest.mark.parametrize("platform", ["linux", "wsl", "windows"])
@@ -376,7 +437,7 @@ def test_what_becomes_of_the_download_follows_the_platform(
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    assert after(parts, DOWNLOAD[platform], 2) == ["fetching 0 of 10", READY]
+    assert after(parts, DOWNLOAD[platform], 3) == [FETCHING_0_OF_10, COMPLETE, READY]
     assert [line for line in parts.printed if "download goes on" in line or "Keep one" in line] == [
         DOWNLOAD[platform]
     ]
@@ -390,19 +451,27 @@ def test_a_setup_with_the_server_here_says_its_sentences_in_order(
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
     log = machine.settings().data_dir / "server.log"
-    assert parts.printed[3:] == [
-        "Start Fairband when you log in? [Y/n]: ",
-        "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband.",
-        f"The server's log is in {log}.",
+    assert parts.printed == [
+        *key_lines(machine),
+        LOGIN_QUESTION["linux"],
         CLAUDE_QUESTION,
         "Fairband's tools are registered in Claude Code for your user.",
         f"The research playbook is linked at {skills_link(machine)}.",
-        "fetching 0 of 10",
+        HERE,
+        f"The server's log is in {log}.",
+        FETCHING,
+        HOW_LONG,
+        FETCHING_0_OF_10,
+        COMPLETE,
         READY,
         "Fairband runs in this terminal until Ctrl-C.",
         "Fairband stopped.",
         AGAIN,
     ]
+    # Every question is asked before the server starts; the page opens before READY.
+    assert parts.started_at == [parts.printed.index(HERE)]
+    assert parts.read_at[0] == parts.printed.index(FETCHING)
+    assert parts.opened == [ADDRESS] and parts.opened_at == [parts.printed.index(READY)]
 
 
 # ------------------------------------------------------------------------- a server that answers
@@ -482,7 +551,7 @@ def test_a_restart_that_fails_says_how_to_start_by_hand_and_ends_with_1(
 ) -> None:
     machine.serving, parts.login.is_serving, parts.login.is_registered = True, True, True
     parts.login.refuses(NotAvailable("The command `x` ended with code 5."), act="restart")
-    parts.console_answers(KEY, "", "n")
+    parts.console_answers(KEY, "", "n", "n")  # Claude Code is asked before the restart
     assert run_setup(parts.build()) == 1
     assert parts.printed[-2:] == [
         "The command `x` ended with code 5.",
@@ -531,9 +600,41 @@ def test_a_blank_key_and_a_plan_fmp_does_not_sell_are_asked_again(
     assert run_setup(parts.build()) == 0
     keys = load_keys(machine.settings(), env={})
     assert keys.fmp == KEY and keys.plan.name == "premium"
-    assert parts.hidden_questions == ["FMP API key (the input is hidden): "] * 2
-    assert parts.asked.count("Your FMP plan, ultimate or premium [ultimate]: ") == 2
+    assert parts.hidden_questions == [KEY_QUESTION] * 2
+    assert parts.asked.count(PLAN_QUESTION) == 2 and parts.printed.count(TYPE_1_OR_2) == 1
     assert parts.checked == [(KEY, "premium")]
+
+
+@pytest.mark.parametrize(
+    ("answers", "plan"),
+    [
+        (("",), "ultimate"),
+        (("1",), "ultimate"),
+        ((" 2 ",), "premium"),
+        (("PREMIUM",), "premium"),
+        (("ultimate",), "ultimate"),
+        # Each wrong answer is followed by a 2.
+        (("0", "2"), "premium"),
+        (("3", "2"), "premium"),
+        (("1.", "2"), "premium"),
+        (("two", "2"), "premium"),
+    ],
+)
+def test_the_plan_is_asked_by_number(
+    parts: Setup, machine: Machine, answers: tuple[str, ...], plan: str
+) -> None:
+    parts.console_answers(KEY, *answers, "y", "n")
+    assert run_setup(parts.build()) == 0
+    # The list is said once, its lines not asked; a wrong answer asks the last line again.
+    assert after(parts, KEY_QUESTION, 4) == [*PLAN_LINES, PLAN_QUESTION]
+    assert parts.printed.count(PLAN_LINES[0]) == 1 and not set(PLAN_LINES) & set(parts.asked)
+    assert parts.asked.count(PLAN_QUESTION) == len(answers)
+    wrong = len(answers) - 1
+    assert parts.printed.count(TYPE_1_OR_2) == wrong
+    if wrong:
+        assert after(parts, TYPE_1_OR_2, 1) == [PLAN_QUESTION]
+    assert load_keys(machine.settings(), env={}).plan.name == plan
+    assert parts.checked == [(KEY, plan)]
 
 
 def test_a_keys_file_already_there_is_kept_on_a_no(parts: Setup, machine: Machine) -> None:
@@ -586,13 +687,14 @@ def test_a_key_in_the_environment_is_not_asked(parts: Setup, machine: Machine) -
     parts.console_answers("n")  # Claude Code alone: no start at login is offered
     assert run_setup(parts.build()) == 0
     assert parts.hidden_questions == [] and KEY not in parts.said()
-    assert parts.printed[:4] == [
+    assert parts.printed[:9] == [
         "FAIRBAND_FMP_KEY holds your FMP key, so setup asks for none.",
         (
             "A server that starts at login cannot read that variable: to start Fairband at login, "
             "unset it and run fairband setup again, which saves the key in the keys file."
         ),
-        "The server runs in this terminal. Keep it open; Ctrl-C stops Fairband.",
+        *claude_lines(parts, machine),
+        HERE,
         f"The server's log is in {machine.settings().data_dir / 'server.log'}.",
     ]
     assert parts.asked == [CLAUDE_QUESTION]
@@ -635,8 +737,28 @@ def test_a_system_with_no_start_at_login_says_so_and_runs_the_server_here(parts:
     parts.console_answers(KEY, "", "n")
     assert run_setup(parts.build()) == 0
     assert "Fairband cannot start at login on this system." in parts.printed
-    assert "Start Fairband when you log in? [Y/n]: " not in parts.asked
+    assert not any(question.startswith("Start Fairband when") for question in parts.asked)
     assert parts.started_here == 1
+
+
+@pytest.mark.parametrize(
+    ("platform", "question"),
+    [
+        ("windows", "Start Fairband when you log in to Windows? [Y/n]: "),
+        ("wsl", "Start Fairband when you log in to Windows? [Y/n]: "),
+        ("linux", "Start Fairband when you log in to this computer? [Y/n]: "),
+    ],
+)
+def test_the_login_question_names_windows_or_this_computer(
+    parts: Setup, machine: Machine, platform: str, question: str
+) -> None:
+    if platform == "wsl":
+        machine.wsl()
+    elif platform == "windows":
+        machine.windows()
+    parts.console_answers(KEY, "", "y", "n")
+    assert run_setup(parts.build()) == 0
+    assert parts.asked == [KEY_QUESTION, PLAN_QUESTION, question, CLAUDE_QUESTION]
 
 
 def test_an_empty_answer_to_the_start_at_login_is_a_yes(parts: Setup) -> None:
@@ -741,19 +863,6 @@ def on_wsl(parts: Setup, machine: Machine) -> Parts:
     return replace(built, login=StartedWsl(machine, partial(confirm, built.console)))
 
 
-def claude_lines(parts: Setup, machine: Machine) -> list[str]:
-    """The Claude Code question on a no, and the commands printed after it."""
-    assert parts.repo is not None
-    target = parts.repo / "playbook" / "fairband-research"
-    return [
-        CLAUDE_QUESTION,
-        LATER,
-        "    " + shlex.join(mcp_add(parts.repo)),
-        MKDIR,
-        "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
-    ]
-
-
 def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_order(
     parts: Setup, machine: Machine
 ) -> None:
@@ -763,8 +872,9 @@ def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_orde
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(on_wsl(parts, machine)) == 0
     value = '"C:\\Program Files\\WSL\\wslg.exe" -d Ubuntu --shell-type none -- /bin/true'
-    assert parts.printed[3:] == [
-        "Start Fairband when you log in? [Y/n]: ",
+    assert parts.printed == [
+        *key_lines(machine),
+        LOGIN_QUESTION["wsl"],
         # The registration asks its question, then the flow says what it did.
         WSL_QUESTION.format(wslconfig),
         WSL_REGISTERED,
@@ -780,10 +890,15 @@ def test_a_whole_setup_on_wsl_with_a_yes_to_wslconfig_says_its_sentences_in_orde
             f"`{value}`."
         ),
         *claude_lines(parts, machine),
+        FETCHING,
+        HOW_LONG,
         DOWNLOAD["wsl"],
-        "fetching 0 of 10",
+        FETCHING_0_OF_10,
+        COMPLETE,
         READY,
     ]
+    assert parts.read_at[0] == parts.printed.index(FETCHING)
+    assert parts.opened_at == [parts.printed.index(READY)]
     assert machine.run_key.values == {"Fairband": value}
 
 
@@ -795,8 +910,9 @@ def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order
     parts.console_answers(KEY, "", "y", "n", "n")  # the key, the plan, login, .wslconfig, Claude
     parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(on_wsl(parts, machine)) == 0
-    assert parts.printed[3:] == [
-        "Start Fairband when you log in? [Y/n]: ",
+    assert parts.printed == [
+        *key_lines(machine),
+        LOGIN_QUESTION["wsl"],
         # The registration asks its question, then the flow says what it did.
         WSL_QUESTION.format(wslconfig),
         WSL_REGISTERED,
@@ -811,10 +927,15 @@ def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order
             "answer yes to the .wslconfig question."
         ),
         *claude_lines(parts, machine),
+        FETCHING,
+        HOW_LONG,
         DOWNLOAD["wsl"],
-        "fetching 0 of 10",
+        FETCHING_0_OF_10,
+        COMPLETE,
         READY,
     ]
+    assert parts.read_at[0] == parts.printed.index(FETCHING)
+    assert parts.opened_at == [parts.printed.index(READY)]
     assert machine.run_key.values == {}
 
 
@@ -824,8 +945,9 @@ def test_a_whole_setup_on_wsl_with_a_no_to_wslconfig_says_its_sentences_in_order
 def test_a_store_that_holds_its_data_is_ready_after_90_seconds_with_no_run(parts: Setup) -> None:
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([NO_RUN] * 60)
-    assert run_setup(parts.build()) == 0 and parts.slept <= 95
-    assert parts.slept >= 90 and READY in parts.printed and parts.drawn == []
+    assert run_setup(parts.build()) == 0 and 90 <= parts.slept <= 95
+    assert parts.printed[-3:] == [CHECKING, NO_DOWNLOAD, READY] and parts.drawn == []
+    assert parts.opened == [ADDRESS] and parts.opened_at == [len(parts.printed) - 1]
 
 
 def test_a_first_download_that_ended_done_is_ready(parts: Setup) -> None:
@@ -833,6 +955,77 @@ def test_a_first_download_that_ended_done_is_ready(parts: Setup) -> None:
     parts.plays([full_at(5, 5), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
     assert parts.printed[-1] == READY
+
+
+def test_the_page_opens_only_after_the_download_ended(parts: Setup) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(0, 30), full_at(10, 20), full_at(20, 10), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    # Three reads held the run and the fourth none; the page opened after the last read, once,
+    # before READY.
+    assert len(parts.read_at) == 4 and parts.opened == [ADDRESS]
+    assert parts.read_at[-1] <= parts.opened_at[0] == parts.printed.index(READY)
+
+
+def test_claude_code_is_asked_before_the_server_starts_in_this_terminal(parts: Setup) -> None:
+    parts.console_answers(KEY, "", "n", "n")
+    assert run_setup(parts.build()) == 0
+    assert parts.started_here == 1
+    assert parts.printed.index(CLAUDE_QUESTION) < parts.started_at[0]
+    assert parts.asked[-1] == CLAUDE_QUESTION
+
+
+@pytest.mark.parametrize("terminal", [True, False], ids=["drawn", "said"])
+def test_a_run_that_ended_between_two_reads_ends_with_the_complete_line(
+    parts: Setup, terminal: bool
+) -> None:
+    parts.terminal = terminal
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(1553, 23, stage="value"), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    lines = ["valuing 1,553 of 1,576  [###################.]  98%", COMPLETE]
+    assert parts.drawn == (lines if terminal else [])
+    assert after(parts, DOWNLOAD["linux"], 3) == [*lines, READY]
+
+
+def test_a_download_that_failed_leaves_its_last_line_and_opens_the_page(parts: Setup) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(5, 5), ended(("full", "failed"))])
+    assert run_setup(parts.build()) == 1
+    assert parts.drawn == [FETCHING_5_OF_10] and COMPLETE not in parts.printed
+    assert parts.printed[-2:] == [FETCHING_5_OF_10, did_not_end_done("failed")]
+    assert parts.opened == [ADDRESS] and parts.opened_at == [len(parts.printed) - 1]
+
+
+def test_a_run_already_alive_at_the_first_read_is_not_preceded_by_the_checking_sentence(
+    parts: Setup,
+) -> None:
+    parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    assert CHECKING not in parts.printed and parts.printed[parts.read_at[0]] == FETCHING
+
+
+@pytest.mark.parametrize(
+    ("platform", "login"),
+    [("linux", "y"), ("wsl", "y"), ("windows", "y"), ("linux", "n")],
+    ids=["linux", "wsl", "windows", "the-server-here"],
+)
+def test_the_first_full_run_seen_says_what_happens_and_how_long_it_takes(
+    parts: Setup, machine: Machine, platform: str, login: str
+) -> None:
+    if platform == "wsl":
+        machine.wsl()
+    elif platform == "windows":
+        machine.windows()
+    parts.console_answers(KEY, "", login, "n")
+    # The first read fails and the second holds no run: setup checks whether a download is due.
+    parts.plays([None, NO_RUN, full_at(0, 10), full_at(5, 5), ended(("full", "done"))])
+    assert run_setup(parts.build()) == 0
+    becomes = [DOWNLOAD[platform]] if login == "y" else []
+    said = [CHECKING, FETCHING, HOW_LONG, *becomes]
+    assert after(parts, CHECKING, len(said)) == [*said[1:], FETCHING_0_OF_10]
+    assert [line for line in parts.printed if line in (*said, *DOWNLOAD.values())] == said
 
 
 @pytest.mark.parametrize(
@@ -845,10 +1038,7 @@ def test_a_first_download_that_did_not_end_done_says_so_and_ends_with_1(
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(5, 5), ended(("full", status))])
     assert run_setup(parts.build()) == 1
-    assert parts.printed[-1] == (
-        f"The first download {ended_so}. Open {ADDRESS}: the status line says why. Fairband "
-        "tries again by itself."
-    )
+    assert parts.printed[-1] == did_not_end_done(ended_so)
     assert READY not in parts.printed
 
 
@@ -860,10 +1050,7 @@ def test_with_the_server_here_a_download_that_failed_still_waits_for_it(
     parts.child_exits_with(0)
     assert run_setup(parts.build()) == 0
     assert parts.printed[-4:] == [
-        (
-            f"The first download failed. Open {ADDRESS}: the status line says why. "
-            "Fairband tries again by itself."
-        ),
+        did_not_end_done("failed"),
         "Fairband runs in this terminal until Ctrl-C.",
         "Fairband stopped.",
         AGAIN,
@@ -874,18 +1061,18 @@ def test_with_the_server_here_a_download_that_failed_still_waits_for_it(
 def test_a_server_with_no_fmp_key_ends_setup_with_no_progress_and_no_ready(
     parts: Setup,
 ) -> None:
-    parts.console_answers(KEY, "", "y")
+    parts.console_answers(KEY, "", "y", "n")
     parts.plays([{"refresh": None, "fmpKey": False}])
     assert run_setup(parts.build()) == 1
     assert parts.printed[-1] == NO_KEY
     assert READY not in parts.printed and parts.drawn == [] and parts.slept == 0
-    assert CLAUDE_QUESTION not in parts.asked
+    assert parts.opened == []
 
 
 def test_a_server_here_with_no_fmp_key_says_how_to_stop_it_and_is_waited_for(
     parts: Setup,
 ) -> None:
-    parts.console_answers(KEY, "", "n")
+    parts.console_answers(KEY, "", "n", "n")
     parts.plays([{"refresh": None, "fmpKey": False}])
     assert run_setup(parts.build()) == 1
     assert parts.printed[-1] == f"{NO_KEY} Press Ctrl-C to stop it."
@@ -902,11 +1089,11 @@ def test_a_state_with_no_word_of_the_key_counts_as_a_key_held(parts: Setup) -> N
 def test_a_first_read_that_fails_leaves_the_key_to_the_next_answer_that_says(
     parts: Setup,
 ) -> None:
-    parts.console_answers(KEY, "", "y", "n")  # the first read fails: Claude Code is asked
+    parts.console_answers(KEY, "", "y", "n")
     parts.plays([None, {"refresh": None}, {"refresh": None, "fmpKey": False}])
     assert run_setup(parts.build()) == 1
     assert parts.printed[-1] == NO_KEY
-    assert READY not in parts.printed and parts.drawn == []
+    assert READY not in parts.printed and parts.drawn == [] and parts.opened == []
 
 
 def test_the_newest_full_run_is_read_past_a_run_of_another_kind(parts: Setup) -> None:
@@ -914,8 +1101,8 @@ def test_the_newest_full_run_is_read_past_a_run_of_another_kind(parts: Setup) ->
     price = {"refresh": {"kind": "price", "stage": "quotes", "done": 1, "failed": 0}}
     parts.plays([full_at(5, 5), price, ended(("price", "done"), ("full", "interrupted"))])
     assert run_setup(parts.build()) == 1
-    assert parts.printed[-1].startswith("The first download was interrupted.")
-    assert parts.drawn == ["fetching 5 of 10"]
+    assert parts.printed[-1] == did_not_end_done("was interrupted")
+    assert parts.drawn == [FETCHING_5_OF_10]
 
 
 def test_a_run_of_another_kind_is_not_drawn(parts: Setup) -> None:
@@ -933,15 +1120,21 @@ def test_with_no_terminal_the_progress_is_printed_every_30_seconds(parts: Setup)
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([*(full_at(n, 100 - n) for n in range(40)), NO_RUN])
     assert run_setup(parts.build()) == 0
-    lines = [line for line in parts.printed if line.startswith("fetching")]
-    assert lines == ["fetching 0 of 100", "fetching 15 of 100", "fetching 30 of 100"]
+    lines = [line for line in parts.printed if line.startswith(("fetching", "download"))]
+    assert lines == [
+        "fetching 0 of 100  [....................]   0%",
+        "fetching 15 of 100  [###.................]  15%",
+        "fetching 30 of 100  [######..............]  30%",
+        COMPLETE,
+    ]
 
 
 def test_a_full_run_is_followed_to_its_end_past_90_seconds(parts: Setup) -> None:
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([*(full_at(n, 100 - n) for n in range(100)), NO_RUN])
     assert run_setup(parts.build()) == 0
-    assert parts.drawn[-1] == "fetching 99 of 100" and parts.slept == 200
+    assert parts.drawn[-2:] == ["fetching 99 of 100  [###################.]  99%", COMPLETE]
+    assert parts.slept == 200
 
 
 def test_faults_between_answers_do_not_add_up_to_a_silent_server(parts: Setup) -> None:
@@ -955,21 +1148,26 @@ def test_a_fault_of_the_state_keeps_the_last_line_and_asks_again(parts: Setup) -
     parts.console_answers(KEY, "", "y", "n")
     parts.plays([full_at(1, 9), None, None, full_at(2, 8), NO_RUN])
     assert run_setup(parts.build()) == 0
-    assert parts.drawn == ["fetching 1 of 10", "fetching 2 of 10"]
+    assert parts.drawn == [
+        "fetching 1 of 10  [##..................]  10%",
+        "fetching 2 of 10  [####................]  20%",
+        COMPLETE,
+    ]
 
 
 def test_a_page_the_browser_did_not_open_prints_the_address(parts: Setup) -> None:
     parts.opens = False
     parts.console_answers(KEY, "", "y", "n")
+    parts.plays([full_at(0, 10), ended(("full", "done"))])
     assert run_setup(parts.build()) == 0
-    assert f"Open {ADDRESS} in your browser." in parts.printed
+    assert parts.printed[-3:] == [COMPLETE, OPEN, READY]
 
 
 def test_a_registered_server_that_never_answers_ends_with_1_and_names_its_log(
     parts: Setup,
 ) -> None:
     parts.login.starts = False
-    parts.console_answers(KEY, "", "y")
+    parts.console_answers(KEY, "", "y", "n")
     assert run_setup(parts.build()) == 1
     assert parts.slept == 60 and parts.opened == []
     assert parts.printed[-1] == (
@@ -982,7 +1180,7 @@ def test_a_server_here_that_never_answers_names_its_log_and_is_waited_for(
     parts: Setup, machine: Machine
 ) -> None:
     parts.child_serves = False
-    parts.console_answers(KEY, "", "n")
+    parts.console_answers(KEY, "", "n", "n")
     assert run_setup(parts.build()) == 1
     log = machine.settings().data_dir / "server.log"
     assert parts.printed[-1] == (
@@ -995,7 +1193,7 @@ def test_a_server_here_that_never_answers_names_its_log_and_is_waited_for(
 def test_on_windows_a_registered_server_s_log_is_its_file(parts: Setup, machine: Machine) -> None:
     machine.windows()
     parts.login.starts = False
-    parts.console_answers(KEY, "", "y")
+    parts.console_answers(KEY, "", "y", "n")
     assert run_setup(parts.build()) == 1
     log = machine.settings().data_dir / "server.log"
     assert parts.printed[-1].endswith(f"; its log is in {log}.")
@@ -1046,30 +1244,41 @@ def test_ctrl_c_while_following_stops_the_server_in_this_terminal(parts: Setup) 
     parts.console_answers(KEY, "", "n", "n")
     parts.plays([full_at(0, 10), KeyboardInterrupt()])
     assert run_setup(parts.build()) == 130
-    assert parts.drawn == ["fetching 0 of 10"]
+    assert parts.drawn == [FETCHING_0_OF_10]
     assert parts.printed[-2:] == [
         "Setup stopped, and so does the server it started in this terminal.",
         AGAIN,
     ]
-    assert parts.waited == 1
+    assert parts.waited == 1 and parts.opened == []
 
 
-def test_ctrl_c_at_the_question_of_claude_code_with_the_server_here_says_how_to_start_it(
-    parts: Setup,
+@pytest.mark.parametrize("stop", [KeyboardInterrupt(), EOFError()], ids=["ctrl-c", "end-of-input"])
+def test_ctrl_c_at_the_question_of_claude_code_with_no_server_started_says_setup_stopped(
+    parts: Setup, stop: BaseException
 ) -> None:
-    parts.console_answers(KEY, "", "n", KeyboardInterrupt())
+    parts.console_answers(KEY, "", "n", stop)
     assert run_setup(parts.build()) == 130
-    assert parts.printed[-2:] == [
-        "Setup stopped, and so does the server it started in this terminal.",
-        AGAIN,
-    ]
-    assert parts.waited == 1
+    assert parts.printed[-2:] == [CLAUDE_QUESTION, "Setup stopped."]
+    assert parts.started_here == 0 and parts.waited == 0 and parts.read_at == []
 
 
-def test_ctrl_c_at_the_question_of_claude_code_ends_with_130(parts: Setup) -> None:
-    parts.console_answers(KEY, "", "y", KeyboardInterrupt())
+@pytest.mark.parametrize("platform", ["linux", "wsl", "windows"])
+@pytest.mark.parametrize("server", ["registered-now", "served-before"])
+def test_ctrl_c_at_the_question_of_claude_code_ends_with_130(
+    parts: Setup, machine: Machine, platform: str, server: str
+) -> None:
+    if platform == "wsl":
+        machine.wsl()
+    elif platform == "windows":
+        machine.windows()
+    if server == "served-before":  # the start at login ran a server before setup began
+        machine.serving, parts.login.is_serving, parts.login.is_registered = True, True, True
+    parts.console_answers(KEY, "", "y" if server == "registered-now" else "n", KeyboardInterrupt())
     assert run_setup(parts.build()) == 130
-    assert parts.printed[-1] == GOES_ON["linux"]
+    assert parts.printed[-2:] == [CLAUDE_QUESTION, GOES_ON[platform]]
+    # Setup stops before it starts, restarts or reads any server.
+    assert parts.login.calls == (["register"] if server == "registered-now" else [])
+    assert parts.started_here == 0 and parts.read_at == []
 
 
 def test_ctrl_c_at_the_key_stops_setup_and_changes_nothing(parts: Setup, machine: Machine) -> None:
@@ -1182,7 +1391,7 @@ def test_without_claude_on_the_path_the_two_commands_are_printed(
         "    " + shlex.join(mcp_add(parts.repo)),
         MKDIR,
         "    " + shlex.join(["ln", "-s", str(target), str(skills_link(machine))]),
-        READY,
+        CHECKING,
     ]
     assert not any(words[0] in ("claude", "ln") for words in machine.ran)
 
@@ -1210,7 +1419,7 @@ def test_with_no_clone_the_readme_s_two_lines_are_printed(parts: Setup, machine:
         "    claude mcp add --scope user fairband -- uv run --directory <repo> fairband mcp",
         MKDIR,
         "    ln -s <repo>/playbook/fairband-research ~/.claude/skills/fairband-research",
-        READY,
+        CHECKING,
     ]
     assert not any(words[0] in ("claude", "ln") for words in machine.ran)
 
@@ -1359,20 +1568,42 @@ def test_remove_that_is_not_available_says_its_sentence_and_ends_with_1(parts: S
 @pytest.mark.parametrize(
     ("refresh", "line"),
     [
-        ({"stage": "fetch", "done": 460, "failed": 1, "remaining": 1109}, "fetching 461 of 1,570"),
-        ({"stage": "universe", "done": 0, "failed": 0, "remaining": 0}, "reading the universe"),
-        ({"stage": "value", "done": 5, "failed": 0, "remaining": 0}, "valuing 5 of 5"),
+        (
+            {"stage": "fetch", "done": 460, "failed": 1, "remaining": 1109},
+            "fetching 461 of 1,570  [#####...............]  29%",
+        ),
+        (
+            {"stage": "value", "done": 5, "failed": 0, "remaining": 0},
+            "valuing 5 of 5  [####################] 100%",
+        ),
+        # Never 100 before the end: the bar and the percent are rounded down.
+        (
+            {"stage": "fetch", "done": 1569, "failed": 0, "remaining": 1},
+            "fetching 1,569 of 1,570  [###################.]  99%",
+        ),
         # The page's rule: in these two stages the server counts every symbol done, and none is.
         (
             {"stage": "universe", "done": 1570, "failed": 0, "remaining": 0},
-            "reading the universe 0 of 1,570",
+            "reading the universe 0 of 1,570  [....................]   0%",
         ),
-        ({"stage": "deciles", "done": 1570, "failed": 0, "remaining": 0}, "ranking 0 of 1,570"),
+        (
+            {"stage": "deciles", "done": 1570, "failed": 0, "remaining": 0},
+            "ranking 0 of 1,570  [....................]   0%",
+        ),
+        # A stage that counts none: its words alone.
+        ({"stage": "universe", "done": 0, "failed": 0, "remaining": 0}, "reading the universe"),
         ({"stage": "starting", "done": 0, "failed": 0, "remaining": 0}, "starting"),
     ],
 )
 def test_the_progress_line(refresh: dict[str, Any], line: str) -> None:
     assert progress_line(refresh) == line
+
+
+@pytest.mark.parametrize("stage", list(STAGE_WORDS))
+def test_no_progress_line_is_wider_than_79_characters(stage: str) -> None:
+    # Wider than the terminal, a line wraps and the next one drawn no longer replaces it.
+    line = progress_line({"stage": stage, "done": 999_999, "failed": 0, "remaining": 0})
+    assert len(line) <= 79 and line.isascii()
 
 
 def test_the_stage_words_are_the_page_s() -> None:

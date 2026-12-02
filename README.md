@@ -107,16 +107,19 @@ on Linux under WSL, and it currently supports FMP's Ultimate and Premium plans o
    uv run fairband setup
    ```
 
-   - It asks for your FMP key, with the input hidden, and for your plan, checks the key with one
-     call to FMP and saves both in `~/.config/fairband/keys.toml`, outside the repo.
-   - It asks whether Fairband should start when you log in, and sets that up for your system. On
-     WSL2 a second question, no by default, adds the line to `.wslconfig` without which WSL stops
-     Fairband with its last terminal. WSL reads that line at its next full start (a restart of
-     Windows), and only with it does Fairband start when you log on to Windows.
+   - It asks for your FMP key, with the input hidden, and for your plan, chosen by its number
+     (1 Ultimate, 2 Premium), checks the key with one call to FMP and saves both in
+     `~/.config/fairband/keys.toml`, outside the repo.
+   - It asks whether Fairband should start when you log in (to Windows, on Windows and on WSL2),
+     and sets that up for your system. On WSL2 a second question, no by default, adds the line to
+     `.wslconfig` without which WSL stops Fairband with its last terminal. WSL reads that line at
+     its next full start (a restart of Windows), and only with it does Fairband start when you log
+     on to Windows.
+   - It offers to connect Claude Code (step 3). That is its last question.
    - It starts the server, in that terminal until Ctrl-C where it does not start at login, and
-     opens http://127.0.0.1:8470 in your browser.
-   - It offers to connect Claude Code (step 3), then follows the first download in the terminal
-     until it ends.
+     follows the first download in the terminal, with its count and a bar, until it ends.
+   - It opens http://127.0.0.1:8470 in your browser when the download ends, or after about a
+     minute and a half where none is due.
 
 3. Connect Claude Code. Setup does this for you on a yes where `claude` is on your path, and
    prints these commands otherwise, with your clone's absolute path in place of `<repo>` (on

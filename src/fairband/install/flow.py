@@ -1,7 +1,9 @@
 """``fairband setup`` and ``fairband setup --remove`` (spec 2026-11-27 automatic refresh, 4.7):
 the one command of a new user's install, which puts the install's pieces together.
 
-``run_setup`` acts in this order:
+``run_setup`` acts in this order. Every question is asked before setup starts a server, and the
+page opens last, after the progress, so that the user's attention is not split between the page
+and the terminal:
 
 0. Where the standard input is no terminal it asks nothing and ends with 2. Where a server
    already answers on the port and it is not the one the start at login runs, it ends with 1
@@ -12,16 +14,26 @@ the one command of a new user's install, which puts the install's pieces togethe
    holds a key, it asks before it replaces it, and a no keeps the file. Else, or on a yes, it asks
    for the key with the input hidden and for the plan, and asks FMP for one company's profile
    with that key: a key FMP refuses is asked again, three times at most; a key that could not be
-   checked is taken. The key is written to the keys file alone: no sentence, question, command,
-   log line or error carries it, and the environment's key is never copied there by itself. A
-   keys file that cannot be read or written ends setup with 1, before anything else is changed.
-2. **The start at login**, on a yes, where the system has one. One it cannot set is said, and the
-   server starts in this terminal. Where the key comes from the environment it is not offered: a
-   server started at login does not see the variable, and the server starts in this terminal.
-   Where the system has no start at login, that alone is said, the environment's key or not.
-   Where whether it is set cannot be asked (a Run key that cannot be read), that is said, and it
-   is taken as not set.
-3. **The server.** Where the start at login ran a server before setup began, it is started again
+   checked is taken. The plan is asked by its number in a list of the plans, said once: an empty
+   answer is 1, Ultimate, and a plan's name in any case is taken too; any other answer says to
+   type 1 or 2 and asks again, without the list. The key is written to the keys file alone: no
+   sentence, question, command, log line or error carries it, and the environment's key is never
+   copied there by itself. A keys file that cannot be read or written ends setup with 1, before
+   anything else is changed.
+2. **The start at login**, on a yes, where the system has one. The question names the logon:
+   Windows' on Windows and on WSL, whose start at login is set for the Windows logon, and this
+   computer's on Linux. One it cannot set is said, and the server starts in this terminal. Where
+   the key comes from the environment it is not offered: a server started at login does not see
+   the variable, and the server starts in this terminal. Where the system has no start at login,
+   that alone is said, the environment's key or not. Where whether it is set cannot be asked (a
+   Run key that cannot be read), that is said, and it is taken as not set.
+3. **Claude Code**, before setup starts any server, so that no question waits behind the
+   download. Where the clone's folder is known, the two commands that register Fairband's tools
+   and link the research playbook carry its path; they run on a yes where ``claude`` is on the
+   path, the link's folder made first where it is missing, and are printed otherwise, the line
+   that makes that folder before the link's. A registration or a link already there is said, and
+   is no failure.
+4. **The server.** Where the start at login ran a server before setup began, it is started again
    only where the keys file was written in this run, so that it reads the new key; else it keeps
    running, and no refresh under way is cut. A registration made in this run has started its
    server itself. Else the server starts as this terminal's child, its output in ``server.log``
@@ -30,40 +42,45 @@ the one command of a new user's install, which puts the install's pieces togethe
    active before its server has checked its port. It reads the refresh's state: a server that
    holds no FMP key (``fmpKey`` false) downloads nothing, which is said, and setup ends with 1.
    Where that read fails or the answer does not carry the word, the progress looks for it in each
-   answer it reads until one does. Then it opens the page.
-4. **Claude Code**, before the download's long wait, which a user may not stay for: where the
-   start at login runs the server, the download goes on with the terminal closed on Windows,
-   while the user stays logged in on Linux, and while one WSL terminal stays open on WSL; the
-   server in this terminal stops with it. Where the clone's folder is known, the two commands that
-   register Fairband's tools and link the research playbook carry its path; they run on a yes
-   where ``claude`` is on the path, the link's folder made first where it is missing, and are
-   printed otherwise, the line that makes that folder before the link's. A registration or a
-   link already there is said, and is no failure.
-5. **The progress.** Setup reads the refresh's state every 2 seconds: a full run alive is drawn
-   as one line, written again in place on a terminal and printed every 30 seconds elsewhere,
-   until no run is alive after a full one was seen; then the newest full run on record says how
-   it ended. One that ended ``done``, or none that came in 90 seconds (the store holds its data
-   already), and Fairband is ready; one that failed, was cancelled or was interrupted is said, and
-   setup ends with 1 where the server runs apart. A state that cannot be read keeps the last line
-   and is read again; a server that answers nothing for a minute ends setup with 1. Where the
-   start at login runs the server, the first full run seen says what becomes of the download on
-   this platform: on Windows it goes on with the terminal closed; on Linux while the user stays
-   logged in, as systemd stops a user's services at the last logout where no linger keeps them; on
-   WSL while one of its terminals stays open, as WSL stops the distribution once its last terminal
-   closes.
+   answer it reads until one does. No page is opened yet.
+5. **The progress.** Where that first read holds no full run alive, setup says that it checks
+   whether a download is due, which takes about a minute: the server's scheduler makes its first
+   tick a minute after it starts. Setup reads the refresh's state every 2 seconds. The first full
+   run seen says that Fairband is fetching company data, that the page opens when the download
+   ends and how long a full download takes on each plan; where the start at login runs the
+   server, it then says what becomes of the download on this platform: on Windows it goes on with
+   the terminal closed; on Linux while the user stays logged in, as systemd stops a user's
+   services at the last logout where no linger keeps them; on WSL while one of its terminals
+   stays open, as WSL stops the distribution once its last terminal closes. A full run alive is
+   drawn as one line, its stage's count, a bar and its percent, written again in place on a
+   terminal and printed every 30 seconds elsewhere, until no run is alive after a full one was
+   seen; then the newest full run on record says how it ended. One that ended ``done`` ends with
+   the complete line, drawn in place of the last, since a run may end between two reads; one that
+   failed, was cancelled or was interrupted leaves its last line. Where no full run came in 90
+   seconds, that no download started is said: the store holds its data already. A state that
+   cannot be read keeps the last line and is read again; a server that answers nothing for a
+   minute ends setup with 1.
    What the next start of Windows does on WSL is said by the registration's own sentences, which
    know what was changed (``.wslconfig``, linger, the Run value); the flow cannot tell.
-6. Where the server is this terminal's child, setup waits for it and answers its code, and says
+6. **The page**, at each end of the progress but a server that holds no key or stopped
+   answering: the browser opens the address, or the address is printed where it did not open.
+   Then the last sentence: Fairband is ready, after a download that ended ``done`` or none in 90
+   seconds; else how the first download ended, that the page's status line says why and that
+   Fairband tries again by itself, and setup ends with 1 where the server runs apart.
+7. Where the server is this terminal's child, setup waits for it and answers its code, and says
    how to start it again.
 
 Ctrl-C or the end of the input at any question ends setup with 130. At a question the start at
 login asks while it registers (on WSL, the one of ``.wslconfig``), part of it may already be set
 (the unit, started, and linger), so the sentence says so and that ``fairband setup --remove``
-takes it away. Once the server is started the sentence says what becomes of it: one started at
-login goes on running, on Linux while the user stays logged in and on WSL while one of its
-terminals stays open, and the child stops with the terminal's Ctrl-C, which reaches it too; setup
-waits for it to end and says how to start it again. Wherever setup waits for the child after a
-failure, the sentence says that Ctrl-C stops it.
+takes it away. At the question of Claude Code setup has started no server: where the start at
+login runs one, as it did before setup began or as registered in this run, the sentence says
+that it goes on running, as below; else that setup stopped, and no more. Once the server is
+started the sentence says what becomes of it: one started at login goes on running, on Linux while
+the user stays logged in and on WSL while one of its terminals stays open, and the child stops
+with the terminal's Ctrl-C, which reaches it too; setup waits for it to end and says how to start
+it again. Wherever setup waits for the child after a failure, the sentence says that Ctrl-C stops
+it. A stop while the progress runs opens no page.
 
 ``run_remove`` takes the start at login away, whatever its ``registered`` answers, so that a piece
 left behind is taken away too. It asks nothing and touches no key.
@@ -90,7 +107,7 @@ from fairband.install.system import System
 from fairband.install.systemd import UNIT, SystemdUnit
 from fairband.install.windows import WindowsRun
 from fairband.install.wsl import WslStart
-from fairband.plans import plan_named
+from fairband.plans import PLANS, plan_named
 
 ADDRESS = f"http://127.0.0.1:{DEFAULT_PORT}"
 LOG = "server.log"
@@ -143,8 +160,10 @@ _NO_LOGIN_FOR_ENVIRONMENT = (
     "it and run fairband setup again, which saves the key in the keys file."
 )
 _KEY_QUESTION = "FMP API key (the input is hidden): "
-_PLAN_QUESTION = "Your FMP plan, ultimate or premium [ultimate]: "
-_DEFAULT_PLAN = "ultimate"
+# The plan's question: its first line and a line for each plan said, then the question asked.
+_PLAN_LIST = "Your FMP plan:"
+_PLAN_QUESTION = "Type 1 or 2, then press Enter (Enter alone means 1): "
+_PLAN_AGAIN = "Type 1 or 2."
 _REFUSED = "FMP refused this key."
 _UNREACHED = "FMP could not be reached, so the key was not checked."
 _THREE_REFUSED = (
@@ -153,7 +172,12 @@ _THREE_REFUSED = (
 )
 _MEND = "Mend the keys file or move it away, then run fairband setup again."
 _NO_LOGIN = "Fairband cannot start at login on this system."
-_LOGIN_QUESTION = "Start Fairband when you log in? [Y/n]: "
+# The start at login's question names the logon it starts at: Windows' on WSL too.
+_LOGIN_QUESTION = {
+    "windows": "Start Fairband when you log in to Windows? [Y/n]: ",
+    "wsl": "Start Fairband when you log in to Windows? [Y/n]: ",
+}
+_LOGIN_QUESTION_HERE = "Start Fairband when you log in to this computer? [Y/n]: "
 _STILL_AT_LOGIN = (
     "Fairband still starts at login, as set before; `uv run fairband setup --remove` takes that "
     "away."
@@ -182,6 +206,18 @@ _GOES_ON_WHILE = {
     "linux": " while you stay logged in to this computer",
     "wsl": " while a WSL terminal stays open",
 }
+_BAR = 20  # the characters of the progress's bar
+# Said while no full run was seen: the server's scheduler makes its first tick a minute after it
+# starts (``fairband.schedule.scheduler.TICK_S``), and the terminal would be silent till then.
+_CHECKING = "Checking whether a download is due. This takes about a minute."
+# Said when the first full run is seen, before its first line.
+_FETCHING = "Fairband is fetching company data now. The page opens when the download ends."
+_HOW_LONG = (
+    "A full download takes about 20 to 30 minutes on the Ultimate plan and about 70 on Premium."
+)
+# Drawn in place of the last line where the run ended done: a run may end between two reads.
+_COMPLETE = f"download complete  [{'#' * _BAR}] 100%"
+_NO_DOWNLOAD = "No download started, so the data in the store is as it was."
 _READY = f"Fairband is ready at {ADDRESS}"
 _DONE = "done"  # the status of a run that ended well
 _STILL_HERE = "Fairband runs in this terminal until Ctrl-C."
@@ -301,9 +337,11 @@ def confirm(console: Console, question: str) -> bool:
 
 
 def progress_line(refresh: Mapping[str, Any]) -> str:
-    """The stage's words and the count of a run's ``refresh`` state, as the page's run bar counts:
-    ``fetching 461 of 1,570``, the symbols done or failed of all the stage's; the words alone where
-    the stage counts none. In the universe and deciles stages none is done."""
+    """The stage's words and the count of a run's ``refresh`` state, as the page's run bar counts,
+    then a bar of 20 characters and the percent, both rounded down so that neither is full before
+    the end: ``fetching 461 of 1,570  [#####...............]  29%``, the symbols done or failed of
+    all the stage's; the words alone where the stage counts none. In the universe and deciles
+    stages none is done. ASCII alone, so that a Windows console's code page writes it."""
     stage = str(refresh.get("stage") or "")
     words = STAGE_WORDS.get(stage, stage)
     done, failed, remaining = (int(refresh.get(name) or 0) for name in _COUNTS)
@@ -312,7 +350,10 @@ def progress_line(refresh: Mapping[str, Any]) -> str:
         return words
     if stage in _NOTHING_DONE:
         done = 0
-    return f"{words} {done + failed:,} of {total:,}"
+    counted = done + failed
+    filled = counted * _BAR // total
+    bar = "#" * filled + "." * (_BAR - filled)
+    return f"{words} {counted:,} of {total:,}  [{bar}] {counted * 100 // total:3d}%"
 
 
 def run_setup(parts: Parts) -> int:
@@ -336,6 +377,12 @@ def run_setup(parts: Parts) -> int:
         return 130
     except (KeyboardInterrupt, EOFError):
         console.say(_STOPPED)
+        return 130
+    try:
+        _claude_code(parts)
+    except (KeyboardInterrupt, EOFError):
+        # Setup has started no server yet: one runs apart from it where the start at login runs.
+        console.say(_goes_on(parts) if ran_before or registered else _STOPPED)
         return 130
     child: Callable[[], int] | None = None
     try:
@@ -367,9 +414,6 @@ def run_setup(parts: Parts) -> int:
         if isinstance(first, Mapping) and first.get("fmpKey") is False:
             console.say(_waiting(_NO_KEY, child))
             return _after(child, 1)
-        if not parts.open_page(ADDRESS):
-            console.say(_OPEN)
-        _claude_code(parts)
         status = _follow(parts, child is None, first)
         if status is None:
             console.say(
@@ -383,19 +427,21 @@ def run_setup(parts: Parts) -> int:
         if status == _KEYLESS:
             console.say(_waiting(_NO_KEY, child))
             return _after(child, 1)
+        if not parts.open_page(ADDRESS):
+            console.say(_OPEN)
         if status == _DONE:
             console.say(_READY)
         else:
             ended_so = _ENDED_SO.get(status, f"ended {status}")
             console.say(
-                f"The first download {ended_so}. Open {ADDRESS}: the status line says why. "
+                f"The first download {ended_so}. The status line of the page says why. "
                 "Fairband tries again by itself."
             )
             if child is None:
                 return 1
     except (KeyboardInterrupt, EOFError):
         if child is None:
-            console.say(f"{_STOPPED_GOES_ON}{_GOES_ON_WHILE.get(parts.system.platform, '')}.")
+            console.say(_goes_on(parts))
             return 130
         console.say(_STOPPED_WITH_CHILD)
         child()
@@ -478,12 +524,19 @@ def _ask_key(console: Console) -> str:
 
 
 def _ask_plan(console: Console) -> str:
-    """The plan's name; an empty answer is Ultimate, and a word that names no plan is asked
-    again."""
+    """The plan's name, asked by its number in the list of ``PLANS``, which is said once: an
+    empty answer is 1, Ultimate, and a plan's name in any case is taken too; any other answer is
+    asked again, without the list."""
+    numbered = {str(number): plan for number, plan in enumerate(PLANS.values(), 1)}
+    console.say(_PLAN_LIST)
+    for number, plan in numbered.items():
+        console.say(f"  {number}. {plan.label}")
     while True:
-        plan = plan_named(console.ask(_PLAN_QUESTION).strip() or _DEFAULT_PLAN)
-        if plan is not None:
-            return plan.name
+        answer = console.ask(_PLAN_QUESTION).strip() or "1"
+        chosen = numbered.get(answer) or plan_named(answer)
+        if chosen is not None:
+            return chosen.name
+        console.say(_PLAN_AGAIN)
 
 
 class _StoppedRegistering(Exception):
@@ -503,7 +556,8 @@ def _the_start_at_login(parts: Parts, offered: bool) -> bool:
         console.say(_NO_LOGIN_FOR_ENVIRONMENT)
         _say_if_still_registered(console, login)
         return False
-    if not confirm(console, _LOGIN_QUESTION):
+    question = _LOGIN_QUESTION.get(parts.system.platform, _LOGIN_QUESTION_HERE)
+    if not confirm(console, question):
         _say_if_still_registered(console, login)
         return False
     try:
@@ -542,15 +596,19 @@ def _answers(parts: Parts) -> bool:
 def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str | None:
     """Step 5's progress from ``answer``, the state read as the server answered, and how it
     ended: the status of the newest full run on record once no run is alive after a full one was
-    seen; ``"done"`` where none came in ``NO_RUN_S`` seconds; ``None`` where the server answered
-    nothing for ``SILENT_S`` seconds; ``_KEYLESS`` where an answer says the server holds no key,
-    each answer being looked at for it until one carries the word. ``apart``: the server runs
-    apart from this terminal, so the first full run seen says what becomes of the download on this
-    platform."""
+    seen, the complete line drawn where it is ``"done"``; ``"done"`` where none came in
+    ``NO_RUN_S`` seconds, which is said; ``None`` where the server answered nothing for
+    ``SILENT_S`` seconds; ``_KEYLESS`` where an answer says the server holds no key, each answer
+    being looked at for it until one carries the word. Where ``answer`` holds no full run, that
+    setup checks whether a download is due is said first. The first full run seen says what
+    happens and how long it takes, and, where the server runs ``apart`` from this terminal, what
+    becomes of the download on this platform."""
     console = parts.console
     seen = key_said = False
     elapsed = silent = 0
     printed_at: int | None = None
+    if _full_run(answer) is None:
+        console.say(_CHECKING)
     while True:
         if answer is None:
             silent += READ_EVERY_S
@@ -562,11 +620,10 @@ def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str 
                 key_said = True
                 if answer["fmpKey"] is False:
                     return _KEYLESS
-            run = answer.get("refresh")
-            if isinstance(run, Mapping) and run.get("kind") == "full":
-                becomes = _DOWNLOAD.get(parts.system.platform)
-                if not seen and apart and becomes is not None:
-                    console.say(becomes)
+            run = _full_run(answer)
+            if run is not None:
+                if not seen:
+                    _say_the_download_begins(parts, apart)
                 seen = True
                 line = progress_line(run)
                 if console.draw is not None:
@@ -574,13 +631,36 @@ def _follow(parts: Parts, apart: bool, answer: Mapping[str, Any] | None) -> str 
                 elif printed_at is None or elapsed - printed_at >= PRINT_EVERY_S:
                     console.say(line)
                     printed_at = elapsed
-            elif seen and run is None:
-                return _ended(answer)
+            elif seen and answer.get("refresh") is None:
+                status = _ended(answer)
+                if status == _DONE and console.draw is not None:
+                    console.draw(_COMPLETE)
+                elif status == _DONE:
+                    console.say(_COMPLETE)
+                return status
         if not seen and elapsed >= NO_RUN_S:
+            console.say(_NO_DOWNLOAD)
             return _DONE
         parts.sleep(READ_EVERY_S)
         elapsed += READ_EVERY_S
         answer = parts.current()
+
+
+def _full_run(answer: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    """The full run alive in ``answer``, a refresh state; ``None`` where it holds none."""
+    run = None if answer is None else answer.get("refresh")
+    return run if isinstance(run, Mapping) and run.get("kind") == "full" else None
+
+
+def _say_the_download_begins(parts: Parts, apart: bool) -> None:
+    """What the first full run seen says before its first line: that Fairband fetches company
+    data, that the page opens when it ends and how long it takes; then, where the server runs
+    ``apart`` from this terminal, what becomes of the download on this platform."""
+    parts.console.say(_FETCHING)
+    parts.console.say(_HOW_LONG)
+    becomes = _DOWNLOAD.get(parts.system.platform)
+    if apart and becomes is not None:
+        parts.console.say(becomes)
 
 
 def _ended(answer: Mapping[str, Any]) -> str:
@@ -601,6 +681,12 @@ def _log_place(parts: Parts, child: Callable[[], int] | None) -> str:
     return f"`journalctl --user -u {UNIT}` shows its log"
 
 
+def _goes_on(parts: Parts) -> str:
+    """The sentence of a stop where the start at login runs the server: it goes on running, on
+    this platform while what keeps it lasts."""
+    return f"{_STOPPED_GOES_ON}{_GOES_ON_WHILE.get(parts.system.platform, '')}."
+
+
 def _waiting(sentence: str, child: Callable[[], int] | None) -> str:
     """``sentence``, and how to stop the server started in this terminal where setup is about to
     wait for it."""
@@ -615,7 +701,7 @@ def _after(child: Callable[[], int] | None, code: int) -> int:
 
 
 def _claude_code(parts: Parts) -> None:
-    """Step 4."""
+    """Step 3."""
     console, system, repo = parts.console, parts.system, parts.repo
     windows = system.platform == "windows"
     if repo is None:
