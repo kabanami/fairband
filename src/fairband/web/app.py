@@ -46,7 +46,9 @@ The screen's rows are the latest universe's admitted companies, each with its la
 or a placeholder row "not yet valued" before its first; a company the latest universe does not
 admit has no row. The latest universe is the newest that admitted a company
 (``latest_companies``), so a refresh whose screener admitted nobody leaves the screen as it was.
-Before any universe exists, every company with a snapshot has its row. The Statistics view's read
+Before any universe exists, every company with a snapshot has its row, but for a ticker that is
+neither its company's main ticker nor linked (spec 2026-12-02 share classes, 5.6). The Statistics
+view's read
 and the groups group the same rows. Each row carries the ids of the watchlists the company is on,
 and the agents' fields (``rows.agent_fields``) from the companies' current reviews, newest
 secondary valuations and latest published reports and the snapshots those rest on, with the moat
@@ -172,6 +174,7 @@ from fairband.store.snapshots import (
     latest_snapshots,
     snapshot_rows,
 )
+from fairband.store.tickers import hidden_tickers
 from fairband.store.watchlists import memberships
 from fairband.vendors.logos import LogoError, Logos
 from fairband.web.agents_api import add_agent_routes
@@ -402,7 +405,9 @@ def create_app(
             lists = memberships(conn)
             reviews, secondaries = latest_reviews(conn), latest_secondaries(conn)
             reports = latest_reports(conn)
-            shown = [c.symbol for c in admitted] if listed else list(snapshots)
+            hidden = set() if listed else hidden_tickers(conn)
+            shown = [c.symbol for c in admitted] if listed else [*snapshots]
+            shown = [symbol for symbol in shown if symbol not in hidden]
             quotes = stored_quotes(conn, refresh, [s for s in shown if s in snapshots])
             records = {
                 symbol: (reviews.get(symbol), secondaries.get(symbol), reports.get(symbol))
@@ -454,7 +459,7 @@ def create_app(
         if listed:
             rows = [row(company) for company in admitted]
         else:
-            rows = [valued(s, None) for s in snapshots.values()]
+            rows = [valued(snapshots[symbol], None) for symbol in shown]
         day = held.day
         if day is not None:
             rows = [

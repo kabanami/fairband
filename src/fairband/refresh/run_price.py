@@ -51,7 +51,10 @@ snapshot is ``skipped`` at once ("no snapshot to reprice") and never quoted. The
   day's row replaced by a later reprice of the same day (spec 2026-11-06 Tier 2, 13.7), and
   ``held.carry_held`` carries the review the company holds onto the new snapshot, at the same
   quote (spec 2026-11-23 held reviewed value, 5.2); a copy whose figures cannot be rebuilt takes
-  the plain move, and the snapshot stands.
+  the plain move, and the snapshot stands. Each ticker of a company is repriced at its own quote
+  (spec 2026-12-02 share classes, 5.6): a linked ticker's copy stays a copy, its new record naming
+  the same source (``source_snapshot_id``), and the held review is carried onto it with no log
+  row, the log being the main ticker's.
 - ``done``: the totals, and the calibration ``{"total", "repriced", "failed", "skipped"}`` saved
   with the record.
 
@@ -87,6 +90,7 @@ from fairband.store.multiples import log_snapshot
 from fairband.store.observations import ObservationRow, insert_observations
 from fairband.store.refreshes import Finished, set_stage, upsert_item
 from fairband.store.snapshots import SnapshotRow, insert_snapshot, latest_snapshots
+from fairband.store.tickers import hidden_tickers
 from fairband.store.vendor import record_response
 from fairband.vendors.fmp import Fmp
 from fairband.vendors.http import VendorError
@@ -210,11 +214,12 @@ class PriceRefresh:
 
     def _symbols(self, snapshots: Mapping[str, SnapshotRow]) -> list[str]:
         """The latest universe's admitted companies; before any universe, every company with a
-        snapshot (as the screen lists them)."""
+        snapshot, the hidden tickers left out (as the screen lists them)."""
         admitted = latest_companies(self._conn)
         if admitted or latest_companies(self._conn, eligible_only=False):
             return [company.symbol for company in admitted]
-        return list(snapshots)
+        hidden = hidden_tickers(self._conn)
+        return [symbol for symbol in snapshots if symbol not in hidden]
 
     def _quote_stage(self, symbols: Sequence[str]) -> _Quoted:
         """Quote ``symbols`` until all are quoted or failed, a cancel or a 429."""
@@ -362,7 +367,13 @@ class PriceRefresh:
                         entered_at=quote.entered_at,
                     )
                     with transaction(self._conn):
-                        snapshot_id = insert_snapshot(self._conn, new, self._id, clock=self._clock)
+                        snapshot_id = insert_snapshot(
+                            self._conn,
+                            new,
+                            self._id,
+                            source_snapshot_id=snapshots[symbol].source_snapshot_id,
+                            clock=self._clock,
+                        )
                         log_snapshot(self._conn, new, snapshot_id, self._id, self._clock())
                         carry_held(
                             self._conn, symbol, snapshot_id, self._policy, self._id, self._clock

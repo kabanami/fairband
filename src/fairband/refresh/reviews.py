@@ -109,6 +109,13 @@ A log row takes the mechanical phase, value, price and designation from the snap
 is written on, the reviewed phase and value from the review (no value on a refusal), the
 review's kind, and the latest secondary value and report stance the store holds
 (``held.log_row``).
+
+A company of several tickers (spec 2026-12-02 share classes, 5.8): only its main ticker is
+followed, and every review written on the main ticker's snapshot is copied, in the same
+transaction, to each linked ticker whose newest snapshot is a copy of the same valuation
+(``copies.copy_review``): ``write_review`` and ``_write_refusal`` copy the review they wrote, and
+the follow and ``review_refusal`` the held review ``held.carry_held`` carried, the carry and its
+copies in one savepoint. A copy writes no log row and no ledger row.
 """
 
 import logging
@@ -136,6 +143,7 @@ from fairband.engine.review import Review, review_company
 from fairband.engine.route import CompanyInputs, refusal_result
 from fairband.engine.types import Phase, Route, ValuationResult
 from fairband.policy import Policy
+from fairband.refresh.copies import copy_review
 from fairband.refresh.held import basis_date, carry_held, log_row, read_again, savepoint
 from fairband.refresh.inputs_splits import SplitRow, named_splits, splits_for
 from fairband.reports.refs import guidance_cited
@@ -219,7 +227,7 @@ def follow_snapshot(
             if made and written is None:
                 clear_held(conn, symbol)
             return written
-        carry_held(conn, symbol, snapshot_id, policy, refresh_id, clock)
+        _carry(conn, symbol, snapshot_id, policy, refresh_id, clock)
         trailing = inputs.trailing
         trailing_end = None if trailing is None else trailing.period_end
         try:
@@ -233,6 +241,29 @@ def follow_snapshot(
             logger.warning("%s: the held review's state was not stored: %r", symbol, exc)
         current = latest_review_on(conn, snapshot_id)
         return None if current is None else current.id
+
+
+def _carry(
+    conn: sqlite3.Connection,
+    symbol: str,
+    snapshot_id: int,
+    policy: Policy,
+    refresh_id: int | None,
+    clock: Callable[[], datetime],
+) -> int | None:
+    """``held.carry_held`` onto the main ticker's snapshot ``snapshot_id``, then the copy of what
+    it carried for each linked ticker (``copies.copy_review``), in one savepoint: a copy that
+    cannot be written leaves the snapshot as it is, logs a warning and gives ``None``, as a carry
+    that fails does. The carried review's id."""
+    try:
+        with savepoint(conn, "carry"):
+            carried = carry_held(conn, symbol, snapshot_id, policy, refresh_id, clock)
+            if carried is not None:
+                copy_review(conn, carried, policy, refresh_id, clock)
+            return carried
+    except Exception as exc:  # noqa: BLE001 - the snapshot stands; the held review stays
+        logger.warning("%s: the held review was not carried: %r", symbol, exc)
+        return None
 
 
 def _follow(
@@ -366,10 +397,10 @@ def write_review(
 ) -> int:
     """Review ``mechanical``, snapshot ``snapshot_id``'s result on ``inputs``, under the applied
     ``overrides`` on its share basis (``engine_overrides``); write the review on the snapshot,
-    valid as long as it and with its price facts (module docstring), and its log row; the
-    review's id. A ``made`` review, a person's act's, becomes the one the company holds
-    (``store.reviews.insert_review``); a refresh's ``reading`` names the made review it reads
-    again in ``made_id``."""
+    valid as long as it and with its price facts (module docstring), its log row and its copy for
+    each linked ticker (``copies.copy_review``); the review's id. A ``made`` review, a person's
+    act's, becomes the one the company holds (``store.reviews.insert_review``); a refresh's
+    ``reading`` names the made review it reads again in ``made_id``."""
     engine = engine_overrides(conn, mechanical.symbol, overrides, snapshot_id)
     review = review_company(inputs, deciles, policy, today, engine, mechanical)
     result = replace(review.result, valid_until=mechanical.valid_until)
@@ -388,6 +419,7 @@ def write_review(
         clock=clock,
     )
     log_row(conn, clock(), refresh_id, snapshot_id, review_id, mechanical, review.result, kind)
+    copy_review(conn, review_id, policy, refresh_id, clock)
     return review_id
 
 
@@ -452,10 +484,13 @@ def review_refusal(
     """For ``result``, the refusal snapshot ``snapshot_id`` of a company the refresh could not
     value (module docstring): the held review carried onto it, its state as it was; for a company
     that holds none, the refusal itself as its review over the applied overrides, with its log
-    row. The id of the review on the snapshot; ``None`` with neither."""
+    row; either copied to each linked ticker. The id of the review on the snapshot; ``None`` with
+    neither."""
     if held_row(conn, result.symbol) is not None:
-        return carry_held(conn, result.symbol, snapshot_id, policy, refresh_id, clock)
-    return _write_refusal(conn, result, result, snapshot_id, refresh_id, clock, "made", None)
+        return _carry(conn, result.symbol, snapshot_id, policy, refresh_id, clock)
+    return _write_refusal(
+        conn, result, result, snapshot_id, policy, refresh_id, clock, "made", None
+    )
 
 
 def _review_failed(
@@ -484,7 +519,9 @@ def _review_failed(
         deciles_refresh_id=mechanical.deciles_refresh_id,
     )
     refused = replace(refused, valid_until=mechanical.valid_until)
-    return _write_refusal(conn, mechanical, refused, snapshot_id, refresh_id, clock, kind, made_id)
+    return _write_refusal(
+        conn, mechanical, refused, snapshot_id, policy, refresh_id, clock, kind, made_id
+    )
 
 
 def _write_refusal(
@@ -492,14 +529,15 @@ def _write_refusal(
     mechanical: ValuationResult,
     refused: ValuationResult,
     snapshot_id: int,
+    policy: Policy,
     refresh_id: int | None,
     clock: Callable[[], datetime],
     kind: ReviewKind,
     made_id: int | None,
 ) -> int | None:
     """``refused`` as the review of ``mechanical``, snapshot ``snapshot_id``'s result, of
-    ``kind``: an empty bridge over the applied overrides, with its log row; ``None`` with none
-    applied."""
+    ``kind``: an empty bridge over the applied overrides, with its log row and its copy for each
+    linked ticker (``copies.copy_review``); ``None`` with none applied."""
     applied = applied_overrides(conn, mechanical.symbol)
     if not applied:
         return None
@@ -515,6 +553,7 @@ def _write_refusal(
         clock=clock,
     )
     log_row(conn, clock(), refresh_id, snapshot_id, review_id, mechanical, refused, kind)
+    copy_review(conn, review_id, policy, refresh_id, clock)
     return review_id
 
 

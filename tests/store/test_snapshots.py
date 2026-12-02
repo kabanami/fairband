@@ -20,13 +20,17 @@ from fairband.policy import load_policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.store.snapshots import (
     SnapshotRow,
+    assembling_snapshot,
     insert_snapshot,
     latest_snapshot,
     latest_snapshots,
     latest_versions,
     refresh_snapshots,
+    snapshot_row,
+    snapshot_rows,
     snapshot_symbols,
 )
+from fairband.store.tickers import company_id_of
 
 T0 = datetime(2026, 11, 1, 9, 30, tzinfo=UTC)
 
@@ -113,6 +117,34 @@ def test_insert_snapshot_and_latest_snapshot(
         result=result,
     )
     assert latest_snapshot(conn, "AAPL") is None
+
+
+def test_a_snapshot_names_its_source_and_its_company(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int], pair: tuple[str, str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.6: a linked ticker's copy names the main ticker's snapshot
+    it was made from, and every read gives a snapshot its ticker's company id from ``tickers``,
+    none for a ticker with no row."""
+    main, linked = pair
+    refresh_id = new_refresh()
+    source = insert_snapshot(conn, _result(main), refresh_id, clock=_at())
+    copy = insert_snapshot(
+        conn, _result(linked), refresh_id, source_snapshot_id=source, clock=_at()
+    )
+    alone = insert_snapshot(conn, _result("MSFT"), refresh_id, clock=_at())
+    company = company_id_of(conn, main)
+    assert company is not None and company_id_of(conn, linked) == company
+    expected = {main: (None, company), linked: (source, company), "MSFT": (None, None)}
+    reads: list[list[SnapshotRow]] = [
+        latest_snapshots(conn),
+        refresh_snapshots(conn, refresh_id),
+        list(snapshot_rows(conn, [source, copy, alone]).values()),
+        [r for r in (snapshot_row(conn, i) for i in (source, copy, alone)) if r is not None],
+        [r for r in (latest_snapshot(conn, s) for s in expected) if r is not None],
+        [r for r in (assembling_snapshot(conn, i) for i in (source, copy, alone)) if r is not None],
+    ]
+    for rows in reads:
+        assert {r.symbol: (r.source_snapshot_id, r.company_id) for r in rows} == expected
 
 
 def test_snapshot_keeps_the_results_settings_hash(

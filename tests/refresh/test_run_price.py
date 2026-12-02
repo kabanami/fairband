@@ -42,6 +42,7 @@ from fairband.store.companies import insert_companies, latest_companies
 from fairband.store.multiples import MultiplesRow, multiples_log_for
 from fairband.store.observations import observations_for
 from fairband.store.snapshots import SnapshotRow, insert_snapshot
+from fairband.store.tickers import company_id_of, hidden_tickers, merge
 from fairband.web.app import create_app
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 from fairband.web.reviews_api import built_inputs
@@ -895,6 +896,31 @@ def test_price_refresh_without_a_universe_reprices_every_snapshot(
             price,
             "no universe deciles yet",
         )
+
+
+def hide(env: Env, symbol: str, under: str) -> None:
+    """Make ``symbol`` a hidden ticker of ``under``'s company: the two companies made one, the
+    joining one's ticker neither main nor linked (spec 2026-12-02 share classes, 5.1)."""
+    with closing(env.connect()) as conn:
+        joining, into = company_id_of(conn, symbol), company_id_of(conn, under)
+        assert joining is not None and into is not None
+        merge(conn, joining, into)
+        assert hidden_tickers(conn) == {symbol}
+
+
+def test_price_refresh_without_a_universe_leaves_a_hidden_ticker_out(
+    env_without_universe: Env,
+) -> None:
+    """Spec 2026-12-02 share classes, 5.6: before any universe, the companies with a snapshot are
+    the symbols, a hidden ticker left out."""
+    env = env_without_universe
+    env.run(["ACME", "BOLT"])
+    hide(env, "BOLT", "ACME")
+    env.router.bodies["batch-quote"] = batch({"ACME": 52.0, "BOLT": 53.0})
+    refresh_id = env.refresh().run("price")
+    assert env.last().calibration == {"total": 1, "repriced": 1, "failed": 0, "skipped": 0}
+    assert env.items(refresh_id) == [("ACME", "repriced", None)]
+    assert env.snapshot("BOLT").refresh_id != refresh_id
 
 
 def test_cli_price_refresh(

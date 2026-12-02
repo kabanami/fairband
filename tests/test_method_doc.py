@@ -2720,3 +2720,110 @@ def test_method_1_11_links_a_company_s_equal_share_classes() -> None:
         " dividend and its price match the main ticker's. A class that differs in any of the"
         " three, such as one paid a larger dividend, is left out."
     ) in what
+
+
+def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker() -> None:
+    """Spec 2026-12-02 share classes, 5.6 and 5.8, method 1.11: section 10 says a company is
+    valued once through its main ticker, what a linked ticker's copy holds of its own and what is
+    the company's, the acts that name a company by any of its tickers, and a linked ticker's
+    reviewed value; 14.6 says the main ticker carries the company's held review whichever ticker
+    it was made under; the 1.11 row says it in short; and the Methodology page says it in its own
+    words."""
+    ten = " ".join(_section(10).split())
+    for words in (
+        (
+            "**A company of several tickers** (spec 2026-12-02 share classes, 5.6 and 5.8) is"
+            " valued once, through its main ticker (section 1). Fairband never builds inputs for a"
+            " linked ticker and never values one."
+        ),
+        (
+            "In the transaction that writes the main ticker's snapshot, each linked ticker that"
+            " holds a stored quote gets a copy: the main ticker's result repriced at the linked"
+            " ticker's newest quote and its date, as a price refresh reprices a snapshot."
+        ),
+        (
+            "The copy holds of its own the price and its date, price ÷ value and its word, the"
+            " figures that follow the price and the flags read on it, and the price columns of"
+            " section 2, read from its own closes. The value, the levels, the phase, the route,"
+            " the inputs, the other flags, the data date and the validity window are the"
+            " company's. The copy names the snapshot it was made from (`source_snapshot_id`), and"
+            " its multiples are logged as the main ticker's are (16.7)."
+        ),
+        'A linked ticker with no stored quote gets no copy, and its item reads `failed`, "no price".',
+        (
+            "Where the main ticker's fetch or valuation fails, its refusal is copied the same way"
+            " and each linked ticker's item reads `failed` with the same reason; a linked ticker's"
+            " own failed fetch writes no snapshot of it, and the main ticker's valuation still"
+            " gives it a copy at the quote on file."
+        ),
+        "In the value stage's numbers a linked ticker counts as its main ticker does.",
+        (
+            "A scoped refresh, a revalue that names companies and a moat class's write name a"
+            " company by any of its tickers: each values the main ticker and writes the copies. A"
+            " ticker of the company that no full refresh linked is not valued, and a refresh that"
+            ' names it marks its item `skipped`, "share class".'
+        ),
+        (
+            "A price refresh reprices each ticker's newest record at its own quote, and a copy"
+            " keeps its source. Before any universe, the refreshes and the screen leave a ticker"
+            " that is neither main nor linked out of the companies with a snapshot."
+        ),
+        (
+            "A linked ticker's reviewed value is the company's (14.6). Whenever a review is written"
+            " on the main ticker's snapshot, by a refresh or by an act, the same transaction writes"
+            " its copy for each linked ticker whose newest snapshot is a copy of the same"
+            " valuation: the same value, levels, bridge and overrides, at the linked ticker's"
+            " price, with its own price ÷ value and word. A made review is copied as `held`, and a"
+            " reading as a reading. A copy writes no row of the review log and none of the ledger:"
+            " the log is the main ticker's."
+        ),
+        (
+            "An override's write or drop, and a review made again, under a linked ticker review"
+            " the company on its main ticker's newest snapshot."
+        ),
+        (
+            "Two snapshots of tickers of one company with the same data date, method version,"
+            " policy version, settings hash and value are one valuation, whichever was written"
+            " first."
+        ),
+    ):
+        assert words in ten, words
+    fourteen = _section(14)
+    held = " ".join(fourteen[fourteen.index("### 14.6") : fourteen.index("### 14.7")].split())
+    assert (
+        "The main ticker carries the company's held review whichever of the company's tickers it"
+        " was made under, from that review's newest copy under any of them. A linked ticker"
+        " (section 10) takes its copy of the review written on the main ticker's snapshot, and a"
+        " price refresh carries the held review onto a linked ticker's new record at its own"
+        " quote with no log row: the log is the main ticker's."
+    ) in held
+    sixteen = " ".join(_section(16).split())
+    assert (
+        "A linked ticker's copy and the snapshot it was made from count as one the same way,"
+        " whichever was written first (section 10)."
+    ) in sixteen
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert (
+        "A company is valued once, through its main ticker (spec 2026-12-02 share classes 5.6 and"
+        " 5.8; section 10): Fairband builds no inputs for a linked ticker and never values one;"
+        " each linked ticker that holds a stored quote gets a copy of the main ticker's snapshot"
+        " repriced at its own quote, which names its source in the column `source_snapshot_id`"
+        " that migration 014 adds, and a copy of each review written on the main ticker, with no"
+        " row of the review log; a scoped refresh, a revalue and a moat class's write name the"
+        " company by any of its tickers, and a ticker no full refresh linked is marked `skipped`,"
+        ' "share class".'
+    ) in row
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    what = page[page.index('<section id="what">') :]
+    what = what[: what.index("</section>")]
+    assert (
+        "The company is valued once, through its main ticker. Each other class it shows carries"
+        " the same value and levels at its own price."
+    ) in what
+    agents = page[page.index('<section id="agents">') :]
+    agents = agents[: agents.index("</section>")]
+    assert (
+        "Each of its classes on the screen shows that reviewed value at the class's own price."
+    ) in agents

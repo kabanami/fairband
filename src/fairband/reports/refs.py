@@ -143,8 +143,11 @@ of another company among them, is its own description; a ``secondary:`` or ``sen
 is read as ``resolve`` reads it, so a path its record lacks names nothing.
 
 ``same_snapshot`` is the reprice rule (13.2): a later snapshot that reprices the cited one, with
-the same data date, method, policy, settings hash and value, counts as the cited one.
-``same_snapshot_rows`` is the rule over two snapshots already read, as the screen's rows apply it.
+the same data date, method, policy, settings hash and value, counts as the cited one, and so does
+a snapshot of another ticker of the same company with the five equal, whichever was written
+first: a linked ticker's copy and the snapshot it was made from are one valuation (spec 2026-12-02
+share classes, 5.6). ``same_snapshot_rows`` is the rule over two snapshots already read, as the
+screen's rows apply it.
 """
 
 import json
@@ -587,12 +590,17 @@ def same_snapshot(conn: sqlite3.Connection, cited: int, latest: int) -> bool:
 
 
 def same_snapshot_rows(cited: SnapshotRow, latest: SnapshotRow) -> bool:
-    """``same_snapshot`` over the two snapshots: whether ``latest`` is ``cited``, or a later one of
-    the same company with the same data date, method version, policy version, settings hash and
-    value."""
+    """``same_snapshot`` over the two snapshots: whether ``latest`` is ``cited``, or one of the
+    same valuation, with the same data date, method version, policy version, settings hash and
+    value: a later one of the same ticker, or one of another ticker of the same company, a
+    linked ticker's copy or the snapshot it was made from, whichever was written first (spec
+    2026-12-02 share classes, 5.6)."""
     if cited.id == latest.id:
         return True
-    if cited.symbol != latest.symbol or latest.id < cited.id:
+    if cited.symbol == latest.symbol:
+        if latest.id < cited.id:
+            return False
+    elif cited.company_id is None or cited.company_id != latest.company_id:
         return False
     keys = ("data_date", "method_version", "policy_version", "settings_hash", "value")
     return all(getattr(cited, key) == getattr(latest, key) for key in keys)

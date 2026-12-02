@@ -78,6 +78,7 @@ from fairband.store.overrides import insert_override
 from fairband.store.refreshes import create_refresh, finish_refresh
 from fairband.store.reviews import insert_review
 from fairband.store.snapshots import insert_snapshot, latest_snapshot
+from fairband.store.tickers import ensure_company, merge
 from fairband.store.vendor import record_response
 from fairband.vendors.normalize_fmp import quote_observations
 from fairband.web.app import create_app
@@ -1000,6 +1001,29 @@ def test_screen_without_a_universe_shows_every_snapshot(
         ("AAPL", None, None),
         ("HGCO", None, None),
     ]
+
+
+def test_screen_without_a_universe_leaves_a_hidden_ticker_out(
+    tmp_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.6: before any full refresh, a ticker with a row that is
+    neither its company's main ticker nor linked has no row: HGCO, made a ticker of AAPL's
+    company."""
+    path = tmp_path / "bare.db"
+    with closing(connect(path)) as conn:
+        migrate(conn)
+        symbols = list(results)
+        refresh_id = create_refresh(
+            conn, "scoped", symbols, policy.version, METHOD_VERSION, STARTED, EMPTY_SETTINGS_HASH
+        )
+        for result in results.values():
+            insert_snapshot(conn, result, refresh_id, clock=lambda: CREATED)
+        finish_refresh(conn, refresh_id, "done", FINISHED)
+        merge(conn, ensure_company(conn, "HGCO"), ensure_company(conn, "AAPL"))
+    app = create_app(_settings(tmp_path, path), policy, lambda: connect(path), clock=lambda: NOW)
+    with TestClient(app, base_url=HOST) as c:
+        rows = _screen(c)["rows"]
+    assert [row["ticker"] for row in rows] == ["AAL", "AAPL"]
 
 
 def test_company_detail(client: TestClient, results: dict[str, ValuationResult]) -> None:

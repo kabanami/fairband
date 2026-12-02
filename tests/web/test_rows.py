@@ -1466,12 +1466,13 @@ def test_the_rows_read_the_agents_records_in_a_fixed_number_of_queries(
         assert rows[symbol]["covered"] is not None, symbol
     assert [s for s in results if rows[s]["reviewed"] is not None] == ["AAL"]
     assert three == one
-    cited = [
-        s for s in statements if "FROM snapshots WHERE id IN (SELECT value FROM json_each" in s
-    ]
-    assert cited == [  # the three older snapshots in one read
-        f"SELECT * FROM snapshots WHERE id IN (SELECT value FROM json_each('{sorted(first.values())}'))"
-    ]
+    cited = [s for s in statements if "WHERE s.id IN (SELECT value FROM json_each" in s]
+    one_read = (  # the three older snapshots in one read, each with its company id
+        "SELECT s.*, t.company_id AS company_id FROM snapshots s"
+        " LEFT JOIN tickers t ON t.symbol = s.symbol"
+        f" WHERE s.id IN (SELECT value FROM json_each('{sorted(first.values())}'))"
+    )
+    assert cited == [one_read]
     client.close()
 
 

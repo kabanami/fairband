@@ -5,7 +5,10 @@ copy the fields the screen sorts and filters on: the value, the levels and the p
 text, so each float reads back exactly, price ÷ value as a REAL (the double itself, also exact),
 the designation's word, ``flags`` as a JSON list of the flag codes, and the policy version,
 method version and settings hash the result cites. The ``stance5`` and ``stance3`` columns of
-method 0.5 are no longer written: a new row leaves them NULL. The screen reads the snapshot with
+method 0.5 are no longer written: a new row leaves them NULL. A linked ticker's copy names the
+main ticker's snapshot it was made from in ``source_snapshot_id``, none on a valued row (spec
+2026-12-02 share classes, 5.6); every read gives a row its ticker's company id from ``tickers``,
+none for a ticker with no row. The screen reads the snapshot with
 the greatest id per symbol, the snapshots its agents' records rest on in one read
 (``snapshot_rows``), and the Settings page the versions most of the screen's cite; the live prices
 read the symbols that hold one (``snapshot_symbols``). A review reads
@@ -34,6 +37,12 @@ from fairband.store._codec import (
 )
 from fairband.store.db import transaction
 
+# Every read of a whole row: the snapshot and its ticker's company id, none with no row.
+_SELECT = (
+    "SELECT s.*, t.company_id AS company_id FROM snapshots s"
+    " LEFT JOIN tickers t ON t.symbol = s.symbol"
+)
+
 
 @dataclass(frozen=True)
 class SnapshotRow:
@@ -61,6 +70,8 @@ class SnapshotRow:
     method_version: str
     settings_hash: str
     result: ValuationResult
+    source_snapshot_id: int | None = None  # on a copy: the main ticker's snapshot
+    company_id: int | None = None  # read from ``tickers``; None with no row
 
 
 def insert_snapshot(
@@ -68,9 +79,11 @@ def insert_snapshot(
     result: ValuationResult,
     refresh_id: int,
     *,
+    source_snapshot_id: int | None = None,
     clock: Callable[[], datetime] = utcnow,
 ) -> int:
-    """Append the result as refresh ``refresh_id``'s snapshot of its company; return its id.
+    """Append the result as refresh ``refresh_id``'s snapshot of its company; return its id. A
+    linked ticker's copy names the snapshot it was made from in ``source_snapshot_id``.
 
     A result ``result_to_json`` refuses (a NaN or infinity) raises ``ValueError`` before any write.
     """
@@ -99,14 +112,15 @@ def insert_snapshot(
         result.method_version,
         result.settings_hash,
         result_to_json(result),
+        source_snapshot_id,
     )
     with transaction(conn):
         cursor = conn.execute(
             "INSERT INTO snapshots (symbol, refresh_id, deciles_refresh_id, created_at, phase,"
             " route, value, buy_level, fair_low, fair_high, trim_level, price, price_to_value,"
             " designation, price_date, data_date, valid_until, flags, refusal, policy_version,"
-            " method_version, settings_hash, result)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " method_version, settings_hash, result, source_snapshot_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             row,
         )
     return inserted_id(cursor)
@@ -115,8 +129,7 @@ def insert_snapshot(
 def latest_snapshots(conn: sqlite3.Connection) -> list[SnapshotRow]:
     """The newest snapshot of every company, ordered by symbol."""
     rows = conn.execute(
-        "SELECT * FROM snapshots WHERE id IN (SELECT MAX(id) FROM snapshots GROUP BY symbol)"
-        " ORDER BY symbol"
+        f"{_SELECT} WHERE s.id IN (SELECT MAX(id) FROM snapshots GROUP BY symbol) ORDER BY s.symbol"
     )
     return [_snapshot(r) for r in rows]
 
@@ -147,14 +160,14 @@ def latest_versions(
 def latest_snapshot(conn: sqlite3.Connection, symbol: str) -> SnapshotRow | None:
     """The company's newest snapshot, if it has one."""
     row = conn.execute(
-        "SELECT * FROM snapshots WHERE symbol = ? ORDER BY id DESC LIMIT 1", (symbol,)
+        f"{_SELECT} WHERE s.symbol = ? ORDER BY s.id DESC LIMIT 1", (symbol,)
     ).fetchone()
     return None if row is None else _snapshot(row)
 
 
 def snapshot_row(conn: sqlite3.Connection, snapshot_id: int) -> SnapshotRow | None:
     """The snapshot ``snapshot_id``, if there is one."""
-    row = conn.execute("SELECT * FROM snapshots WHERE id = ?", (snapshot_id,)).fetchone()
+    row = conn.execute(f"{_SELECT} WHERE s.id = ?", (snapshot_id,)).fetchone()
     return None if row is None else _snapshot(row)
 
 
@@ -164,7 +177,7 @@ def assembling_snapshot(conn: sqlite3.Connection, snapshot_id: int) -> SnapshotR
     earlier snapshot one of those wrote (a price refresh reprices a snapshot's figures and
     assembles none); ``None`` when there is no such snapshot, or no snapshot ``snapshot_id``."""
     row = conn.execute(
-        "SELECT s.* FROM snapshots s JOIN refreshes r ON r.id = s.refresh_id"
+        f"{_SELECT} JOIN refreshes r ON r.id = s.refresh_id"
         " WHERE s.symbol = (SELECT symbol FROM snapshots WHERE id = ?) AND s.id <= ?"
         " AND r.kind IN ('full', 'scoped', 'revalue') ORDER BY s.id DESC LIMIT 1",
         (snapshot_id, snapshot_id),
@@ -177,17 +190,14 @@ def snapshot_rows(conn: sqlite3.Connection, ids: Collection[int]) -> dict[int, S
     if not ids:
         return {}
     rows = conn.execute(
-        "SELECT * FROM snapshots WHERE id IN (SELECT value FROM json_each(?))",
-        (json.dumps(sorted(ids)),),
+        f"{_SELECT} WHERE s.id IN (SELECT value FROM json_each(?))", (json.dumps(sorted(ids)),)
     )
     return {r["id"]: _snapshot(r) for r in rows}
 
 
 def refresh_snapshots(conn: sqlite3.Connection, refresh_id: int) -> list[SnapshotRow]:
     """The snapshots refresh ``refresh_id`` wrote, ordered by symbol."""
-    rows = conn.execute(
-        "SELECT * FROM snapshots WHERE refresh_id = ? ORDER BY symbol, id", (refresh_id,)
-    )
+    rows = conn.execute(f"{_SELECT} WHERE s.refresh_id = ? ORDER BY s.symbol, s.id", (refresh_id,))
     return [_snapshot(r) for r in rows]
 
 
@@ -250,4 +260,6 @@ def _snapshot(row: sqlite3.Row) -> SnapshotRow:
         method_version=row["method_version"],
         settings_hash=row["settings_hash"],
         result=result_from_json(row["result"]),
+        source_snapshot_id=row["source_snapshot_id"],
+        company_id=row["company_id"],
     )

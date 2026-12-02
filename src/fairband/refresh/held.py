@@ -19,6 +19,16 @@ none of it a change of opinion:
 - the mechanical value and each bridge line's change a share by the same factor, so they still
   sum to the value.
 
+A company of several tickers (spec 2026-12-02 share classes, 5.8): the main ticker carries the
+company's held review whichever of its tickers it was made under. Its own newest copy moves, else,
+for a main ticker that holds no row of the review, the review's newest copy under any of the
+company's tickers, so a review made under a ticker that is no longer the main one is carried to the
+new one. A linked ticker's copy writes no log row: the log is the main ticker's.
+``refresh.copies.copy_review`` gives each linked ticker its copy of a review written on the main
+ticker (``moved``, at ρ = 1), and a price refresh carries the held review onto each ticker's new
+record, a linked ticker's from its own copy. ``moved`` reads a snapshot of another ticker as it
+reads one of its own: the copy takes that snapshot's ticker, price, date and rate.
+
 The figures that follow the price (the implied growth and its sensitivities, the expected return,
 the multiples, the long-runway flag) are rebuilt by ``route.reprice`` only under the price
 refresh's own three tests: the held result cites the current method version, the policy's
@@ -66,10 +76,12 @@ from fairband.store.reviews import (
     latest_secondary_value,
     latest_stance,
     log_review,
+    newest_copy,
     review_row,
     set_held_state,
 )
 from fairband.store.snapshots import SnapshotRow, assembling_snapshot, snapshot_row
+from fairband.store.tickers import main_ticker
 
 logger = logging.getLogger("fairband.refresh")
 
@@ -82,25 +94,29 @@ def carry_held(
     refresh_id: int | None,
     clock: Callable[[], datetime],
 ) -> int | None:
-    """Write the review ``symbol`` holds on snapshot ``snapshot_id`` as a ``held`` copy (module
-    docstring), with its log row; the copy's id, the id of the review already on that snapshot,
-    or ``None`` for a company that holds none. It runs in a savepoint of the caller's
-    transaction: a copy that cannot be written leaves the snapshot as it is, logs a warning and
-    gives ``None``, and the held review stays on its earlier snapshot."""
-    held = held_row(conn, symbol)
-    previous = None if held is None else latest_review(conn, symbol)
-    if held is None or previous is None:
-        return None
-    if previous.snapshot_id == snapshot_id:
-        return previous.id
-    with transaction(conn):
+    """Write the review ``symbol``'s company holds on snapshot ``snapshot_id`` as a ``held`` copy
+    (module docstring), from the ticker's own newest copy of it, else from its newest copy under
+    any of the company's tickers; with its log row where ``symbol`` is its company's main ticker.
+    The copy's id, the id of the review already on that snapshot, or ``None`` for a company that
+    holds none. It runs in a savepoint of the caller's transaction: a copy that cannot be written
+    leaves the snapshot as it is, logs a warning and gives ``None``, and the held review stays on
+    its earlier snapshot."""
+    with transaction(conn, immediate=True):
+        held = held_row(conn, symbol)
+        previous = None
+        if held is not None:
+            previous = latest_review(conn, symbol) or newest_copy(conn, held.review_id)
+        if held is None or previous is None:
+            return None
+        if previous.snapshot_id == snapshot_id:
+            return previous.id
         try:
             with savepoint(conn):
                 snapshot = snapshot_row(conn, snapshot_id)
                 if snapshot is None:
                     raise KeyError(snapshot_id)
                 rho = _split_ratio(conn, symbol, previous.snapshot_id, snapshot_id)
-                review = _moved(previous, snapshot, rho, policy)
+                review = moved(previous, snapshot, rho, policy)
                 review_id = insert_review(
                     conn,
                     review,
@@ -111,15 +127,16 @@ def carry_held(
                     made_id=held.review_id,
                     clock=clock,
                 )
-                log_row(
-                    conn,
-                    clock(),
-                    refresh_id,
-                    snapshot_id,
-                    review_id,
-                    snapshot.result,
-                    review.result,
-                )
+                if main_ticker(conn, symbol) == symbol:
+                    log_row(
+                        conn,
+                        clock(),
+                        refresh_id,
+                        snapshot_id,
+                        review_id,
+                        snapshot.result,
+                        review.result,
+                    )
                 return review_id
         except Exception as exc:  # noqa: BLE001 - the snapshot stands; the held review stays
             logger.warning("%s: the held review was not carried: %r", symbol, exc)
@@ -255,10 +272,13 @@ def _split_ratio(conn: sqlite3.Connection, symbol: str, was_on: int, now_on: int
     return math.prod(s.ratio for s in splits if was < s.date <= now)
 
 
-def _moved(previous: ReviewRow, snapshot: SnapshotRow, rho: float, policy: Policy) -> Review:
-    """``previous``, the held review on its newest snapshot, as it reads on ``snapshot``, a newer
-    one, after splits of ratio ``rho`` (module docstring)."""
-    held = previous.result
+def moved(previous: ReviewRow, snapshot: SnapshotRow, rho: float, policy: Policy) -> Review:
+    """``previous``, a review on its snapshot, as it reads on ``snapshot``, a newer one, after
+    splits of ratio ``rho`` (module docstring): the held review's carry, and a linked ticker's
+    copy of a review written on the main ticker (``refresh.copies.copy_review``). The result
+    takes ``snapshot``'s ticker, so a snapshot of another ticker of the company moves the review
+    as one of its own ticker does."""
+    held = replace(previous.result, symbol=snapshot.symbol)
     bridge = tuple(BridgeLine(**line) for line in previous.bridge)
     price, price_date = snapshot.price, snapshot.price_date
     if price is None or price_date is None or not (math.isfinite(price) and price > 0):

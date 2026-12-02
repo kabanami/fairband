@@ -37,7 +37,7 @@ for the review its company holds, on the newest snapshot it stands on: the made 
 the newest held copy of it. A reading is never the current review, nor is a copy of a review the
 company held before. A company that holds none has none: ``clear_held`` ends it, and the applied
 overrides do not decide it. ``latest_review_on`` gives the newest made or held review on one
-snapshot.
+snapshot, and ``newest_copy`` the newest row of a made review under any ticker.
 
 The log keeps one row for each review written (10.6): the time, the company, the refresh, the
 snapshot and the review; the mechanical phase and value; the reviewed phase and value (no value on
@@ -275,6 +275,18 @@ def latest_review(conn: sqlite3.Connection, symbol: str) -> ReviewRow | None:
         " (SELECT h.review_id FROM held_reviews h JOIN tickers t ON t.company_id = h.company_id"
         " WHERE t.symbol = ?) ORDER BY id DESC LIMIT 1",
         (symbol, symbol),
+    ).fetchone()
+    return None if row is None else _review(row)
+
+
+def newest_copy(conn: sqlite3.Connection, review_id: int) -> ReviewRow | None:
+    """The newest of the made review ``review_id`` and its held copies, under any ticker, if it
+    is on file: the review a main ticker carries where it holds no copy of its own (spec
+    2026-12-02 share classes, 5.8)."""
+    row = conn.execute(
+        f"SELECT * FROM reviews WHERE COALESCE(made_id, id) = ? AND {_STANDS}"
+        " ORDER BY id DESC LIMIT 1",
+        (review_id,),
     ).fetchone()
     return None if row is None else _review(row)
 

@@ -47,6 +47,7 @@ from fairband.reports.refs import (
     resolve,
     rests_on,
     same_snapshot,
+    same_snapshot_rows,
     snapshots_of,
     unit_of,
 )
@@ -60,7 +61,8 @@ from fairband.store.research import add_finding, add_kill_criterion, set_kill_cr
 from fairband.store.reviews import insert_review, review_row
 from fairband.store.secondary import insert_derivation, insert_secondary, secondary_row
 from fairband.store.sensitivities import insert_sensitivity
-from fairband.store.snapshots import insert_snapshot, snapshot_row
+from fairband.store.snapshots import SnapshotRow, insert_snapshot, snapshot_row
+from fairband.store.tickers import place
 from fairband.store.vendor import record_response
 
 M = 1_000_000
@@ -1507,6 +1509,38 @@ def test_same_snapshot_on_a_reprice_and_a_revalue(
     )
     assert not same_snapshot(conn, snapshots["AAL"], cited.id)  # another company's
     assert not same_snapshot(conn, 999, cited.id)
+
+
+def test_same_snapshot_rows_reads_two_tickers_of_one_company_as_one_valuation(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.6: AAPL.B's copy of AAPL's snapshot, two tickers of one
+    company with the five keys equal, is the same valuation in both orders of their ids; AAL's
+    snapshot with the same keys, another company's, is not; and one ticker's older snapshot is not
+    the cited one's, as before."""
+    place(conn, "AAPL", "320193")
+    place(conn, "AAPL.B", "320193")
+    place(conn, "AAL", "6201")
+    cited = snapshot_row(conn, snapshots["AAPL"])
+    assert cited is not None
+
+    def stored(symbol: str, price: float, source: int | None = None) -> SnapshotRow:
+        result = reprice(replace(cited.result, symbol=symbol), price, date(2026, 11, 2), policy)
+        snapshot_id = insert_snapshot(
+            conn, result, cited.refresh_id, source_snapshot_id=source, clock=lambda: NOW
+        )
+        row = snapshot_row(conn, snapshot_id)
+        assert row is not None
+        return row
+
+    copy, other = stored("AAPL.B", 140.0, cited.id), stored("AAL", 140.0)
+    assert copy.company_id == cited.company_id is not None
+    assert same_snapshot_rows(cited, copy) and same_snapshot_rows(copy, cited)
+    assert not same_snapshot_rows(cited, other) and not same_snapshot_rows(other, cited)
+    later = stored("AAPL", 160.0)
+    assert same_snapshot_rows(cited, later) and not same_snapshot_rows(later, cited)
+    revalued = replace(copy, id=copy.id + 100, value=(copy.value or 0.0) + 1.0)
+    assert not same_snapshot_rows(cited, revalued)
 
 
 @pytest.mark.parametrize(

@@ -38,6 +38,7 @@ from fairband.store.refreshes import RefreshRunning, create_refresh
 from fairband.store.reviews import latest_review
 from fairband.store.settings import effective_policy, write_settings
 from fairband.store.snapshots import SnapshotRow
+from fairband.store.tickers import company_id_of, hidden_tickers, merge
 
 NO_TARGET = "no target margin: 0 mature peers"
 NO_STATEMENTS = "no financial statements"
@@ -209,6 +210,24 @@ def test_revalue_without_a_universe_values_every_snapshot(env_without_universe: 
         assert (snapshot.refresh_id, snapshot.refusal) == (refresh_id, "no universe deciles yet")
     assert row.calibration is not None and row.calibration["total"] == 2
     assert row.calibration["refused"] == {"no universe deciles yet": 2}
+
+
+def test_revalue_without_a_universe_leaves_a_hidden_ticker_out(
+    env_without_universe: Env,
+) -> None:
+    """Spec 2026-12-02 share classes, 5.6: before any universe, a revalue lists the companies with
+    a snapshot, a hidden ticker left out: BOLT, made a ticker of ACME's company, neither main nor
+    linked."""
+    env = env_without_universe
+    env.run(["ACME", "BOLT"])
+    with closing(env.connect()) as conn:
+        joining, into = company_id_of(conn, "BOLT"), company_id_of(conn, "ACME")
+        assert joining is not None and into is not None
+        merge(conn, joining, into)
+        assert hidden_tickers(conn) == {"BOLT"}
+    refresh_id = env.refresh().run("revalue")
+    assert env.items(refresh_id) == [("ACME", "valued", None)]
+    assert env.snapshot("BOLT").refresh_id != refresh_id
 
 
 def test_revalue_without_an_fmp_client(env_valued: Env) -> None:

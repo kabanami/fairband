@@ -292,3 +292,6 @@ ALTER TABLE work_items ADD COLUMN company_id INTEGER;
 UPDATE work_items
 SET company_id = (SELECT t.company_id FROM tickers t WHERE t.symbol = work_items.symbol);
 CREATE INDEX work_items_company ON work_items (company_id);
+
+-- A linked ticker's copy names the main ticker's snapshot it was made from (spec 5.6).
+ALTER TABLE snapshots ADD COLUMN source_snapshot_id INTEGER;

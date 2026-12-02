@@ -268,6 +268,7 @@ from fairband.store.secondary import (
     secondaries_for,
 )
 from fairband.store.snapshots import SnapshotRow, latest_snapshot
+from fairband.store.tickers import main_ticker
 from fairband.web.agents_api import WriterOf, gist, record_json
 from fairband.web.rows import held_block
 from fairband.web.settings_api import effective
@@ -457,7 +458,13 @@ def add_review_routes(
         system has dropped those the row's route does not read (``reviews.drop_off_route``): a
         made review, which the company holds from here on (spec 2026-11-23 held reviewed value,
         5.1). ``None`` with none left, and the company then holds no review: a person's act
-        left no override applied. With it, the overrides so dropped, each with its reason."""
+        left no override applied. With it, the overrides so dropped, each with its reason. A
+        company is reviewed through its main ticker, on that ticker's newest snapshot, whichever
+        of its tickers the act names, and the review is copied to each linked ticker (spec
+        2026-12-02 share classes, 5.8): no inputs are built for a linked ticker."""
+        main = main_ticker(conn, symbol)
+        if main != symbol:
+            symbol, snapshot = main, snapshot_of(conn, main)
         applied = applied_overrides(conn, symbol)
         dropped = drop_off_route(conn, applied, snapshot.result.phase.phase, snapshot.id, clock)
         gone = {o.id for o, _ in dropped}

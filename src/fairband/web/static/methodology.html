@@ -77,8 +77,9 @@ property trusts and similar financial companies are left out, because they need 
 own. Preferred shares, notes and warrants are left out too. A company can list more than one
 class of share. Fairband reads the company through one of them, its main ticker. It shows another
 class too when its yearly results, its dividend and its price match the main ticker's. A class that
-differs in any of the three, such as one paid a larger dividend, is left out. The latest run holds
-<span data-count="universe">—</span> companies.</p>
+differs in any of the three, such as one paid a larger dividend, is left out. The company is valued
+once, through its main ticker. Each other class it shows carries the same value and levels at its
+own price. The latest run holds <span data-count="universe">—</span> companies.</p>
 
 <figure class="app-life">
 <svg class="app-life__svg" viewBox="0 0 960 320" role="img" aria-labelledby="life-cycle-title">
@@ -1194,8 +1195,8 @@ to the new shares, and the review says so. An overridden input is tagged JUDGMEN
 figure from the vendor) and RULE (a value from the policy).</p>
 <p class="body">A reviewed value holds until the next review. A refresh does not change it. An
 agent's override, a moat class you or an agent set, or Review again makes a new one. A company with
-two listed share classes holds one reviewed value, whichever ticker it was made under. A refresh
-still computes what the review gives on the new figures. That figure is a reading, and it replaces
+two listed share classes holds one reviewed value, whichever ticker it was made under. Each of its
+classes on the screen shows that reviewed value at the class's own price. A refresh still computes what the review gives on the new figures. That figure is a reading, and it replaces
 nothing. When the held value no longer fits the data, the row reads Expired early. That happens when
 the company reports a newer period, or when an override inside the review no longer applies. It also
 happens when the reading is outside the value's fair band. The drawer then shows one line under the

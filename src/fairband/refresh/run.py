@@ -20,7 +20,10 @@ runs, ``create_refresh`` raises ``RefreshRunning``). A full refresh first runs:
   symbols. A universe that admits no company ends the run ``failed``, "universe admitted no
   company", before any fetch.
 
-A scoped refresh takes the symbols it is given. Both then list each symbol ``pending`` and run:
+A scoped refresh takes the companies it is given, each named by any of its tickers
+(``copies.company_symbols``): its main ticker, then its linked tickers; a hidden ticker named is
+``skipped``, "share class", and its company's tickers are taken in its place (spec 2026-12-02 share
+classes, 5.6). Both then list each symbol ``pending`` and run:
 
 - ``fetch``: ``fetch_company`` for each symbol on a daemon thread of its own, with a connection of
   its own from ``conn_factory``; a scoped refresh forces every call (``force``), whatever the reuse
@@ -51,34 +54,43 @@ A scoped refresh takes the symbols it is given. Both then list each symbol ``pen
   file's entry replaced, a file row whose company the file no longer holds deleted, and the
   owner's and the agents' rows left as they are (spec 2026-11-19 8.4). The stage reports its
   start alone.
-- ``value``: on the run's own connection, one fetched symbol at a time: ``build_inputs`` and
-  ``value_company`` with the latest stored deciles (a full refresh's own; assembly classifies the
-  company's peers on them), ``insert_snapshot``; the symbol is ``valued``. Without stored deciles the snapshot is the refusal "no universe deciles
-  yet" (spec 6.6). In the snapshot's transaction, ``multiples.log_snapshot`` logs its multiples
-  as of its price date when it carries a price (spec 2026-11-06 Tier 2, 13.7), and
-  ``reviews.follow_snapshot`` follows it with a review on the same inputs when the company holds
-  an applied override, after dropping a period-tied one its new inputs no longer bear out (spec
-  2026-11-06 Tier 2, 10.5); a review the engine cannot compute becomes a refusal review and the
-  snapshot stands.
+- ``value``: on the run's own connection, one company at a time, through its main ticker (spec
+  2026-12-02 share classes, 5.6): ``build_inputs`` and ``value_company`` with the latest stored
+  deciles (a full refresh's own; assembly classifies the company's peers on them),
+  ``insert_snapshot``; the symbol is ``valued``. Without stored deciles the snapshot is the
+  refusal "no universe deciles yet" (spec 6.6). In the snapshot's transaction,
+  ``multiples.log_snapshot`` logs its multiples as of its price date when it carries a price
+  (spec 2026-11-06 Tier 2, 13.7), ``copies.copy_snapshot`` writes each linked ticker's copy at its
+  own stored quote, and ``reviews.follow_snapshot`` follows it with a review on the same inputs
+  when the company holds an applied override, after dropping a period-tied one its new inputs no
+  longer bear out (spec 2026-11-06 Tier 2, 10.5), each review copied to the linked tickers; a
+  review the engine cannot compute becomes a refusal review and the snapshot stands. A linked
+  ticker is never valued: it takes its record from its main ticker's valuation, is ``valued``
+  with a copy, or ``failed``, "no price", with no stored quote price, unless its item already
+  reads ``failed``, and counts in the stage's numbers as its main ticker does. A company whose
+  main ticker failed earlier in the refresh is not valued, and its linked tickers listed in the
+  stage count ``failed`` and read the main ticker's reason.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7).
 
 Every kind but a revalue fetches, so without an FMP client (the server's worker without a key)
 ``run`` refuses it with a ``ValueError`` naming the keys file, before the record exists.
 
 A revalue makes no vendor call and needs no FMP client (calibration spec 5.9). Given symbols, it
-values those alone, each once in the order given, and the record names them (spec 2026-11-19
-8.6); given none, it lists the latest universe's admitted companies (``latest_companies``) in
-symbol order, or, before any universe, every company with a snapshot (``latest_snapshots``), as
-the price refresh does. It lists them ``pending``, then runs the ``backfill`` and the value stage
+values those companies alone, each once in the order given, each named by any of its tickers as a
+scoped refresh names it, and the record names them as given (spec 2026-11-19 8.6); given none, it
+lists the latest universe's admitted companies (``latest_companies``) in symbol order, or, before
+any universe, every company with a snapshot (``latest_snapshots``), the hidden tickers left out,
+as the price refresh does. It lists them ``pending``, then runs the ``backfill`` and the value stage
 on the facts the store holds, with the latest stored deciles, then ``done``. A company the store
 holds no facts for gets the engine's refusal. A revalue of every company saves its
 ``calibration`` like a full refresh, with no listing left out, since it builds no universe; one
 that names companies saves none, as a scoped refresh.
 
 ``revalue_company`` values one company again inside its caller's transaction, for the write of a
-moat class (spec 2026-11-19 8.6): the policy recorded, a ``revalue`` record naming the company
-(``RefreshRunning`` while a refresh runs), the ``moat`` stage, the company valued as the value
-stage values it, and the record finished ``done``. It makes no vendor call, runs no backfill and
+moat class (spec 2026-11-19 8.6): the policy recorded, a ``revalue`` record naming the company's
+main ticker, whichever of its tickers it is given (``RefreshRunning`` while a refresh runs), the
+``moat`` stage, the company valued as the value stage values it, and the record finished
+``done``. It makes no vendor call, runs no backfill and
 reports no progress, and what it meets rises, so the caller's transaction rolls back whole, the
 record with it.
 
@@ -86,9 +98,12 @@ A symbol's failure never stops the run: an exception from its fetch, assembly or
 a refusal snapshot ("data fetch failed: <class>: <message>" or "valuation failed: <class>:
 <message>", the keys scrubbed), marks it ``failed`` and is logged as a warning. A company that
 holds a review has it carried onto the refusal snapshot, its state as it was; one with an applied
-override and no held review gets that refusal as its review (``reviews.review_refusal``). A failure
-logs nothing: its price is a stored quote or a quote the run fetched, and a day without a valued
-snapshot has no multiples to log.
+override and no held review gets that refusal as its review (``reviews.review_refusal``). A main
+ticker's refusal is copied to each linked ticker that holds a stored quote price, its review with
+it, and each linked ticker is marked ``failed`` with the same reason; a linked ticker's own
+failure writes no snapshot and marks its item alone. A failure logs nothing: its price is a
+stored quote or a quote the run fetched, and a day without a valued snapshot has no multiples to
+log.
 
 The run stops early on two events. A cancel is read before each symbol starts, in both stages; the
 symbols in flight finish and the run ends ``cancelled``, with no further stage: a fetched symbol
@@ -154,6 +169,7 @@ from fairband.policy import Policy
 from fairband.policy.moat import MoatTable, load_moat_table
 from fairband.policy.tax import TaxTable
 from fairband.refresh.backfill import backfill_statement_facts
+from fairband.refresh.copies import NO_PRICE, company_symbols, copy_snapshot
 from fairband.refresh.deciles import deciles_for_universe
 from fairband.refresh.fetch import CLASS_CALLS, PROFILE, FetchOutcome, fetch_company
 from fairband.refresh.inputs import build_inputs, latest_price
@@ -161,6 +177,7 @@ from fairband.refresh.rates import currencies_of, fetch_rates
 from fairband.refresh.reviews import follow_snapshot, review_refusal
 from fairband.refresh.run_price import PriceRefresh, rate_limited
 from fairband.refresh.universe import (
+    SHARE_CLASS,
     Listing,
     class_groups,
     list_universe,
@@ -188,6 +205,7 @@ from fairband.store.snapshots import (
     latest_snapshots,
     refresh_snapshots,
 )
+from fairband.store.tickers import hidden_tickers, linked_tickers, main_ticker
 from fairband.vendors.fmp import Fmp
 from fairband.vendors.scrub import scrub
 
@@ -380,20 +398,28 @@ class Refresh:
         ).run()
 
     def _scoped(
-        self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int, symbols: list[str]
+        self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int, names: list[str]
     ) -> _Finish:
-        """The stages of a scoped refresh; the status and message to finish it with. Its fetch
-        and its rates make every call again, whatever the reuse window (``force``)."""
+        """The stages of a scoped refresh of the companies ``names`` names by any of their
+        tickers (module docstring); the status and message to finish it with. Its fetch and its
+        rates make every call again, whatever the reuse window (``force``). The symbols fetched
+        are named again before the value stage, since a fetch can place a new ticker in a company
+        on file, which leaves it hidden; a symbol whose fetch failed is not valued."""
+        symbols = company_symbols(conn, names)
+        self._skip_hidden(conn, refresh_id, names, symbols)
         fetched = self._fetch_pending(conn, fmp, refresh_id, symbols, force=True)
         fetched = self._rates(conn, fmp, refresh_id, fetched, force=True)
         stopped = self._stopped(conn, refresh_id, fetched)
         if stopped is not None:
             return stopped
         self._backfill(conn, refresh_id)
-        valued = self._value_stage(conn, refresh_id, fetched.symbols)
+        failed = {item.symbol for item in items(conn, refresh_id) if item.status == "failed"}
+        named = tuple(s for s in company_symbols(conn, fetched.symbols) if s not in failed)
+        self._skip_hidden(conn, refresh_id, fetched.symbols, named)
+        valued = self._value_stage(conn, refresh_id, named)
         if valued is None:
             return "cancelled", None, None
-        self._done(conn, refresh_id, fetched, valued)
+        self._done(conn, refresh_id, replace(fetched, symbols=named), valued)
         return "done", None, None
 
     def _revalue(
@@ -401,8 +427,10 @@ class Refresh:
     ) -> _Finish:
         """The stages of a revalue of the companies ``names`` names, or of every company without
         them; the status, message and calibration to finish it with."""
-        symbols = _revalue_symbols(conn) if names is None else tuple(names)
+        symbols = _revalue_symbols(conn) if names is None else company_symbols(conn, names)
         self._list_pending(conn, refresh_id, symbols)
+        if names is not None:
+            self._skip_hidden(conn, refresh_id, names, symbols)
         self._backfill(conn, refresh_id)
         valued = self._value_stage(conn, refresh_id, symbols)
         if valued is None:
@@ -432,6 +460,23 @@ class Refresh:
         with transaction(conn):
             for symbol in symbols:
                 upsert_item(conn, refresh_id, symbol, "pending", None, self._clock())
+
+    def _skip_hidden(
+        self,
+        conn: sqlite3.Connection,
+        refresh_id: int,
+        names: Sequence[str],
+        symbols: Sequence[str],
+    ) -> None:
+        """Mark each of ``names`` that ``symbols``, the names as ``company_symbols`` gives them,
+        leaves out ``skipped``, "share class": a hidden ticker, valued through its company's main
+        ticker."""
+        hidden = [name for name in names if name not in symbols]
+        if not hidden:
+            return
+        with transaction(conn):
+            for name in hidden:
+                upsert_item(conn, refresh_id, name, "skipped", SHARE_CLASS, self._clock())
 
     def _rates(
         self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int, fetched: _Fetched, force: bool
@@ -612,43 +657,70 @@ class Refresh:
     def _value_stage(
         self, conn: sqlite3.Connection, refresh_id: int, symbols: Sequence[str]
     ) -> int | None:
-        """The ``moat`` stage, then value ``symbols`` one at a time; the number valued, or
-        ``None`` when a cancel stopped the stage."""
+        """The ``moat`` stage, then value the companies of ``symbols`` one at a time, each through
+        its main ticker (module docstring); the number of ``symbols`` valued, a linked ticker
+        counted as its main ticker is, or ``None`` when a cancel stopped the stage."""
         self._stage(conn, refresh_id, "moat", 0)
         load_moat_file(conn, self._moat, self._clock())
         self._stage(conn, refresh_id, "value", len(symbols))
         deciles = latest_deciles(conn)
         today = self._clock().date()
         valued = failed = 0
-        for symbol in symbols:
+        for main, tickers in _by_main(conn, symbols).items():
             if self._cancel.is_set():
                 return None
+            if main not in tickers:
+                self._failed_with(conn, refresh_id, main, tickers)
+                failed += len(tickers)
+                continue
             try:
                 _value_symbol(
-                    conn, refresh_id, symbol, self._policy, self._tax, deciles, today, self._clock
+                    conn, refresh_id, main, self._policy, self._tax, deciles, today, self._clock
                 )
             except Exception as exc:  # noqa: BLE001 - a symbol's failure is its own
-                self._fail(conn, refresh_id, symbol, f"valuation failed: {self.describe(exc)}")
-                failed += 1
+                self._fail(conn, refresh_id, main, f"valuation failed: {self.describe(exc)}")
+                failed += len(tickers)
             else:
-                valued += 1
+                valued += len(tickers)
             left = len(symbols) - valued - failed
             self._report(refresh_id, "value", valued, failed, left)
         return valued
 
+    def _failed_with(
+        self, conn: sqlite3.Connection, refresh_id: int, main: str, tickers: Sequence[str]
+    ) -> None:
+        """Mark ``tickers``, those of ``main``'s company the value stage lists, ``failed`` with
+        ``main``'s reason: its fetch failed earlier in the refresh, and its refusal and its copies
+        stand. A linked ticker whose own fetch ended after that failure reads it so too."""
+        with transaction(conn, immediate=True):
+            found = (i for i in items(conn, refresh_id) if i.symbol == main)
+            reason = next((i.error for i in found if i.status == "failed"), None)
+            for symbol in tickers:
+                upsert_item(conn, refresh_id, symbol, "failed", reason, self._clock())
+
     def _fail(self, conn: sqlite3.Connection, refresh_id: int, symbol: str, reason: str) -> None:
         """Give ``symbol`` a refusal snapshot of ``reason`` with the price the store holds, and
-        mark it failed."""
+        mark it failed. A main ticker's refusal, or one of a ticker with no row, is copied to each
+        linked ticker that holds a stored quote price, its review with it, and each linked ticker
+        is marked failed with the same reason; a linked or hidden ticker gets no snapshot, and its
+        item alone is marked."""
         logger.warning("%s: %s", symbol, reason)
-        price, price_date = latest_price(conn, symbol)
         today = self._clock().date()
-        result = refusal_result(
-            symbol, reason, self._policy, today, price=price, price_date=price_date
-        )
-        with transaction(conn):
+        with transaction(conn, immediate=True):
+            if main_ticker(conn, symbol) != symbol:
+                upsert_item(conn, refresh_id, symbol, "failed", reason, self._clock())
+                return
+            price, price_date = latest_price(conn, symbol)
+            result = refusal_result(
+                symbol, reason, self._policy, today, price=price, price_date=price_date
+            )
             snapshot_id = insert_snapshot(conn, result, refresh_id, clock=self._clock)
+            copy_snapshot(
+                conn, result, snapshot_id, refresh_id, self._policy, today, self._clock, log=False
+            )
             review_refusal(conn, result, snapshot_id, self._policy, refresh_id, self._clock)
-            upsert_item(conn, refresh_id, symbol, "failed", reason, self._clock())
+            for ticker in (symbol, *linked_tickers(conn, symbol)):
+                upsert_item(conn, refresh_id, ticker, "failed", reason, self._clock())
 
     def _stage(self, conn: sqlite3.Connection, refresh_id: int, stage: str, total: int) -> None:
         set_stage(conn, refresh_id, stage)
@@ -677,14 +749,16 @@ def revalue_company(
     *,
     made: bool = False,
 ) -> int:
-    """Value ``symbol`` again inside the caller's transaction, or one of its own without one, and
-    return the snapshot's id (module docstring; spec 2026-11-19 8.6): the policy recorded, a
-    ``revalue`` record naming ``symbol``, the ``moat`` stage loading ``moat``, the symbol valued on
-    the latest stored deciles as the value stage values it, and the record finished ``done``.
-    With ``made``, the moat class's write, the review the follow writes is a made one, which the
-    company holds (spec 2026-11-23 held reviewed value, 5.1).
-    ``RefreshRunning`` while a refresh runs; any other exception rises as it comes."""
+    """Value ``symbol``'s company again inside the caller's transaction, or one of its own without
+    one, and return the snapshot's id (module docstring; spec 2026-11-19 8.6): the policy
+    recorded, a ``revalue`` record naming the company's main ticker (``main_ticker``), the
+    ``moat`` stage loading ``moat``, the main ticker valued on the latest stored deciles as the
+    value stage values it, its copies written, and the record finished ``done``. With ``made``,
+    the moat class's write, the review the follow writes is a made one, which the company holds
+    (spec 2026-11-23 held reviewed value, 5.1). ``RefreshRunning`` while a refresh runs; any other
+    exception rises as it comes."""
     with transaction(conn, immediate=True):
+        symbol = main_ticker(conn, symbol)
         record_policy(conn, policy, clock())
         refresh_id = create_refresh(
             conn,
@@ -720,29 +794,64 @@ def _value_symbol(
     *,
     made: bool = False,
 ) -> int:
-    """Value ``symbol`` on the facts the store holds and ``deciles``, then, in one transaction (the
-    caller's when there is one), write its snapshot, log its multiples, follow it (a reading and
-    the held review carried; with ``made`` a made review, ``reviews.follow_snapshot``) and mark
-    the symbol ``valued``; the snapshot's id."""
+    """Value ``symbol``, a main ticker or a ticker with no row, on the facts the store holds and
+    ``deciles``, then, in one transaction (the caller's when there is one), write its snapshot,
+    log its multiples, write each linked ticker's copy (``copies.copy_snapshot``), follow it (a
+    reading and the held review carried; with ``made`` a made review,
+    ``reviews.follow_snapshot``), each review copied to the linked tickers, and mark the symbol
+    ``valued``, and each linked ticker as ``_mark_copies`` does; the snapshot's id."""
     inputs = build_inputs(conn, symbol, policy, tax, today, deciles)
     result = value_company(inputs, deciles, policy, today)
-    with transaction(conn):
+    with transaction(conn, immediate=True):
         snapshot_id = insert_snapshot(conn, result, refresh_id, clock=clock)
         log_snapshot(conn, result, snapshot_id, refresh_id, clock())
+        copies = copy_snapshot(conn, result, snapshot_id, refresh_id, policy, today, clock)
         follow_snapshot(
             conn, inputs, result, snapshot_id, deciles, policy, today, refresh_id, clock, made=made
         )
         upsert_item(conn, refresh_id, symbol, "valued", None, clock())
+        _mark_copies(conn, refresh_id, symbol, copies, clock)
     return snapshot_id
+
+
+def _mark_copies(
+    conn: sqlite3.Connection,
+    refresh_id: int,
+    symbol: str,
+    copies: Mapping[str, int],
+    clock: Callable[[], datetime],
+) -> None:
+    """Mark each linked ticker of ``symbol``'s company ``valued`` where it holds a copy of this
+    refresh (``copies``), else ``failed``, ``NO_PRICE``, unless its item already reads
+    ``failed``."""
+    failed: set[str] | None = None
+    for linked in linked_tickers(conn, symbol):
+        if linked in copies:
+            upsert_item(conn, refresh_id, linked, "valued", None, clock())
+            continue
+        if failed is None:
+            failed = {item.symbol for item in items(conn, refresh_id) if item.status == "failed"}
+        if linked not in failed:
+            upsert_item(conn, refresh_id, linked, "failed", NO_PRICE, clock())
+
+
+def _by_main(conn: sqlite3.Connection, symbols: Sequence[str]) -> dict[str, list[str]]:
+    """``symbols`` by the main ticker of each one's company (``main_ticker``), in the order each
+    company is first met: the value stage values each company once."""
+    companies: dict[str, list[str]] = {}
+    for symbol in symbols:
+        companies.setdefault(main_ticker(conn, symbol), []).append(symbol)
+    return companies
 
 
 def _revalue_symbols(conn: sqlite3.Connection) -> tuple[str, ...]:
     """The latest universe's admitted companies; before any universe, every company with a
-    snapshot (as the price refresh takes them), in symbol order."""
+    snapshot (as the price refresh takes them), the hidden tickers left out, in symbol order."""
     admitted = latest_companies(conn)
     if admitted or latest_companies(conn, eligible_only=False):
         return tuple(company.symbol for company in admitted)
-    return tuple(snapshot.symbol for snapshot in latest_snapshots(conn))
+    hidden = hidden_tickers(conn)
+    return tuple(s.symbol for s in latest_snapshots(conn) if s.symbol not in hidden)
 
 
 def calibration(
