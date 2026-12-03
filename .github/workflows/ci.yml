@@ -24,4 +24,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src
       # On every core of the runner (pytest-xdist): the suite on one core came near the limit above.
-      - run: uv run pytest -q -n auto
+      # The tests' folders go on the runner's own temp disk: on Windows the user's temp folder is on
+      # the slow system disk, where the tests that write a database took most of the job's time and
+      # now and then failed on a locked database.
+      - run: uv run pytest -q -n auto --basetemp="${{ runner.temp }}/pytest"
