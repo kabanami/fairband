@@ -54,8 +54,11 @@ Package in `src/fairband/`; tests in `tests/`, mirroring the package.
 Use `uv run` for every command; dependencies are locked in `uv.lock`. Run before every commit:
 
 ```
-uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest -q
+uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest -q -n auto
 ```
+
+`-n auto` runs the tests on every core of the machine: about 1.5 minutes on 24 cores, against 10
+on one (the founder, 2026-12-03). Run one test or one file without it.
 
 A commit of documents alone (Markdown files and files under `docs/`; nothing under `src/` or
 `tests/`, no `pyproject.toml` and no `uv.lock`) runs this shorter check in its place, the tests
