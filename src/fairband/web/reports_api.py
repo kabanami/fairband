@@ -24,8 +24,9 @@ engine's snake_case name.
   years oldest first, each figure with its ``estimate:`` ref; a quarter's period is
   ``<fiscal year>-Q<n>`` and a year's the fiscal year. None without statements to place them.
 - ``/price-history?years=``: the closes of the latest stored price history as ``build_inputs``
-  reads them, oldest first, each with its ``close:`` ref; with ``years`` (one or more), those on
-  or after the same day that many years before the newest close.
+  reads them (``stored_closes``, which builds no other input), oldest first, each with its
+  ``close:`` ref; with ``years`` (one or more), those on or after the same day that many years
+  before the newest close.
 - ``/peers``: the company's mature peers with their figures and their source, its kind and its
   industry, as ``build_inputs`` reads them on the latest deciles (``peer_figures``), each figure
   with its ``peer:`` ref; none, and no source, before any deciles.
@@ -35,6 +36,14 @@ the store holds no annual income statement; the estimates, the closes and the pe
 snapshot for <symbol>", as the company read (``GET /api/companies/{symbol}``) does, for a company
 with no snapshot, and what the store holds, none included, for one with a snapshot. A symbol that
 is not one is a 400.
+
+Each but the closes reads the company from any of its tickers (spec 2026-12-02 share classes,
+5.10): the path's ticker is read as its company's main ticker (``checked_company``) before
+anything else, and the answer's ``symbol``, its refs and its 404s name it. The closes are the
+ticker's own, answered for the ticker named. A report's submission and the list of revisions do
+the same: a report submitted under any ticker of a company is checked and stored under its main
+ticker, on its latest snapshot, and may complete a work item of the company stored under any of
+its tickers (``store.tickers.same_company``).
 
 ``GET /api/methodology/{section}`` answers ``{id, title, text}`` for the Methodology page's
 ``<section id>`` (``methodology_text``), its live values from the effective policy and the latest
@@ -116,7 +125,7 @@ from fairband.engine.types import Route, ValuationResult
 from fairband.policy import Policy
 from fairband.policy.settings import exchange_symbol
 from fairband.policy.tax import TaxTable
-from fairband.refresh.inputs import build_inputs
+from fairband.refresh.inputs import build_inputs, stored_closes
 from fairband.refresh.inputs_statements import (
     QuarterFigures,
     Statements,
@@ -164,6 +173,7 @@ from fairband.store.reviews import held_row, latest_review
 from fairband.store.secondary import latest_secondary, no_secondary
 from fairband.store.settings import read_overlay
 from fairband.store.snapshots import latest_snapshot
+from fairband.store.tickers import main_ticker, same_company
 from fairband.web.agents_api import KillCriterionText, NewsItemPost, WriterOf, gist, record_json
 from fairband.web.methodology_text import section_index, section_text
 from fairband.web.policy_rows import deciles_json, policy_json
@@ -253,8 +263,8 @@ def add_report_routes(
 
     @app.get("/api/companies/{symbol}/financials")
     def financials(symbol: str) -> dict[str, Any]:
-        symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
+            symbol = checked_company(conn, symbol)
             stated = statements(conn, symbol)
         trailing = stated.trailing
         return {
@@ -269,8 +279,8 @@ def add_report_routes(
 
     @app.get("/api/companies/{symbol}/quarters")
     def quarters(symbol: str) -> dict[str, Any]:
-        symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
+            symbol = checked_company(conn, symbol)
             stated = statements(conn, symbol)
             stored = stored_quarters(conn, symbol)
         return {
@@ -282,8 +292,8 @@ def add_report_routes(
 
     @app.get("/api/companies/{symbol}/financial-tables")
     def tables(symbol: str) -> dict[str, Any]:
-        symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
+            symbol = checked_company(conn, symbol)
             stated = statements(conn, symbol)  # once, for the answer and the six
             stored = stored_quarters(conn, symbol).periods  # once, for the six and the quarters
             current = effective(conn, policy)
@@ -298,8 +308,8 @@ def add_report_routes(
 
     @app.get("/api/companies/{symbol}/estimates")
     def estimates(symbol: str) -> dict[str, Any]:
-        symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
+            symbol = checked_company(conn, symbol)
             known(conn, symbol)
             inputs = build_inputs(conn, symbol, effective(conn, policy), tax, clock().date())
         quarters = [
@@ -316,7 +326,7 @@ def add_report_routes(
         symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
             known(conn, symbol)
-            closes = build_inputs(conn, symbol, effective(conn, policy), tax, clock().date()).closes
+            closes = stored_closes(conn, symbol)
         if years is not None and closes:
             since = _years_before(closes[-1][0], years)
             closes = tuple(c for c in closes if c[0] >= since)
@@ -333,8 +343,8 @@ def add_report_routes(
 
     @app.get("/api/companies/{symbol}/peers")
     def peers(symbol: str) -> dict[str, Any]:
-        symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
+            symbol = checked_company(conn, symbol)
             known(conn, symbol)
             current = effective(conn, policy)
             found = peer_figures(conn, symbol, latest_deciles(conn), current, tax, clock().date())
@@ -365,10 +375,11 @@ def add_report_routes(
     @app.post("/api/companies/{symbol}/reports", status_code=201, response_model=None)
     def submit(symbol: str, body: ReportPost, writer: WriterOf) -> dict[str, Any] | JSONResponse:
         """Check the report and publish it whole, or reject it whole (module docstring)."""
-        symbol = checked_symbol(symbol)
+        named = checked_symbol(symbol)
         sections = [s.model_dump(exclude_none=True) for s in body.sections]
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
+            symbol = main_ticker(conn, named)
             latest = latest_snapshot(conn, symbol)
             if latest is None:
                 raise HTTPException(404, f"no snapshot for {symbol}")
@@ -482,9 +493,8 @@ def add_report_routes(
 
     @app.get("/api/companies/{symbol}/reports")
     def reports(symbol: str) -> dict[str, Any]:
-        symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
-            found = reports_for(conn, symbol)
+            found = reports_for(conn, checked_company(conn, symbol))
         return {"reports": report_list(found)}
 
     @app.get("/api/reports/{report_id}")
@@ -559,14 +569,15 @@ def _missing(what: str, symbol: str) -> Iterator[None]:
 
 
 def _open_item(conn: sqlite3.Connection, item_id: int | None, symbol: str) -> WorkItem | None:
-    """The open work item of the company a submission names; ``None`` when it names none."""
+    """The open work item of the company a submission names, stored under any of its tickers
+    (``same_company``); ``None`` when it names none."""
     if item_id is None:
         return None
     try:
         item = work_item(conn, item_id)
     except KeyError:
         raise HTTPException(404, f"no work item {item_id}") from None
-    if item.symbol != symbol:
+    if not same_company(conn, item.symbol, symbol):
         raise HTTPException(404, f"no work item {item_id} for {symbol}")
     if item.state not in ("pending", "claimed"):
         raise HTTPException(409, f"work item {item_id} is {item.state}")
@@ -626,6 +637,13 @@ def checked_symbol(text: str) -> str:
         return exchange_symbol(text)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+
+
+def checked_company(conn: sqlite3.Connection, text: str) -> str:
+    """The main ticker of the company of the ticker ``text`` names (``checked_symbol``, then
+    ``store.tickers.main_ticker``; spec 2026-12-02 share classes, 5.10): a read of the company
+    reads it before anything else. The company page's Research tab shares it."""
+    return main_ticker(conn, checked_symbol(text))
 
 
 def _figure(value: float | None, unit: str, ref: str) -> dict[str, Any]:

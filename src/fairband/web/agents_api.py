@@ -25,9 +25,16 @@ chose, with its unit and, for money, its currency, answered alike (``criterion_j
 ``PATCH /api/kill-criteria/{id}`` moves a criterion's state with a reason. ``/api/ledger`` and
 ``/api/companies/{symbol}/ledger`` read the ledger newest first.
 
+Each acts on the company from any of its tickers (spec 2026-12-02 share classes, 5.10): the
+ticker a post or a path names is read as its company's main ticker (``company_of``) before
+anything else, so an item, a note, a finding, a kill criterion and a news item are written under
+the main ticker, and the company's reads and their refusals name it. A complete takes a published
+report of the item's company written under any of its tickers (``store.tickers.same_company``).
+
 Every write names its writer by the identity headers (``fairband.web.identity``) and is a ledger
 row, written in the same transaction as the record: the writer, the kind of write, the company,
-the record by table and id, the company's latest snapshot (``None`` without one) and, for a work
+the record by table and id, the latest snapshot of the company's main ticker (``None`` without
+one), which the row names, whichever of its tickers the record was written under, and, for a work
 item's write, the item. A write answers with the record as it now is (a create with 201), its keys
 camelCase. The refusals follow ``watchlists_api``: a bad value is a 400, a missing record a 404,
 and a second open item for a company, a state the item cannot move from or a kill criterion moved
@@ -93,6 +100,7 @@ from fairband.store.research import (
     set_kill_criterion,
 )
 from fairband.store.snapshots import latest_snapshot
+from fairband.store.tickers import main_ticker, same_company
 from fairband.web.identity import writer_of
 from fairband.web.launch_api import launch_json
 
@@ -279,7 +287,7 @@ def add_agent_routes(
             _refusals("work item"),
             transaction(conn, immediate=True),
         ):
-            symbol = exchange_symbol(body.symbol)
+            symbol = company_of(conn, body.symbol)
             snapshot = latest_snapshot(conn, symbol)
             snapshot_id = None if snapshot is None else snapshot.id
             item_id = post_item(conn, symbol, body.mode, body.note, snapshot_id, origin, writer, at)
@@ -334,17 +342,22 @@ def add_agent_routes(
     @app.get("/api/companies/{symbol}/notes")
     def notes(symbol: str) -> dict[str, Any]:
         with closing(conn_factory()) as conn, _refusals("note"):
-            return {"notes": [record_json(n) for n in notes_for(conn, symbol)]}
+            company = company_of(conn, symbol)
+            return {"notes": [record_json(n) for n in notes_for(conn, company)]}
 
     @app.post("/api/companies/{symbol}/notes", status_code=201)
     def post_note(symbol: str, body: NotePost, writer: WriterOf) -> dict[str, Any]:
+        """Record the note; an override it names must be the company's."""
         at = clock()
         with (
             closing(conn_factory()) as conn,
-            _refusals("override", symbol),
+            _refusals("note"),
             transaction(conn, immediate=True),
         ):
-            note = note_row(conn, add_note(conn, symbol, body.text, writer, at, body.override_id))
+            company = company_of(conn, symbol)
+            with _refusals("override", company):
+                note_id = add_note(conn, company, body.text, writer, at, body.override_id)
+            note = note_row(conn, note_id)
             assert note is not None  # written in this transaction
             _record(conn, writer, at, "note", note.symbol, "notes", note.id, gist(note.text))
             return record_json(note)
@@ -352,8 +365,9 @@ def add_agent_routes(
     @app.get("/api/companies/{symbol}/findings")
     def findings(symbol: str) -> dict[str, Any]:
         with closing(conn_factory()) as conn, _refusals("finding"):
-            found = findings_for(conn, symbol)
-            reporting = reporting_currency(conn, symbol)
+            company = company_of(conn, symbol)
+            found = findings_for(conn, company)
+            reporting = reporting_currency(conn, company)
             return {"findings": [finding_json(f, reporting) for f in found]}
 
     @app.post("/api/companies/{symbol}/findings", status_code=201)
@@ -367,7 +381,7 @@ def add_agent_routes(
         ):
             finding_id = add_finding(
                 conn,
-                symbol,
+                company_of(conn, symbol),
                 body.as_of,
                 body.text,
                 source,
@@ -387,8 +401,9 @@ def add_agent_routes(
     @app.get("/api/companies/{symbol}/kill-criteria")
     def kill_criteria(symbol: str) -> dict[str, Any]:
         with closing(conn_factory()) as conn, _refusals("kill criterion"):
-            found = kill_criteria_for(conn, symbol)
-            reporting = reporting_currency(conn, symbol)
+            company = company_of(conn, symbol)
+            found = kill_criteria_for(conn, company)
+            reporting = reporting_currency(conn, company)
             return {"killCriteria": [criterion_json(k, reporting) for k in found]}
 
     @app.post("/api/companies/{symbol}/kill-criteria", status_code=201)
@@ -403,7 +418,7 @@ def add_agent_routes(
         ):
             criterion_id = add_kill_criterion(
                 conn,
-                symbol,
+                company_of(conn, symbol),
                 body.text,
                 writer,
                 at,
@@ -435,7 +450,8 @@ def add_agent_routes(
     @app.get("/api/companies/{symbol}/news-items")
     def news_items(symbol: str) -> dict[str, Any]:
         with closing(conn_factory()) as conn, _refusals("news item"):
-            return {"newsItems": [record_json(n) for n in news_items_for(conn, symbol)]}
+            company = company_of(conn, symbol)
+            return {"newsItems": [record_json(n) for n in news_items_for(conn, company)]}
 
     @app.post("/api/companies/{symbol}/news-items", status_code=201)
     def post_news_item(symbol: str, body: NewsItemPost, writer: WriterOf) -> dict[str, Any]:
@@ -443,20 +459,22 @@ def add_agent_routes(
         at = clock()
         with (
             closing(conn_factory()) as conn,
-            _refusals("kill criterion", symbol),
+            _refusals("news item"),
             transaction(conn, immediate=True),
         ):
-            item_id = add_news_item(
-                conn,
-                symbol,
-                body.day,
-                body.headline,
-                body.source,
-                body.text,
-                writer,
-                at,
-                body.kill_criterion_id,
-            )
+            company = company_of(conn, symbol)
+            with _refusals("kill criterion", company):
+                item_id = add_news_item(
+                    conn,
+                    company,
+                    body.day,
+                    body.headline,
+                    body.source,
+                    body.text,
+                    writer,
+                    at,
+                    body.kill_criterion_id,
+                )
             item = news_item_row(conn, item_id)
             assert item is not None  # written in this transaction
             summary = gist(item.headline)
@@ -469,7 +487,7 @@ def add_agent_routes(
     ) -> dict[str, Any]:
         """The newest ``limit`` ledger rows, newest first: the company's, or every one."""
         with closing(conn_factory()) as conn, _refusals("ledger row"):
-            company = None if symbol is None else exchange_symbol(symbol)
+            company = None if symbol is None else company_of(conn, symbol)
             return {"entries": [record_json(e) for e in entries(conn, company, limit)]}
 
     @app.get("/api/companies/{symbol}/ledger")
@@ -478,10 +496,20 @@ def add_agent_routes(
         return ledger(symbol, limit)
 
 
+def company_of(conn: sqlite3.Connection, text: str) -> str:
+    """The main ticker of the company of the ticker ``text`` names, in the store's form (spec
+    2026-12-02 share classes, 5.10; ``store.tickers.main_ticker``), the ticker itself where it
+    stands alone: a route that acts on the company reads it before anything else, so the record
+    is written, and the company read, under the ticker the engine values it through.
+    ``ValueError`` for text that is not a symbol."""
+    return main_ticker(conn, exchange_symbol(text))
+
+
 def _require_report(conn: sqlite3.Connection, report_id: int, symbol: str) -> None:
-    """A complete names a published report of the item's company: 404 for any other."""
+    """A complete names a published report of the item's company, written under any of its
+    tickers (``same_company``): 404 for any other."""
     found = report_row(conn, report_id)
-    if found is None or found.symbol != symbol:
+    if found is None or not same_company(conn, found.symbol, symbol):
         raise HTTPException(404, f"no report {report_id} for {symbol}")
 
 
@@ -525,8 +553,10 @@ def _record(
     summary: str,
     work_item_id: int | None = None,
 ) -> None:
-    """The write's ledger row, resting on the company's latest snapshot, in the caller's
-    transaction."""
+    """The write's ledger row, in the caller's transaction, naming the company's main ticker
+    and resting on its latest snapshot, whichever of the company's tickers the record was written
+    under (spec 2026-12-02 share classes, 5.10): a linked ticker's latest is a copy."""
+    symbol = main_ticker(conn, symbol)
     snapshot = latest_snapshot(conn, symbol)
     record(
         conn,

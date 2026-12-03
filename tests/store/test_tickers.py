@@ -38,6 +38,7 @@ from fairband.store.tickers import (
     rule_classes,
     same_company,
     ticker_row,
+    tickers_of,
 )
 
 
@@ -141,6 +142,20 @@ def test_a_company_lists_its_main_ticker_first_then_the_alphabet(
     assert company_id_of(conn, "ALFD") == alfa.company_id
     assert not same_company(conn, "ALFA", "BETA") and linked_tickers(conn, "BETA") == []
     assert company_tickers(conn, alfa.company_id + 99) == []
+
+
+def test_a_ticker_names_its_company_s_tickers_main_first(conn: sqlite3.Connection) -> None:
+    """``tickers_of`` gives the tickers of the ticker's company by any of them, a hidden one's
+    among them, the main ticker first, then the others in symbol order; a ticker with no row
+    stands alone and is its company's one ticker. A read: it makes no row."""
+    alfa = place(conn, "ALFA", "1001")
+    for symbol in ("ALFC", "ALFB"):
+        place(conn, symbol, "1001")
+    rule_classes(conn, {alfa.company_id: ("ALFB", ["ALFA"])}, 3)
+    for symbol in ("ALFA", "ALFB", "ALFC"):
+        assert tickers_of(conn, symbol) == ["ALFB", "ALFA", "ALFC"], symbol
+    assert tickers_of(conn, "NONE") == ["NONE"]
+    assert ticker_row(conn, "NONE") is None
 
 
 def test_a_ruling_names_its_company_and_touches_no_other(conn: sqlite3.Connection) -> None:

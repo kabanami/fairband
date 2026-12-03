@@ -133,6 +133,16 @@ def company_tickers(conn: sqlite3.Connection, company_id: int) -> list[TickerRow
     return [_ticker_row(row) for row in rows]
 
 
+def tickers_of(conn: sqlite3.Connection, symbol: str) -> list[str]:
+    """The tickers of the ticker's company, by any of them, a hidden one's among them: the main
+    ticker first, then the others in symbol order (``company_tickers``); the ticker alone when
+    it has no row, as it stands alone. A read: it makes no row."""
+    company_id = company_id_of(conn, symbol)
+    if company_id is None:
+        return [symbol]
+    return [row.symbol for row in company_tickers(conn, company_id)]
+
+
 def main_tickers(conn: sqlite3.Connection) -> dict[str, str]:
     """Each ticker with a row, a hidden one's too, and its company's main ticker (spec 2026-12-02
     share classes, 5.9); a ticker with no row is its own and is not listed."""

@@ -29,6 +29,11 @@ the Research tab draws its grid with (spec 18.4): ``title``, "Sensitivity 7: the
 runway return", ``rowLabel`` and ``colLabel``, each input's label, and ``rowWords`` and
 ``colWords``, each value as a cite of it reads, a money input's in the snapshot's reporting
 currency with its code (spec 2026-11-10 7.4).
+
+The post acts on the company from any of its tickers (spec 2026-12-02 share classes, 5.10): the
+path's ticker is read as its company's main ticker (``agents_api.company_of``) before anything
+else, so the reading is read on the main ticker's latest snapshot and stored under it, never on a
+linked ticker's copy, whose inputs Fairband never builds.
 """
 
 import sqlite3
@@ -45,7 +50,6 @@ from fairband.engine.overrides import OverrideTag, check_input
 from fairband.engine.sensitivity import axes_refusal, sensitivity_grid
 from fairband.engine.types import money_of
 from fairband.policy import Policy
-from fairband.policy.settings import exchange_symbol
 from fairband.policy.tax import TaxTable
 from fairband.refresh.reviews import engine_overrides
 from fairband.reports.charts import reading_axes
@@ -56,7 +60,7 @@ from fairband.store.overrides import OverrideRow, applied_overrides
 from fairband.store.reviews import held_row, latest_review
 from fairband.store.sensitivities import insert_sensitivity, sensitivity_row
 from fairband.store.snapshots import SnapshotRow, snapshot_row
-from fairband.web.agents_api import WriterOf, record_json
+from fairband.web.agents_api import WriterOf, company_of, record_json
 from fairband.web.reviews_api import (
     agents_only,
     built_inputs,
@@ -100,7 +104,7 @@ def add_sensitivity_routes(
             raise HTTPException(400, refusal)
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
-            symbol = exchange_symbol(symbol)
+            symbol = company_of(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             current = effective(conn, policy)
             require_current(current, snapshot)

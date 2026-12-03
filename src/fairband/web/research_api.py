@@ -57,7 +57,10 @@ design, 8.1), each record as its own read serves it: ``overrides``, ``guidance``
 record and a kill criterion's threshold with the currency of its money (``agents_api.money_json``;
 spec 2026-11-15 8.1, 9.1); ``judgments``, the latest report's, in the order the agent gave them;
 and ``ledger``, the company's twenty newest rows, newest first. A company with no snapshot is a
-404, "no snapshot for <symbol>", as the detail answers; a symbol that is not one a 400.
+404, "no snapshot for <symbol>", as the detail answers; a symbol that is not one a 400. The read
+takes any ticker of the company (spec 2026-12-02 share classes, 5.10): it reads the ticker as its
+company's main ticker (``agents_api.company_of``) before anything else, and the snapshot it asks
+for and its refusal are the main ticker's.
 """
 
 import sqlite3
@@ -74,7 +77,6 @@ from fairband.engine.overrides import LABELS, TAGS, unit_in
 from fairband.engine.price_needs import price_needs
 from fairband.engine.types import ValuationResult, money_of
 from fairband.policy import Moat, Policy
-from fairband.policy.settings import exchange_symbol
 from fairband.policy.tax import TaxTable
 from fairband.reports.render import references
 from fairband.store.currency import reporting_currency
@@ -89,7 +91,7 @@ from fairband.store.research import findings_for, kill_criteria_for, news_items_
 from fairband.store.reviews import HeldRow, ReviewRow, held_row, latest_review
 from fairband.store.secondary import SecondaryRow, latest_secondary
 from fairband.store.snapshots import SnapshotRow, latest_snapshot, snapshot_rows
-from fairband.web.agents_api import criterion_json, finding_json, record_json
+from fairband.web.agents_api import company_of, criterion_json, finding_json, record_json
 from fairband.web.guidance_api import guidance_json
 from fairband.web.launch_api import launch_json
 from fairband.web.reviews_api import secondary_json
@@ -191,11 +193,11 @@ def add_research_routes(app: FastAPI, conn_factory: Callable[[], sqlite3.Connect
     @app.get("/api/companies/{symbol}/research")
     def research(symbol: str) -> dict[str, Any]:
         """The company's research records (module docstring)."""
-        try:
-            company = exchange_symbol(symbol)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from None
         with closing(conn_factory()) as conn:
+            try:
+                company = company_of(conn, symbol)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from None
             if latest_snapshot(conn, company) is None:
                 raise HTTPException(404, f"no snapshot for {company}")
             return research_records(conn, company)

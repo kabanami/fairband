@@ -13,8 +13,8 @@ quarters end a quarter apart), and the window from the stored list's params (a r
 2026, the 365 days to 1 Nov 2026). The detail is written by hand in the shape of ``GET
 /api/companies/{symbol}`` (``web/app.py``, ``company``): LFOX valued on the Mature Growth route at
 $196.50 against a price of $182.40, a wide moat, the moat table's file row, no quality warning and
-so no mark, two notes, no review, so the phase shown is the snapshot's, no report and no open
-item.
+so no mark, two notes, no review, so the phase shown is the snapshot's, no report, no open item
+and no other ticker.
 
 The builders give the variants: a refused row, a reviewed row with a published report, a company
 with no row in the moat table, the four answers of a company with nothing stored but its profile,
@@ -228,6 +228,8 @@ DETAIL: dict[str, Any] = {
     "item": None,
     "noteCount": 2,
     "launchReady": False,
+    "mainTicker": SYMBOL,
+    "otherTickers": [],
 }
 
 # A review that counts on the latest snapshot: its moat override, applied before the moat table,

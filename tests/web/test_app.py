@@ -1068,7 +1068,12 @@ def test_company_detail(client: TestClient, results: dict[str, ValuationResult])
         # the phase the screen's row shows (spec 2026-11-23 refresh experience, 4.4), the
         # snapshot's here: tests/web/test_research_api.py
         "phase",
+        # the company's main ticker and its other tickers on the Screen (spec 2026-12-02 share
+        # classes, 5.10): tests/web/test_share_classes.py
+        "mainTicker",
+        "otherTickers",
     }
+    assert (body["mainTicker"], body["otherTickers"]) == ("AAPL", [])
     assert body["phase"] == "Mature Growth"
     assert (body["warnings"], body["marked"]) == (["value sensitive to its inputs"], False)
     assert body["launchReady"] is False

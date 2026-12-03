@@ -50,7 +50,13 @@ Each tab's read answers ``quote``, the head's figures on every tab (``page_fmp.h
   (``research_api.bridge_lines``), ``secondaryValuations``, its secondary valuations as their
   read serves them, each newest first, and ``ledgerCount``, the count of its ledger rows, which
   ``ledger`` cuts at the newest twenty. A report of another company is a 404, "report <id> is
-  <its symbol>'s, not <symbol>'s"; an id that names none a 404, "no report <id>".
+  <its symbol>'s, not <symbol>'s"; an id that names none a 404, "no report <id>". The tab shows
+  the company's research from any of its tickers (spec 2026-12-02 share classes, 5.10): the
+  reports, the records, the reviews, the secondary valuations and the ledger's count are read
+  through the company's main ticker (``store.tickers.main_ticker``), and a report written under
+  any of its tickers opens; ``symbol`` and ``quote`` stay the ticker named, so the page's links
+  stay on its page and its head reads its own price. The 404 "no page data for <symbol>" is for a
+  company whose main ticker has no snapshot.
 - ``GET /api/companies/{symbol}/page/investor-relations`` answers ``{symbol, dataDate, quote,
   nextEarnings, calls, callsDay, callsStale, callsServed, filings, filingsStale}``:
   ``nextEarnings``, the day of the next earnings date of the earnings
@@ -209,6 +215,7 @@ from fairband.store.research import kill_criteria_for, news_items_for
 from fairband.store.reviews import review_row, reviews_for
 from fairband.store.secondary import secondaries_for, secondary_row
 from fairband.store.snapshots import latest_snapshot, snapshot_row
+from fairband.store.tickers import main_ticker, same_company
 from fairband.store.vendor import (
     ResponseRow,
     latest_response,
@@ -424,25 +431,26 @@ def add_company_page_routes(
     def page_research(symbol: str, report: int | None = None) -> dict[str, Any]:
         symbol = checked_symbol(symbol)
         with closing(conn_factory()) as conn:
-            if latest_snapshot(conn, symbol) is None:
+            company = main_ticker(conn, symbol)
+            if latest_snapshot(conn, company) is None:
                 raise HTTPException(404, f"no page data for {symbol}")
             current = effective(conn, policy)
-            revisions = reports_for(conn, symbol)
+            revisions = reports_for(conn, company)
             shown = _shown(conn, symbol, revisions, report)
             quote = _quote(conn, symbol)
-            overrides = {o.id: o for o in overrides_for(conn, symbol)}
+            overrides = {o.id: o for o in overrides_for(conn, company)}
             records = {
-                **research_records(conn, symbol),
+                **research_records(conn, company),
                 # the made reviews and the copies a refresh carried; a reading shows nowhere on
                 # the page but the opened detail of a value expired early (spec 2026-11-23 held
                 # reviewed value, 5.7)
                 "reviews": [
                     review_json(r, with_result=False) | {"bridge": bridge_lines(r, overrides)}
-                    for r in reviews_for(conn, symbol)
+                    for r in reviews_for(conn, company)
                     if r.kind != "reading"
                 ],
-                "secondaryValuations": [secondary_json(s) for s in secondaries_for(conn, symbol)],
-                "ledgerCount": entry_count(conn, symbol),
+                "secondaryValuations": [secondary_json(s) for s in secondaries_for(conn, company)],
+                "ledgerCount": entry_count(conn, company),
             }
             if shown is None:
                 parts: dict[str, Any] = {"report": None, "call": None, "ofReport": None}
@@ -682,13 +690,14 @@ def _shown(
 ) -> ReportRow | None:
     """The revision the research read shows: the one ``report_id`` names, else the latest of
     ``revisions``, the company's newest first; ``None`` for a company with none. A 404 for an id
-    that names no report or another company's."""
+    that names no report or another company's: a report written under any of the company's
+    tickers is its own (``same_company``)."""
     if report_id is None:
         return revisions[0] if revisions else None
     found = report_row(conn, report_id)
     if found is None:
         raise HTTPException(404, f"no report {report_id}")
-    if found.symbol != symbol:
+    if not same_company(conn, found.symbol, symbol):
         raise HTTPException(404, f"report {report_id} is {found.symbol}'s, not {symbol}'s")
     return found
 

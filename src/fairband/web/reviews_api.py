@@ -164,6 +164,15 @@ and a sum or a difference with no unit, a quarter or an average of a record is s
 currency, and a US-dollar record times the rate (which has no unit) is the figure converted, with
 no unit. ``GET /api/derivations/{id}`` reads one back, 404 without it.
 
+Every route under ``/api/companies/{symbol}``, and ``/api/review-log`` that names a symbol, acts on
+the company from any of its tickers (spec 2026-12-02 share classes, 5.10): the path's ticker is
+read as its company's main ticker (``agents_api.company_of``) before anything else, so an override,
+a review made again, a secondary valuation and a derivation are written under the main ticker and
+rest on its newest snapshot, never a linked ticker's copy, and a read and a refusal name it. A
+drop reads the main ticker of the override's company the same way, whichever of its tickers the
+override was written under, and a guidance item may cite a record written under any of them
+(``store.tickers.same_company``).
+
 ``sensitivity_api`` shares ``require_current``, ``agents_only``, ``snapshot_of``, ``built_inputs``
 (the store-moved 409), ``judged_route`` (the route the rules judge a tag on) and ``counted``.
 """
@@ -212,7 +221,6 @@ from fairband.engine.types import (
     result_to_json,
 )
 from fairband.policy import Moat, Policy, in_currency
-from fairband.policy.settings import exchange_symbol
 from fairband.policy.tax import TaxTable
 from fairband.refresh.inputs import build_inputs
 from fairband.refresh.inputs_statements import newest_debt_and_cash
@@ -268,8 +276,8 @@ from fairband.store.secondary import (
     secondaries_for,
 )
 from fairband.store.snapshots import SnapshotRow, latest_snapshot
-from fairband.store.tickers import main_ticker
-from fairband.web.agents_api import WriterOf, gist, record_json
+from fairband.store.tickers import main_ticker, same_company
+from fairband.web.agents_api import WriterOf, company_of, gist, record_json
 from fairband.web.rows import held_block
 from fairband.web.settings_api import effective
 
@@ -493,7 +501,8 @@ def add_review_routes(
     ) -> dict[str, Any]:
         override = override_row(conn, override_id)
         assert override is not None  # written in this transaction
-        review = latest_review(conn, override.symbol) if reviewed else None
+        company = main_ticker(conn, override.symbol)
+        review = latest_review(conn, company) if reviewed else None
         return {
             "override": record_json(override),
             "review": None if review is None else review_json(review),
@@ -514,7 +523,7 @@ def add_review_routes(
             raise HTTPException(400, "a period-tied override names its period")
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
-            symbol = exchange_symbol(symbol)
+            symbol = company_of(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             current = effective(conn, policy)
             require_current(current, snapshot)
@@ -574,13 +583,14 @@ def add_review_routes(
                 raise HTTPException(404, f"no override {override_id}")
             if found.state != "applied":
                 raise HTTPException(409, f"override {override_id} is {found.state}, not applied")
-            snapshot = snapshot_of(conn, found.symbol)
+            company = main_ticker(conn, found.symbol)
+            snapshot = snapshot_of(conn, company)
             current = effective(conn, policy)
             require_current(current, snapshot)
             drop_override(conn, override_id, body.reason, at)
             summary = f"{found.tag} dropped: {gist(body.reason)}"
-            _record(conn, writer, at, "override-drop", found.symbol, override_id, snapshot, summary)
-            review_id, dropped = recompute(conn, found.symbol, snapshot, current)
+            _record(conn, writer, at, "override-drop", company, override_id, snapshot, summary)
+            review_id, dropped = recompute(conn, company, snapshot, current)
             return answer(conn, override_id, reviewed=review_id is not None, dropped=dropped)
 
     @app.post("/api/companies/{symbol}/review")
@@ -594,7 +604,7 @@ def add_review_routes(
         company that holds no review."""
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
-            symbol = exchange_symbol(symbol)
+            symbol = company_of(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             if held_row(conn, symbol) is None:
                 raise HTTPException(404, f"no review for {symbol}")
@@ -637,7 +647,7 @@ def add_review_routes(
     @app.get("/api/companies/{symbol}/overrides")
     def overrides(symbol: str) -> dict[str, Any]:
         with closing(conn_factory()) as conn:
-            found = overrides_for(conn, exchange_symbol(symbol))
+            found = overrides_for(conn, company_of(conn, symbol))
         return {"overrides": [record_json(o) for o in found]}
 
     @app.get("/api/companies/{symbol}/reviews")
@@ -646,8 +656,8 @@ def add_review_routes(
         state of the review it holds (``rows.held_block``; spec 2026-11-23 held reviewed value,
         5.8) with the made review's id, when it was made and when a refresh first read it
         again; ``None`` for a company that holds none."""
-        company = exchange_symbol(symbol)
         with closing(conn_factory()) as conn:
+            company = company_of(conn, symbol)
             found = reviews_for(conn, company)
             facts = held_row(conn, company)
             current = None if facts is None else latest_review(conn, company)
@@ -662,8 +672,8 @@ def add_review_routes(
 
     @app.get("/api/companies/{symbol}/reviews/latest")
     def latest(symbol: str) -> dict[str, Any]:
-        symbol = exchange_symbol(symbol)
         with closing(conn_factory()) as conn:
+            symbol = company_of(conn, symbol)
             found = latest_review(conn, symbol)
         if found is None:
             raise HTTPException(404, f"no review for {symbol}")
@@ -671,8 +681,8 @@ def add_review_routes(
 
     @app.get("/api/review-log")
     def log(symbol: str | None = None) -> dict[str, Any]:
-        company = None if symbol is None else exchange_symbol(symbol)
         with closing(conn_factory()) as conn:
+            company = None if symbol is None else company_of(conn, symbol)
             rows = review_log(conn, company)
         return {"reviewLog": [record_json(r) for r in rows]}
 
@@ -685,7 +695,7 @@ def add_review_routes(
         parts = None if body.parts is None else [_part(p) for p in body.parts]
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
-            symbol = exchange_symbol(symbol)
+            symbol = company_of(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             current = effective(conn, policy)
             require_current(current, snapshot)
@@ -779,7 +789,7 @@ def add_review_routes(
     @app.get("/api/companies/{symbol}/secondary")
     def secondaries(symbol: str) -> dict[str, Any]:
         with closing(conn_factory()) as conn:
-            found = secondaries_for(conn, exchange_symbol(symbol))
+            found = secondaries_for(conn, company_of(conn, symbol))
         return {"secondaryValuations": [secondary_json(s) for s in found]}
 
     @app.post("/api/companies/{symbol}/derivations", status_code=201)
@@ -793,7 +803,7 @@ def add_review_routes(
             raise HTTPException(400, "a cagr needs its years, one or more")
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
-            symbol = exchange_symbol(symbol)
+            symbol = company_of(conn, symbol)
             latest = latest_snapshot(conn, symbol)
             resolver = Resolver(conn, symbol, effective(conn, policy), tax)
             trees = _Trees(conn, resolver)
@@ -1045,7 +1055,8 @@ def lasting_nil_refusal(tag: str, lifetime: Lifetime, reading: float | str | Non
 
 def require_guidance(conn: sqlite3.Connection, symbol: str, evidence: Sequence[Evidence]) -> None:
     """Each ``guidance`` item names a current guidance record of the company as ``guidance:<id>``:
-    400 for another form of ref, 404 for a record that is not the company's, 409 for one a later
+    400 for another form of ref, 404 for a record that is not the company's, written under none
+    of its tickers (``same_company``), 409 for one a later
     call's record superseded (module docstring). An override's, a secondary valuation's and an
     agent's moat verdict's evidence meet it (``moat_api``)."""
     for item in evidence:
@@ -1055,7 +1066,7 @@ def require_guidance(conn: sqlite3.Connection, symbol: str, evidence: Sequence[E
         if cited is None:
             raise HTTPException(400, GUIDANCE_REF)
         found = None if cited > MAX_ID else guidance_row(conn, cited)  # no row has such an id
-        if found is None or found.symbol != symbol:
+        if found is None or not same_company(conn, found.symbol, symbol):
             raise HTTPException(404, f"no guidance record {cited} for {symbol}")
         if found.superseded_by is not None:
             detail = f"guidance record {cited} is superseded by record {found.superseded_by}"

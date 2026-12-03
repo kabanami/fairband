@@ -26,6 +26,11 @@ first line>".
 under ``guidance``. A record's keys are camelCase; its ``currency`` is the one its money is in, the
 stored code, else the company's reporting currency, none for a percent (``guidance_json``; spec
 2026-11-15 9.1).
+
+Both act on the company from any of its tickers (spec 2026-12-02 share classes, 5.10): the path's
+ticker is read as its company's main ticker (``agents_api.company_of``) before anything else, so a
+record is written under the main ticker, its actual read from the main ticker's statements and its
+ledger row resting on the main ticker's latest snapshot, and the list is the company's.
 """
 
 import sqlite3
@@ -39,7 +44,6 @@ from pydantic import BaseModel, ConfigDict, FiniteFloat
 from pydantic.alias_generators import to_camel
 
 from fairband.policy import Policy
-from fairband.policy.settings import exchange_symbol
 from fairband.policy.tax import TaxTable
 from fairband.refresh.inputs_statements import series_for
 from fairband.reports.refs import Resolver, fact_ref
@@ -55,7 +59,7 @@ from fairband.store.guidance import (
 )
 from fairband.store.ledger import record
 from fairband.store.snapshots import latest_snapshot
-from fairband.web.agents_api import WriterOf, gist, money_json
+from fairband.web.agents_api import WriterOf, company_of, gist, money_json
 from fairband.web.reviews_api import agents_only
 from fairband.web.settings_api import effective
 
@@ -103,7 +107,7 @@ def add_guidance_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             try:
-                symbol = exchange_symbol(symbol)
+                symbol = company_of(conn, symbol)
                 resolver = Resolver(conn, symbol, effective(conn, policy), tax)
                 base = _base_actual(resolver, body.metric, body.period)
                 # the base year's currency matters only to a gaap record that names its own and
@@ -147,11 +151,11 @@ def add_guidance_routes(
 
     @app.get("/api/companies/{symbol}/guidance")
     def guidance(symbol: str) -> dict[str, Any]:
-        try:
-            company = exchange_symbol(symbol)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from None
         with closing(conn_factory()) as conn:
+            try:
+                company = company_of(conn, symbol)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from None
             reporting = reporting_currency(conn, company)
             return {"guidance": [guidance_json(g, reporting) for g in guidance_for(conn, company)]}
 

@@ -341,9 +341,10 @@
      owner's or an agent's (FairbandPage.moatChip) and the control that opens the moat box under
      it, which, once a write is taken, reads the page again (FairbandPage.moatControl, load; spec
      2026-11-19 8.8); and one caption line, the exchange, the sector and the industry of the
-     universe row, the parts it has. Right: the price in figure-lg, in US dollars, the company's
-     row's where the page holds one (FairbandPage.shown), live between two price refreshes, else
-     the latest snapshot's (spec 2026-11-27 automatic refresh, 4.2 "One company in full"), after
+     universe row, the parts it has, then the company's other tickers (alsoListed). Right: the
+     price in figure-lg, in US dollars, the company's row's where the page holds one
+     (FairbandPage.shown), live between two price refreshes, else the latest snapshot's (spec
+     2026-11-27 automatic refresh, 4.2 "One company in full"), after
      ▲ or ▼, teal or terracotta, with no tint and no box, while a run's end marks it (marked;
      spec 2026-11-23 refresh experience, 4.2; 2026-11-27, 4.6 points 3 and 13); the day's change
      and the day of its close, or, while live prices run, the row's day's change (liveChange) and
@@ -376,7 +377,8 @@
             h('span', { className: 'ticker' }, r.symbol),
             phase ? h(F.PhaseBadge, { phase: phase, size: 'sm' }) : null,
             P.moatStamp(d), P.moatChip(d), P.moatControl(d, load)),
-          line ? h('p', { className: 'caption app-company__sub' }, line) : null)),
+          line ? h('p', { className: 'caption app-company__sub' }, line) : null,
+          alsoListed(d.otherTickers))),
       h('div', { className: 'app-company__side' },
         h('div', { className: 'app-company__quote' },
           h('p', { className: 'figure-lg' },
@@ -398,6 +400,22 @@
             onClick: function (event) { P.watch(row, event.currentTarget); }
           }, 'Watchlists ▾'),
           P.requestResearch(ask, d.item, render, load, d.launchReady))));
+  }
+
+  /* The line under the head's caption that names the company's other tickers that have a row on
+     the Screen, the detail's otherTickers, the main ticker first (spec 2026-12-02 share classes,
+     5.10): "Also listed as" and each ticker, a link to its page in the links' accent, in the
+     head's small type and muted ink, so a reader on one class finds the others; none where the
+     list is empty or missing, as on a company of one ticker. */
+  function alsoListed(tickers) {
+    if (!tickers || !tickers.length) return null;
+    var parts = ['Also listed as '];
+    tickers.forEach(function (ticker, i) {
+      if (i) parts.push(', ');
+      var href = P.companyHref({ ticker: ticker });
+      parts.push(h('a', { className: 'app-link', href: href }, ticker));
+    });
+    return h.apply(null, ['p', { className: 'caption app-company__also' }].concat(parts));
   }
 
   /* The row the watchlists popup opens on (FairbandPage.watch). A box ticked or a list added

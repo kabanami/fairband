@@ -133,6 +133,33 @@ def test_the_head_of_a_company_with_less_on_file() -> None:
     assert text(ticker) == "LFOX"
 
 
+def test_the_head_names_the_company_s_other_tickers() -> None:
+    """Spec 2026-12-02 share classes, 5.10: under the caption line, one more in the head's small
+    type and muted ink, "Also listed as" and each of the detail's ``otherTickers``, the company's
+    other tickers on the Screen, the main ticker first, a link to its page in the links' accent;
+    nothing where the list is empty. The drawer draws none."""
+    detail = answers.detail(mainTicker="LFOX", otherTickers=["LFOX", "LFOX.C"])
+    detail["result"] |= {"symbol": "LFOX.B"}
+    tree = _head(detail)
+    [also] = classed(tree, "app-company__also")
+    assert (also["type"], also["props"]["className"]) == ("p", "caption app-company__also")
+    assert text(also) == "Also listed as LFOX, LFOX.C"
+    links = [e for e in elements(also) if e["type"] == "a"]
+    assert [(e["props"]["href"], e["props"]["className"], text(e)) for e in links] == [
+        ("#company/LFOX", "app-link", "LFOX"),
+        ("#company/LFOX.C", "app-link", "LFOX.C"),
+    ]
+    [names] = classed(tree, "app-company__names")
+    [line] = classed(tree, "app-company__sub")
+    _drawn_in_order(names, line, also)
+    assert _rule(".app-company__also {") == "margin: 0; color: var(--ink-muted);"
+    alone = _head(answers.detail(mainTicker="LFOX", otherTickers=[]))
+    assert classed(alone, "app-company__also") == []
+    assert "Also listed as" not in json.dumps(alone)
+    drawer = node("sections", [detail])
+    assert "Also listed as" not in json.dumps(drawer)
+
+
 def test_the_head_s_badge_draws_the_shown_phase() -> None:
     """Spec 2026-11-23 refresh experience, 4.4: the badge draws the detail's ``phase``, the phase
     the screen's row shows, a review's where the review has a value, not its result's, the

@@ -11,6 +11,7 @@ from fairband.store.companies import (
     insert_companies,
     latest_companies,
     latest_company,
+    shown_tickers,
 )
 from fairband.store.tickers import place, rule_classes
 
@@ -134,3 +135,24 @@ def test_every_row_of_the_newest_refresh_keeps_a_hidden_ticker(
     place(conn, "ALFB", "1001")
     assert latest_companies(conn, eligible_only=False) == [alfa, alfb, bank]
     assert latest_companies(conn, eligible_only=False, mains_only=True) == [alfa, bank]
+
+
+def test_the_shown_tickers_are_those_of_the_latest_universe(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """``shown_tickers`` gives the tickers among those asked that have a row on the Screen (spec
+    2026-12-02 share classes, 5.10): the tickers ``latest_companies`` lists, which leaves out a
+    hidden one, an excluded one and one only an older universe admitted; none before any
+    universe."""
+    asked = ["ALFA", "ALFB", "BETA", "BANK", "OLDY", "NONE"]
+    assert shown_tickers(conn, asked) == set()
+    first, second = new_refresh(), new_refresh()
+    insert_companies(conn, [_company("OLDY", first)])
+    alfa, alfb, beta = (_company(s, second) for s in ("ALFA", "ALFB", "BETA"))
+    insert_companies(conn, [alfa, alfb, beta, _company("BANK", second, eligible=False)])
+    company_id = place(conn, "ALFA", "1001").company_id
+    place(conn, "ALFB", "1001")
+    assert shown_tickers(conn, asked) == {"ALFA", "BETA"}
+    rule_classes(conn, {company_id: ("ALFA", ["ALFB"])}, second)
+    assert shown_tickers(conn, asked) == {"ALFA", "ALFB", "BETA"}
+    assert shown_tickers(conn, []) == set()

@@ -2848,6 +2848,53 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
     ) in agents
 
 
+def test_method_1_11_acts_on_a_company_from_any_of_its_tickers() -> None:
+    """Spec 2026-12-02 share classes, 5.10, method 1.11: section 10 says a web route that acts on
+    a company reads the ticker named as its main ticker, writes and reads the company's under it
+    and rests on its newest snapshot, which reads answer for the ticker named, that a record of
+    the company is its own under any of its tickers, and what the company page's head names; the
+    1.11 row says it in short."""
+    ten = " ".join(_section(10).split())
+    for words in (
+        (
+            "**An act on a company** (spec 2026-12-02 share classes, 5.10) names it by any of its"
+            " tickers, a hidden one's too. A web route that acts on the company reads the ticker"
+            " named as its company's main ticker before anything else, and answers under it: an"
+            " override and its drop, a review made again, a moat class, a note, a finding, a kill"
+            " criterion, a news item, a guidance record, a derivation, a secondary valuation, a"
+            " sensitivity reading, a report and a work item are written under the main ticker,"
+            " and where one rests on the company's newest snapshot, as its ledger row does, that"
+            " snapshot is the main ticker's."
+        ),
+        (
+            "The company's reads answer under the main ticker too: its records, its reviews, its"
+            " statements, its estimates, its peers and its filings. A ticker's own reads answer"
+            " for the ticker named: its detail, its closes, its multiples, its band history, its"
+            " logo and the company page's tabs, the Research tab showing the company's reports"
+            " and records at the ticker's own quote."
+        ),
+        (
+            "A record a route checks is the company's under any of its tickers: the report a"
+            " work item is completed with, the work item a report completes, the report the"
+            " Research tab opens and the guidance record an override cites."
+        ),
+        (
+            "The company page's head names the company's other tickers that have a row on the"
+            " Screen, the main ticker first, each a link to its page."
+        ),
+    ):
+        assert words in ten, words
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert (
+        "The web routes act on a company from any of its tickers (spec 2026-12-02 share classes"
+        " 5.10; section 10): a write is stored under the main ticker and rests on its newest"
+        " snapshot, the company's reads answer under it, a ticker's own reads answer for the"
+        " ticker named, and the company page's head names the company's other tickers on the"
+        " Screen."
+    ) in row
+
+
 def test_method_1_11_counts_a_company_once() -> None:
     """Spec 2026-12-02 share classes, 5.9, method 1.11: 3.3 ranks a company once, through its
     main ticker; 5a.4 reads a peer list as companies, from the main tickers of the latest

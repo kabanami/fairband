@@ -151,7 +151,7 @@ from fairband.refresh.worker import RefreshWorker
 from fairband.schedule.prices import NOTHING, Held, LivePrices, Quote
 from fairband.schedule.scheduler import Scheduler
 from fairband.schedule.values import read_schedule_file
-from fairband.store.companies import CompanyRow, latest_companies, latest_company
+from fairband.store.companies import CompanyRow, latest_companies, latest_company, shown_tickers
 from fairband.store.launches import fail_opening
 from fairband.store.moat import moat_classes, moat_row
 from fairband.store.refreshes import (
@@ -174,7 +174,7 @@ from fairband.store.snapshots import (
     latest_snapshots,
     snapshot_rows,
 )
-from fairband.store.tickers import hidden_tickers
+from fairband.store.tickers import hidden_tickers, main_ticker, tickers_of
 from fairband.store.watchlists import memberships
 from fairband.vendors.logos import LogoError, Logos
 from fairband.web.agents_api import add_agent_routes
@@ -565,7 +565,14 @@ def create_app(
         ``warnings``, the plain words of the snapshot's quality warnings in the order of its
         flags, never a review's (``warning_words``), and ``marked``, read against the counting
         review: the snapshot has a value, the review is none or has no value, and the snapshot
-        carries the effective policy's ``warning_mark_min`` warnings or more (``is_marked``)."""
+        carries the effective policy's ``warning_mark_min`` warnings or more (``is_marked``). And
+        the company's tickers (spec 2026-12-02 share classes, 5.10), which the company page's head
+        names: ``mainTicker``, its main ticker (``store.tickers.main_ticker``), the ticker named
+        where it stands alone, and ``otherTickers``, its other tickers that have a row on the
+        Screen (``store.companies.shown_tickers``), the main ticker first, then in symbol order;
+        a hidden ticker with a snapshot of its own is answered for as any other ticker, and is
+        named by no other ticker's read. Every figure and record above is the ticker named's own
+        snapshot's, its price a linked ticker's own; the records are the company's."""
         now = clock()
         today = now.date()
         with closing(conn_factory()) as conn:
@@ -580,7 +587,11 @@ def create_app(
             adr = adr_flag(conn, symbol, listed)
             note_count = len(notes_for(conn, snapshot.symbol))
             held = moat_row(conn, snapshot.symbol)
-            moat_class = moat_json(held, table)
+            tickers = tickers_of(conn, snapshot.symbol)
+            moat_class = moat_json(held, table, tickers)
+            main = main_ticker(conn, snapshot.symbol)
+            shown = shown_tickers(conn, tickers)
+            others = [t for t in tickers if t != snapshot.symbol and t in shown]
         # the edges of the company's own class: the result's, else its row's of the moat table
         own_class = moat_of(snapshot.result) or (None if held is None else held.moat)
         edges = None if own_class is None else list(read_under.edges_for(own_class))
@@ -604,6 +615,8 @@ def create_app(
             "moatClass": moat_class,
             "noteCount": note_count,
             "launchReady": read_launch_file(settings.config_dir).ready,
+            "mainTicker": main,
+            "otherTickers": others,
         }
 
     @app.get("/api/policy")
@@ -708,7 +721,7 @@ def create_app(
     add_history_routes(app, conn_factory)
     add_multiples_routes(app, conn_factory, passthrough)
     add_vendor_routes(app, passthrough)
-    add_filing_routes(app, passthrough, clock)
+    add_filing_routes(app, conn_factory, passthrough, clock)
     add_logo_routes(app, conn_factory, logos)
     add_launch_settings_routes(app, settings.config_dir, opener)
     add_schedule_routes(app, settings.config_dir)

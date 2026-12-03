@@ -52,13 +52,19 @@ sheet no sheet serves as, a 404 (``NoSheet``); a ``row``, ``col``, ``offset`` or
 of range, a 400, "<name> is 0 to <last>" (``OutOfRange``; on the filing list, with no filing
 kept, 0 alone is in range).
 
+Each reads the company from any of its tickers (spec 2026-12-02 share classes, 5.10): the path's
+ticker is read as its company's main ticker (``store.tickers.main_ticker``) once it is judged a
+symbol, so the fetch, its reuse and the answer's ``symbol`` are the main ticker's.
+
 The routes are sync ones, as the vendor route is: FastAPI runs them on its thread pool, where a
 vendor call waits at most ten seconds for one of the pass-through's four slots, then for its slot
 in the limiter the refresh worker's runs share.
 """
 
 import re
+import sqlite3
 from collections.abc import Callable, Mapping
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
@@ -86,6 +92,7 @@ from fairband.reports.filing_report import (
     sheet_list,
     sheet_rows,
 )
+from fairband.store.tickers import main_ticker
 from fairband.vendors.fmp import FILINGS_LIMIT
 from fairband.vendors.http import VendorError
 from fairband.web.vendor_api import NO_FMP_KEY
@@ -104,10 +111,21 @@ _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def add_filing_routes(
-    app: FastAPI, passthrough: Passthrough | None, clock: Callable[[], datetime]
+    app: FastAPI,
+    conn_factory: Callable[[], sqlite3.Connection],
+    passthrough: Passthrough | None,
+    clock: Callable[[], datetime],
 ) -> None:
-    """Register the filing list, the filing report's views and its search; ``clock`` gives the
-    filing list's default ``to``."""
+    """Register the filing list, the filing report's views and its search; ``conn_factory`` opens
+    the store, which names a ticker's company, and ``clock`` gives the filing list's default
+    ``to``."""
+
+    def company_of(symbol: str) -> str:
+        """The main ticker of the company of the path's ticker, in the store's form (spec
+        2026-12-02 share classes, 5.10); a 400 when the path names no symbol."""
+        named = _symbol(symbol)
+        with closing(conn_factory()) as conn:
+            return main_ticker(conn, named)
 
     @app.get("/api/companies/{symbol}/filings")
     def filings(
@@ -119,7 +137,7 @@ def add_filing_routes(
     ) -> dict[str, Any]:
         if passthrough is None:
             raise HTTPException(503, NO_FMP_KEY)
-        company = _symbol(symbol)
+        company = company_of(symbol)
         end = clock().date().isoformat() if end is None else end
         start = _year_before(end) if start is None else start
         fetched = _fetch(passthrough, "filings", company, {"from": start, "to": end})
@@ -159,7 +177,7 @@ def add_filing_routes(
     ) -> dict[str, Any]:
         if passthrough is None:
             raise HTTPException(503, NO_FMP_KEY)
-        company = _symbol(symbol)
+        company = company_of(symbol)
         period = _upper(period)
         if year is None and period is None:
             if any(given is not None for given in (sheet, from_row, row, col, offset)):
@@ -191,7 +209,7 @@ def add_filing_routes(
     ) -> dict[str, Any]:
         if passthrough is None:
             raise HTTPException(503, NO_FMP_KEY)
-        company = _symbol(symbol)
+        company = company_of(symbol)
         period = _upper(period)
         # Judged before the fetch, so a refused search calls no vendor and stores no report.
         if year is None or period is None:

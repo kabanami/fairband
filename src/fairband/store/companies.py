@@ -20,6 +20,9 @@ from decimal import Decimal
 from fairband.store._codec import dump_decimal, dump_stamp, load_decimal, load_stamp
 from fairband.store.db import transaction
 
+# The latest universe's admitted rows: the eligible ones of the newest refresh that admitted any.
+_ADMITTED = "c.eligible AND c.refresh_id = (SELECT MAX(refresh_id) FROM companies WHERE eligible)"
+
 
 @dataclass(frozen=True)
 class CompanyRow:
@@ -78,9 +81,7 @@ def latest_companies(
     main ticker, a linked one among them, so each company counts once. A ticker with no row in
     ``tickers`` stays in both."""
     if eligible_only:
-        where = (
-            "c.eligible AND c.refresh_id = (SELECT MAX(refresh_id) FROM companies WHERE eligible)"
-        )
+        where = _ADMITTED
     else:
         where = "c.refresh_id = (SELECT MAX(refresh_id) FROM companies)"
     if mains_only:
@@ -92,6 +93,23 @@ def latest_companies(
         " ORDER BY c.symbol"
     )
     return [_company(r) for r in rows]
+
+
+def shown_tickers(conn: sqlite3.Connection, symbols: Sequence[str]) -> set[str]:
+    """The tickers among ``symbols`` that have a row on the Screen (spec 2026-12-02 share
+    classes, 5.10): those ``latest_companies`` lists, the latest universe's admitted listings less
+    the hidden tickers, read for these alone so a company's read does not load the universe; none
+    before any universe."""
+    if not symbols:
+        return set()
+    marks = ", ".join("?" for _ in symbols)
+    rows = conn.execute(
+        "SELECT c.symbol FROM companies c LEFT JOIN tickers t ON t.symbol = c.symbol"
+        f" WHERE {_ADMITTED} AND (t.symbol IS NULL OR t.main OR t.linked)"
+        f" AND c.symbol IN ({marks})",
+        list(symbols),
+    )
+    return {str(row["symbol"]) for row in rows}
 
 
 def latest_company(conn: sqlite3.Connection, symbol: str) -> CompanyRow | None:
