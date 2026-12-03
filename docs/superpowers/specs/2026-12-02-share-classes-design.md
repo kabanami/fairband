@@ -13,7 +13,8 @@ sections 5.1, 5.2, 5.4, 5.6, 5.7, 5.8, 5.11 and 5.13 now close. The build plan i
 `docs/superpowers/plans/2026-12-02-share-classes.md`; its head lists ten rulings and departures
 made while planning, among them that no table is rebuilt and that the ticker table gains a
 `linked` column. Section 8's paragraph "The build" states them and what the build decided
-otherwise, and sections 5.1, 5.7, 5.8, 5.10, 5.11 and 5.13 say what was built.
+otherwise, and sections 5.1, 5.7, 5.8, 5.10, 5.11 and 5.13 say what was built. The acceptance passed
+and the work is live since 2026-12-03 (section 8, "The acceptance" and "Going live").
 
 The universe rule changes and a company is no longer counted twice among the deciles and the
 peers, so a value can move: the method becomes 1.11 and the policy v20, `docs/method.md` and the
@@ -555,3 +556,15 @@ Acceptance, on a copy of the founder's store with `fairband serve --no-schedule`
   the store took a third of its usual writes while the test suite ran on the same disk; no item of
   the store's earlier refreshes holds that reason (B-360). Through a scratch server the Screen's
   count reads "1,598 rows" and the list's head "7 rows".
+- **Going live**, 3 December 2026, on the founder's word. A backup of the live store came first
+  (`fairband-before-method-1.11-2026-12-03.db` in the data folder, schema 013). Main was
+  fast-forwarded to the branch and `fairband.service` restarted; migration 014 ran at the start
+  and left 1,808 tickers, 1,750 main and 58 hidden, with no broken reference, as on the copy. The
+  revalue of every company (refresh 233) took 229 s: 1,566 records, none failed, 1,329 with a
+  value, the copy's figures. The full refresh that followed at once (refresh 234) took 1,410 s:
+  1,599 tickers, 19 of them linked, the copy's nineteen; 1,595 items valued and 4 failed, AGLT,
+  LYCA, RML and TXR, for which FMP gave no annual statements. No item failed on a locked
+  database. GOOG and GOOGL are two rows with one mechanical value ($346.11), the reviewed value
+  ($337.38) and two prices ($288.49 and $291.63); GOOG is on the founder's list again and each
+  page shows the report. SONN, BIPI, CIG.C and PBR.A have no row. The Screen's count reads
+  "1,599 rows".
