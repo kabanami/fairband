@@ -533,3 +533,25 @@ Acceptance, on a copy of the founder's store with `fairband serve --no-schedule`
   SONN, BIPI, CIG.C and PBR.A have no row; HZN has a row and BKH, its earlier ticker, none. No
   example of the Methodology page is Alphabet, so the examples' figures stand under 1.11. Step 4,
   a full refresh of the copy, and going live wait for the founder's word.
+- **The founder's word and the acceptance, step 4**, 3 December 2026. The founder approved the
+  full refresh of the copy, the merge, the restart, the revalue, the live full refresh and the
+  push ("Yes to all"), and ruled on the count's word: "Change to rows". The Screen's footer and a
+  watchlist's head now say "rows" over their counts of rows; the question of a group's count stays
+  in B-359. His own figures stay in this document, since main already publishes figures of that
+  kind (my call). The full refresh of the copy by the built code (refresh 235, method 1.11) took
+  1,532 s and 45,839 calls. The `classes` stage made 228 of them in about 8 s: the two screener
+  calls (1,973 and 2,322 rows), 117 profiles and 109 annual income statements. The universe
+  admitted 1,598 tickers, 19 of them linked, and excluded 44 as "share class"; the store then held
+  1,846 tickers, 1,756 main, 19 linked and 71 hidden. The 19 linked tickers are the trial's twenty
+  less CENTA: FMP's wider answer of the day did not hold it, since the screener applies the floor
+  of $2 billion to each ticker at its own price (B-361). No warrant, preferred share, note, unit
+  or right has a row. The run valued 1,579 companies through their main tickers, 1,331 with a
+  value, and made 19 copies. GOOG and GOOGL are two rows with one mechanical value ($346.37), one
+  reviewed value ($337.38) and two prices ($288.49 and $291.63); GOOGL is the main ticker, GOOG's
+  record is its copy, and GOOG is on the founder's list again. FOX and FOXA, and NWS and NWSA,
+  read the same way. SONN, BIPI, CIG.C, PBR.A, GEF.B, BELFA and UHAL.B have no row. Five items
+  failed: AGLT, LYCA, RML and TXR, for which FMP gave no annual statements, and RVTY on "database
+  is locked". The store's 5-second wait for the write lock ran out once, in ten seconds in which
+  the store took a third of its usual writes while the test suite ran on the same disk; no item of
+  the store's earlier refreshes holds that reason (B-360). Through a scratch server the Screen's
+  count reads "1,598 rows" and the list's head "7 rows".
