@@ -1,7 +1,8 @@
 """The SQLite connection and the numbered migrations.
 
 ``connect`` opens the database in WAL mode with foreign keys enforced and full sync, and returns
-rows as ``sqlite3.Row``. It keeps Python's default deferred transactions.
+rows as ``sqlite3.Row``. It keeps Python's default deferred transactions. A connection waits
+``LOCK_WAIT_SECONDS`` for another connection's write lock.
 
 ``transaction`` is the record modules' one transaction rule: a write call commits, or rolls back,
 as one transaction of its own, unless the caller already holds one, which it then joins. A caller
@@ -28,6 +29,11 @@ from pathlib import Path
 
 from fairband.config import utcnow
 
+# How long a connection waits for another connection's write lock before SQLite gives up with
+# "database is locked". Python's default, 5 seconds, ran out on a slow disk: once in a full
+# refresh of 1,598 tickers and twice on the CI's Windows runner (the founder, 2026-12-03, B-360).
+LOCK_WAIT_SECONDS = 30.0
+
 _MIGRATIONS: Traversable = resources.files("fairband.store").joinpath("migrations")
 _MIGRATION_NAME = re.compile(r"(\d{3})_.+\.sql")
 
@@ -43,7 +49,7 @@ class _Migration:
 def connect(path: Path) -> sqlite3.Connection:
     """Open (creating if needed) the database at ``path`` and its parent directories."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, isolation_level="DEFERRED")
+    conn = sqlite3.connect(path, isolation_level="DEFERRED", timeout=LOCK_WAIT_SECONDS)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")

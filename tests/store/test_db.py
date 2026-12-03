@@ -17,7 +17,7 @@ from fairband.engine.overrides import State
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.store import db
 from fairband.store._codec import dump_stamp
-from fairband.store.db import applied_versions, connect, migrate
+from fairband.store.db import LOCK_WAIT_SECONDS, applied_versions, connect, migrate
 from fairband.store.guidance import GuidanceRow, guidance_row
 from fairband.store.inbox import WorkItem, work_item
 from fairband.store.moat import MoatRow, moat_row
@@ -1561,6 +1561,16 @@ def test_pragmas(tmp_path: Path) -> None:
         assert conn.execute("pragma foreign_keys").fetchone()[0] == 1
         assert conn.execute("pragma synchronous").fetchone()[0] == 2  # FULL
         assert conn.execute("select 1 as one").fetchone()["one"] == 1
+
+
+def test_a_write_waits_30_seconds_for_the_write_lock(tmp_path: Path) -> None:
+    """A connection waits 30 seconds for another connection's write lock before SQLite gives up
+    with "database is locked" (the founder, 2026-12-03, B-360). Python's default, 5 seconds, ran
+    out on a slow disk: once in a full refresh of 1,598 tickers and twice on the CI's Windows
+    runner."""
+    assert LOCK_WAIT_SECONDS == 30.0
+    with closing(connect(tmp_path / "f.db")) as conn:
+        assert conn.execute("pragma busy_timeout").fetchone()[0] == 30_000
 
 
 def test_cli_migrate(tmp_path: Path) -> None:
