@@ -43,14 +43,14 @@ A ref is ``<form>:<path>``. The forms, each read for one company, the symbol ``r
 - ``estimate:<symbol>/<period>/<field>``: a stored consensus figure, ``<period>`` the fiscal year
   (``2026``) or the quarter (``2026-Q4``) and ``<field>`` the engine's name (``eps``,
   ``net_income``, ``analysts_eps``);
-- ``close:<symbol>/<date>``: a stored daily close;
+- ``close:<symbol>/<date>``: a stored daily close of the ticker named;
 - ``multiple:<symbol>/<series>/<date>`` and ``/<stat>``: a point of the trailing (``pe``) or the
-  forward (``pe_forward``) P/E history by its ISO date, or one of its statistics over the ten years
-  to its newest day, ``avg_10y``, ``median_10y``, ``high_10y``, ``low_10y``
-  (``fairband.reports.multiples``): the trailing series is the one built from the newest usable
-  stored answers of the P/E history (FMP's closes and quarters, and the pair's closes in another
-  currency), the forward one the multiples log's; a statistic of a series with no point holds no
-  figure;
+  forward (``pe_forward``) P/E history of the ticker named by its ISO date, or one of its
+  statistics over the ten years to its newest day, ``avg_10y``, ``median_10y``, ``high_10y``,
+  ``low_10y`` (``fairband.reports.multiples``): the trailing series is the one built from the
+  newest usable stored answers of the P/E history (FMP's closes and quarters, and the pair's
+  closes in another currency), the forward one the multiples log's; a statistic of a series with
+  no point holds no figure;
 - ``peer:<symbol>/<peer>/<field>``: a figure of one of the company's mature peers as assembly
   reads it (``market_cap``, ``margin``, ``margin_years``, ``sales_to_capital``, ``roic``);
 - ``finding:<id>``: a finding's value, its unit and its period;
@@ -113,6 +113,16 @@ not exist, a figure that is a table rather than a number or a word, or a record 
 company. A ``Resolver`` reads one company's refs with its statements, stored quarters, tables,
 consensus and peers read once; ``resolve`` reads one ref.
 
+A record is the company's under any of its tickers (``store.tickers.same_company``; spec
+2026-12-02 share classes, 5.11): one written under another of the company's tickers, an earlier
+main ticker among them, resolves and is described as one written under the resolver's ticker. A
+ref to a vendor figure may name any of the company's tickers too: a ``close:`` and a
+``multiple:`` read the ticker named's own, as its price history and its multiples history answer
+for it; a ``fact:``, a ``table:`` and an ``estimate:`` read the company's figures under the
+resolver's ticker, the company's main ticker where the check, a derivation or a guidance record
+reads them, so no linked ticker's statements or inputs are read; and a ``peer:`` reads the peers of
+the company's main ticker, the peer named by any of its own tickers.
+
 ``Resolver.describe`` gives the references list a ref's source in words, one sentence a form: a
 date or a name where one serves, a record's id where nothing else names it. ``snapshot:`` "snapshot
 412, the clean P/E, priced 3 Nov 2026" (the path in words, an input, an intermediate or a
@@ -167,7 +177,7 @@ from fairband.engine.types import PhaseEvidence
 from fairband.policy import Moat, Policy
 from fairband.policy.settings import exchange_symbol
 from fairband.policy.tax import TaxTable, load_tax_table
-from fairband.refresh.inputs import build_inputs
+from fairband.refresh.inputs import build_inputs, stored_closes
 from fairband.refresh.inputs_statements import (
     QuarterFigures,
     Statements,
@@ -189,6 +199,7 @@ from fairband.store.reviews import review_row
 from fairband.store.secondary import derivation_row, secondary_row
 from fairband.store.sensitivities import SensitivityRow, sensitivity_row
 from fairband.store.snapshots import SnapshotRow, snapshot_row
+from fairband.store.tickers import main_ticker, same_company
 from fairband.store.vendor import ResponseRow, response_payload, response_row
 from fairband.web.policy_rows import policy_json
 
@@ -791,12 +802,26 @@ class Resolver:
             self._cache[key] = read()
         return self._cache[key]
 
-    def _own(self, text: str) -> bool:
-        """Whether ``text`` names the company."""
-        try:
-            return exchange_symbol(text) == self.symbol
-        except ValueError:
+    def _ours(self, symbol: str | None) -> bool:
+        """Whether the ticker ``symbol`` is one of the company's (``store.tickers.same_company``):
+        the resolver's own, or another of its company's, an earlier main ticker among them (spec
+        2026-12-02 share classes, 5.11); read once a ticker. A record with no ticker, a vendor
+        response stored without one, is none of the company's."""
+        if symbol is None:
             return False
+        found: bool = self._once(
+            f"ours {symbol}", lambda: same_company(self.conn, symbol, self.symbol)
+        )
+        return found
+
+    def _ticker(self, text: str) -> str | None:
+        """The ticker ``text`` names in the store's form, where it is one of the company's
+        (``_ours``); ``None`` otherwise."""
+        try:
+            symbol = exchange_symbol(text)
+        except ValueError:
+            return None
+        return symbol if self._ours(symbol) else None
 
     def _level(
         self, value: float | None, moat: Moat | None, name: str, stored: float | None
@@ -820,7 +845,7 @@ class Resolver:
     def _snapshot(self, path: str) -> Resolved | None:
         head, _, rest = path.partition("/")
         row = _row(snapshot_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         result = row.result
         kind, _, name = rest.partition("/")
@@ -850,7 +875,7 @@ class Resolver:
     def _review(self, path: str) -> Resolved | None:
         head, _, rest = path.partition("/")
         row = _row(review_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         pieces = rest.split("/")
         found: tuple[Any, str | None] | None = None
@@ -874,7 +899,7 @@ class Resolver:
     def _secondary(self, path: str) -> Resolved | None:
         head, _, rest = path.partition("/")
         row = _row(secondary_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         pieces = rest.split("/")
         projection, drivers, grid = row.projection, row.drivers, row.grid
@@ -920,7 +945,7 @@ class Resolver:
         value by its row or its column, in its input's unit."""
         pieces = path.split("/")
         row = _row(sensitivity_row, self.conn, pieces[0])
-        if row is None or row.symbol != self.symbol or len(pieces) != 3:
+        if row is None or not self._ours(row.symbol) or len(pieces) != 3:
             return None
         if pieces[1] in _AXES:
             values, tag = _axis(row, pieces[1])
@@ -942,7 +967,7 @@ class Resolver:
 
     def _fact(self, path: str) -> Resolved | None:
         pieces = path.split("/")
-        if len(pieces) != 3 or not self._own(pieces[0]):
+        if len(pieces) != 3 or self._ticker(pieces[0]) is None:
             return None
         _, line, period = pieces
         if period == "ttm":
@@ -969,7 +994,7 @@ class Resolver:
 
     def _table(self, path: str) -> Resolved | None:
         pieces = path.split("/")
-        if len(pieces) != 4 or not self._own(pieces[0]):
+        if len(pieces) != 4 or self._ticker(pieces[0]) is None:
             return None
         _, table, row, period = pieces
         # tables builds its refs here
@@ -1017,7 +1042,7 @@ class Resolver:
 
     def _estimate(self, path: str) -> Resolved | None:
         pieces = path.split("/")
-        if len(pieces) != 3 or not self._own(pieces[0]):
+        if len(pieces) != 3 or self._ticker(pieces[0]) is None:
             return None
         _, period, field = pieces
         inputs = self._inputs()
@@ -1029,20 +1054,27 @@ class Resolver:
         return _figure(getattr(record, field), ESTIMATE_UNITS.get(field, "currency"), period, None)
 
     def _close(self, path: str) -> Resolved | None:
+        """A close of the ticker named, its own, as its price history answers it; read once a
+        ticker."""
         pieces = path.split("/")
-        if len(pieces) != 2 or not self._own(pieces[0]):
+        ticker = self._ticker(pieces[0]) if len(pieces) == 2 else None
+        if ticker is None:
             return None
         day = pieces[1]
-        close = next((c for d, c in self._inputs().closes if d.isoformat() == day), None)
+        closes = self._once(f"closes {ticker}", lambda: stored_closes(self.conn, ticker))
+        close = next((c for d, c in closes if d.isoformat() == day), None)
         return None if close is None else _figure(close, "per-share", day, price=True)
 
     def _multiple(self, path: str) -> Resolved | None:
+        """A point or a statistic of the ticker named's P/E history, its own, as its multiples
+        history answers it; read once a ticker and a series."""
         pieces = path.split("/")
-        if len(pieces) != 3 or not self._own(pieces[0]) or pieces[1] not in SERIES:
+        ticker = self._ticker(pieces[0]) if len(pieces) == 3 else None
+        if ticker is None or pieces[1] not in SERIES:
             return None
         _, name, key = pieces
         series: Series | None = self._once(
-            f"multiple:{name}", lambda: stored_series(self.conn, self.symbol, name)
+            f"multiple:{ticker}/{name}", lambda: stored_series(self.conn, ticker, name)
         )
         if series is None:
             return None
@@ -1052,22 +1084,25 @@ class Resolver:
         return None if value is None else _figure(value, "multiple", key)
 
     def _peer(self, path: str) -> Resolved | None:
+        """A figure of one of the company's mature peers, read through the company's main ticker,
+        whose peers assembly reads (spec 2026-12-02 share classes, 5.5), the peer named by any of
+        its own tickers; read once."""
         pieces = path.split("/")
-        if len(pieces) != 3 or not self._own(pieces[0]) or pieces[2] not in PEER_UNITS:
+        if len(pieces) != 3 or self._ticker(pieces[0]) is None or pieces[2] not in PEER_UNITS:
             return None
         _, peer, field = pieces
         found = self._once(
             "peers",
             lambda: peer_figures(
                 self.conn,
-                self.symbol,
+                main_ticker(self.conn, self.symbol),
                 latest_deciles(self.conn),
                 self.policy,
                 self.tax,
                 _NO_DAY,
             ),
         )
-        figures = next((p for p in found.figures if p.symbol == peer), None)
+        figures = next((p for p in found.figures if same_company(self.conn, p.symbol, peer)), None)
         return None if figures is None else _figure(getattr(figures, field), PEER_UNITS[field])
 
     def _currency(self, stored: str | None, unit: str | None) -> str | None:
@@ -1077,7 +1112,7 @@ class Resolver:
 
     def _finding(self, path: str) -> Resolved | None:
         row = _row(finding_row, self.conn, path)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         currency = self._currency(row.currency, row.unit)
         return _figure(row.value, row.unit, row.period, None, currency=currency)
@@ -1087,7 +1122,7 @@ class Resolver:
         with none."""
         head, _, field = path.partition("/")
         row = _row(guidance_row, self.conn, head)
-        if row is None or row.symbol != self.symbol or field not in _GUIDANCE_FIGURES:
+        if row is None or not self._ours(row.symbol) or field not in _GUIDANCE_FIGURES:
             return None
         unit = "percent" if field == "step" else GUIDANCE_UNITS[row.metric]
         currency = self._currency(row.currency, unit)
@@ -1104,13 +1139,13 @@ class Resolver:
     def _criterion(self, head: str) -> KillCriterionRow | None:
         """The company's kill criterion ``head`` names, when it holds a threshold."""
         row = _row(kill_criterion_row, self.conn, head)
-        if row is None or row.symbol != self.symbol or row.threshold is None:
+        if row is None or not self._ours(row.symbol) or row.threshold is None:
             return None
         return row
 
     def _derived(self, path: str) -> Resolved | None:
         row = _row(derivation_row, self.conn, path)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         return _figure(row.value, row.unit, None, rests_on(self.conn, f"derived:{path}"))
 
@@ -1118,7 +1153,7 @@ class Resolver:
         head, slash, pointer = path.partition("/")
         row = _row(response_row, self.conn, head)
         text = None if row is None else response_payload(self.conn, row.id)
-        if row is None or row.symbol != self.symbol or text is None:
+        if row is None or not self._ours(row.symbol) or text is None:
             return None
         try:
             payload = json.loads(text)
@@ -1146,7 +1181,7 @@ class Resolver:
 
         def read() -> tuple[ResponseRow, Mapping[str, Any]] | None:
             row = _row(response_row, self.conn, head)
-            if row is None or row.symbol != self.symbol or row.endpoint != filing_report.ENDPOINT:
+            if row is None or not self._ours(row.symbol) or row.endpoint != filing_report.ENDPOINT:
                 return None
             text = response_payload(self.conn, row.id)
             try:
@@ -1206,7 +1241,7 @@ class Resolver:
         row: SnapshotRow | None = self._once(
             f"snapshot {head}", lambda: _row(snapshot_row, self.conn, head)
         )
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         priced = "" if row.price_date is None else f", priced {day_words(row.price_date)}"
         return f"snapshot {row.id}, {words}{priced}"
@@ -1215,7 +1250,7 @@ class Resolver:
         """The review and the path in words, a bridge line with its input's label, an
         intermediate in the snapshot's words."""
         row = _row(review_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         match rest:
             case ["bridge", n, field] if field in _BRIDGE_WORDS:
@@ -1231,14 +1266,14 @@ class Resolver:
     def _finding_source(self, head: str) -> str | None:
         """The finding and its source as recorded."""
         row = _row(finding_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         return f"finding {row.id}: {row.source_ref}"
 
     def _guidance_source(self, head: str, name: str) -> str | None:
         """The guidance record, its metric and period, and the figure named."""
         row = _row(guidance_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         guided = f"{field_words(row.metric)} for {_period_words(row.period)}"
         return f"guidance record {row.id}: {guided}, the {name}"
@@ -1252,7 +1287,7 @@ class Resolver:
         """The derivation, its operation and its operands' refs, a fixed number without its
         prefix and with its thousands separators."""
         row = _row(derivation_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         a, b = (_operand_words(operand) for operand in (row.a, row.b))
         over = "" if row.years is None else f" over {row.years} years"
@@ -1261,7 +1296,7 @@ class Resolver:
     def _response_source(self, head: str) -> str | None:
         """The vendor, the endpoint and the day the response was observed."""
         row = _row(response_row, self.conn, head)
-        if row is None or row.symbol != self.symbol:
+        if row is None or not self._ours(row.symbol):
             return None
         vendor = _PROVIDER_WORDS.get(row.provider, row.provider)
         return f"{vendor} {row.endpoint}, observed {day_words(row.observed_at.date())}"

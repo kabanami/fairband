@@ -591,6 +591,7 @@ REPORTS: list[dict[str, Any]] = [
     _report_row(19, 1, "trim", 33, None, 17, "2026-10-02T10:40:00+00:00"),
 ]
 REPORT: dict[str, Any] = REPORTS[0] | {
+    "mainTicker": SYMBOL,
     "sections": SECTIONS,
     "judgments": JUDGMENT_RECORDS,
     "appendixA": APPENDIX_A,
@@ -1127,6 +1128,7 @@ READING_ID = 9
 READING: dict[str, Any] = {
     "id": READING_ID,
     "symbol": SYMBOL,
+    "mainTicker": SYMBOL,
     "snapshotId": SNAPSHOT_ID,
     "reviewId": REVIEW_ID,
     "title": f"Sensitivity {READING_ID}: the belief by the runway return",

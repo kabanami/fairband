@@ -109,6 +109,9 @@ fetched that day) and values it. It takes about a minute.
   `price_date` is the refreshed close.
 - Read the rest of the company as below.
 
+A company can have several tickers. The tools answer under its main ticker, whichever of its
+tickers you name.
+
 When a stock split has taken effect, this scoped refresh is the remedy: a price refresh reprices
 the stored pre-split value at the post-split quote, which reads as a fall by the split's ratio (a
 2-for-1 split halves the price ÷ value). FMP lists a split only from its effective date, so a split

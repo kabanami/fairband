@@ -104,6 +104,7 @@ def test_a_clean_submission_publishes_and_completes_the_item(
     assert {k: v for k, v in report.items() if k not in generated} == {
         "id": report["id"],
         "symbol": "AAPL",
+        "mainTicker": "AAPL",  # its company's, which the Research tab draws a reading by
         "revision": 1,
         "mode": "full report",
         "stance": "hold",

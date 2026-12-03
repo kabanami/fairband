@@ -11,12 +11,10 @@ AAL's and HGCO's inputs as the conftest valued them, on their class of the moat 
 override routes, the revalue and the company reads, and refuses any other ticker: Fairband never
 builds inputs for a linked ticker (5.6)."""
 
-import json
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -26,37 +24,30 @@ from fastapi.testclient import TestClient
 from support.engine_companies import (
     high_growth_inputs,
     mature_growth_inputs,
-    universe_deciles,
     young_growth_inputs,
 )
 from support.moat import moat_table
-from support.payloads import store_payloads
-from support.pe_history import closes_payload
 from support.reports import body, published, snapshot_id
-from support.tickers import link
+from support.share_classes import CIK, CLOSES_B, PRICE_B, add_linked_ticker
 from support.vendor import Vendor
-from support.web import CREATED, HEADER, NOW, TODAY, universe_row
+from support.web import CREATED, HEADER, NOW
 
 from fairband.engine.classifier import Deciles
 from fairband.engine.route import CompanyInputs
+from fairband.engine.sensitivity import SensitivityGrid
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.tax import TaxTable
 from fairband.refresh import run
-from fairband.refresh.copies import copy_snapshot
 from fairband.refresh.inputs import with_table_moat
-from fairband.store.companies import insert_companies
 from fairband.store.db import connect
 from fairband.store.guidance import insert_guidance
 from fairband.store.ledger import Writer
-from fairband.store.observations import insert_observations
-from fairband.store.refreshes import latest_refresh, save_deciles
 from fairband.store.reports import insert_report
+from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.snapshots import insert_snapshot, latest_snapshot
 from fairband.store.tickers import place
-from fairband.store.vendor import record_response
-from fairband.vendors.normalize_fmp import quote_observations
 from fairband.web import reports_api, reviews_api
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 
@@ -66,10 +57,6 @@ AGENT = HEADER | {
     CLIENT_HEADER: "claude-code/2.1",
 }
 WRITER = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
-CIK = "320193"  # the CIK the two tickers' profiles share
-PRICE_B = 135.0  # AAPL.B's own quote; AAPL's snapshot is priced at $150.00
-CLOSES_B = {"2026-10-28": 133.0, "2026-10-29": 134.0, "2026-10-30": PRICE_B}
-QUOTED_AT = datetime(2026, 10, 30, 20, tzinfo=UTC)
 TRANSCRIPT = {"kind": "transcript", "ref": "Q3 call", "note": ""}
 OVERRIDE = {
     "tag": "growth.belief",
@@ -92,29 +79,9 @@ def moat_file() -> MoatTable:
 @pytest.fixture
 def db_path(db_path: Path, policy: Policy, results: dict[str, ValuationResult]) -> Path:
     """The conftest's database with AAPL.B (module docstring), and the universe deciles under the
-    full refresh, which the routes value on."""
+    full refresh, which the routes value on (``support.share_classes``)."""
     with closing(connect(db_path)) as conn:
-        refresh = latest_refresh(conn)
-        assert refresh is not None
-        save_deciles(conn, refresh.id, universe_deciles(), CREATED)
-        insert_companies(
-            conn, [universe_row("AAPL.B", refresh.id, "Mature Growth Co", Decimal(150_000_000_000))]
-        )
-        link(conn, "AAPL", ["AAPL.B"], CIK, refresh.id)
-        stamp = int(QUOTED_AT.timestamp())
-        quote = [{"symbol": "AAPL-B", "price": PRICE_B, "change": 1.0, "timestamp": stamp}]
-        text = json.dumps(quote)
-        params = {"symbol": "AAPL.B"}
-        found = record_response(conn, "fmp", "quote", params, "AAPL.B", 200, text, None, CREATED)
-        insert_observations(conn, quote_observations(quote, "AAPL.B", found, CREATED, CREATED))
-        closes = {"price-history": closes_payload("AAPL-B", CLOSES_B)}
-        store_payloads(conn, "AAPL.B", closes, CREATED)
-        snapshot = latest_snapshot(conn, "AAPL")
-        assert snapshot is not None
-        written = copy_snapshot(
-            conn, results["AAPL"], snapshot.id, refresh.id, policy, TODAY, lambda: CREATED
-        )
-        assert set(written) == {"AAPL.B"}
+        add_linked_ticker(conn, policy, results)
     return db_path
 
 
@@ -217,6 +184,19 @@ def test_an_act_on_the_linked_ticker_acts_on_the_company(
     main, linked = rows(client)
     assert main["reviewed"] is None and linked["reviewed"] is None
     assert "AAPL.B" not in built
+
+
+def test_the_review_log_asked_under_the_linked_ticker_lists_the_company_s_rows(
+    client: TestClient,
+) -> None:
+    """After an override written under AAPL.B, the review log asked under AAPL.B lists the
+    company's rows, written under AAPL, as it does asked under AAPL; AAL's lists none of them."""
+    made = client.post("/api/companies/AAPL.B/overrides", json=OVERRIDE, headers=AGENT)
+    assert made.status_code == 201, made.text
+    under_b = client.get("/api/review-log", params={"symbol": "AAPL.B"}).json()["reviewLog"]
+    assert under_b and {row["symbol"] for row in under_b} == {"AAPL"}
+    assert under_b == client.get("/api/review-log", params={"symbol": "AAPL"}).json()["reviewLog"]
+    assert client.get("/api/review-log", params={"symbol": "AAL"}).json() == {"reviewLog": []}
 
 
 def test_an_act_under_the_linked_ticker_rests_on_the_main_ticker_s_snapshot(
@@ -422,6 +402,29 @@ def test_the_company_s_report_opens_under_the_linked_ticker(
         404,
         {"detail": f"report {aal} is AAL's, not AAPL.B's"},
     )
+
+
+def test_a_report_and_a_reading_name_their_company_s_main_ticker(
+    client: TestClient, db_path: Path, policy: Policy
+) -> None:
+    """Spec 2026-12-02 share classes, 5.11 and ruling 15: the report read and the reading read name
+    the main ticker of the company of the ticker each was written under, by which the Research tab
+    draws a cited reading of the company, here one and the other written under AAPL.B when it was
+    the main ticker; AAL's name AAL."""
+    with closing(connect(db_path)) as conn:
+        latest = latest_snapshot(conn, "AAPL")
+        assert latest is not None
+        grid = SensitivityGrid((0.05, 0.08), (0.10, 0.20), ((120.5, 130.0), (140.0, 150.0)), None)
+        reading = insert_sensitivity(
+            conn, "AAPL.B", latest.id, None, "growth.belief", "return.runway", grid,
+            policy.version, policy.settings_hash, WRITER, NOW,
+        )  # fmt: skip
+    report = client.get(f"/api/reports/{_report(db_path, 'AAPL.B')}").json()
+    assert (report["symbol"], report["mainTicker"]) == ("AAPL.B", "AAPL")
+    read = client.get(f"/api/sensitivities/{reading}").json()
+    assert (read["symbol"], read["mainTicker"]) == ("AAPL.B", "AAPL")
+    other = client.get(f"/api/reports/{_report(db_path, 'AAL')}").json()
+    assert (other["symbol"], other["mainTicker"]) == ("AAL", "AAL")
 
 
 def test_a_complete_takes_a_report_written_under_another_ticker_of_the_company(

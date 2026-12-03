@@ -33,6 +33,13 @@ as one path segment. ``report`` without an id reads the company's latest report:
 newest first, then the first whole; with none, ``{"refused": "no report for <symbol>", "status":
 404}``. ``methodology`` without a section lists the page's sections (``GET /api/methodology``).
 
+Every tool takes any ticker of a company (spec 2026-12-02 share classes, 5.11), as its route does:
+a write and a read of the company's data or records answer under its main ticker, and
+``price_history`` and ``multiples_history`` answer for the ticker named. ``company`` is two calls
+where the ticker named is not its company's main ticker: its read names the main ticker
+(``mainTicker``), and the tool answers the main ticker's read, whose ``otherTickers`` lists the
+company's other tickers as the route gives them.
+
 Two tools answer less than their route, since the route's answer overflows a host's result and is
 saved to a file the agent then reads: ``multiples_history`` keeps the last point of each month of
 each series (the daily series runs to about 2,500 points over ten years) and the statistics and
@@ -213,10 +220,11 @@ def build_server(client: FairbandClient) -> MCPServer:
         " (`isAdr`), the whole number Fairband found between FMP's stored share count and the"
         " quote's (`adrRatio`, null where the counts agree) and the exchange rate and its date"
         " (`fxRate`, `fxDate`) its figures are read by; and the company brief, FMP's paragraph on"
-        " what the company does."
+        " what the company does; a company can have several tickers: the answer is its main"
+        " ticker's (`mainTicker`), whichever you name, and `otherTickers` lists the others."
     )
     def company(symbol: str) -> dict[str, Any]:
-        return answer(lambda: client.get(_company(symbol)))
+        return answer(lambda: _main_read(client, symbol))
 
     @server.tool(
         description="The company's fiscal years, trailing figures and balance years from the"
@@ -774,6 +782,18 @@ def _symbol(text: str) -> str:
 def _company(symbol: str, read: str = "") -> str:
     """The company's route, or the route of one of its records."""
     return f"/api/companies/{_symbol(symbol)}" + (f"/{read}" if read else "")
+
+
+def _main_read(client: FairbandClient, symbol: str) -> Any:
+    """The company read of ``symbol``, and where that read names another ticker as the company's
+    main ticker (``mainTicker``), the read of that one, so the answer is the main ticker's
+    whichever ticker is named (module docstring); a refusal of either read as it is."""
+    named = _symbol(symbol)
+    answered = client.get(_company(named))
+    main = answered.get("mainTicker") if isinstance(answered, dict) else None
+    if not isinstance(main, str) or main == named:
+        return answered
+    return client.get(_company(main))
 
 
 def _vendor(kind: str, symbol: str) -> str:

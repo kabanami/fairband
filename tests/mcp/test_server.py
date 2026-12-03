@@ -24,17 +24,21 @@ from mcp import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.types import Implementation
 from support.engine_companies import ars_refused_inputs, mature_growth_inputs, universe_deciles
-from support.web import CREATED, HEADER, HOST
+from support.share_classes import CLOSES_B, add_linked_ticker
+from support.web import CREATED, HEADER, HOST, NOW
 from support.web import TODAY as WEB_TODAY
 
 from fairband.engine.route import value_company
+from fairband.engine.types import ValuationResult
 from fairband.mcp.client import NO_ANSWER, NOT_ASCII, NOT_RUNNING, TIMEOUT_S, FairbandClient
 from fairband.mcp.server import BAD_SYMBOL, TOOL_NAMES, build_server, loopback
 from fairband.policy import Policy
 from fairband.reports.check import headings
 from fairband.store.db import connect
 from fairband.store.facts import FactRow, insert_facts
+from fairband.store.ledger import Writer
 from fairband.store.refreshes import save_deciles
+from fairband.store.reports import insert_report
 from fairband.store.snapshots import insert_snapshot
 from fairband.store.vendor import record_response
 from fairband.web import reviews_api
@@ -406,6 +410,129 @@ def test_company_names_the_currency_the_rate_and_the_share_basis(api: FairbandCl
         "the exchange rate and its date (`fxRate`, `fxDate`)",
     ):
         assert words in company, words
+
+
+@pytest.fixture
+def linked(db_path: Path, policy: Policy, results: dict[str, ValuationResult]) -> None:
+    """AAPL.B, a linked ticker of AAPL's company, with a quote and closes of its own and its copy
+    of AAPL's snapshot (``support.share_classes``)."""
+    with closing(connect(db_path)) as conn:
+        add_linked_ticker(conn, policy, results)
+
+
+@pytest.mark.usefixtures("linked")
+def test_company_answers_the_main_ticker_s_whichever_ticker_is_named(
+    api: FairbandClient, client: TestClient
+) -> None:
+    """Spec 2026-12-02 share classes, 5.11: ``company`` asked under AAPL.B reads AAPL.B's answer,
+    finds its main ticker AAPL there and answers AAPL's read, which names AAPL.B among the
+    company's other tickers; the tool's description says so."""
+    by_b, by_main = _session(
+        build_server(api), ("company", {"symbol": "aapl.b"}), ("company", {"symbol": "AAPL"})
+    )
+    assert by_b == by_main == client.get("/api/companies/AAPL").json()
+    assert (by_b["result"]["symbol"], by_b["result"]["price"]) == ("AAPL", 150.0)
+    assert (by_b["mainTicker"], by_b["otherTickers"]) == ("AAPL", ["AAPL.B"])
+
+    async def listed() -> list[Any]:
+        async with Client(build_server(api)) as session:
+            return (await session.list_tools()).tools
+
+    company = next(t.description or "" for t in anyio.run(listed) if t.name == "company")
+    assert company.endswith(
+        "; a company can have several tickers: the answer is its main ticker's (`mainTicker`),"
+        " whichever you name, and `otherTickers` lists the others."
+    )
+
+
+def test_company_reads_again_under_the_main_ticker_alone() -> None:
+    """The second read is sent only where the answer names another main ticker: not for the main
+    ticker itself, an answer that names none, or a refusal."""
+    answers = {
+        "/api/companies/AAPL.B": httpx.Response(200, json={"mainTicker": "AAPL"}),
+        "/api/companies/AAPL": httpx.Response(200, json={"mainTicker": "AAPL", "n": 1}),
+        "/api/companies/NONE": httpx.Response(200, json={}),
+        "/api/companies/GONE": httpx.Response(404, json={"detail": "no snapshot for GONE"}),
+    }
+    paths: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return answers[request.url.path]
+
+    with httpx.Client(transport=httpx.MockTransport(answer), base_url=HOST) as http:
+        got = _session(
+            build_server(FairbandClient(http)),
+            *[("company", {"symbol": s}) for s in ("AAPL.B", "AAPL", "NONE", "GONE")],
+        )
+    assert got == [
+        {"mainTicker": "AAPL", "n": 1},
+        {"mainTicker": "AAPL", "n": 1},
+        {},
+        {"refused": "no snapshot for GONE", "status": 404},
+    ]
+    assert paths == [
+        "/api/companies/AAPL.B",
+        "/api/companies/AAPL",
+        "/api/companies/AAPL",
+        "/api/companies/NONE",
+        "/api/companies/GONE",
+    ]
+
+
+@pytest.mark.usefixtures("linked")
+def test_every_tool_takes_any_ticker_of_the_company(api: FairbandClient) -> None:
+    """Spec 2026-12-02 share classes, 5.11: a note written under AAPL.B is AAPL's, listed under
+    AAPL; a work item posted under AAPL.B is AAPL's; and the price history asked under AAPL.B is
+    AAPL.B's own closes, each with its ref under AAPL.B."""
+    server = build_server(api)
+    note = {"symbol": "AAPL.B", "text": "The services segment carries the company."}
+    _, written, notes, closes, item = _session(
+        server,
+        ("identify", AGENT),
+        ("note_add", note),
+        ("notes", {"symbol": "AAPL"}),
+        ("price_history", {"symbol": "AAPL.B"}),
+        ("inbox_post", {"symbol": "AAPL.B", "mode": "full report"}),
+    )
+    assert written["symbol"] == "AAPL"
+    assert [n["id"] for n in notes["notes"]] == [written["id"]]
+    assert closes["symbol"] == "AAPL.B"
+    assert [(c["date"], c["close"]["value"]) for c in closes["closes"]] == sorted(CLOSES_B.items())
+    assert {c["close"]["ref"] for c in closes["closes"]} == {
+        f"close:AAPL.B/{day}" for day in CLOSES_B
+    }
+    assert item["symbol"] == "AAPL"
+
+
+@pytest.mark.usefixtures("linked", "verdicts")
+def test_a_report_submitted_under_the_linked_ticker_is_the_company_s_next_revision(
+    api: FairbandClient, client: TestClient, db_path: Path
+) -> None:
+    """A report submitted under AAPL.B is stored under AAPL with the company's next revision, after
+    one written under AAPL.B when it was the company's main ticker."""
+    snapshot_id = client.get("/api/companies/AAPL").json()["snapshot"]["id"]
+    with closing(connect(db_path)) as conn:
+        insert_report(
+            conn, "AAPL.B", "full report", "hold", _sections(snapshot_id), None, snapshot_id,
+            None, None, None, Writer("agent", "claude-opus-5-5", "claude-code/2.1"), NOW,
+        )  # fmt: skip
+    submission = {
+        "symbol": "AAPL.B",
+        "mode": "full report",
+        "stance": "hold",
+        "sections": _sections(snapshot_id),
+        "judgments": [j | {"override_id": None} for j in JUDGMENTS],
+    }
+    server = build_server(api)
+    _, submitted = _session(server, ("identify", AGENT), ("report_submit", submission))
+    assert submitted["report"]["symbol"] == "AAPL", submitted
+    report = _call(server, "report", {"symbol": "AAPL.B"})
+    assert (report["id"], report["symbol"], report["revision"]) == (
+        submitted["report"]["id"],
+        "AAPL",
+        2,
+    )
 
 
 def test_company_names_the_currency_of_a_row_refused_for_it(

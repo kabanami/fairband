@@ -120,6 +120,7 @@ from fairband.reports.refs import (
 )
 from fairband.store.reviews import held_row, latest_review, latest_review_on, review_row
 from fairband.store.sensitivities import sensitivity_row
+from fairband.store.tickers import same_company
 
 UNRESOLVED = "unresolved reference"
 WRONG_UNIT = "wrong unit"
@@ -558,11 +559,13 @@ def _stale_review(conn: sqlite3.Connection, symbol: str, ref: str) -> str | None
     value, 5.8): where a refresh that values read it again since it was made, no review is
     cited, "the review was made before the latest refresh: make it again", and the agent makes
     it again by an override or by Review again. A price refresh does not count: its copy on the
-    repriced snapshot is the held review."""
+    repriced snapshot is the held review. A review is the company's under any of its tickers
+    (``store.tickers.same_company``; spec 2026-12-02 share classes, 5.11), ``symbol`` its main
+    ticker."""
     form, _, path = ref.strip().partition(":")
     record = record_id_of(path.partition("/")[0])
     cited = review_row(conn, record) if form == "review" and record is not None else None
-    if cited is None or cited.symbol != symbol:
+    if cited is None or not same_company(conn, cited.symbol, symbol):
         return None
     held = held_row(conn, symbol)
     if held is not None and held.read_again_at is not None and cited.held_id == held.review_id:
@@ -585,13 +588,14 @@ def _stale_reading(conn: sqlite3.Connection, symbol: str, ref: str) -> str | Non
     """Why a ``sensitivity:`` cite of the company is of a reading taken under a review that is no
     longer its current one on the reading's snapshot (``_stale_review``'s rule on the reading's
     stored review; a reading taken under none is stale once a review is current on its snapshot);
-    ``None`` when it is not, or for another ref."""
+    ``None`` when it is not, or for another ref. A reading is the company's under any of its
+    tickers, as a review is."""
     form, _, path = ref.strip().partition(":")
     record = record_id_of(path.partition("/")[0])
     reading = None
     if form == "sensitivity" and record is not None:
         reading = sensitivity_row(conn, record)
-    if reading is None or reading.symbol != symbol:
+    if reading is None or not same_company(conn, reading.symbol, symbol):
         return None
     if reading.review_id is None:
         current = latest_review(conn, symbol)

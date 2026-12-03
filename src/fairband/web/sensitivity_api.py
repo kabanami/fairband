@@ -28,7 +28,10 @@ and the words the report's Markdown writes the reading's table in (``charts.read
 the Research tab draws its grid with (spec 18.4): ``title``, "Sensitivity 7: the belief by the
 runway return", ``rowLabel`` and ``colLabel``, each input's label, and ``rowWords`` and
 ``colWords``, each value as a cite of it reads, a money input's in the snapshot's reporting
-currency with its code (spec 2026-11-10 7.4).
+currency with its code (spec 2026-11-10 7.4). Beside its ``symbol``, the ticker it was written
+under, each names ``mainTicker``, the main ticker of that ticker's company
+(``store.tickers.main_ticker``): the Research tab draws a reading a report cites where it is the
+report's company's, the report's ``mainTicker`` the same (spec 2026-12-02 share classes, 5.11).
 
 The post acts on the company from any of its tickers (spec 2026-12-02 share classes, 5.10): the
 path's ticker is read as its company's main ticker (``agents_api.company_of``) before anything
@@ -60,6 +63,7 @@ from fairband.store.overrides import OverrideRow, applied_overrides
 from fairband.store.reviews import held_row, latest_review
 from fairband.store.sensitivities import insert_sensitivity, sensitivity_row
 from fairband.store.snapshots import SnapshotRow, snapshot_row
+from fairband.store.tickers import main_ticker
 from fairband.web.agents_api import WriterOf, company_of, record_json
 from fairband.web.reviews_api import (
     agents_only,
@@ -165,14 +169,15 @@ def add_sensitivity_routes(
 
 
 def _read(conn: sqlite3.Connection, sensitivity_id: int) -> dict[str, Any]:
-    """The reading as the API sends it, a money axis in its snapshot's currency; 404 without
-    it."""
+    """The reading as the API sends it, with its company's main ticker, a money axis in its
+    snapshot's currency; 404 without it."""
     found = sensitivity_row(conn, sensitivity_id)
     if found is None:
         raise HTTPException(404, f"no sensitivity {sensitivity_id}")
     snapshot = snapshot_row(conn, found.snapshot_id)
     axes = reading_axes(found, "USD" if snapshot is None else money_of(snapshot.result)[1])
     return record_json(found) | {
+        "mainTicker": main_ticker(conn, found.symbol),
         "title": axes.title,
         "rowLabel": axes.row_label,
         "colLabel": axes.col_label,

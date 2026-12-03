@@ -702,7 +702,8 @@
   /* The report's series, each on its own, its body or the server's sentence why not: the six
      financial tables, the multiples history, the closes of the
      five years, the band's history and each sensitivity reading the references name, once, in
-     the order first cited, the company's own. Each lands under the report's id, taking the place
+     the order first cited, the company's own: its main ticker the report's, whichever of the
+     company's tickers it was written under. Each lands under the report's id, taking the place
      of the one before it, and the page draws again; one of a report no longer shown, or of an
      older run of the reads, landing after a newer run started, is dropped and draws nothing
      again. */
@@ -729,7 +730,7 @@
       return settle(read('/api/sensitivities/' + n));
     })).then(function (got) {
       land('readings')(got.filter(function (r) {
-        return r.error || r.body.symbol === report.symbol;
+        return r.error || r.body.mainTicker === report.mainTicker;
       }));
     });
   }

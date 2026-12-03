@@ -41,6 +41,7 @@ from fairband.store.reports import ReportRow, insert_report, report_row
 from fairband.store.secondary import insert_secondary
 from fairband.store.sensitivities import insert_sensitivity, sensitivity_row
 from fairband.store.snapshots import insert_snapshot, snapshot_row
+from fairband.store.tickers import place
 
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
 EVIDENCE = [{"kind": "filing", "ref": "10-K", "note": None}]
@@ -51,13 +52,15 @@ def _report(
     sid: int,
     cites: list[dict[str, Any]] | None = None,
     secondary_id: int | None = None,
+    symbol: str = "AAPL",
 ) -> ReportRow:
-    """AAPL's full report on snapshot ``sid``, its Valuation section citing ``cites``."""
+    """AAPL's full report on snapshot ``sid``, its Valuation section citing ``cites``, written
+    under ``symbol``."""
     sections = [{"heading": h, "parts": ["Plain words."]} for h in headings("full report")]
     sections[7] = {"heading": "Valuation", "parts": ["The grid: ", *(cites or [])]}
     report_id = insert_report(
         conn,
-        "AAPL",
+        symbol,
         "full report",
         "hold",
         sections,
@@ -365,6 +368,37 @@ def test_section_8_holds_the_cited_sensitivity_readings_and_the_secondary_grid(
     assert [row[0] for row in grid.rows] == ["1.0%", "2.0%", "3.0%"]
     assert (grid.rows[0][1], grid.rows[1][2]) == ("$44.22", "$39.89")  # spec 20.4's corner, value
     assert chart_tables(conn, _report(conn, sid), policy)["Valuation"] == ()
+
+
+def test_the_export_reads_the_company_under_any_of_its_tickers(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.5 and 5.11: OLDA is an earlier main ticker of AAPL's
+    company. A report of AAPL holds in its Valuation section a cited reading written under OLDA
+    and none of AAL's; a report written under OLDA exports the company's tables, read under AAPL,
+    its main ticker, as one written under AAPL does."""
+    place(conn, "AAPL", "320193")
+    place(conn, "OLDA", "320193")
+    sid = snapshots["AAPL"]
+    grid = SensitivityGrid((0.05, 0.08), (0.10,), ((120.5,), (125.0,)), None)
+    ours, theirs = (
+        insert_sensitivity(
+            conn, symbol, sid, None, "growth.belief", "return.runway", grid, "v", "h", AGENT, NOW
+        )
+        for symbol in ("OLDA", "AAL")
+    )
+    cites = [
+        {"cite": "$120.50", "ref": f"sensitivity:{ours}/1/1"},
+        {"cite": "$120.50", "ref": f"sensitivity:{theirs}/1/1"},
+    ]
+    under_main = chart_tables(conn, _report(conn, sid, cites), policy)
+    assert [t.title for t in under_main["Valuation"]] == [
+        f"Sensitivity {ours}: the belief by the runway return"
+    ]
+    under_old = chart_tables(conn, _report(conn, sid, symbol="OLDA"), policy)
+    for heading in (HEADINGS[3], HEADINGS[4]):
+        assert under_old[heading] == under_main[heading], heading
+    assert any(table.rows for table in under_old[HEADINGS[3]])
 
 
 def test_a_company_in_another_currency_names_its_code_on_its_figures(

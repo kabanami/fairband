@@ -13,7 +13,10 @@ reading's money axis is in the report's snapshot's currency: the code before the
 grid are US dollars, `$` as before.
 
 ``chart_tables`` reads them from the store at export, no vendor called, by the heading of the
-section each leads:
+section each leads. The company's tables are read under its main ticker
+(``store.tickers.main_ticker``), whichever of its tickers the report was written under, as the
+Research tab's reads answer them, so no linked ticker's statements or inputs are read; the price
+and the multiples are the report's ticker's own (spec 2026-12-02 share classes, 5.5 and 5.11):
 
 - "Financial performance and health": the six tables of ``tables.financial_tables``, one each,
   titled by the table (``TITLES``), each row by its name in words (``row_name``, "Altman's Z″",
@@ -35,8 +38,9 @@ section each leads:
   the periods' labels ("Q3 2026"), "Period" first; no rows where no period is stored. A full
   report's section 5 and a valuation review's carry it alike. The stored periods and the
   statements are read once, for the six tables and the quarters.
-- "Valuation": each sensitivity reading the sections cite (a ``sensitivity:`` ref), once, in the
-  order first cited, titled and its axes worded by ``reading_axes``, which the reading's read
+- "Valuation": each sensitivity reading of the company the sections cite (a ``sensitivity:`` ref),
+  written under any of its tickers (``store.tickers.same_company``), once, in the order first
+  cited, titled and its axes worded by ``reading_axes``, which the reading's read
   sends the page: the rows the first input's values and the columns the second's; then the grid
   of the secondary valuation the report rests on (``GRID_TITLE``), its columns the rates and its
   rows the terminal growths or, on the parts form, the shift in every part's
@@ -81,6 +85,7 @@ from fairband.store.reports import ReportRow
 from fairband.store.secondary import GRID_ROWS, secondary_row
 from fairband.store.sensitivities import SensitivityRow, sensitivity_row
 from fairband.store.snapshots import BandPoint, band_points, snapshot_row
+from fairband.store.tickers import main_ticker, same_company
 
 TITLES = {
     "growth": "Growth and profitability",
@@ -135,15 +140,16 @@ def chart_tables(
     """The report's chart tables by the heading of the section they lead (module docstring);
     ``policy`` is the effective one and ``tax`` the statements' table."""
     symbol = report.symbol
+    company = main_ticker(conn, symbol)
     snapshot = snapshot_row(conn, report.snapshot_id)
     valued_in = "USD" if snapshot is None else money_of(snapshot.result)[1]
-    stored = stored_quarters(conn, symbol).periods  # once, for the six and the quarters
-    stated = stated_for(conn, symbol, tax)  # once, for the six and their currency
+    stored = stored_quarters(conn, company).periods  # once, for the six and the quarters
+    stated = stated_for(conn, company, tax)  # once, for the six and their currency
     # the statements' currency, as the financial tables' read gives it; the snapshot's where the
     # statements name none
     stated_in = stated.currency or valued_in
-    financial = financial_tables(conn, symbol, policy, tax, stored=stored, stated=stated)
-    quarters = quarters_table(conn, symbol, stored=stored)
+    financial = financial_tables(conn, company, policy, tax, stored=stored, stated=stated)
+    quarters = quarters_table(conn, company, stored=stored)
     return {
         "Financial performance and health": tuple(_financial(t, stated_in) for t in financial),
         "The last earnings call": (_twin(QUARTERS_TITLE, _PERIOD, quarters, stated_in),),
@@ -227,8 +233,8 @@ def _cell(cell: Cell, currency: str) -> str:
 
 
 def _sensitivities(conn: sqlite3.Connection, report: ReportRow, currency: str) -> list[ChartTable]:
-    """The sensitivity readings of the company the sections cite, once each, in cite order, a
-    money axis in the company's ``currency``."""
+    """The sensitivity readings of the company the sections cite, written under any of its
+    tickers, once each, in cite order, a money axis in the company's ``currency``."""
     cited: list[int] = []
     for _, part in parts(report.sections):
         ref = str(part.get("ref", "")).strip() if isinstance(part, Mapping) else ""
@@ -237,7 +243,8 @@ def _sensitivities(conn: sqlite3.Connection, report: ReportRow, currency: str) -
         if form == "sensitivity" and head.isdecimal() and int(head) not in cited:
             cited.append(int(head))
     readings = (sensitivity_row(conn, reading_id) for reading_id in cited)
-    return [_reading(r, currency) for r in readings if r is not None and r.symbol == report.symbol]
+    ours = [r for r in readings if r is not None and same_company(conn, r.symbol, report.symbol)]
+    return [_reading(r, currency) for r in ours]
 
 
 def _reading(reading: SensitivityRow, currency: str) -> ChartTable:

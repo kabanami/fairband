@@ -95,14 +95,17 @@ transaction.
 without its sections: its id, date (``createdAt``), writer, revision, mode, stance and the full
 report it reuses (spec 18.4), the list the Research tab's read carries as its reports on file
 (``report_list``; the Research tab's design, 7.3 and 8.1);
-``GET /api/reports/{id}`` answers one whole, with its judgments, its appendixes and its
-references, ``[{n, ref, source}]``, generated at read time (``render.appendix_a``, ``appendix_b``,
-``references``), as the publish answers it; ``GET /api/reports/{id}/markdown`` its Markdown
-(``render.markdown``), ``text/markdown``, each cite with its footnote mark, the references last,
-after Appendix B, and the chart tables (``charts.chart_tables``) under their sections, which the
-JSON does not carry; a valuation review's names the full report it reuses by that report's date
-(spec 2026-11-15 7), or, where that report's record is not on file, an earlier full report, so a
-stored report always renders. A missing report is a 404, "no report <id>".
+``GET /api/reports/{id}`` answers one whole, with ``mainTicker``, the main ticker of the company
+of the ticker it was written under (``store.tickers.main_ticker``), by which the Research tab
+draws a cited sensitivity reading of the company (spec 2026-12-02 share classes, 5.11), and with
+its judgments, its appendixes and its references, ``[{n, ref, source}]``, generated at read time
+(``render.appendix_a``, ``appendix_b``, ``references``), as the publish answers it;
+``GET /api/reports/{id}/markdown`` its Markdown (``render.markdown``), ``text/markdown``, each
+cite with its footnote mark, the references last, after Appendix B, and the chart tables
+(``charts.chart_tables``) under their sections, which the JSON does not carry; a valuation
+review's names the full report it reuses by that report's date (spec 2026-11-15 7), or, where that
+report's record is not on file, an earlier full report, so a stored report always renders. A
+missing report is a 404, "no report <id>".
 """
 
 import sqlite3
@@ -612,11 +615,12 @@ def _report(conn: sqlite3.Connection, report_id: int) -> ReportRow:
 def report_json(
     conn: sqlite3.Connection, report: ReportRow, policy: Policy, tax: TaxTable
 ) -> dict[str, Any]:
-    """A report whole, as the report read answers it: its record, its judgments, its two
-    appendixes and its references; ``policy`` is the effective one and ``tax`` the statements'
-    table. The Research tab's read answers the report it shows by it."""
+    """A report whole, as the report read answers it: its record, ``mainTicker``, its judgments,
+    its two appendixes and its references; ``policy`` is the effective one and ``tax`` the
+    statements' table. The Research tab's read answers the report it shows by it."""
     return {
         **record_json(report),
+        "mainTicker": main_ticker(conn, report.symbol),
         "judgments": [record_json(j) for j in judgments_for(conn, report.id)],
         "appendixA": appendix_a(conn, report, policy),
         "appendixB": appendix_b(report.sections),

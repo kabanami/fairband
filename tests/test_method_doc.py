@@ -2895,6 +2895,34 @@ def test_method_1_11_acts_on_a_company_from_any_of_its_tickers() -> None:
     ) in row
 
 
+def test_method_1_11_lets_every_tool_take_any_ticker_of_a_company() -> None:
+    """Spec 2026-12-02 share classes, 5.11, method 1.11: 16.2 says a reference to a record written
+    under any of the company's tickers resolves for the company, an earlier main ticker's among
+    them, and which ticker's figure a reference to a vendor figure reads; the 1.11 row says in
+    short that every MCP tool takes any ticker of a company."""
+    text = METHOD.read_text(encoding="utf-8")
+    start = text.index("### 16.2 The references")
+    references = " ".join(text[start : text.index("### 16.3 ", start)].split())
+    assert (
+        "The company's records are its own under any of its tickers (spec 2026-12-02 share"
+        " classes, 5.11): a reference to a record written under any of them, an earlier main"
+        " ticker among them, resolves for the report's company, whose report is checked under"
+        " its main ticker. A reference to a vendor figure may name any of the company's tickers"
+        " too: a close and a point or a statistic of the P/E history are the ticker's own, as the"
+        " price history and the multiples history answer for the ticker named, and a statement"
+        " line, a table's cell, a consensus figure and a peer's figure are the company's, as its"
+        " reads answer them under its main ticker, the peer named by any of its own tickers."
+    ) in references
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert (
+        "Every MCP tool takes any ticker of a company (spec 2026-12-02 share classes 5.11;"
+        " 16.2): the `company` tool answers its main ticker's read, which names the company's"
+        " other tickers, and a report's references name the company's records whichever of its"
+        " tickers each was written under, an earlier main ticker's included."
+    ) in row
+
+
 def test_method_1_11_counts_a_company_once() -> None:
     """Spec 2026-12-02 share classes, 5.9, method 1.11: 3.3 ranks a company once, through its
     main ticker; 5a.4 reads a peer list as companies, from the main tickers of the latest

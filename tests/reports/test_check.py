@@ -25,6 +25,7 @@ from support.web import TODAY
 from fairband.engine.overrides import Override
 from fairband.engine.review import Review, review_company
 from fairband.engine.route import reprice, value_company
+from fairband.engine.sensitivity import SensitivityGrid
 from fairband.engine.types import Route, ValuationResult
 from fairband.policy import Policy
 from fairband.policy.settings import apply_overlay
@@ -66,7 +67,9 @@ from fairband.store.reviews import (
     set_held_state,
 )
 from fairband.store.secondary import insert_derivation, no_secondary
+from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.snapshots import SnapshotRow, insert_snapshot, snapshot_row
+from fairband.store.tickers import place
 from fairband.store.vendor import record_response
 
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
@@ -1365,6 +1368,52 @@ def test_a_review_a_refresh_read_again_is_not_cited(
     assert found.detail == (
         f"review:{made}/value is not the company's current review: cite review:{again}"
     )
+
+
+def test_a_report_cites_records_written_under_an_earlier_main_ticker(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.11: OLDA is an earlier main ticker of AAPL's company, now
+    hidden; its snapshot holds AAPL's five keys, and the review its override made, which the
+    company holds, a refresh carried onto AAPL's snapshot. A report of AAPL that cites OLDA's
+    snapshot, that review's bridge line, a sensitivity reading taken under it and a finding written
+    under OLDA passes the check; the same cites in a report of AAL are refused as before: those
+    that rest on OLDA's snapshot as resting on another, the finding as naming no stored value."""
+    place(conn, "AAPL", "320193")
+    place(conn, "OLDA", "320193")
+    sid, aal = snapshots["AAPL"], snapshots["AAL"]
+    aapl = snapshot_row(conn, sid)
+    assert aapl is not None
+    olda = insert_snapshot(
+        conn, replace(aapl.result, symbol="OLDA"), aapl.refresh_id, clock=lambda: NOW
+    )
+    made = _applied_review(conn, policy, olda, "OLDA")
+    stored = review_row(conn, made)
+    assert stored is not None
+    carried = Review(stored.result, stored.mechanical_value, (), stored.override_ids)
+    insert_review(conn, carried, "AAPL", sid, aapl.refresh_id, kind="held", made_id=made)
+    grid = SensitivityGrid((0.05, 0.08), (0.10, 0.20), ((120.5, 130.0), (140.0, 150.0)), None)
+    reading = insert_sensitivity(
+        conn, "OLDA", olda, made, "growth.belief", "return.runway", grid, "v", "h", AGENT, NOW
+    )
+    source = {"kind": "filing", "ref": "10-K 2025, p. 41", "note": None}
+    finding = add_finding(
+        conn, "OLDA", date(2025, 9, 27), "services", source, AGENT, NOW,
+        value=96e9, unit="currency", period="FY2025",
+    )  # fmt: skip
+    cites = [
+        _cite("$128", f"snapshot:{olda}/value"),
+        _cite("8.0%", f"review:{made}/bridge/1/new"),
+        _cite("$140", f"sensitivity:{reading}/2/1"),
+        _cite("$96,000,000,000", f"finding:{finding}", "FY2025"),
+    ]
+    assert _check(conn, policy, sid, *cites) == []
+    found = check_sections(conn, "AAL", aal, _report(cites), policy)
+    elsewhere = f"rests on snapshot {olda}; the company's latest is snapshot {aal}: read it again"
+    assert [(f.what, f.detail) for f in found] == [
+        *[(WRONG_SNAPSHOT, f"{c['ref']} {elsewhere}") for c in cites[:3]],
+        (UNRESOLVED, f"finding:{finding} names no stored value"),
+    ]
 
 
 def test_a_bridge_line_and_a_change_in_points_are_cited(

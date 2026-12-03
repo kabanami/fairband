@@ -62,7 +62,7 @@ from fairband.store.reviews import insert_review, review_row
 from fairband.store.secondary import insert_derivation, insert_secondary, secondary_row
 from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.snapshots import SnapshotRow, insert_snapshot, snapshot_row
-from fairband.store.tickers import place
+from fairband.store.tickers import main_ticker, place
 from fairband.store.vendor import record_response
 
 M = 1_000_000
@@ -196,14 +196,16 @@ def test_a_refused_snapshot_resolves_to_no_value(
     )
 
 
-def _review_id(conn: sqlite3.Connection, policy: Policy, snapshot_id: int) -> int:
-    """AAPL's review under a belief of 8%, stored on ``snapshot_id``."""
+def _review_id(
+    conn: sqlite3.Connection, policy: Policy, snapshot_id: int, symbol: str = "AAPL"
+) -> int:
+    """AAPL's review under a belief of 8%, stored on ``snapshot_id`` under ``symbol``."""
     inputs = replace(mature_growth_inputs(), symbol="AAPL")
     deciles = universe_deciles()
     mechanical = value_company(inputs, deciles, policy, TODAY)
     belief = Override(7, "growth.belief", 0.08, "agent", "claude-opus-5-5", NOW, "guidance raised")
     review = review_company(inputs, deciles, policy, TODAY, [belief], mechanical)
-    return insert_review(conn, review, "AAPL", snapshot_id, None, clock=lambda: NOW)
+    return insert_review(conn, review, symbol, snapshot_id, None, clock=lambda: NOW)
 
 
 def test_review_refs(conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]) -> None:
@@ -510,15 +512,17 @@ def test_the_anchor_s_source_resolves_and_reads_in_words(
     assert resolver.resolve(f"{s}/annual") is None  # a record, not a figure
 
 
-def _secondary_id(conn: sqlite3.Connection, policy: Policy, snapshot_id: int) -> int:
-    """Spec 20.1's one-part path, debt 200, cash 100, 100 shares."""
+def _secondary_id(
+    conn: sqlite3.Connection, policy: Policy, snapshot_id: int, symbol: str = "AAPL"
+) -> int:
+    """Spec 20.1's one-part path, debt 200, cash 100, 100 shares, under ``symbol``."""
     part = Part("the business", (100.0, 105.0, 110.25, 115.7625, 121.550625), 0.03, None)
     valuation = secondary_value(
         parts=[part], debt=200.0, cash=100.0, shares=100.0, price=150.0, moat="Wide", policy=policy
     )
     return insert_secondary(
         conn,
-        "AAPL",
+        symbol,
         snapshot_id,
         [part],
         valuation,
@@ -1541,6 +1545,84 @@ def test_same_snapshot_rows_reads_two_tickers_of_one_company_as_one_valuation(
     assert same_snapshot_rows(cited, later) and not same_snapshot_rows(later, cited)
     revalued = replace(copy, id=copy.id + 100, value=(copy.value or 0.0) + 1.0)
     assert not same_snapshot_rows(cited, revalued)
+
+
+def test_a_record_of_an_earlier_main_ticker_is_the_company_s(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.11: OLDA is an earlier main ticker of AAPL's company, now
+    hidden. Each record written under it that a ref names resolves for AAPL, the company's main
+    ticker, as it does for OLDA, and is described; for AAL, another company, it names nothing and
+    is its own description, as before. A ref to a vendor figure may name either ticker: OLDA's
+    close is OLDA's own, its fact is the company's as AAPL reads it, and so is its peer."""
+    place(conn, "AAPL", "320193")
+    place(conn, "OLDA", "320193")
+    assert main_ticker(conn, "OLDA") == "AAPL"
+    aapl = snapshot_row(conn, snapshots["AAPL"])
+    assert aapl is not None
+    sid = insert_snapshot(
+        conn, replace(aapl.result, symbol="OLDA"), aapl.refresh_id, clock=lambda: NOW
+    )
+    source = {"kind": "filing", "ref": "10-K 2025, p. 41", "note": None}
+    grid = SensitivityGrid((0.05, 0.08), (0.10, 0.20), ((120.5, 130.0), (140.0, 150.0)), None)
+    sheet = [{"Leases (Detail)": ["3 Months Ended"]}, {"Term": [12.5]}]
+    report = {"symbol": "OLDA", "period": "Q1", "year": "2027", "LEASES": sheet}
+    params = {"symbol": "OLDA", "year": "2027", "period": "Q1"}
+    filing = record_response(
+        conn, "fmp", "filing-report", params, "OLDA", 200, json.dumps(report), None, NOW
+    )
+    segments = json.dumps([{"symbol": "OLDA", "revenue": 391.0}])
+    response = record_response(
+        conn, "fmp", "segments", {"symbol": "OLDA"}, "OLDA", 200, segments, None, NOW
+    )
+    closes = {"price-history": closes_payload("OLDA", {"2026-10-29": 151.0})}
+    store_payloads(conn, "OLDA", closes, NOW)
+    reading = insert_sensitivity(
+        conn, "OLDA", sid, None, "growth.belief", "return.runway", grid, "v", "h", AGENT, NOW
+    )
+    finding = add_finding(conn, "OLDA", date(2025, 9, 27), "x", source, AGENT, NOW)
+    guidance = insert_guidance(
+        conn, "OLDA", "eps", "2027", 6.25, 6.75, "gaap", date(2026, 10, 28), "We guide.",
+        "response:3/0/content", AGENT, NOW, None,
+    )  # fmt: skip
+    criterion = add_kill_criterion(conn, "OLDA", "x", AGENT, NOW, threshold=0.4, unit="percent")
+    ratio = insert_derivation(
+        conn, "OLDA", "ratio", f"snapshot:{sid}/price", f"snapshot:{sid}/value", None, 1.17,
+        None, AGENT, NOW,
+    )  # fmt: skip
+    refs = [
+        f"snapshot:{sid}/value",
+        f"review:{_review_id(conn, policy, sid, 'OLDA')}/bridge/1/new",
+        f"secondary:{_secondary_id(conn, policy, sid, 'OLDA')}/value",
+        f"sensitivity:{reading}/2/1",
+        f"sensitivity:{reading}/rows/2",
+        f"finding:{finding}",
+        f"guidance:{guidance}/midpoint",
+        f"kill:{criterion}",
+        f"derived:{ratio}",
+        f"response:{response}/0/revenue",
+        f"{row_ref(filing, 'LEASES', 1)}/0",
+    ]
+    company = Resolver(conn, "AAPL", policy)
+    own = Resolver(conn, "OLDA", policy)
+    other = Resolver(conn, "AAL", policy)
+    for ref in refs:
+        assert company.resolve(ref) is not None and company.resolve(ref) == own.resolve(ref), ref
+        assert company.describe(ref) != ref and company.describe(ref) == own.describe(ref), ref
+        assert other.resolve(ref) is None and other.describe(ref) == ref, ref
+    assert company.resolve("close:OLDA/2026-10-29") == Resolved(
+        151.0, "per-share", "2026-10-29", None, price=True
+    )
+    assert company.resolve("close:AAPL/2026-10-30") == Resolved(
+        150.0, "per-share", "2026-10-30", None, price=True
+    )
+    assert company.resolve("fact:OLDA/revenue/2025") == company.resolve("fact:AAPL/revenue/2025")
+    assert company.resolve("fact:OLDA/revenue/2025") is not None
+    peer = company.resolve("peer:AAPL/ACME/margin")
+    assert peer is not None and company.resolve("peer:OLDA/ACME/margin") == peer
+    assert own.resolve("peer:OLDA/ACME/margin") == peer  # the main ticker's peers
+    for ref in ("close:OLDA/2026-10-29", "fact:OLDA/revenue/2025", "peer:OLDA/ACME/margin"):
+        assert other.resolve(ref) is None, ref
 
 
 @pytest.mark.parametrize(

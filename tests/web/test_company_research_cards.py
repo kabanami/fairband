@@ -978,6 +978,25 @@ def test_a_refused_series_draws_the_server_s_sentence_in_the_charts_place() -> N
         assert _drawn_blocks(_panel(tree, index)) == _laid_count(index), HEADINGS[index]
 
 
+def test_a_reading_of_the_company_is_drawn_under_any_of_its_tickers() -> None:
+    """Spec 2026-12-02 share classes, 5.11 and ruling 15: a cited reading is the company's where
+    its main ticker is the report's, so one written under another of the company's tickers, an
+    earlier main ticker, is drawn; one of another company is not."""
+    url = f"/api/sensitivities/{answers.READING_ID}"
+
+    def valuation(reading: dict[str, Any]) -> list[list[str]]:
+        replies = answers.series_replies()
+        replies[url] = {"status": 200, "body": reading}
+        _, landed = _drive([_mount(_with_reading()), {"do": "wait"}], replies)
+        column = _column(_panel(landed["tree"], HEADINGS.index("Valuation")))
+        return [_titles(card) for card in column]
+
+    earlier = answers.READING | {"symbol": "OLDX"}  # its main ticker the report's
+    assert valuation(earlier) == [[answers.READING["title"]], []]
+    other = answers.READING | {"symbol": "OTHR", "mainTicker": "OTHR"}
+    assert valuation(other) == [[]]
+
+
 def test_a_series_of_another_report_is_dropped() -> None:
     """Report 31's financial tables, landing after report 19 is shown, change nothing drawn and
     draw nothing again; report 19's own, landing after, draw its charts."""

@@ -3273,6 +3273,21 @@ def test_a_launch_test_answers_and_a_named_item_is_claimed_where_it_is_pending()
     assert "naming a claimed item takes it over" in _tool_entry("inbox_claim")
 
 
+def test_the_tools_answer_under_the_company_s_main_ticker() -> None:
+    """Spec 2026-12-02 share classes, 5.11: in step 3, after the line that calls `company`, a
+    paragraph of its own says in one line that a company can have several tickers and that the
+    tools answer under its main ticker."""
+    three = _steps(_frontmatter(_read(SKILL))[1])[3]
+    paragraphs = [_flat(p) for p in three.split("\n\n")]
+    sentence = (
+        "A company can have several tickers. The tools answer under its main ticker, whichever of"
+        " its tickers you name."
+    )
+    assert sentence in paragraphs
+    called = next(i for i, p in enumerate(paragraphs) if "- Call `company(symbol)`." in p)
+    assert paragraphs.index(sentence) == called + 1
+
+
 def _refused(call: Callable[[], object]) -> str:
     """The sentence ``call`` is refused with, a ``ValueError``'s."""
     try:

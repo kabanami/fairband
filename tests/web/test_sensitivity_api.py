@@ -163,6 +163,7 @@ def test_a_sensitivity_is_stored_and_cited(
     assert found == {
         "id": found["id"],
         "symbol": "AAPL",
+        "mainTicker": "AAPL",  # its company's, which the Research tab draws it by
         "snapshotId": sid,
         "reviewId": None,  # no override applied
         "createdAt": NOW.isoformat(),
