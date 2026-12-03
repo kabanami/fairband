@@ -6,8 +6,10 @@ note (it may be empty), the company's snapshot at posting (``None`` for a compan
 its origin (``owner`` or ``agent``) and who posted it. Its state moves from ``pending`` to
 ``claimed`` (the claiming agent's model identifier and the time), and from either to ``done``
 (the report id) or ``declined`` (the reason). A claimed item can be claimed again by name, a
-takeover. A company has one open item (pending or claimed) at most: a second post raises
-``ItemOpen``. A write the item's state does not allow raises ``WrongState`` (``"work item 3 is
+takeover. A post is refused while the company has an open item (pending or claimed): it raises
+``ItemOpen``. A merge of two companies or migration 014 can leave a company with more than one
+open item (spec 2026-12-02 share classes, 5.7), and each stays open until it is completed or
+declined. A write the item's state does not allow raises ``WrongState`` (``"work item 3 is
 done"``); both are ``ValueError``s. A missing item raises ``KeyError(id)``. Each write is one
 transaction; it joins the caller's when there is one, so the caller's ledger row commits with
 it. Who declined an item is the ledger's (``decliners``; spec 2026-11-25 owner's inbox, 7.1): the
@@ -15,9 +17,9 @@ writer of the newest row of kind ``decline`` that names it.
 
 A work item is its company's (spec 2026-12-02 share classes, 5.7 and 5.11): ``post_item`` stores
 the company of the ticker named, which ``store.tickers.ensure_company`` gives a ticker with no row,
-and stores as the item's symbol the company's main ticker at posting. The rule of one open item
-is the company's: ``post_item`` raises ``ItemOpen`` where the company has an open item under any of
-its tickers, and ``open_item`` reads the company's under any of them. ``post_item`` begins its
+and stores as the item's symbol the company's main ticker at posting. The refusal is the
+company's: ``post_item`` raises ``ItemOpen`` where the company has an open item under any of its
+tickers, and ``open_item`` reads the company's newest under any of them. ``post_item`` begins its
 transaction immediate, so the write lock is held before the ticker is read (``store.tickers``).
 
 Fairband posts no item by itself and drops none (spec 2026-11-25 owner's inbox, 8), so a read of

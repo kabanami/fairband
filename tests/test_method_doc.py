@@ -2512,9 +2512,9 @@ def test_method_1_11_keeps_one_of_each_record_a_company() -> None:
         (
             "The class in force is, in this order: the company's own row, the owner's or an"
             " agent's; else the file's row of its main ticker; else the file's row of another of"
-            " its tickers, the first in symbol order. A ticker the store has never named reads its"
-            " own row."
+            " its tickers, the first in symbol order."
         ),
+        "A ticker the store has never named reads its own row.",
         (
             "A class written under one ticker removes the company's class written under another,"
             " and that ticker has no row until the next read of the file writes its file's row"
@@ -2544,11 +2544,15 @@ def test_method_1_11_keeps_one_of_each_record_a_company() -> None:
             " read under each of its tickers, each keeping the ticker it was written under."
         ),
         (
-            "A company has one open work item at most, pending or claimed, whichever of its"
-            " tickers posts it, and the item is stored under the company's main ticker at posting."
+            "A work item is refused while the company has one open, pending or claimed, whichever"
+            " of its tickers posts it, and the item is stored under the company's main ticker at"
+            " posting. Where two companies become one, at migration 014 or when a ticker with no"
+            " CIK gets one another company holds (section 11, the 1.11 row), the company can hold"
+            " more than one open item, and each stays open until it is completed or declined"
+            " (spec 2026-12-02 share classes, 5.7)."
         ),
     ):
-        assert words in report, words
+        assert words in " ".join(report.split()), words
     rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
     row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
     for words in (
@@ -2558,8 +2562,9 @@ def test_method_1_11_keeps_one_of_each_record_a_company() -> None:
             " agent's, else the file's row of its main ticker, else the file's row of another of"
             " its tickers in symbol order, and a class written under one ticker removes the"
             " company's class written under another; it holds one review; its reports are one"
-            " series of revisions; and it has one open work item at most, stored under its main"
-            " ticker."
+            " series of revisions; and a work item is refused while it has one open, the item"
+            " stored under its main ticker, though a merge or migration 014 can leave it more than"
+            " one open, each staying open."
         ),
         (
             "Two companies become one where a ticker with no CIK on file, the one ticker of its"
@@ -2596,8 +2601,8 @@ def test_method_1_11_keeps_one_of_each_record_a_company() -> None:
             " under."
         ),
         (
-            "Request research in the drawer posts one. A company has one open request at a time,"
-            " whichever of its tickers posts it."
+            "Request research in the drawer posts one. A request is refused while the company has"
+            " one open, whichever of its tickers posts it."
         ),
     ):
         assert words in agents, words
@@ -2763,9 +2768,11 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
             ' fetched".'
         ),
         (
-            "A scoped refresh, a revalue that names companies and a moat class's write name a"
-            " company by any of its tickers (`copies.company_symbols`): each values its main"
-            " ticker and writes the copies. A ticker of the company that no full refresh linked is"
+            "A scoped refresh and a revalue that names companies name a company by any of its"
+            " tickers (`copies.company_symbols`), and a moat class's write names it by any of its"
+            " tickers too, the route and `run.revalue_company` reading the ticker named as its"
+            " company's main ticker (`main_ticker`): each values the main ticker and writes the"
+            " copies. A ticker of the company that no full refresh linked is"
             " not valued: a scoped refresh or a revalue that names it marks its item `skipped`,"
             ' "share class", and values its company once in its place, through its main ticker. A'
             " scoped refresh names the tickers it fetched again after the fetch, which can place a"
@@ -2792,8 +2799,8 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
             " company's tickers, holds that ticker's price columns of section 2, its price facts"
             " and its `closes` input, as of the snapshot it is written on, where a carry on the"
             " ticker the review was made under keeps those of the day the review was made. A made"
-            " review is copied as `held`, and a reading as a reading. A copy writes no row of the review log and none of the ledger:"
-            " the log is the main ticker's."
+            " review is copied as `held`, and a reading as a reading. A copy writes no row of the"
+            " review log and none of the ledger: the log is the main ticker's."
         ),
         (
             "An override's write or drop, and a review made again, under a linked ticker review"
@@ -2919,8 +2926,84 @@ def test_method_1_11_lets_every_tool_take_any_ticker_of_a_company() -> None:
         "Every MCP tool takes any ticker of a company (spec 2026-12-02 share classes 5.11;"
         " 16.2): the `company` tool answers its main ticker's read, which names the company's"
         " other tickers, and a report's references name the company's records whichever of its"
-        " tickers each was written under, an earlier main ticker's included."
+        " tickers each was written under, an earlier main ticker's included; named by a hidden"
+        " ticker with no snapshot of its own, the `company` tool answers the route's 404 (14.1)."
     ) in row
+
+
+def test_method_1_11_keeps_a_company_whose_ticker_changed_and_names_its_tools() -> None:
+    """Spec 2026-12-02 share classes, 5.7, 5.9 and 5.11, method 1.11: 4.9 says a main ticker the
+    file does not name takes the class of another of its tickers; 4.9a reads each company once;
+    14.1 says what an agent's tools answer under; section 10 says a full and a scoped refresh
+    write a copy for each linked ticker and the screen reads each ticker's newest snapshot; the
+    1.11 row says the rule that drafts the moat table reads the main tickers; and the Methodology
+    page says the class and the tools in its own words."""
+    four = " ".join(_section(4).split())
+    for words in (
+        (
+            "So a main ticker the file does not name, where the file names another of the"
+            " company's tickers, is valued on that ticker's class and not refused \"no moat"
+            ' class": a company whose ticker changed keeps the class the file gave its earlier'
+            " ticker."
+        ),
+        (
+            "It reads each company of the universe once, through its main ticker, and a linked"
+            " ticker is neither drafted nor counted in the size of the universe the file's"
+            " `[meta]` names (section 1; spec 2026-12-02 share classes, 5.9)."
+        ),
+        (
+            "A company the file names under any of its tickers is in the file: a new version does"
+            " not draft its main ticker beside that entry, whose row would stand before the entry"
+            " in the lookup (4.9), and the yearly read compares the entry with the rule's class of"
+            " its company (spec 2026-12-02 share classes, 5.7)."
+        ),
+    ):
+        assert words in four, words
+    fourteen = " ".join(_section(14).split())
+    tools = fourteen[fourteen.index("### 14.1") : fourteen.index("### 14.2")]
+    for words in (
+        (
+            "An agent names a company by any of its tickers (spec 2026-12-02 share classes, 5.11;"
+            " 16.2)."
+        ),
+        (
+            "Its tools write a record under the company's main ticker, resting on the main"
+            " ticker's newest snapshot, and read the company's data and records under the main"
+            " ticker; `price_history`, `multiples_history` and the pass-throughs to the vendor (a"
+            " transcript and its dates, the news, the segments, the insider trades and the DCF)"
+            " answer for the ticker named."
+        ),
+        (
+            "The `company` tool answers the main ticker's read, which names the company's other"
+            " tickers; named by a hidden ticker with no snapshot of its own, it answers the"
+            ' route\'s 404, "no snapshot for <ticker>".'
+        ),
+    ):
+        assert words in tools, words
+    ten = " ".join(_section(10).split())
+    assert (
+        ten.count("one snapshot per company and a copy of it for each of its linked tickers") == 2
+    )
+    assert "The screen reads the latest snapshot of each ticker." in ten
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert (
+        "The rule that drafts the moat table reads each company of the universe once, through its"
+        " main ticker, and the file's `[meta]` counts companies; a company the file names under"
+        " another of its tickers is in the file, and a new version does not draft it again (4.9a)."
+    ) in row
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    value = page[page.index('<section id="value">') :]
+    assert (
+        "Where the table holds no class for its main ticker, the class of another of its tickers"
+        " stands. So a company whose ticker changed keeps its class."
+    ) in value[: value.index("</section>")]
+    agents = page[page.index('<section id="agents">') :]
+    assert (
+        "An agent may name the company by any of its tickers, and its tools write and read those"
+        " records through the main ticker."
+    ) in agents[: agents.index("</section>")]
 
 
 def test_method_1_11_counts_a_company_once() -> None:

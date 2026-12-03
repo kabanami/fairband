@@ -44,7 +44,8 @@ Fairband is made up of four parts:
 
 ### Screener
 Every company in one table, showing lifecycle phase, fair value band, mechanical and reviewed
-valuations, and where the price sits relative to value.
+valuations, and where the price sits relative to value. A company with several equal share
+classes, such as GOOG and GOOGL, has one row per ticker and a single value.
 
 ![Screener table with one row per company](docs/images/screen.png)
 

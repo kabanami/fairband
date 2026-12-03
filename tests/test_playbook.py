@@ -3288,6 +3288,25 @@ def test_the_tools_answer_under_the_company_s_main_ticker() -> None:
     assert paragraphs.index(sentence) == called + 1
 
 
+def test_the_company_entry_names_the_main_ticker_and_the_other_tickers() -> None:
+    """Spec 2026-12-02 share classes, 5.11: `company`'s entry in `reference/tools.md` names the
+    answer's `mainTicker` and `otherTickers`, and the 404 of a ticker left out with no snapshot of
+    its own (build ruling 16)."""
+    entry = _tool_entry("company")
+    for words in (
+        (
+            "A company can list several tickers, one a share class: `mainTicker` is the ticker the"
+            " answer is for, the company's main ticker whichever of its tickers you name, and"
+            " `otherTickers` its other tickers that have a row on the screen, in symbol order."
+        ),
+        (
+            "Named by a ticker Fairband left out (a class that did not link) with no snapshot of"
+            ' its own, `company` answers "no snapshot for <symbol>" (404).'
+        ),
+    ):
+        assert words in entry, words
+
+
 def _refused(call: Callable[[], object]) -> str:
     """The sentence ``call`` is refused with, a ``ValueError``'s."""
     try:

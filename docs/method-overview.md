@@ -14,7 +14,12 @@ versions and settings give the same result, bit for bit. This page describes met
 
 1. **Universe.** A listing enters when it trades on NYSE, NASDAQ or AMEX, is not a fund, and has
    a market value of at least $2 billion. Banks, insurers, real estate investment trusts and six other
-   financial industries stay out. Preferred shares, notes and warrants stay out too. (method 1)
+   financial industries stay out. Preferred shares, notes and warrants stay out too. A company
+   that lists several share classes is one company. Fairband reads it through one ticker, its
+   main ticker, and lists another class too when its yearly results and its dividend match the
+   main ticker's and its price is close to it. The company is valued once, and each class listed
+   shows that value at its own price. A company counts once in the rankings and among the peers.
+   (method 1, 3.3, 5a.4, 10)
 2. **Phase and route.** The classifier reads three-year revenue growth, ranked against the
    universe, and the operating margin (operating income divided by revenue). It gives one of six
    phases, each with a route (its valuation method). (method 0, 3)
@@ -59,10 +64,11 @@ by the runway's end. (method 4.6 to 4.8)
   Fairband's own moat classes. (method 2, 4.1, 4.3, 4.9)
 - **Moat class.** Fairband keeps its own table of moat classes, Wide, Narrow or None, one for each
   company. A rule on ten years of returns drafted it, corrected by hand where the rule is wrong.
-  The owner or an agent may change a class, and the newest is in force. A company with no class
-  is refused. On the mature routes, the runway is 5, 10 or 20 years, from None to Wide. The margin
-  of safety is 40%, 30% or 20%, in the same order. A Wide moat lifts the terminal return, up to r
-  plus 4 points. (method 4.1, 4.7, 4.9, 4.9a)
+  The owner or an agent may change a class, and the newest is in force. A company has one class
+  whichever of its tickers it is read under, so a company whose ticker changed keeps its class. A
+  company with no class is refused. On the mature routes, the runway is 5, 10 or 20 years, from
+  None to Wide. The margin of safety is 40%, 30% or 20%, in the same order. A Wide moat lifts the
+  terminal return, up to r plus 4 points. (method 4.1, 4.7, 4.9, 4.9a)
 - **Policy.** By default r is 9% and terminal growth 3%. The belief is the Base Rate Book's median
   ten-year net income growth for companies of similar sales, plus 2 points. Many policy values are
   user settings; this page gives the defaults. (method 4.1, 5.4)
@@ -92,6 +98,10 @@ value beside the mechanical one. A reviewed value holds until the next review: a
 the review again and does not change it, and a held value that no longer fits the data reads
 Expired early, with its reasons. Where neither exists, the engine can compute a secondary
 valuation from the agent's inputs. (method 4.9, 14, 14.1 to 14.6, 15)
+
+The overrides, the review, the reports and the other research records belong to the company, not
+to one ticker. A change of ticker or a second share class loses none of them, and an agent may
+name the company by any of its tickers. (method 14.1, 14.6, 16.1)
 
 ## Limits
 

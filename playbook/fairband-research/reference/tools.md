@@ -49,10 +49,14 @@ be left out.
 - `company(symbol)`: the latest snapshot in full: `snapshot.id`, `snapshot.refreshId` (the refresh
   that wrote the snapshot), the `result` (the value, the levels, the price, the inputs, the
   intermediates, the phase evidence, the flags, `valid_until`) and the company's row in the
-  universe. `moatClass`: the company's row of the moat table, `{class, source, fileVersion,
-  judgedOn, previous, reason, actor, at, fileClass}`: the class in force; whose it is, `file`
-  (Fairband's own file, of version `fileVersion`), `owner` (the user) or `agent` (with its
-  `actor`); the day it was judged; on a class the user or an agent set, the class before it and
+  universe. A company can list several tickers, one a share class: `mainTicker` is the ticker the
+  answer is for, the company's main ticker whichever of its tickers you name, and `otherTickers`
+  its other tickers that have a row on the screen, in symbol order. Named by a ticker Fairband
+  left out (a class that did not link) with no snapshot of its own, `company` answers "no snapshot
+  for <symbol>" (404). `moatClass`: the company's row of the moat table, `{class, source,
+  fileVersion, judgedOn, previous, reason, actor, at, fileClass}`: the class in force; whose it is,
+  `file` (Fairband's own file, of version `fileVersion`), `owner` (the user) or `agent` (with
+  its `actor`); the day it was judged; on a class the user or an agent set, the class before it and
   the reason; and `fileClass`, the class Fairband's file holds for the company, `null` where it
   holds none. `moatClass` is `null` for a company with no class, which the engine refuses "no
   moat class"; `moat` is the class in force. `review`: the review the company holds, on the

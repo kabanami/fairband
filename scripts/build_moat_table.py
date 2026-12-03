@@ -20,10 +20,11 @@ so a file the engine would refuse fails here. It reads what the run of 2026-11-1
   one named.
 - ``new``: a new version ``--version`` of ``--current``. Every entry of the current file is kept
   as it is, and each company of the universe the file lacks is drafted, judged today; it prints
-  those. No entry is dropped.
+  those. No entry is dropped. A company the file names under any of its tickers is in the file
+  (spec 2026-12-02 share classes, 5.7): its main ticker is not drafted beside it.
 - ``read``: the yearly read of ``--current``. It prints each ``rule`` entry whose class the rule
-  gives differently today, and each entry whose company the universe no longer holds, for the
-  maintainer; it changes no entry.
+  gives differently today, the rule's class of the entry's company, and each entry whose company
+  the universe no longer holds, for the maintainer; it changes no entry.
 
 A version's ``[meta]`` is dated today and names the universe's full refresh and its size. The
 database must be at the schema the package's assembly reads.
@@ -54,6 +55,7 @@ from fairband.store.companies import CompanyRow, latest_companies
 from fairband.store.refreshes import latest_deciles
 from fairband.store.settings import effective_policy
 from fairband.store.snapshots import latest_snapshot
+from fairband.store.tickers import main_tickers
 
 FIRST_VERSION = "fairband-moat-v1"
 RULE = "docs/method.md 4.9a"
@@ -76,8 +78,9 @@ def read_facts(conn: sqlite3.Connection) -> list[MoatFacts]:
     its latest snapshot's phase and revenue (``snapshot_revenue``); the last ten return years and
     the fiscal revenues assembly reads at the latest snapshots' newest data date; and the gross
     margins of its income statements (``_gross_margins``). A company assembly fails on has no
-    return year and no revenue, and a line on stderr names it."""
-    companies = latest_companies(conn)
+    return year and no revenue, and a line on stderr names it. A company is read once, through its
+    main ticker (spec 2026-12-02 share classes, 5.9)."""
+    companies = latest_companies(conn, mains_only=True)
     today = _newest_data_date(conn, [c.symbol for c in companies])
     policy, tax, deciles = effective_policy(conn), load_tax_table(), latest_deciles(conn)
 
@@ -159,8 +162,8 @@ def _gross_margins(conn: sqlite3.Connection, symbol: str) -> tuple[float, ...]:
 
 def universe_words(conn: sqlite3.Connection) -> str:
     """``[meta]``'s universe: "the universe of the full refresh of <its start date>, <n>
-    companies"."""
-    companies = latest_companies(conn)
+    companies", each company counted once, through its main ticker."""
+    companies = latest_companies(conn, mains_only=True)
     if not companies:
         raise SystemExit("the database holds no universe")
     row = conn.execute(
@@ -319,25 +322,49 @@ def first_version(
 
 
 def new_version(
-    current: MoatTable, drafted: Mapping[str, Moat], today: date, version: str, universe: str
+    current: MoatTable,
+    drafted: Mapping[str, Moat],
+    today: date,
+    version: str,
+    universe: str,
+    mains: Mapping[str, str] | None = None,
 ) -> MoatTable:
     """``current``'s entries as they are, and the rule's class of each company of ``drafted``
-    that ``current`` lacks, judged ``today``; dated ``today``."""
+    that ``current`` lacks, judged ``today``; dated ``today``. ``mains`` gives a ticker's main
+    ticker (``store.tickers.main_tickers``), so a company ``current`` names under another of its
+    tickers is not drafted; a ticker it does not list is its own."""
     entries = dict(current.entries)
+    named = {_main(symbol, mains) for symbol in entries}
     for symbol in drafted:
-        if symbol not in entries:
+        if symbol not in named:
             entries[symbol] = MoatEntry(symbol, drafted[symbol], today, "rule")
     return MoatTable(version, today, universe, RULE, {s: entries[s] for s in sorted(entries)})
 
 
-def yearly_read(current: MoatTable, drafted: Mapping[str, Moat]) -> list[tuple[str, Moat, Moat]]:
-    """Each ``rule`` entry of ``current`` whose class the rule gives differently today, by symbol:
-    the symbol, the file's class and the rule's."""
-    return [
-        (symbol, entry.moat, drafted[symbol])
-        for symbol, entry in sorted(current.entries.items())
-        if entry.source == "rule" and symbol in drafted and drafted[symbol] != entry.moat
-    ]
+def yearly_read(
+    current: MoatTable, drafted: Mapping[str, Moat], mains: Mapping[str, str] | None = None
+) -> list[tuple[str, Moat, Moat]]:
+    """Each ``rule`` entry of ``current`` whose class the rule gives its company differently
+    today, by symbol: the symbol, the file's class and the rule's. ``mains`` as ``new_version``
+    reads it."""
+    read = []
+    for symbol, entry in sorted(current.entries.items()):
+        rule = drafted.get(_main(symbol, mains))
+        if entry.source == "rule" and rule is not None and rule != entry.moat:
+            read.append((symbol, entry.moat, rule))
+    return read
+
+
+def left_entries(
+    current: MoatTable, drafted: Mapping[str, Moat], mains: Mapping[str, str] | None = None
+) -> list[str]:
+    """The symbols of ``current``'s entries whose company ``drafted`` does not hold, in order;
+    ``mains`` as ``new_version`` reads it."""
+    return [s for s in sorted(current.entries) if _main(s, mains) not in drafted]
+
+
+def _main(symbol: str, mains: Mapping[str, str] | None) -> str:
+    return symbol if mains is None else mains.get(symbol, symbol)
 
 
 def render(table: MoatTable) -> str:
@@ -380,16 +407,16 @@ def _write(table: MoatTable, out: Path) -> MoatTable:
     return load_moat_table(out)
 
 
-def _drafted(database: Path) -> tuple[dict[str, Moat], str]:
-    """The rule's class of each company of the universe of ``database``, and the universe's
-    words for ``[meta]``."""
+def _drafted(database: Path) -> tuple[dict[str, Moat], str, dict[str, str]]:
+    """The rule's class of each company of the universe of ``database``, by its main ticker, the
+    universe's words for ``[meta]``, and each ticker with a row and its main ticker."""
     with closing(connect_read_only(database)) as conn:
-        return draft_classes(read_facts(conn)), universe_words(conn)
+        return draft_classes(read_facts(conn)), universe_words(conn), main_tickers(conn)
 
 
 def _first(args: argparse.Namespace) -> None:
     corrections, kept = parse_log(args.log.read_text(encoding="utf-8"))
-    classes, universe = _drafted(args.database)
+    classes, universe, _ = _drafted(args.database)
     table = first_version(
         classes, corrections, kept, args.judged, FIRST_VERSION, date.today(), universe
     )
@@ -404,9 +431,9 @@ def _first(args: argparse.Namespace) -> None:
 
 def _new_version(args: argparse.Namespace) -> None:
     current = load_moat_table(args.current)
-    drafted, universe = _drafted(args.database)
+    drafted, universe, mains = _drafted(args.database)
     today = date.today()
-    table = new_version(current, drafted, today, args.version, universe)
+    table = new_version(current, drafted, today, args.version, universe, mains)
     written = _write(table, args.out)
     added = [e for e in written.entries.values() if e.symbol not in current.entries]
     print(
@@ -419,9 +446,9 @@ def _new_version(args: argparse.Namespace) -> None:
 
 def _read(args: argparse.Namespace) -> None:
     current = load_moat_table(args.current)
-    drafted, _ = _drafted(args.database)
-    differ = yearly_read(current, drafted)
-    left = sorted(set(current.entries) - set(drafted))
+    drafted, _, mains = _drafted(args.database)
+    differ = yearly_read(current, drafted, mains)
+    left = left_entries(current, drafted, mains)
     print(f"{args.current}: {len(differ)} rule entries the rule gives differently today")
     for symbol, held, rule in differ:
         print(f"  {symbol}: {held} in the file, {rule} by the rule")

@@ -11,8 +11,9 @@ be overturned as any other. The founder approved the design on 2026-12-02 ("appr
 builder's read of the first draft (an Opus 5.5 subagent, 2026-12-02) found the gaps that
 sections 5.1, 5.2, 5.4, 5.6, 5.7, 5.8, 5.11 and 5.13 now close. The build plan is
 `docs/superpowers/plans/2026-12-02-share-classes.md`; its head lists ten rulings and departures
-made while planning, among them that no table is rebuilt (against 5.13) and that the ticker
-table gains a `linked` column (beside 5.1).
+made while planning, among them that no table is rebuilt and that the ticker table gains a
+`linked` column. Section 8's paragraph "The build" states them and what the build decided
+otherwise, and sections 5.1, 5.7, 5.8, 5.10, 5.11 and 5.13 say what was built.
 
 The universe rule changes and a company is no longer counted twice among the deciles and the
 peers, so a value can move: the method becomes 1.11 and the policy v20, `docs/method.md` and the
@@ -102,15 +103,21 @@ case this work exists for. So the records carry the company id (5.7).
 
 ### 5.1 The company table
 
-A new table, one row a ticker (*my call* on the name and the columns beyond the founder's three):
+Two new tables (*my call* on the names and the columns beyond the founder's three; the plan's
+rulings 1 and 9). `company_ids` gives the ids, so an id is never used twice. `tickers` holds one
+row a ticker:
 
 | Column | Meaning |
 |---|---|
 | `symbol` | the ticker, the primary key |
 | `company_id` | Fairband's own id, a whole number, never reused |
-| `cik` | the CIK of FMP's `profile` answer, as text; none where FMP gives none |
+| `cik` | the CIK of FMP's `profile` answer, as text, its digits with no leading zero; none where FMP gives none |
 | `main` | whether the ticker is the company's main ticker; one a company |
+| `linked` | whether the ticker passed the link rule at the newest full refresh (5.3) |
 | `first_refresh_id`, `last_refresh_id` | the first and the newest full refresh that admitted it |
+
+A ticker that is neither main nor linked is hidden: it names its company, and the Screen and the
+refreshes leave it out.
 
 A row is never deleted: a ticker that left the universe still names its company, so its records
 and the old references in a report still resolve.
@@ -119,7 +126,9 @@ A ticker gets its row when Fairband first stores a profile for it, in any refres
 rules. A write that names a ticker with no row (a note or a work item for a company never
 fetched) gives it a row with a new company id and no CIK. *My call.*
 
-1. A ticker on file keeps its company id, whatever its CIK reads now. The row's `cik` is updated.
+1. A ticker on file keeps its company id, whatever its CIK reads now. The row's `cik` is updated
+   where the profile gives one. A profile with no CIK leaves the CIK on file: it says nothing
+   about the company (the build's ruling 7).
 2. A new ticker whose CIK a company on file has joins that company. It is not its main ticker
    and not linked until a full refresh says so (5.2 to 5.4).
 3. A new ticker with a CIK no company has, or with no CIK, gets a new company id and is its main
@@ -250,15 +259,18 @@ These tables gain `company_id`, filled by the migration from each row's ticker: 
   bulk read keyed by ticker (the Screen's reports, moat classes, held reviews and secondary
   valuations) returns the company's record under each of its tickers.
 - A rule of one a company moves from the ticker to the company: one moat class (`moat_classes`),
-  one held review (`held_reviews`), a report's revision numbers (`reports`), one open work item
+  one held review (`held_reviews`) and a report's revision numbers (`reports`), each held by a
+  unique index on the company; and a work item is refused while the company has one open
   (`work_items`).
+- The main ticker's new snapshot carries the company's held review whichever of its tickers it
+  was made under (the build's ruling 10).
 - Every test that asks whether a record, a reference or a snapshot "is the company's" compares
   company ids, not ticker texts (the tests of `reports/refs.py`, `reports/check.py`,
   `store/research.py`, `store/reports.py` and the web routes that answer "no report 61 for
   GOOGL").
 - The moat table's file stays keyed by ticker. A company's class is the owner's or an agent's
-  row, else the file's row for its main ticker, else the file's row for any other of its
-  tickers. *My call* on the order.
+  row, else the file's row for its main ticker, else the file's row for another of its tickers,
+  the first in symbol order. *My call* on the order.
 
 `watchlist_entries` stays by ticker: a list holds rows of the Screen. `snapshots`, `reviews`,
 `review_log`, `multiples_log`, `refresh_items`, `companies`, `vendor_responses`, `facts` and
@@ -268,16 +280,20 @@ company's main ticker, so one filing makes one candidate (5.9).
 When two companies become one (at the migration, or by rule 4 of 5.1), the records of both point
 at the older id. Where one a company is allowed (*my call*): the newest made review is the held
 one; the moat class written last by the owner or an agent stands; the reports' revisions are
-numbered again in the order they were written; open work items stay open, and the rule of one
-holds for the next post. The founder's store has no such case: on 2 December 37 CIKs hold more
-than one ticker on file, and of their tickers GOOG alone holds a record.
+numbered again in the order they were written; open work items stay open, so the company can
+hold more than one, and the next post is refused while any is open. The founder's store has no
+such case: on 2 December 37 CIKs hold more than one ticker on file, and of their tickers GOOG
+alone holds a record.
 
 ### 5.8 The reviewed value on a linked ticker
 
 A review is made on the main ticker's snapshot, by the acts that make one today. Whenever a
 review row is written for a main ticker, by a refresh or by an act, the same transaction writes
-its copy for each linked ticker: the same kind, value, levels, bridge and made review, resting on
-the linked ticker's own snapshot, with the linked ticker's price ÷ value and word. A copy writes
+its copy for each linked ticker whose newest snapshot is a copy of the same valuation: the same
+value, levels, bridge and made review, resting on the linked ticker's own snapshot, with the
+linked ticker's price ÷ value and word. A made review is copied as `held`, naming the made
+review, since a company holds one made review (the plan's ruling 7); a reading is copied as a
+reading. A copy writes
 no row of the review log and none of the ledger: the log is the main ticker's. The same holds
 when a price refresh carries the held review onto a linked ticker's new record. *My call.*
 
@@ -299,21 +315,28 @@ the filing's symbol is on no row, as that company's filing, and refreshes the co
 - **The Screen**: one row a ticker, as today; no mark on a linked row. The finder finds each by
   its ticker.
 - **The drawer and the company page**: one for each ticker, as today. The valuation, the review,
-  the report, the moat class, the notes and the Research tab are the company's and the same on
-  both; the price, the chart and the price ÷ value are the ticker's own. The other tabs read the
+  the report, the moat class and the notes are the company's and the same on both; the price,
+  the chart and the price ÷ value are the ticker's own. The Research tab shows the company's
+  reports and records, read through the main ticker, at the ticker's own price: its answer's
+  `symbol` and `quote` are the ticker named's (the build's ruling 14). The other tabs read the
   ticker's own stored answers (5.5).
-- *My call*, one addition: the company page's head names the company's other admitted tickers,
-  each a link to its page ("Also listed as GOOGL"). Nothing is added to the drawer.
+- *My call*, one addition: the company page's head names the company's other tickers that have a
+  row on the Screen, the main ticker first, each a link to its page ("Also listed as GOOGL").
+  Nothing is added to the drawer.
 - A request from a linked ticker's row ("Request research") posts the company's work item.
 
 ### 5.11 The agents
 
 Every MCP tool takes any ticker of a company. A write, and a read of the engine's data or of a
 research record, acts on the company through its main ticker: an override rests on the main
-ticker's snapshot, a report is written under the main ticker, and a reference names the main
-ticker. A read of a ticker's own prices (`price_history`, `multiples_history`) answers for the
-ticker named. The `company` tool's answer names the main ticker and the company's other
-tickers. A work item's symbol is the main ticker's at posting.
+ticker's snapshot, and a report is written under the main ticker. A report's reference may name
+any of the company's tickers: a record written under any of them resolves for the company, and
+a vendor figure is read as the tool that gave it reads it. A read of a ticker's own prices
+(`price_history`, `multiples_history`) answers for the ticker named, and so do the six
+pass-throughs to the vendor. The `company` tool answers the main ticker's read, which names the
+main ticker (`mainTicker`) and the company's other tickers on the Screen (`otherTickers`).
+Named by a hidden ticker with no snapshot of its own, it answers the route's 404, "no snapshot
+for <ticker>" (the build's ruling 16). A work item's symbol is the main ticker's at posting.
 
 A record written under an earlier main ticker stays as written, and its references still
 resolve: the vendor data they name stays stored under that ticker.
@@ -341,18 +364,19 @@ founder accepted before the trial, is not built: the price test of 5.3 keeps suc
   `docs/method-overview.md` with it.
 - Method 1.11; policy v20 (the name pattern and the three link values). The review method does
   not change.
-- Migration 014: the company table; `company_id` on the tables of 5.7 (`moat_classes`,
-  `held_reviews` and `reports` are rebuilt for their keys); `source_snapshot_id` on `snapshots`.
-  It fills the company table: every ticker with a stored profile gets its CIK's company, and a
-  ticker with no profile or no CIK that a record or a snapshot names gets its own. Companies
-  that become one follow 5.7. The fill may be a step in code that runs once with the migration,
-  the builder's choice.
+- Migration 014: the tables `company_ids` and `tickers` (5.1); `company_id` on the tables of 5.7;
+  `source_snapshot_id` on `snapshots`. No table is rebuilt: a unique index on the company holds
+  the rule of one in `held_reviews`, in `reports` with the revision, and in `moat_classes` for
+  the owner's or an agent's rows (the plan's ruling 2). It fills the tickers: every ticker with a
+  stored profile gets its CIK's company, the CIK of its newest profile that gives one, and a
+  ticker with no profile or no CIK that a record or a snapshot names gets its own. Companies that
+  become one follow 5.7. The fill is SQL in the migration, with no step in code.
 - The main ticker at the migration (*my call*): among the company's tickers in the latest
   universe, one whose newest snapshot has a value before one that is refused, then the highest
   `averageVolume` of the stored profiles, then the alphabet; with none in the latest universe,
-  the ticker with the newest snapshot. On the founder's store this gives GOOGL, SO, BIP, CIG and
-  PBR. No ticker is linked until a full refresh, so SONN, BIPI, CIG.C and PBR.A leave the Screen
-  at the migration (5.6).
+  the ticker with the newest snapshot, else the first in the alphabet. On the founder's store
+  this gives GOOGL, SO, BIP, CIG and PBR. No ticker is linked until a full refresh, so SONN,
+  BIPI, CIG.C and PBR.A leave the Screen at the migration (5.6).
 
 ### 5.14 Going live
 
@@ -440,3 +464,42 @@ Acceptance, on a copy of the founder's store with `fairband serve --no-schedule`
   suggestion." Section 5.5 is the first draft's again.
 - **A correction of mine:** Liberty's tracking stocks do not share a CIK (Liberty Live has its
   own), so no case of one CIK with two businesses is known.
+- **The build**, 2 and 3 December 2026, in ten tasks on the branch `worktree-share-classes`. The
+  plan's head made ten rulings. (1) Two tables: `tickers`, a row a ticker, with a `linked` column
+  beside the design's columns, and `company_ids`, which gives the ids, so an id is never used
+  twice. (2) No table is rebuilt: a unique index on the company holds each rule of one a company.
+  (3) The moat file's rows stay a row a ticker of the file; a company has one row of the owner's
+  or an agent's, and the lookup's order is the design's. (4) A full refresh gains the stage
+  `classes` after the universe's two screener calls: it fetches the profile of each ticker not on
+  file, then the profile and the annual income statement of each ticker of a company with more
+  than one; the link rule runs on those, and the fetch then reuses the answers stored. (5) Where
+  either screener answer fails, the refresh fails and the last universe stands. (6) A ticker of
+  the wider answer alone is recorded only as a linked ticker, or as not eligible with the reason
+  `share class`. (7) The copy of a made review is a `held` row that names the made review, since
+  a company holds one made review. (8) A linked ticker with no stored price gets no copy. (9) The
+  CIK is stored without its leading zeros. (10) The names: the migration `014_share_classes.sql`,
+  the modules `store/tickers.py`, `refresh/classes.py` and `refresh/copies.py`, the stage
+  `classes`, "reading share classes" on the run bar, and the policy values
+  `link_statement_tolerance`, `link_dividend_tolerance`, `link_dividend_floor` and
+  `link_price_ratio`. The build decided these points otherwise than the design or the plan. A
+  profile with no CIK leaves the CIK on file, and the migration reads a ticker's CIK from its
+  newest profile that gives one, since a profile without a CIK says nothing about the company
+  (5.1). The main ticker's new snapshot carries the company's held review whichever of its
+  tickers it was made under, so the review made under GOOG stands on GOOGL (5.7). A copy holds the
+  linked ticker's own closes and price facts, and a linked ticker whose main ticker a 429 left
+  unfetched reads `failed`, "main ticker <symbol> not fetched" (5.6). A ticker that its own fetch
+  puts in another company after the universe admitted it reads `skipped`, "share class", and its
+  company is valued in its place. The Research tab of a linked ticker answers the ticker's own
+  symbol and quote, and reads the company's reports and records through the main ticker (5.10).
+  The Research tab finds a cited sensitivity reading by the company, not by the ticker's text. A
+  report's reference may name any of the company's tickers, and the six pass-throughs to the
+  vendor answer for the ticker named (5.11). The `company` tool named by a hidden ticker with no
+  snapshot of its own answers the route's 404, "no snapshot for <ticker>" (5.11). A work item is
+  refused while the company has one open, and a merge or the migration can leave it more than
+  one (5.7). The fill of migration 014 is SQL alone (5.13). The rule that drafts the moat table
+  reads each company once, through its main ticker, and a new version of the file does not draft
+  a company the file names under another of its tickers (5.9). One point waits for the founder: the
+  Screen's footer and the watchlist's head say "companies" over a count of rows, and a group's
+  count is its companies while its filter shows a row for each linked ticker, about 20 rows in
+  1,600. The test of the founder's case, the migration on a store with records under a ticker the
+  latest universe lacks (section 7), passed on the built code at once.

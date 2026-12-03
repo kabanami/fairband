@@ -386,7 +386,8 @@ its own table of moat classes, one for each company. A rule on ten years of retu
 the table corrects the rule by hand where it is wrong. You may change a company's class on its
 page, and an agent records its own in each review. The newest class is in force, and the company is
 valued again at once. A company with two listed share classes has one class, read under either
-ticker.</p>
+ticker. Where the table holds no class for its main ticker, the class of another of its tickers
+stands. So a company whose ticker changed keeps its class.</p>
 <p class="body">The moat sets the runway (the years a company keeps
 growing faster than terminal growth). The runway is <span data-policy="runway_years.None">—</span>
 with no moat, <span data-policy="runway_years.Narrow">—</span> with a Narrow moat and
@@ -1191,7 +1192,9 @@ whether the analysts' EPS leaves stock pay out, as the company defines its adjus
 inputs, such as the hurdle rate, terminal growth and the reported figures, take no override. An
 agent adds and drops overrides; you read them. An override belongs to the company, not to one
 ticker. A company with two listed share classes has one set of overrides, read under either
-ticker. Its notes, findings and other research records are one set too. A refresh also drops a
+ticker. Its notes, findings and other research records are one set too. An agent may name the
+company by any of its tickers, and its tools write and read those records through the main
+ticker. A refresh also drops a
 period-tied override (one that corrects a single period's figure) once the company reports a newer
 period or that figure changes. When the company's phase moves, an override that only the old route
 read drops too. After a stock split, an earlier override in dollars a share or in shares is scaled
@@ -1279,8 +1282,8 @@ secondary valuation and the guidance. Its Key judgments section records the agen
 the inputs. The Notes button, in the drawer and on the company page, lists the company's notes.
 The <a href="#inbox">Inbox</a> has two tabs. Messages tells the owner that an agent finished a
 report or declined a request. Work queue lists the work items (requests for an agent's research
-on one company). Request research in the drawer posts one. A company has one open request at a
-time, whichever of its tickers posts it.</p>
+on one company). Request research in the drawer posts one. A request is refused while the
+company has one open, whichever of its tickers posts it.</p>
 </section>
 
 <section id="sources">

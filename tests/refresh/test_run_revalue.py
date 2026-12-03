@@ -9,16 +9,20 @@ The full refresh values ACME, AXLE, MILD and KRON (in SEK, at the rate on file) 
 deciles, gives the same calibration.
 """
 
+import sqlite3
 import threading
 from collections import Counter
 from contextlib import closing
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fixture_universe import ADMITTED, serve_universe
+from fixture_classes import answer
+from fixture_universe import ADMITTED, B, company, listing, serve_universe
 from refresh_env import MOAT_CLASSES, Env
 from support.moat import moat_table
 from synthetic import SIX_LINES
@@ -26,19 +30,25 @@ from synthetic import SIX_LINES
 from fairband import __main__ as cli
 from fairband.engine import METHOD_VERSION
 from fairband.engine.overrides import current_reading
+from fairband.policy import Moat
 from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.refresh import run as run_module
 from fairband.refresh.run import Kind, Progress, Refresh, revalue_company
-from fairband.store.companies import CompanyRow, insert_companies
-from fairband.store.db import transaction
+from fairband.store import db
+from fairband.store.companies import CompanyRow, insert_companies, latest_companies
+from fairband.store.db import connect, migrate, transaction
 from fairband.store.ledger import Writer
+from fairband.store.moat import moat_row
 from fairband.store.overrides import insert_override
 from fairband.store.refreshes import RefreshRunning, create_refresh
-from fairband.store.reviews import latest_review
+from fairband.store.reports import insert_report, latest_report
+from fairband.store.reviews import held_row, latest_review
 from fairband.store.settings import effective_policy, write_settings
-from fairband.store.snapshots import SnapshotRow
-from fairband.store.tickers import company_id_of, hidden_tickers, merge
+from fairband.store.snapshots import SnapshotRow, latest_snapshot
+from fairband.store.tickers import company_id_of, hidden_tickers, main_ticker, merge
+from fairband.store.watchlists import add_symbol, create_watchlist, list_watchlists
+from fairband.vendors.fmp import to_fmp_symbol
 
 NO_TARGET = "no target margin: 0 mature peers"
 NO_STATEMENTS = "no financial statements"
@@ -80,15 +90,15 @@ def file_rows(table: MoatTable) -> dict[str, tuple[str, str, str | None, str]]:
     }
 
 
-def override_acme(env: Env) -> int:
-    """An applied override of ACME's belief, made on its latest snapshot, so a review follows each
-    of its later snapshots."""
-    snapshot = env.snapshot("ACME")
+def override_belief(env: Env, symbol: str) -> int:
+    """An applied override of the company's belief, made on its latest snapshot, so a review
+    follows each of its later snapshots."""
+    snapshot = env.snapshot(symbol)
     old = current_reading(snapshot.result, "growth.belief")
     with closing(env.connect()) as conn:
         return insert_override(
             conn,
-            "ACME",
+            symbol,
             "growth.belief",
             old,
             0.08,
@@ -341,7 +351,7 @@ def test_revalue_company(env_valued: Env, monkeypatch: pytest.MonkeyPatch) -> No
     record naming it, the stage moat, then its value stage, the record done; its one snapshot, the
     others' standing, with no vendor call; a review follows the snapshot."""
     env = env_valued
-    belief = override_acme(env)
+    belief = override_belief(env, "ACME")
     before = snapshots_of(env)
     stages: list[str] = []
     set_stage = run_module.set_stage
@@ -551,3 +561,153 @@ def test_cli_refuses_a_stored_setting_outside_its_range(
         "settings: required_return: must be from 4% to 20%; reset it on the Settings page"
     )
     assert env.last().id == 1
+
+
+# The founder's case (spec 2026-12-02 share classes, 7): a store at 013 whose records stand under a
+# ticker the latest universe lacks. The moat file names OLDA and not NEWA, and PAIR, not PAIR.C.
+OLD_MOAT: dict[str, Moat] = {"OLDA": "Wide", "PAIR": "Narrow"}
+# The CIKs of the stored profiles, in FMP's ten-digit form: OLDA and NEWA are one company, and so
+# are PAIR and PAIR.C.
+CIKS = {"OLDA": "0000007001", "NEWA": "0000007001", "PAIR": "0000007002", "PAIR.C": "0000007002"}
+
+
+def serve_as(env: Env, symbol: str, of: str) -> None:
+    """Serve ``symbol`` every answer the fixture universe gives ``of``, its profile with no CIK, so
+    the refresh makes each ticker a company of its own, as a store at 013 held it."""
+    fmp = to_fmp_symbol(symbol)
+    for endpoint, body in company(of).items():
+        env.router.symbol_bodies[(endpoint, fmp)] = body.replace(of.encode(), fmp.encode())
+
+
+def at_013(path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> sqlite3.Connection:
+    """A connection to a new store at ``path`` migrated to 013, the schema before the company
+    table."""
+    folder = tmp_path / "migrations-013"
+    folder.mkdir()
+    for entry in resources.files("fairband.store").joinpath("migrations").iterdir():
+        if entry.name.endswith(".sql") and entry.name < "014":
+            (folder / entry.name).write_bytes(entry.read_bytes())
+    conn = connect(path)
+    with monkeypatch.context() as patched:
+        patched.setattr(db, "_MIGRATIONS", folder)
+        assert migrate(conn)[-1] == "013_results_check.sql"
+    return conn
+
+
+def copy_rows(source: Path, conn: sqlite3.Connection) -> None:
+    """Copy every row of the store at ``source`` into ``conn``'s store at 013, each table's 013
+    columns alone, so it holds what a store of that schema held."""
+    conn.execute("PRAGMA foreign_keys=OFF")
+    conn.execute("ATTACH DATABASE ? AS source", (str(source),))
+    tables = [
+        str(row["name"])
+        for row in conn.execute(
+            "SELECT name FROM main.sqlite_master WHERE type = 'table'"
+            " AND name NOT IN ('schema_versions', 'sqlite_sequence')"
+        )
+    ]
+    with transaction(conn):
+        for table in tables:
+            names = [str(row["name"]) for row in conn.execute(f"PRAGMA main.table_info({table})")]
+            columns = ", ".join(names)
+            conn.execute(
+                f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM source.{table}"
+            )
+    conn.execute("DETACH DATABASE source")
+    conn.execute("PRAGMA foreign_keys=ON")
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def give_ciks(conn: sqlite3.Connection) -> None:
+    """Write each ticker's CIK into its stored profiles (``CIKS``): the code of 013 read none."""
+    with transaction(conn):
+        for symbol, cik in CIKS.items():
+            conn.execute(
+                "UPDATE vendor_responses SET payload = json_set(payload, '$[0].cik', ?)"
+                " WHERE provider = 'fmp' AND endpoint = 'profile' AND symbol = ?",
+                (cik, symbol),
+            )
+
+
+def watchlist_symbols(conn: sqlite3.Connection) -> list[str]:
+    """The entries of the store's one list."""
+    [watchlist] = list_watchlists(conn)
+    return [entry.symbol for entry in watchlist.entries]
+
+
+def test_the_migration_keeps_the_records_of_a_company_whose_ticker_changed(
+    env_without_universe: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The founder's case (spec 2026-12-02 share classes, 1 and 7), on a store at 013. OLDA left
+    the latest universe and holds a held review, an applied override, two reports and a watchlist
+    entry; NEWA, with OLDA's CIK and statements, is in the latest universe and its newest snapshot
+    is refused "no moat class". PAIR and PAIR.C share a CIK and are both in the latest universe,
+    PAIR valued. After 014 and a revalue of every company: NEWA is the company's main ticker and
+    is valued, its class the file's row for OLDA, and it holds OLDA's review and report; PAIR.C is
+    hidden and not valued again; the list still names OLDA, since a list holds tickers."""
+    env = env_without_universe
+    env.moat = moat_table(OLD_MOAT)
+    env.router.bodies["screener"] = answer([listing("OLDA", 5 * B), listing("PAIR", 3 * B)])
+    serve_as(env, "OLDA", "ACME")
+    serve_as(env, "PAIR", "MILD")
+    assert env.refresh().run("full") == 1
+    override_belief(env, "OLDA")
+    env.refresh().run("revalue", ["OLDA"])  # the review follows: a made one, the company's
+    with closing(env.connect()) as conn:
+        held_before = held_row(conn, "OLDA")
+        assert held_before is not None
+        made_on = env.snapshot("OLDA").id
+        for _ in range(2):
+            insert_report(
+                conn,
+                "OLDA",
+                "full report",
+                "hold",
+                [],
+                None,
+                made_on,
+                held_before.review_id,
+                None,
+                None,
+                AGENT,
+                env.clock(),
+            )
+        add_symbol(conn, create_watchlist(conn, "Core", env.clock()), "OLDA", env.clock())
+    env.clock.now += timedelta(days=7)
+    env.router.bodies["screener"] = answer(
+        [
+            listing("NEWA", 5 * B),
+            listing("PAIR", 3 * B),
+            listing("PAIR-C", 3 * B, companyName="Pair Corp Class C"),
+        ]
+    )
+    serve_as(env, "NEWA", "ACME")
+    serve_as(env, "PAIR.C", "MILD")
+    env.refresh().run("full")
+    assert env.snapshot("NEWA").refusal == env.snapshot("PAIR.C").refusal == "no moat class"
+    assert env.snapshot("PAIR").value is not None
+
+    path = tmp_path / "at-013" / "fairband.db"
+    with closing(at_013(path, tmp_path, monkeypatch)) as conn:
+        copy_rows(env.db_path, conn)
+        give_ciks(conn)
+        assert migrate(conn) == ["014_share_classes.sql"]
+    old = replace(env, db_path=path, progress=[])
+    revalue_id = old.refresh().run("revalue")
+
+    assert old.items(revalue_id) == [("NEWA", "valued", None), ("PAIR", "valued", None)]
+    with closing(old.connect()) as conn:
+        assert main_ticker(conn, "OLDA") == "NEWA"
+        new = latest_snapshot(conn, "NEWA")
+        assert new is not None and new.refresh_id == revalue_id
+        assert new.refusal is None and new.value is not None
+        moat = moat_row(conn, "NEWA")
+        assert moat is not None and moat.moat == "Wide"
+        held = held_row(conn, "NEWA")
+        assert held is not None and held.review_id == held_before.review_id
+        report = latest_report(conn, "NEWA")
+        assert report is not None and report.revision == 2
+        assert [c.symbol for c in latest_companies(conn)] == ["NEWA", "PAIR"]  # PAIR.C is hidden
+        assert watchlist_symbols(conn) == ["OLDA"]  # a list holds tickers
+        pair_c = latest_snapshot(conn, "PAIR.C")
+        assert pair_c is not None and pair_c.refresh_id < revalue_id  # not valued again

@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 from support.engine_companies import fx_inputs, mature_growth_inputs, universe_deciles
 from support.payloads import store_payloads
+from support.tickers import link
 
 from fairband.engine.roic import aggregate_roic
 from fairband.engine.route import CompanyInputs, refusal_result, value_company
@@ -387,6 +388,50 @@ def test_read_facts_on_a_small_database(tmp_path: Path) -> None:
     assert high.fiscal_revenues == (1_000 * M,) * 11
     assert high.gross_margins == (0.5,) * 10
     assert facts["BARE"] == MoatFacts("BARE", "", "", None, (), None, (), ())
+
+
+def test_a_linked_ticker_is_no_company_of_its_own(tmp_path: Path) -> None:
+    """Spec 2026-12-02 share classes, 5.9: HIGH.B, a linked ticker of HIGH's company in the
+    universe, is neither drafted nor counted; the rule reads the company once, through HIGH."""
+    path = tmp_path / "fairband.db"
+    _database(path)
+    with closing(connect(path)) as conn:
+        insert_companies(conn, [_company("HIGH.B", 1, "Widgets", "Industrials")])
+        link(conn, "HIGH", ["HIGH.B"], "1001", 1)
+    with closing(script.connect_read_only(path)) as conn:
+        assert [f.symbol for f in script.read_facts(conn)] == ["BARE", "HIGH"]
+        assert script.universe_words(conn).endswith(", 2 companies")
+
+
+def test_a_company_the_file_names_under_another_ticker_is_in_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.9: the file names HIGH's company under HIGH.B, its
+    other ticker. A new version does not draft HIGH, whose row would stand before HIGH.B's in the
+    lookup, and the yearly read compares HIGH.B's entry with the rule's class of its company and
+    does not list it as left."""
+    db = tmp_path / "fairband.db"
+    _database(db)
+    with closing(connect(db)) as conn:
+        insert_companies(conn, [_company("HIGH.B", 1, "Widgets", "Industrials")])
+        link(conn, "HIGH", ["HIGH.B"], "1001", 1)
+    entries = {
+        "HIGH.B": MoatEntry("HIGH.B", "Narrow", _JUDGED, "rule"),
+        "GONE": MoatEntry("GONE", "Wide", _JUDGED, "rule"),
+    }
+    current = tmp_path / "current.toml"
+    current.write_text(script.render(MoatTable(_V1, _CUT, _UNIVERSE, _RULE, entries)), "utf-8")
+    new = tmp_path / "new.toml"
+    v2 = ["--version", "fairband-moat-v2", "--out", str(new)]
+    script.main(["new", "--database", str(db), "--current", str(current), *v2])
+    assert list(load_moat_table(new).entries) == ["BARE", "GONE", "HIGH.B"]
+    capsys.readouterr()
+
+    script.main(["read", "--database", str(db), "--current", str(current)])
+    out = capsys.readouterr().out
+    assert "HIGH.B: Narrow in the file, Wide by the rule" in out
+    assert "GONE: in the file, not in the universe" in out
+    assert "HIGH.B: in the file, not in the universe" not in out
 
 
 def test_the_three_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
