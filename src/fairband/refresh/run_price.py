@@ -54,7 +54,7 @@ snapshot is ``skipped`` at once ("no snapshot to reprice") and never quoted. The
   the plain move, and the snapshot stands. Each ticker of a company is repriced at its own quote
   (spec 2026-12-02 share classes, 5.6): a linked ticker's copy stays a copy, its new record naming
   the same source (``source_snapshot_id``), and the held review is carried onto it with no log
-  row, the log being the main ticker's.
+  row: the main ticker writes the company's rows.
 - ``done``: the totals, and the calibration ``{"total", "repriced", "failed", "skipped"}`` saved
   with the record.
 

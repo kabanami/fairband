@@ -506,3 +506,30 @@ Acceptance, on a copy of the founder's store with `fairband serve --no-schedule`
   count is its companies while its filter shows a row for each linked ticker, about 20 rows in
   1,600. The test of the founder's case, the migration on a store with records under a ticker the
   latest universe lacks (section 7), passed on the built code at once.
+- **The whole-branch review**, 3 December 2026 (an Opus 5.5 subagent, then one wave of fixes and
+  one re-review). It found no critical point and three that the build then changed. A company's
+  reviews and its review log are read under any of its tickers, the rows written under an earlier
+  main ticker with them, and a linked ticker's copy is not listed a second time; before, GOOG's
+  reviews did not show under GOOGL (5.7). The Research tab charts the closes, the band and the
+  P/E series under the page's own ticker, and the export under the company's main ticker; before,
+  both read the ticker the report was written under, so a report written under GOOG stopped at
+  GOOG's last data (5.10). The playbook says which tools answer for the ticker named (5.11). The
+  build's leftovers are B-345 to B-359 in the backlog.
+- **The acceptance, steps 1 to 3**, 3 December 2026, on a copy of the live store (11.4 GB, the
+  source opened read-only), with no vendor call. The old code (method 1.10, schema 013) revalued
+  the copy: 1,570 records, 1,330 with a value, in 205 seconds. Migration 014 then ran in under a
+  second, and the new code (method 1.11) revalued the same copy: 1,566 records, 1,329 with a
+  value, in 202 seconds. Of the 1,566 companies in both, one record moved: GOOGL, from the refusal
+  "no moat class" to a value on the Mature Growth route with the class Wide. In every other
+  record each figure and each intermediate is equal; the name of the policy version on an input
+  is the one difference. Four tickers have a record in the first revalue alone: SONN, BIPI, CIG.C
+  and PBR.A, a second security of a company with no link (two of them had a value). So no value
+  moved through a peer list. The migration left 1,808 tickers, 1,750 of them main, none linked
+  and 58 hidden, in 37 companies of more than one ticker; a ticker becomes linked at the first
+  full refresh. Through a scratch server on the copy: GOOGL reads Wide and holds the reviewed
+  value made under GOOG, its company page shows the report's four revisions and its newest
+  opens, its review list holds the reviews made under GOOG, and its three applied overrides
+  stand; GOOG has no row until the first full refresh, and its page reads "Also listed as GOOGL";
+  SONN, BIPI, CIG.C and PBR.A have no row; HZN has a row and BKH, its earlier ticker, none. No
+  example of the Methodology page is Alphabet, so the examples' figures stand under 1.11. Step 4,
+  a full refresh of the copy, and going live wait for the founder's word.

@@ -2930,8 +2930,8 @@ def test_method_1_11_reads_a_company_s_reviews_its_log_and_its_prices() -> None:
             " under (spec 2026-12-02 share classes, 5.11);"
         ),
         (
-            "and the two P/E series, the closes, the band's history and the P/E series under the"
-            " page's own ticker, whose price they chart (section 10)."
+            "and the two P/E series; it reads the closes, the band's history and the P/E series"
+            " under the page's own ticker, whose price they chart (section 10)."
         ),
     ):
         assert words in sixteen, words
