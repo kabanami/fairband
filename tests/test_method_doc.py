@@ -2763,15 +2763,19 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
             ' fetched".'
         ),
         (
-            "A ticker that its own fetch places in another company on file, so neither main nor"
-            ' linked, is not valued: its item reads `skipped`, "share class", and the company is'
-            " valued once, through its main ticker."
-        ),
-        (
             "A scoped refresh, a revalue that names companies and a moat class's write name a"
-            " company by any of its tickers: each values the main ticker and writes the copies. A"
-            " ticker of the company that no full refresh linked is not valued, and a refresh that"
-            ' names it marks its item `skipped`, "share class".'
+            " company by any of its tickers (`copies.company_symbols`): each values its main"
+            " ticker and writes the copies. A ticker of the company that no full refresh linked is"
+            " not valued: a scoped refresh or a revalue that names it marks its item `skipped`,"
+            ' "share class", and values its company once in its place, through its main ticker. A'
+            " scoped refresh names the tickers it fetched again after the fetch, which can place a"
+            " ticker in another company on file: a ticker so hidden is `skipped` too, and its"
+            " company is valued in its place, on the facts the store holds where the refresh did"
+            " not list the company's main ticker. A full refresh, and a refresh a 429 stopped,"
+            ' value the tickers they fetched: a ticker its own fetch hid is `skipped`, "share'
+            ' class", and its company is valued where the refresh fetched its main ticker. A'
+            " revalue of every company lists the latest universe's companies, which leave a"
+            " hidden ticker out."
         ),
         (
             "A price refresh reprices each ticker's newest record at its own quote, and a copy"
@@ -2783,8 +2787,12 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
             " on the main ticker's snapshot, by a refresh or by an act, the same transaction writes"
             " its copy for each linked ticker whose newest snapshot is a copy of the same"
             " valuation: the same value, levels, bridge and overrides, at the linked ticker's"
-            " price, with its own price ÷ value and word. A made review is copied as `held`, and a"
-            " reading as a reading. A copy writes no row of the review log and none of the ledger:"
+            " price, with its own price ÷ value and word. A copy on another ticker's snapshot, a"
+            " linked ticker's or the main ticker's carry of a review made under another of the"
+            " company's tickers, holds that ticker's price columns of section 2, its price facts"
+            " and its `closes` input, as of the snapshot it is written on, where a carry on the"
+            " ticker the review was made under keeps those of the day the review was made. A made"
+            " review is copied as `held`, and a reading as a reading. A copy writes no row of the review log and none of the ledger:"
             " the log is the main ticker's."
         ),
         (

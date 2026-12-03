@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from fixture_classes import serve_classes
+from fixture_classes import serve_classes, serve_ticker
 from refresh_env import Env
 from support.web import HEADER, HOST
 from vendor_double import FIXTURES
@@ -32,7 +32,7 @@ from fairband.store.db import transaction
 from fairband.store.observations import ObservationRow, observations_for
 from fairband.store.reviews import ReviewRow, held_row, latest_review, review_log
 from fairband.store.snapshots import SnapshotRow, latest_snapshot
-from fairband.store.tickers import company_id_of, hidden_tickers, main_ticker, rule_classes
+from fairband.store.tickers import company_id_of, hidden_tickers, main_ticker, merge, rule_classes
 from fairband.web import reviews_api
 from fairband.web.app import create_app
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
@@ -526,3 +526,84 @@ def test_a_ticker_its_fetch_hides_is_skipped_and_its_company_valued_once(
     assert sorted(valued) == ["ACME", "AXLE", "KRON", "MILD"]
     done = [p for p in env.progress if p.stage == "done"]
     assert done == [Progress(refresh_id, "done", 5, 0, 0, None)]  # ACME, ACME.B, AXLE, KRON, MILD
+
+
+def test_a_scoped_refresh_of_a_ticker_its_fetch_hides_values_its_company(
+    env: Env, built: list[str], valued: list[str]
+) -> None:
+    """Round 2 of the review: ACME.C, a new ticker of ACME's CIK, is named alone. Its fetch places
+    it in ACME's company, neither main nor linked, so its item reads ``skipped``, "share class",
+    and the refresh names its company in its place: ACME is valued once, on the facts the store
+    holds, and ACME.B gets its copy."""
+    serve_ticker(env.router, "ACME.C", "ACME", 0.5, 95.0)
+    refresh_id = env.refresh().run("scoped", ["ACME.C"])
+    assert env.last().status == "done"
+    with closing(env.connect()) as conn:
+        assert "ACME.C" in hidden_tickers(conn) and main_ticker(conn, "ACME.C") == "ACME"
+        assert latest_snapshot(conn, "ACME.C") is None
+    assert env.items(refresh_id) == [
+        ("ACME", "valued", None),
+        ("ACME.B", "valued", None),
+        ("ACME.C", "skipped", SHARE_CLASS),
+    ]
+    assert built == valued == ["ACME"]
+    main, copy = env.snapshot("ACME"), env.snapshot("ACME.B")
+    assert main.refresh_id == copy.refresh_id == refresh_id
+    assert copy.source_snapshot_id == main.id
+    done = [p for p in env.progress if p.stage == "done"]
+    assert done == [Progress(refresh_id, "done", 2, 0, 0, None)]
+
+
+def test_a_full_refresh_values_the_universe_it_admitted_when_a_fetch_hides_a_ticker(
+    env_without_universe: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As in the test above it, NEWT's first profile call fails and the second gives a CIK on
+    file, here LONE.B's, a company the universe does not admit. A full refresh values the
+    universe it admitted: NEWT's item reads ``skipped``, "share class", and LONE.B, NEWT's main
+    ticker now, is not valued, since the refresh did not fetch it."""
+    env = env_without_universe
+    serve_classes(env.router)
+    [profile] = json.loads(env.router.symbol_bodies[("profile", "NEWT")])
+    newt = [profile | {"cik": f"{1999:010d}"}]  # LONE.B's CIK
+    env.router.symbol_bodies[("profile", "NEWT")] = json.dumps(newt).encode()
+    env.router.fail_once[("profile", "NEWT")] = env.policy.refresh.attempts
+    built: list[str] = []
+    real = run_module.build_inputs
+
+    def spy(conn: sqlite3.Connection, symbol: str, *args: Any) -> Any:
+        built.append(symbol)
+        return real(conn, symbol, *args)
+
+    monkeypatch.setattr(run_module, "build_inputs", spy)
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    with closing(env.connect()) as conn:
+        assert "NEWT" in hidden_tickers(conn) and main_ticker(conn, "NEWT") == "LONE.B"
+        assert latest_snapshot(conn, "LONE.B") is None
+    items = {symbol: (status, error) for symbol, status, error in env.items(refresh_id)}
+    assert items["NEWT"] == ("skipped", SHARE_CLASS) and "LONE.B" not in items
+    assert "NEWT" not in built and "LONE.B" not in built
+    done = [p for p in env.progress if p.stage == "done"]
+    assert done == [Progress(refresh_id, "done", 5, 0, 0, None)]  # ACME, ACME.B, AXLE, KRON, MILD
+
+
+def test_a_revalue_of_every_company_lists_no_hidden_ticker(env: Env, built: list[str]) -> None:
+    """NEWT, admitted by the fixture's universe, joins LONE.B's company after it, neither main nor
+    linked. A revalue of every company lists the latest universe's companies, which leave NEWT
+    out (``latest_companies``): it has no item, and LONE.B, a company the universe does not
+    admit, is not valued."""
+    with closing(env.connect()) as conn:
+        joining, into = company_id_of(conn, "NEWT"), company_id_of(conn, "LONE.B")
+        assert joining is not None and into is not None
+        merge(conn, joining, into)
+        assert "NEWT" in hidden_tickers(conn) and main_ticker(conn, "NEWT") == "LONE.B"
+    refresh_id = env.refresh().run("revalue")
+    assert env.last().status == "done"
+    assert [symbol for symbol, _, _ in env.items(refresh_id)] == [
+        "ACME",
+        "ACME.B",
+        "AXLE",
+        "KRON",
+        "MILD",
+    ]
+    assert "NEWT" not in built and "LONE.B" not in built

@@ -72,7 +72,11 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   stage count ``failed`` and read the main ticker's reason, or ``MAIN_NOT_FETCHED`` where a 429
   stopped the fetch before it reached the main ticker. A ticker listed that is hidden by then,
   one its own fetch placed in another company on file, is ``skipped``, "share class", is not
-  valued, and counts neither as valued nor as failed.
+  valued, and counts neither as valued nor as failed. A full refresh, and a refresh a 429
+  stopped, value its company where they fetched the company's main ticker; a scoped refresh
+  names the tickers it fetched again (``copies.company_symbols``), so it values the company in
+  the hidden ticker's place, on the facts the store holds where it did not list the main
+  ticker.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7).
 
 Every kind but a revalue fetches, so without an FMP client (the server's worker without a key)
@@ -410,9 +414,11 @@ class Refresh:
         """The stages of a scoped refresh of the companies ``names`` names by any of their
         tickers (module docstring); the status and message to finish it with. Its fetch and its
         rates make every call again, whatever the reuse window (``force``). The symbols fetched
-        are named again before the value stage, since a fetch can place a ticker in a company on
-        file, which leaves it hidden and names that company; a symbol whose item reads ``failed``,
-        its own fetch's failure or its main ticker's, is not valued, and keeps its item."""
+        are named again (``company_symbols``) before the value stage, since a fetch can place a
+        ticker in another company on file: a ticker so hidden is ``skipped``, "share class", and
+        its company is valued in its place, through its main ticker, on the facts the store holds
+        where the refresh did not list that main ticker. A symbol whose item reads ``failed``, its
+        own fetch's failure or its main ticker's, is not valued, and keeps its item."""
         symbols = company_symbols(conn, names)
         self._skip_hidden(conn, refresh_id, names)
         fetched = self._fetch_pending(conn, fmp, refresh_id, symbols, force=True)
@@ -422,8 +428,8 @@ class Refresh:
             return stopped
         self._backfill(conn, refresh_id)
         failed = {item.symbol for item in items(conn, refresh_id) if item.status == "failed"}
-        listed = self._skip_hidden(conn, refresh_id, fetched.symbols)
-        named = tuple(s for s in company_symbols(conn, listed) if s not in failed)
+        self._skip_hidden(conn, refresh_id, fetched.symbols)
+        named = tuple(s for s in company_symbols(conn, fetched.symbols) if s not in failed)
         valued = self._value_stage(conn, refresh_id, named)
         if valued is None:
             return "cancelled", None, None
@@ -436,12 +442,14 @@ class Refresh:
         self, conn: sqlite3.Connection, refresh_id: int, names: Sequence[str] | None
     ) -> _Finish:
         """The stages of a revalue of the companies ``names`` names, or of every company without
-        them; the status, message and calibration to finish it with."""
+        them; the status, message and calibration to finish it with. A hidden ticker named is
+        ``skipped``, "share class", and its company is valued in its place
+        (``company_symbols``); without names the list holds no hidden ticker
+        (``_revalue_symbols``)."""
         symbols = _revalue_symbols(conn) if names is None else company_symbols(conn, names)
         self._list_pending(conn, refresh_id, symbols)
         if names is not None:
             self._skip_hidden(conn, refresh_id, names)
-        symbols = self._skip_hidden(conn, refresh_id, symbols)
         self._backfill(conn, refresh_id)
         valued = self._value_stage(conn, refresh_id, symbols)
         if valued is None:
