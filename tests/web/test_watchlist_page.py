@@ -312,12 +312,11 @@ def test_escape_in_a_field_that_does_nothing_with_it_closes_the_drawer() -> None
     assert "onKeyDown" not in find[: find.index("}),")]
 
 
-@pytest.mark.parametrize(
-    ("total", "words"), [(1, "1 company"), (7, "7 companies"), (1558, "1,558 companies")]
-)
-def test_the_bar_counts_one_company_in_the_singular(total: int, words: str) -> None:
-    """The bar beside FIND counts the table's rows as the head counts the list's companies: a list
-    of one reads "1 company" in both places, any other total "companies"."""
+@pytest.mark.parametrize(("total", "words"), [(1, "1 row"), (7, "7 rows"), (1558, "1,558 rows")])
+def test_the_bar_counts_rows_and_one_row_in_the_singular(total: int, words: str) -> None:
+    """The bar beside FIND and a list's head count rows, one a ticker, so a company of two tickers
+    counts twice and the word is "rows", not "companies" (the founder, 2026-12-03, B-359): one
+    reads "1 row" in both places."""
     rows = [_row(f"T{n}") for n in range(min(total, 3))]
     tree = node(
         "Fairband.ScreenTable",
@@ -325,6 +324,9 @@ def test_the_bar_counts_one_company_in_the_singular(total: int, words: str) -> N
     )
     [bar] = [e for e in elements(tree) if e["props"].get("className") == "fb-screen__count caption"]
     assert text(bar) == words
+    head = _function(_static_file("watchlists.js"), "count")
+    assert "(n === 1 ? ' row' : ' rows')" in head
+    assert "compan" not in head
 
 
 def test_with_no_list_new_watchlist_stands_by_its_sentence() -> None:

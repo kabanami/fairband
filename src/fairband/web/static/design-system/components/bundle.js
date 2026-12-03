@@ -1778,10 +1778,11 @@
     function count() {
       if (p.total == null) return h('span', { className: 'fb-screen__count caption' }, p.footnote);
       if (!narrowed) {
-        // fairband: one company reads "1 company", as the watchlist page's head counts a list of
-        // one (spec 2026-11-22 7.1).
+        // fairband: the count is of rows, one a ticker, and a company of two tickers has two, so
+        // the word is "rows" (the founder, 2026-12-03, B-359). One reads "1 row", as the
+        // watchlist page's head counts a list of one (spec 2026-11-22 7.1).
         return h('span', { className: 'fb-screen__count caption' },
-          h('b', null, fmtCount(p.total)), p.total === 1 ? ' company' : ' companies');
+          h('b', null, fmtCount(p.total)), p.total === 1 ? ' row' : ' rows');
       }
       return h('span', { className: 'fb-screen__count caption' },
         h('b', null, fmtCount(rows.length)), ' of ', h('b', null, fmtCount(p.total)),

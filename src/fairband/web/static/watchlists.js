@@ -299,8 +299,10 @@
 
   /* ------------------------------------------------------------------ the view */
 
+  /* A list's entries are tickers, and a company of two tickers has two rows, so the word is
+     "rows", as under the table (the founder, 2026-12-03, B-359). */
   function count(n) {
-    return Number(n).toLocaleString('en-US') + (n === 1 ? ' company' : ' companies');
+    return Number(n).toLocaleString('en-US') + (n === 1 ? ' row' : ' rows');
   }
 
   /* The head of `list`, one of `lists`, `defaultId` the default's: the selector, the lists in
