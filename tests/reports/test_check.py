@@ -1416,6 +1416,83 @@ def test_a_report_cites_records_written_under_an_earlier_main_ticker(
     ]
 
 
+def _held_under_olda(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> list[dict[str, Any]]:
+    """The setup of ``test_a_report_cites_records_written_under_an_earlier_main_ticker``: the
+    review made under OLDA, which the company holds, with its copy on AAPL's snapshot, and a
+    reading taken under it; the cites of the review's bridge line and of the reading, which a
+    report of AAPL passes."""
+    place(conn, "AAPL", "320193")
+    place(conn, "OLDA", "320193")
+    sid = snapshots["AAPL"]
+    aapl = snapshot_row(conn, sid)
+    assert aapl is not None
+    olda = insert_snapshot(
+        conn, replace(aapl.result, symbol="OLDA"), aapl.refresh_id, clock=lambda: NOW
+    )
+    made = _applied_review(conn, policy, olda, "OLDA")
+    stored = review_row(conn, made)
+    assert stored is not None
+    carried = Review(stored.result, stored.mechanical_value, (), stored.override_ids)
+    insert_review(conn, carried, "AAPL", sid, aapl.refresh_id, kind="held", made_id=made)
+    grid = SensitivityGrid((0.05, 0.08), (0.10, 0.20), ((120.5, 130.0), (140.0, 150.0)), None)
+    reading = insert_sensitivity(
+        conn, "OLDA", olda, made, "growth.belief", "return.runway", grid, "v", "h", AGENT, NOW
+    )
+    cites = [
+        _cite("8.0%", f"review:{made}/bridge/1/new"),
+        _cite("$140", f"sensitivity:{reading}/2/1"),
+    ]
+    assert _check(conn, policy, sid, *cites) == []
+    return cites
+
+
+def test_a_newer_review_refuses_a_review_and_a_reading_of_an_earlier_main_ticker(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.11: a review made under OLDA, an earlier main ticker of
+    AAPL's company, and a reading taken under it are the company's, so once a newer review is
+    made under AAPL each is refused as the company's review and reading are: the review as not
+    the company's current review, the reading as taken under a review that moved."""
+    sid = snapshots["AAPL"]
+    review, reading = _held_under_olda(conn, policy, snapshots)
+    newer = _applied_review(conn, policy, sid)
+    found = _check(conn, policy, sid, review, reading)
+    made = review["ref"].partition(":")[2].partition("/")[0]
+    moved = "the review moved, so take the reading again"
+    assert [(f.what, f.detail) for f in found] == [
+        (
+            WRONG_SNAPSHOT,
+            f"{review['ref']} is not the company's current review: cite review:{newer}",
+        ),
+        (WRONG_SNAPSHOT, f"{reading['ref']} was taken under review {made}: {moved}"),
+    ]
+
+
+def test_a_review_of_an_earlier_main_ticker_a_refresh_read_again_is_refused(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-11-23 held reviewed value, 5.8, under any of the company's tickers (spec
+    2026-12-02 share classes, 5.11): once a valuing refresh read the company's held review again,
+    a cite of it made under OLDA is refused, and so is a reading taken under it."""
+    sid = snapshots["AAPL"]
+    review, reading = _held_under_olda(conn, policy, snapshots)
+    held = held_row(conn, "AAPL")
+    made = review["ref"].partition(":")[2].partition("/")[0]
+    assert held is not None and str(held.review_id) == made
+    set_held_state(conn, replace(held, read_again_at=NOW))
+    found = _check(conn, policy, sid, review, reading)
+    moved = "the review moved, so take the reading again"
+    assert [(f.what, f.detail) for f in found] == [
+        (
+            WRONG_SNAPSHOT,
+            f"{review['ref']}: the review was made before the latest refresh: make it again",
+        ),
+        (WRONG_SNAPSHOT, f"{reading['ref']} was taken under review {made}: {moved}"),
+    ]
+
+
 def test_a_bridge_line_and_a_change_in_points_are_cited(
     conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
 ) -> None:
