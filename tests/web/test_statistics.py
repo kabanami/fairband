@@ -38,6 +38,7 @@ from support.engine_companies import (
     universe_deciles,
     young_growth_inputs,
 )
+from support.tickers import link
 from support.web import _static_file
 
 from fairband.config import DEFAULT_PORT, Settings
@@ -235,6 +236,29 @@ def test_statistics_read_the_value_the_screen_shows(
     ]
     [_, mechanical] = read(client, "groups", "sector")
     assert mechanical["medianPriceToValue"] == pytest.approx(ratio(results, "CCC"))
+
+
+def test_a_company_with_a_linked_ticker_counts_once(
+    tmp_path: Path, client: TestClient, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.9: BBB and CCC one company, CCC linked to BBB. The Screen
+    keeps a row a ticker, and the group of Software - Application counts the company once: its
+    figures are those of the group without CCC's row, BBB's and STBL's ratios, both below value,
+    and AAL refused."""
+    with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
+        link(conn, "BBB", ["CCC"], "1001", 1)
+    rows = client.get("/api/screen").json()["rows"]
+    assert [row["ticker"] for row in rows] == ["AAL", "AAPL", "BBB", "CCC", "NEWC", "STBL"]
+    software = [ratio(results, symbol) for symbol in ("BBB", "STBL")]
+    by_industry = {group["name"]: group for group in read(client, "statistics", "industry")}
+    assert by_industry[SOFTWARE] == {
+        "name": SOFTWARE,
+        "count": 3,
+        "valued": 2,
+        "medianPriceToValue": pytest.approx(statistics.median(software)),
+        "shareBelowValue": 1.0,
+        "filter": {"sector": ["Industrials", "Technology"], "industry": [SOFTWARE]},
+    }
 
 
 def test_a_group_s_filter_is_the_screens(client: TestClient) -> None:

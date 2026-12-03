@@ -14,9 +14,11 @@ as ``GET`` serves it.
 hash most of the screen's snapshots cite, the start of the latest full refresh that finished, and
 whether a universe setting changed after that start. The screen's snapshots are those of the
 latest universe's admitted companies, the ones a revalue values; a company the universe dropped
-keeps its old snapshot and would otherwise outvote them. A universe change is read from the
-change log, so a reset or a save back to the default counts too: it deletes the setting's row,
-but the universe was built under the value it removed.
+keeps its old snapshot and would otherwise outvote them. Each company votes once, by its main
+ticker's snapshot: a linked ticker's copy would vote again for its company (spec 2026-12-02 share
+classes, 5.9). A universe change is read from the change log, so a reset or a save back to the
+default counts too: it deletes the setting's row, but the universe was built under the value it
+removed.
 """
 
 import sqlite3
@@ -81,9 +83,11 @@ def valued_under(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 def _screen_symbols(conn: sqlite3.Connection) -> list[str] | None:
-    """The symbols the screen shows and a revalue values: the latest universe's admitted
-    companies; ``None``, every company with a snapshot, before any universe."""
-    admitted = latest_companies(conn)
+    """The companies the screen shows and a revalue values, each once, by its main ticker: the
+    main tickers of the latest universe's admitted companies, since a linked ticker's copy cites
+    what its main ticker's snapshot cites (spec 2026-12-02 share classes, 5.9); ``None``, every
+    company with a snapshot, before any universe, when no ticker is linked."""
+    admitted = latest_companies(conn, mains_only=True)
     if admitted or latest_companies(conn, eligible_only=False):
         return [company.symbol for company in admitted]
     return None

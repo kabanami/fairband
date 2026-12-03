@@ -973,7 +973,7 @@ def test_methodology_js_fills_the_spans() -> None:
     js = _static_file("methodology.js")
     assert "P.onShow.methodology = " in js
     assert "fetch('/static/methodology.html')" in js and "panel.innerHTML = " in js
-    for route in ("/api/policy", "/api/deciles", "/api/groups?by=phase", "/api/screen"):
+    for route in ("/api/policy", "/api/deciles", "/api/groups?by=phase"):
         assert f"P.getJson('{route}" in js, route
     formats = js[js.index("var FORMATS = {") : js.index("\n  };\n", js.index("var FORMATS = {"))]
     for unit in ("fraction", "points", "years", "days", "times", "usd", "count", "exchanges"):
@@ -981,6 +981,16 @@ def test_methodology_js_fills_the_spans() -> None:
     assert "P.find(" in js and "[data-find]" in js
     assert "[data-policy]" in js and "[data-count]" in js and "[data-decile]" in js
     assert "scrollIntoView" in js and "P.section" in js
+
+
+def test_the_universe_counts_each_company_once() -> None:
+    """Spec 2026-12-02 share classes, 5.9: "The latest run holds <n> companies" is the phase
+    counts of ``/api/groups`` summed, each company once, where the Screen shows a row for each of
+    its classes; the view no longer counts the Screen's rows."""
+    js = _static_file("methodology.js")
+    assert "'/api/screen'" not in js and "P.rows()" not in js
+    assert "total += g.count;" in js
+    assert "el.textContent = number(key === 'universe' ? total : counts[key] || 0);" in js
 
 
 def test_page_loads_the_script_and_the_prose_styles(client: TestClient) -> None:

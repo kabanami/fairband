@@ -65,6 +65,32 @@ def test_a_filing_no_later_than_the_newest_handled_makes_none() -> None:
     assert [row[0] for row in new_candidates(ROWS, UNIVERSE, newest)] == ["BOLT", "BRK.B"]
 
 
+def test_a_filing_is_read_as_its_company_s() -> None:
+    """Spec 2026-12-02 share classes, 5.9: ACME.B is a linked ticker of ACME, whose CIK is 1001.
+    Filings under both with one acceptance make one candidate, ACME, the company's main ticker,
+    and one handled under ACME.B is handled for ACME. A filing whose symbol is on no row of
+    ``tickers`` is the company of its CIK, in FMP's ten-digit form or not; one whose symbol and
+    CIK name no company of the universe makes none: MILD.B's company is MILD, whatever its CIK,
+    and MILD is not in the universe."""
+    mains = {"ACME": "ACME", "ACME.B": "ACME", "MILD.B": "MILD"}
+    ciks = {"1001": "ACME", "1004": "MILD"}
+    at = "2026-12-01 07:00:00"
+    both = [
+        {"symbol": "ACME-B", "formType": "10-Q", "acceptedDate": at},
+        {"symbol": "ACME", "formType": "10-Q", "acceptedDate": at},
+    ]
+    assert new_candidates(both, UNIVERSE, {}, mains, ciks) == [("ACME", at, "10-Q")]
+    assert new_candidates(both, UNIVERSE, {"ACME.B": at}, mains, ciks) == []
+    by_cik = [{"symbol": "ACMEX", "cik": "0000001001", "formType": "8-K", "acceptedDate": at}]
+    assert new_candidates(by_cik, UNIVERSE, {}, mains, ciks) == [("ACME", at, "8-K")]
+    nobody = [
+        {"symbol": "ZZZZ", "cik": "0000009999", "formType": "8-K", "acceptedDate": at},
+        {"symbol": "MILD-B", "cik": "0000001001", "formType": "8-K", "acceptedDate": at},
+        {"symbol": "QQQQ", "cik": "1004", "formType": "8-K", "acceptedDate": at},
+    ]
+    assert new_candidates(nobody, UNIVERSE, {}, mains, ciks) == []
+
+
 @pytest.mark.parametrize(
     ("probe", "expected"),
     [

@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from fixture_classes import serve_classes
 from fixture_universe import ADMITTED, SCREENER, serve_universe
 from refresh_env import MOAT_CLASSES, Env, use_cli
 from synthetic import SIX_LINES
@@ -541,6 +542,37 @@ def test_deciles_leave_out_symbols_without_statements(env_fixture_universe: Env)
     with closing(env.connect()) as conn:
         assert deciles_for_universe(conn, [*ADMITTED, "NONE"], refresh_id) == saved
         assert deciles_for_universe(conn, ["NONE"], 99) == Deciles((), (), 0, 0, 99)
+
+
+def test_a_company_counts_once_among_the_deciles_and_the_calibration(
+    env_without_universe: Env,
+) -> None:
+    """Spec 2026-12-02 share classes, 5.9: with ACME.B linked to ACME (``fixture_classes``), the
+    deciles rank each company once, through its main ticker, so they are those of the five
+    companies of ``fixture_universe`` alone, whose statements are the same; and the calibration of
+    the full refresh, and of a revalue of every company, counts the five main tickers and their
+    own snapshots, ACME.B's copy left out."""
+    env = env_without_universe
+    serve_classes(env.router)
+    refresh_id = env.refresh().run("full")
+    assert ("ACME.B", "valued", None) in env.items(refresh_id)
+    assert env.snapshot("ACME.B").source_snapshot_id == env.snapshot("ACME").id
+    saved = deciles(env)
+    assert saved is not None and (saved.n_growth, saved.n_margin) == (5, 4)
+    with closing(env.connect()) as conn:
+        assert deciles_for_universe(conn, ADMITTED, refresh_id) == saved
+    assert Progress(refresh_id, "deciles", 5, 0, 0, None) in env.progress
+    excluded = {**CALIBRATION["universe"]["excluded"], "share class": 5}
+    full = env.last().calibration
+    assert full is not None
+    assert (full["total"], full["phases"]) == (5, CALIBRATION["phases"])
+    assert full["valued"] + sum(full["refused"].values()) == 5
+    assert full["universe"] == {"admitted": 5, "excluded": excluded}
+    env.refresh().run("revalue")
+    again = env.last().calibration
+    assert again is not None
+    assert (again["total"], again["phases"]) == (5, CALIBRATION["phases"])
+    assert again["universe"] == {"admitted": 5, "excluded": {}}
 
 
 def test_a_growth_company_is_valued_on_its_mature_peers(env_fixture_universe: Env) -> None:

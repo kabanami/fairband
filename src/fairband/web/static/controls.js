@@ -936,7 +936,9 @@
   /* The Statistics view: the table of the groups last loaded; while others load, it stays,
      faded. Its figures read what the Screen shows, as rows.statistics_rows counts them: the
      row's shown phase and its own value, the reviewed one where Reviewed is filled, so a group's
-     count is the Screen's under the group's filter (spec 2026-11-23 refresh experience, 4.5). */
+     count is the companies the Screen shows under the group's filter (spec 2026-11-23 refresh
+     experience, 4.5), each once, through its main ticker's row (spec 2026-12-02 share classes,
+     5.9). */
   function groupsView() {
     var g = state.groups;
     var picker = h('label', { className: 'label app-by' }, 'Group by ',

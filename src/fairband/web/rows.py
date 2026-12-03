@@ -778,7 +778,8 @@ def group_rows(rows: Sequence[dict[str, Any]], by: str, below_value: float) -> l
     share of the valued rows whose price ÷ value is below ``below_value``, the fair band's low
     end, every class's second designation edge (the ``below`` and ``well-below`` bands); ``None``
     for the last two when they cover no row. Every figure reads the engine's (mechanical) value
-    (``_group``)."""
+    (``_group``). The app hands it the rows of main tickers, a company once (spec 2026-12-02 share
+    classes, 5.9)."""
     named = _named(rows, by, "mechanicalPhase")
     return [_group(name, members, below_value) for name, members in sorted(named.items())]
 
@@ -789,13 +790,14 @@ def statistics_rows(
     """The rows grouped by ``by`` (``GROUP_BY``) as the Statistics view shows them (spec
     2026-11-23 refresh experience, 4.5), ordered by group name, each named as ``group_rows``
     names it but by phase, where the group is the row's shown ``phase``, the review's where a
-    review fills the row. Every figure reads what the Screen shows, so that a group's count is the
-    count of the rows its filter leaves there: ``valued`` counts the rows with a ``fairValue``, the
-    row's own value, the reviewed one where Reviewed is filled; ``medianPriceToValue`` is the
-    median of their ``priceToValue`` that are not ``None``, and ``shareBelowValue`` the share of
-    them whose ``priceToValue`` is under ``below_value``, the fair band's low end, so in its
-    Below or Well below band; ``None`` for the last two when they cover no row. ``filter`` is the
-    Screen's filter that leaves the group (``_screen_filter``)."""
+    review fills the row. The app hands it the rows of main tickers, a company once (spec
+    2026-12-02 share classes, 5.9). Every figure reads what the Screen shows, so that a group's
+    count is the count of the companies its filter leaves there: ``valued`` counts the rows with a
+    ``fairValue``, the row's own value, the reviewed one where Reviewed is filled;
+    ``medianPriceToValue`` is the median of their ``priceToValue`` that are not ``None``, and
+    ``shareBelowValue`` the share of them whose ``priceToValue`` is under ``below_value``, the fair
+    band's low end, so in its Below or Well below band; ``None`` for the last two when they cover
+    no row. ``filter`` is the Screen's filter that leaves the group (``_screen_filter``)."""
     named = _named(rows, by, "phase")
     return [_statistic(name, members, by, below_value) for name, members in sorted(named.items())]
 

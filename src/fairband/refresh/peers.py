@@ -1,24 +1,27 @@
 """Assembly: a company's mature peers and the three figures the revenue-growth route reads of each.
 
 The peers are the symbols of the latest usable ``stock-peers`` payload stored for the company, in
-its order, the company itself and repeats dropped (``peer_symbols``). As growth routes spec 5.5
-words it, the peers kept are those in the latest universe that the classifier puts in Mature Growth
-or Mature Stable: a peer counts when the latest universe lists it, the admitted companies of the
-newest refresh that admitted any (``latest_companies``, read once per call), and its stored fiscal
-years classify as one of the two on the given deciles (on the spot, so the order of companies
-within a refresh does not matter). A peer the latest universe does not list (never listed, not
-admitted, or admitted only by an older universe, its newest row eligible but stale), without
-statements, unclassified or in another phase is dropped. Without deciles the company has none.
+its order, the company itself and repeats dropped (``peer_symbols``), each read as its company's
+main ticker (``main_ticker``; spec 2026-12-02 share classes, 5.9): a ticker of the company itself
+is dropped, and two tickers of one peer are one peer, at the first one's place. As growth routes
+spec 5.5 words it, the peers kept are those in the latest universe that the classifier puts in
+Mature Growth or Mature Stable: a peer counts when the latest universe lists it, the main tickers
+of the admitted companies of the newest refresh that admitted any (``latest_companies`` with
+``mains_only``, read once per call), and its stored fiscal years classify as one of the two on the
+given deciles (on the spot, so the order of companies within a refresh does not matter). A peer
+the latest universe does not list (never listed, not admitted, or admitted only by an older
+universe, its newest row eligible but stale), without statements, unclassified or in another phase
+is dropped. Without deciles the company has none.
 
 The industry fallback (growth routes spec 5.5): when FMP's kept peers leave fewer than
 ``peer_min`` that count for the target margin (``margin_peers``), the peers are instead the
-largest ``industry_peer_max`` companies of the latest universe whose row carries the company's own
-industry, the company itself excluded, that classify on the spot as Mature Growth or Mature Stable;
-the largest by market cap first, a company without one last, ties in symbol order. FMP's kept
-peers are dropped, not merged. The industry is the company's latest universe row's
-(``latest_company``); without that row or an industry on it there is no fallback. Without a stored
-payload FMP's list is empty and the fallback applies. ``Peers.source`` names the list taken and
-FMP's count.
+largest ``industry_peer_max`` companies of the latest universe, the main tickers', whose row
+carries the company's own industry, the company itself excluded, that classify on the spot as
+Mature Growth or Mature Stable; the largest by market cap first, a company without one last, ties
+in symbol order. FMP's kept peers are dropped, not merged. The industry is the company's latest
+universe row's (``latest_company``); without that row or an industry on it there is no fallback.
+Without a stored payload FMP's list is empty and the fallback applies. ``Peers.source`` names the
+list taken and FMP's count.
 
 Each peer's figures, FMP's or the industry's, come from its stored statements:
 
@@ -57,6 +60,7 @@ from fairband.refresh.inputs_statements import (
     stored_payload,
 )
 from fairband.store.companies import CompanyRow, latest_companies, latest_company
+from fairband.store.tickers import main_ticker
 from fairband.vendors.normalize_fmp import peer_symbols
 
 _MATURE: frozenset[Phase | None] = frozenset({"Mature Growth", "Mature Stable"})
@@ -76,12 +80,13 @@ def peer_figures(
     then the industry's."""
     if deciles is None:
         return Peers((), None)
-    universe = latest_companies(conn)
+    universe = latest_companies(conn, mains_only=True)
     by_symbol = {company.symbol: company for company in universe}
+    own_main = main_ticker(conn, symbol)
     kept = []
-    for peer in peer_symbols(stored_payload(conn, "peers", symbol), symbol):
+    for peer in _companies(conn, peer_symbols(stored_payload(conn, "peers", symbol), symbol)):
         company = by_symbol.get(peer)
-        if company is None:
+        if company is None or peer == own_main:
             continue
         series = series_for(conn, peer)
         if classify(series, deciles).phase in _MATURE:
@@ -94,7 +99,7 @@ def peer_figures(
     if own is None or own.industry is None:
         return fmp
     candidates = sorted(
-        (c for c in universe if c.industry == own.industry and c.symbol != symbol), key=_by_size
+        (c for c in universe if c.industry == own.industry and c.symbol != own_main), key=_by_size
     )
     taken: list[PeerFigures] = []
     for company in candidates:  # classified in size order, until enough are taken
@@ -104,6 +109,12 @@ def peer_figures(
         if classify(series, deciles).phase in _MATURE:
             taken.append(_figures(conn, company, series, tax, today))
     return Peers(tuple(taken), PeerSource("industry", own.industry, counted))
+
+
+def _companies(conn: sqlite3.Connection, symbols: Sequence[str]) -> list[str]:
+    """The main ticker of each one's company (``main_ticker``), in order, a company at its first
+    place and once."""
+    return list(dict.fromkeys(main_ticker(conn, symbol) for symbol in symbols))
 
 
 def _by_size(company: CompanyRow) -> tuple[bool, float, str]:

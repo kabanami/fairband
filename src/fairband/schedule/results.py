@@ -17,10 +17,14 @@ and listed after midnight, and those a check after midnight missed when its call
 in pages of ``PAGE_ROWS`` (1,000) rows from page 0 until a page holds fewer or is no list,
 ``MAX_PAGES`` (40) at most. Each row names a symbol in FMP's form (``BRK-B``, which the store
 holds as ``BRK.B``), a form and ``acceptedDate``, the time the SEC accepted the filing on New
-York's clock, ``YYYY-MM-DD HH:MM:SS``, whose text order is its time order. A company of the latest
-universe whose newest filing was accepted later than the newest one already handled for it is a
-candidate, with that filing (``new_candidates``), so a filing asked again makes no candidate
-again; a row with no symbol, no form or no such time is passed over.
+York's clock, ``YYYY-MM-DD HH:MM:SS``, whose text order is its time order. A row is the filing of
+the company of its symbol, where a row of the company table or the latest universe holds the
+symbol, else of the company that holds the row's ``cik`` (spec 2026-12-02 share classes, 5.9). A
+company of the latest universe whose newest filing was accepted later than the newest one already
+handled for it is a candidate, with that filing, written under its main ticker
+(``new_candidates``): a filing under two tickers of one company makes one candidate, and a filing
+asked again makes no candidate again. A row of no company of the universe, or with no form or no
+such time, is passed over.
 
 A filing is not yet a statement: FMP builds the statements from it within a day and writes the
 period again when the 10-Q follows. So the check probes a candidate with the newest
@@ -34,8 +38,10 @@ hours) passed since the SEC accepted its filing (``past_drop``), and the next fu
 it.
 
 The check ends by starting one scoped refresh of the confirmed companies, but those with a claimed
-work item: a refresh with new data makes an agent's report on the older data fail at its submit, so
-such a company stays confirmed and out of the refresh until its item is done, declined or dropped.
+work item, under any of their tickers: a refresh with new data makes an agent's report on the
+older data fail at its submit, so such a company stays confirmed and out of the refresh until its
+item is done, declined or dropped. The probes and the refresh name a company by its main ticker,
+and the refresh values it there and copies the value to each linked ticker.
 The checks and the candidates are stored (``fairband.store.results``), so a restart loses none.
 
 **A run** (``ResultsCheck.run``), in order: it settles the confirmed rows by how their refresh
@@ -68,6 +74,7 @@ import sqlite3
 from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
+from types import MappingProxyType
 from typing import Any, TypeIs
 
 from fairband.refresh.fetch import STATEMENT_QUARTERS, STATEMENT_YEARS
@@ -89,9 +96,11 @@ from fairband.store.results import (
     set_refresh,
     settle_refreshes,
 )
+from fairband.store.tickers import main_ticker, main_tickers, main_tickers_of_ciks
 from fairband.store.vendor import latest_response, response_payload
 from fairband.vendors.fmp import FILINGS_FINANCIALS_LIMIT, Fmp, Period, to_fmp_symbol
 from fairband.vendors.http import VendorError
+from fairband.vendors.normalize_fmp_observations import cik_text
 
 logger = logging.getLogger("fairband.schedule")
 
@@ -117,6 +126,8 @@ _ACCEPTED = "%Y-%m-%d %H:%M:%S"
 # after it: a bad or revoked key, a forbidden account, too many requests. A fault with no status
 # (a timeout, a transport fault) is one too.
 _ENDS_PROBES = frozenset({401, 403, 429})
+# No ticker on file and no CIK: every symbol of the universe is its own company.
+_NONE: Mapping[str, str] = MappingProxyType({})
 
 
 def window(last: CheckRow | None, now: datetime) -> tuple[date, date]:
@@ -132,29 +143,59 @@ def window(last: CheckRow | None, now: datetime) -> tuple[date, date]:
 
 
 def new_candidates(
-    rows: Sequence[object], universe: Collection[str], newest: Mapping[str, str]
+    rows: Sequence[object],
+    universe: Collection[str],
+    newest: Mapping[str, str],
+    mains: Mapping[str, str] = _NONE,
+    ciks: Mapping[str, str] = _NONE,
 ) -> list[tuple[str, str, str]]:
-    """The candidates in FMP's ``rows``, ordered by symbol: for each symbol of ``universe`` the
-    rows name in FMP's form, its newest filing accepted later than ``newest[symbol]``, the newest
-    already handled, as ``(symbol, acceptedDate, formType)``. A row that is no object, or has no
-    symbol, no form or no ``acceptedDate`` of the form ``YYYY-MM-DD HH:MM:SS``, is passed over."""
-    by_fmp = {to_fmp_symbol(symbol): symbol for symbol in universe}
+    """The candidates in FMP's ``rows``, ordered by symbol: for each company of ``universe``, the
+    latest universe's main tickers, its newest filing accepted later than the newest already
+    handled for any of its tickers (``newest``), as ``(main ticker, acceptedDate, formType)``. A
+    row's company is that of its symbol, read in FMP's form: ``mains`` names the main ticker of
+    each ticker with a row (``main_tickers``), and a symbol of ``universe`` with none is its own.
+    A symbol neither names is read by the row's ``cik`` (``cik_text``), whose main ticker
+    ``ciks`` names (``main_tickers_of_ciks``). So a filing under any ticker of a company, or under
+    its CIK, makes one candidate, under its main ticker (spec 2026-12-02 share classes, 5.9). A
+    row that is no object, whose company is not in ``universe``, or that has no form or no
+    ``acceptedDate`` of the form ``YYYY-MM-DD HH:MM:SS``, is passed over."""
+    by_fmp = {to_fmp_symbol(symbol): symbol for symbol in (*universe, *mains)}
+    handled: dict[str, str] = {}
+    for ticker, at in newest.items():
+        main = mains.get(ticker, ticker)
+        handled[main] = max(at, handled.get(main, at))
     found: dict[str, tuple[str, str]] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
-        fmp_symbol, form, accepted = row.get("symbol"), row.get("formType"), row.get("acceptedDate")
-        if not isinstance(fmp_symbol, str) or fmp_symbol not in by_fmp:
+        symbol = _company_of(row, by_fmp, mains, ciks)
+        form, accepted = row.get("formType"), row.get("acceptedDate")
+        if symbol is None or symbol not in universe:
             continue
         if not isinstance(form, str) or not form or not _accepted(accepted):
             continue
-        symbol = by_fmp[fmp_symbol]
-        handled = newest.get(symbol)
-        if handled is not None and accepted <= handled:
+        last = handled.get(symbol)
+        if last is not None and accepted <= last:
             continue
         if symbol not in found or accepted > found[symbol][0]:
             found[symbol] = (accepted, form)
     return [(symbol, *found[symbol]) for symbol in sorted(found)]
+
+
+def _company_of(
+    row: Mapping[str, Any],
+    by_fmp: Mapping[str, str],
+    mains: Mapping[str, str],
+    ciks: Mapping[str, str],
+) -> str | None:
+    """The main ticker of the row's company: its symbol's, where ``by_fmp`` holds the symbol in
+    FMP's form, else its ``cik``'s; ``None`` where neither names a company."""
+    fmp_symbol = row.get("symbol")
+    if isinstance(fmp_symbol, str) and fmp_symbol in by_fmp:
+        symbol = by_fmp[fmp_symbol]
+        return mains.get(symbol, symbol)
+    cik = cik_text(row.get("cik"))
+    return None if cik is None else ciks.get(cik)
 
 
 def confirms(probe: object, stored: Sequence[Mapping[str, Any]]) -> bool:
@@ -245,8 +286,13 @@ class ResultsCheck:
         asked_from, asked_to = window(last, now)
         rows, error = self._filings(asked_from, asked_to, stopped)
         with closing(self._conn_factory()) as conn:
-            universe = [company.symbol for company in latest_companies(conn)]
-            add_candidates(conn, new_candidates(rows, universe, newest_accepted(conn)), now)
+            universe = {company.symbol for company in latest_companies(conn, mains_only=True)}
+            newest, mains, ciks = (
+                newest_accepted(conn),
+                main_tickers(conn),
+                main_tickers_of_ciks(conn),
+            )
+            add_candidates(conn, new_candidates(rows, universe, newest, mains, ciks), now)
         probed, confirmed, fault = self._probe(now, stopped)
         with closing(self._conn_factory()) as conn:
             drop(conn, _past_drop(candidates(conn, "waiting"), now))
@@ -329,11 +375,12 @@ class ResultsCheck:
         """Start one scoped refresh of the companies of the ``confirmed`` rows that hold no
         refresh, but those with a claimed work item, as the scheduler's own, and write its id to
         their rows: its id, or ``None`` with no such company or a refused start, and the
-        refusal's class."""
+        refusal's class. A work item holds back its company whichever of its tickers the item
+        or the row names, both read by their main ticker (spec 2026-12-02 share classes, 5.9)."""
         with closing(self._conn_factory()) as conn:
-            claimed = {item.symbol for item in work_items(conn, "claimed")}
+            claimed = {main_ticker(conn, item.symbol) for item in work_items(conn, "claimed")}
             free = {row.symbol for row in candidates(conn, "confirmed") if row.refresh_id is None}
-        symbols = sorted(free - claimed)
+            symbols = sorted(s for s in free if main_ticker(conn, s) not in claimed)
         if not symbols:
             return None, None
         try:

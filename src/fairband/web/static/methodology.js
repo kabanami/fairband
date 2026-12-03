@@ -2,11 +2,11 @@
    page fetches its fragment, methodology.html, the app's own static file, and inserts it into the
    panel. On every open it fills the fragment's live figures: each data-policy span from
    GET /api/policy by the value's unit, each data-count from GET /api/groups?by=phase (the universe
-   from the screen's rows), each data-decile from GET /api/deciles. A figure that does not load
-   keeps its em dash. Then it scrolls to the section the hash named. The contents, the bracketed
-   sources and the Settings link open their place through FairbandPage.show; an example's Open
-   today's row puts its symbol in FIND. The script draws nothing: the prose, the tables and the
-   diagram are the fragment's. */
+   its counts summed, each company once), each data-decile from GET /api/deciles. A figure that
+   does not load keeps its em dash. Then it scrolls to the section the hash named. The contents,
+   the bracketed sources and the Settings link open their place through FairbandPage.show; an
+   example's Open today's row puts its symbol in FIND. The script draws nothing: the prose, the
+   tables and the diagram are the fragment's. */
 (function () {
   'use strict';
 
@@ -112,30 +112,24 @@
   }
 
   /* Each phase's companies, by the engine's phase name; the unclassified are the group without a
-     phase; the universe is every row of the screen. */
-  function fillCounts(groups, total) {
+     phase; the universe is the phases' counts summed. The groups count each company once, though
+     the Screen shows a row for each of its linked classes (spec 2026-12-02 share classes, 5.9),
+     so the universe is not the Screen's rows. Nothing is filled where the groups did not load. */
+  function fillCounts(groups) {
+    if (!groups) return;
     var counts = {};
-    if (groups) {
-      groups.groups.forEach(function (g) {
-        counts[g.name === 'none' ? 'unclassified' : g.name] = g.count;
-      });
-    }
+    var total = 0;
+    groups.groups.forEach(function (g) {
+      counts[g.name === 'none' ? 'unclassified' : g.name] = g.count;
+      total += g.count;
+    });
     each('[data-count]', function (el) {
       var key = el.getAttribute('data-count');
-      if (key === 'universe') {
-        if (total != null) el.textContent = number(total);
-      } else if (groups) el.textContent = number(counts[key] || 0);
+      el.textContent = number(key === 'universe' ? total : counts[key] || 0);
     });
   }
 
-  /* The screen's rows, once the Screen has them; else the view asks for them itself. */
-  function universe() {
-    var rows = P.rows();
-    if (rows) return Promise.resolve(rows.length);
-    return P.getJson('/api/screen').then(function (body) { return body.rows.length; });
-  }
-
-  /* The four answers in one pass, the last pass's only. A figure that fails keeps its em dash and
+  /* The three answers in one pass, the last pass's only. A figure that fails keeps its em dash and
      the note at the head says which; the deciles answer 404 until a full refresh ranks the
      universe, which is no failure. Settles once the figures are in. */
   function fill() {
@@ -152,13 +146,12 @@
       P.getJson('/api/deciles').catch(function (err) {
         return /404/.test(err.message) ? null : keep('the decile edges')(err);
       }),
-      P.getJson('/api/groups?by=phase').catch(keep('the phase counts')),
-      universe().catch(keep('the universe'))
+      P.getJson('/api/groups?by=phase').catch(keep('the phase counts'))
     ]).then(function (got) {
       if (request !== latest) return;
       if (got[0]) fillPolicy(got[0]);
       if (got[1]) fillDeciles(got[1]);
-      fillCounts(got[2], got[3]);
+      fillCounts(got[2]);
       each('[data-live-note]', function (el) {
         el.hidden = !failed.length;
         el.textContent = failed.length ? 'Some live figures did not load: ' + failed.join(', ') +

@@ -24,7 +24,9 @@ from support.results import (
     finish_item,
     store_statement,
 )
+from support.tickers import link
 
+from fairband.refresh.copies import company_symbols
 from fairband.schedule.results import PROBES_A_CHECK, ResultsCheck, stored_rows
 from fairband.store.refreshes import Finished, RefreshRunning, finish_refresh
 from fairband.store.results import candidates, last_check
@@ -187,6 +189,47 @@ def test_a_company_under_research_waits_for_its_item(
     clock.now += timedelta(hours=1)
     assert check.run() is not None
     assert worker.started == [("scoped", ["ACME"], True)]
+
+
+def _classes(conn: sqlite3.Connection, main: str, linked: str) -> None:
+    """A newer universe that admits ACME.B too, and ACME's company of the two tickers, ``main``
+    its main ticker and ``linked`` linked, by that universe's full refresh."""
+    add_universe(conn, [*UNIVERSE, "ACME.B"])
+    refresh_id = conn.execute("SELECT MAX(id) FROM refreshes").fetchone()[0]
+    link(conn, main, [linked], "1001", refresh_id)
+    store_statement(conn, "ACME.B", "quarter", STORED)
+
+
+def test_a_filing_under_a_linked_ticker_refreshes_the_company_once(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    """Spec 2026-12-02 share classes, 5.9: ACME.B linked to ACME. Filings under both with one
+    acceptance make one candidate, ACME, probed once under its main ticker, and the check starts
+    one scoped refresh, of ACME, which lists ACME and ACME.B (``copies.company_symbols``)."""
+    _classes(conn, "ACME", "ACME.B")
+    at = "2026-12-01 07:00:00"
+    fmp.pages = [
+        [{"symbol": s, "formType": "10-Q", "acceptedDate": at} for s in ("ACME-B", "ACME")]
+    ]
+    fmp.statements[("ACME", "quarter")] = NEW_QUARTER
+    assert check.run() is not None
+    assert _probed(fmp) == ["ACME"]
+    assert [(c.symbol, c.accepted_at) for c in candidates(conn, "confirmed")] == [("ACME", at)]
+    assert worker.started == [("scoped", ["ACME"], True)]
+    assert company_symbols(conn, ["ACME"]) == ("ACME", "ACME.B")
+
+
+def test_a_company_under_research_waits_whichever_ticker_its_item_names(
+    check: ResultsCheck, fmp: Filings, worker: Worker, conn: sqlite3.Connection
+) -> None:
+    """An item claimed under ACME holds back its company after a full refresh made ACME.B the main
+    ticker: the filing under ACME.B is the company's, so it waits for the item."""
+    claim_item(conn, "ACME")
+    _classes(conn, "ACME.B", "ACME")
+    fmp.pages = [[{"symbol": "ACME-B", "formType": "10-Q", "acceptedDate": "2026-12-01 07:00:00"}]]
+    fmp.statements[("ACME.B", "quarter")] = NEW_QUARTER
+    assert check.run() is None and worker.started == []
+    assert [c.symbol for c in candidates(conn, "confirmed")] == ["ACME.B"]
 
 
 @pytest.mark.parametrize(("status", "starts"), [("failed", 2), ("done", 1)])

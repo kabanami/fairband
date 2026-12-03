@@ -48,17 +48,17 @@ admit has no row. The latest universe is the newest that admitted a company
 (``latest_companies``), so a refresh whose screener admitted nobody leaves the screen as it was.
 Before any universe exists, every company with a snapshot has its row, but for a ticker that is
 neither its company's main ticker nor linked (spec 2026-12-02 share classes, 5.6). The Statistics
-view's read
-and the groups group the same rows. Each row carries the ids of the watchlists the company is on,
-and the agents' fields (``rows.agent_fields``) from the companies' current reviews, newest
-secondary valuations and latest published reports and the snapshots those rest on, with the moat
-table's classes (``store.moat.moat_classes``), which every row shows as its moat class and the
-levels of a record with no class of its own are read on: five reads at most for all the rows,
-whatever their number, the fields computed for the companies that have a row. Each row's day's
-change is its company's newest stored quote's (``day_change.record_quotes``; spec 2026-11-27
-automatic refresh, 4.6 point 4), which the app keeps with the latest refresh, once that refresh
-has ended: only a run stores a quote, so a read between two refreshes reads no stored answer,
-and while a refresh runs every read reads them.
+view's read and the groups group the same rows, but a linked ticker's: each company counts once,
+through its main ticker's row (5.9), while the Screen shows a row a ticker. Each row carries the
+ids of the watchlists the company is on, and the agents' fields (``rows.agent_fields``) from the
+companies' current reviews, newest secondary valuations and latest published reports and the
+snapshots those rest on, with the moat table's classes (``store.moat.moat_classes``), which every
+row shows as its moat class and the levels of a record with no class of its own are read on: five
+reads at most for all the rows, whatever their number, the fields computed for the companies that
+have a row. Each row's day's change is its company's newest stored quote's
+(``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point 4), which the app keeps
+with the latest refresh, once that refresh has ended: only a run stores a quote, so a read between
+two refreshes reads no stored answer, and while a refresh runs every read reads them.
 
 A read of the Screen, the Statistics view or the groups that carries ``live=1`` answers each row
 the ``LivePrices`` holds a quote for at that quote (``rows.live_row``; 4.2): the price, the day's
@@ -390,12 +390,14 @@ def create_app(
 
     def screen_rows(
         today: date, held: Held = NOTHING
-    ) -> tuple[list[dict[str, Any]], RefreshRow | None, Policy]:
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], RefreshRow | None, Policy]:
         """A row per admitted company of the latest universe (see the module docstring), in
         symbol order, its freshness and its report's window judged on ``today``, its day's change
         its newest stored quote's (``stored_quotes``), and each row whose company ``held`` holds a
-        live quote for at that quote (``rows.live_row``); the latest refresh's record; and the
-        effective policy the rows were read under."""
+        live quote for at that quote (``rows.live_row``); the rows of main tickers among them,
+        each company once, which the groups and the statistics count (spec 2026-12-02 share
+        classes, 5.9); the latest refresh's record; and the effective policy the rows were read
+        under."""
         with closing(conn_factory()) as conn:
             read_under = current(conn)
             admitted = latest_companies(conn)
@@ -408,6 +410,9 @@ def create_app(
             hidden = set() if listed else hidden_tickers(conn)
             shown = [c.symbol for c in admitted] if listed else [*snapshots]
             shown = [symbol for symbol in shown if symbol not in hidden]
+            # Before any universe no ticker is linked: a full refresh links one in the
+            # transaction that records its universe.
+            mains = {c.symbol for c in latest_companies(conn, mains_only=True)} if listed else None
             quotes = stored_quotes(conn, refresh, [s for s in shown if s in snapshots])
             records = {
                 symbol: (reviews.get(symbol), secondaries.get(symbol), reports.get(symbol))
@@ -466,7 +471,8 @@ def create_app(
                 live_row(r, held.quotes[r["ticker"]], day) if r["ticker"] in held.quotes else r
                 for r in rows
             ]
-        return rows, refresh, read_under
+        counted = rows if mains is None else [r for r in rows if r["ticker"] in mains]
+        return rows, counted, refresh, read_under
 
     @app.get("/api/screen")
     def screen(
@@ -485,7 +491,7 @@ def create_app(
             raise HTTPException(400, f"dir must be asc or desc, not {direction}")
         today = clock().date()
         held = live_quotes(at_live)
-        rows, refresh, read_under = screen_rows(today, held)
+        rows, _, refresh, read_under = screen_rows(today, held)
         return {
             "rows": sort_rows(rows, sort, direction == "desc", read_under.stance_words),
             "columns": list(COLUMNS),
@@ -496,24 +502,26 @@ def create_app(
 
     @app.get("/api/groups")
     def groups(by: str, at_live: _AT_LIVE = False) -> dict[str, Any]:
-        """The screen's rows grouped by sector, industry, phase or cap band (``group_rows``), on
-        the classifier's phase and the engine's value: the Methodology page counts it by phase.
-        With ``live=1`` at the live prices the server holds, as ``/api/screen``."""
+        """The screen's rows of main tickers, each company once (spec 2026-12-02 share classes,
+        5.9), grouped by sector, industry, phase or cap band (``group_rows``), on the classifier's
+        phase and the engine's value: the Methodology page counts it by phase. With ``live=1`` at
+        the live prices the server holds, as ``/api/screen``."""
         if by not in GROUP_BY:
             raise HTTPException(400, f"by must be sector, industry, phase or cap, not {by}")
-        rows, _, read_under = screen_rows(clock().date(), live_quotes(at_live))
-        return {"by": by, "groups": group_rows(rows, by, read_under.fair_band[0])}
+        _, counted, _, read_under = screen_rows(clock().date(), live_quotes(at_live))
+        return {"by": by, "groups": group_rows(counted, by, read_under.fair_band[0])}
 
     @app.get("/api/statistics")
     def statistics(by: str, at_live: _AT_LIVE = False) -> dict[str, Any]:
         """The Statistics view's read (spec 2026-11-23 refresh experience, 4.5): the screen's rows
-        grouped by sector, industry, phase or cap band on the figures the Screen shows, each group
-        with the Screen's filter that leaves it (``statistics_rows``). With ``live=1`` at the live
-        prices the server holds, as ``/api/screen``."""
+        of main tickers, each company once (spec 2026-12-02 share classes, 5.9), grouped by
+        sector, industry, phase or cap band on the figures the Screen shows, each group with the
+        Screen's filter that leaves it (``statistics_rows``). With ``live=1`` at the live prices
+        the server holds, as ``/api/screen``."""
         if by not in GROUP_BY:
             raise HTTPException(400, f"by must be sector, industry, phase or cap, not {by}")
-        rows, _, read_under = screen_rows(clock().date(), live_quotes(at_live))
-        return {"by": by, "groups": statistics_rows(rows, by, read_under.fair_band[0])}
+        _, counted, _, read_under = screen_rows(clock().date(), live_quotes(at_live))
+        return {"by": by, "groups": statistics_rows(counted, by, read_under.fair_band[0])}
 
     @app.get("/api/companies/{symbol}")
     def company(symbol: str) -> dict[str, Any]:

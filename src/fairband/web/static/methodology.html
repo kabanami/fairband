@@ -1,7 +1,7 @@
 <!-- The Methodology view (spec 2026-11-04 7), written from docs/method.md for a reader who has not
      read it. methodology.js inserts this fragment into the view's panel on its first open and fills
      every span marked data-policy (from GET /api/policy), data-count (GET /api/groups?by=phase and
-     the screen's size) and data-decile (GET /api/deciles); each starts as an em dash. The worked
+     its counts summed) and data-decile (GET /api/deciles); each starts as an em dash. The worked
      examples' figures are typed from the drawer of each company's snapshot valued under method 0.9
      on 6 Nov 2026 (a revalue of the 5 Nov full refresh); the Mature Growth and Mature Stable
      examples' figures that the charge moves were re-read under method 1.0 on 9 Nov 2026 from the
@@ -63,7 +63,9 @@
      after stock pay on Mature Growth) moves no value, level or word, and no example prints a
      P/E, so the figures stand under 1.10. Method 1.11 and policy v20 (2 Dec 2026, share classes)
      add a name pattern for warrants, which no example's name matches, and the four values of the
-     link rule of a share class; the examples are re-read under 1.11 at that build's acceptance.
+     link rule of a share class, and count a company of several classes once among the deciles
+     and the peers, which can move a value whose peer list named two classes of one company; the
+     examples are re-read under 1.11 at that build's acceptance.
      They change with the next method version that moves one (CLAUDE.md, "Read first"). -->
 <article class="app-prose">
 <p class="caption app-prose__note" data-live-note hidden></p>
@@ -79,7 +81,8 @@ class of share. Fairband reads the company through one of them, its main ticker.
 class too when its yearly results, its dividend and its price match the main ticker's. A class that
 differs in any of the three, such as one paid a larger dividend, is left out. The company is valued
 once, through its main ticker. Each other class it shows carries the same value and levels at its
-own price. The latest run holds <span data-count="universe">—</span> companies.</p>
+own price. Each company counts once in the rankings, the peers and the statistics. The latest run
+holds <span data-count="universe">—</span> companies.</p>
 
 <figure class="app-life">
 <svg class="app-life__svg" viewBox="0 0 960 320" role="img" aria-labelledby="life-cycle-title">
@@ -232,8 +235,8 @@ Damodaran's two deciding figures
 <h3 class="heading">Revenue growth and the growth word</h3>
 <p class="body">Revenue growth is the compound yearly rate over the last three fiscal years. At each
 full refresh, Fairband ranks every company's growth against the universe (all the companies the
-screen covers). The ranking cuts the companies into ten groups of equal size, called deciles. Each
-pair of deciles has a growth word.</p>
+screen covers). A company with two classes on the screen is ranked once. The ranking cuts the
+companies into ten groups of equal size, called deciles. Each pair of deciles has a growth word.</p>
 <div class="app-prose__wide">
 <table class="fb-table">
 <thead><tr><th class="label">Growth word</th><th class="label">Deciles</th><th class="label fb-num">Revenue growth</th></tr></thead>
@@ -708,7 +711,8 @@ cost base, not a margin. For such a loss, operating income moves in dollars inst
 straight line from today's loss to the target margin's share of revenue by the same year. The
 Start-up route's ramp works the same way. The target is the median
 ten-year margin of the mature peers (the company's peers that the classifier puts in a mature
-phase). The peers come from the data vendor's peer list. At least
+phase). The peers come from the data vendor's peer list. A peer list that names two classes of
+one company counts that company once. At least
 <span data-policy="peer_min">—</span> peers need <span data-policy="peer_margin_min_years">—</span>
 of margins each. With too few, the route takes the largest
 <span data-policy="industry_peer_max">—</span> mature companies of the company's own industry.</p>

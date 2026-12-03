@@ -2846,3 +2846,70 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
     assert (
         "Each of its classes on the screen shows that reviewed value at the class's own price."
     ) in agents
+
+
+def test_method_1_11_counts_a_company_once() -> None:
+    """Spec 2026-12-02 share classes, 5.9, method 1.11: 3.3 ranks a company once, through its
+    main ticker; 5a.4 reads a peer list as companies, from the main tickers of the latest
+    universe; section 10 says what else counts a company once, the calibration, the group
+    statistics and the results check, and what stays a ticker's; the 1.11 row says it in short
+    and which way a value can move by it; and the Methodology page says it in its own words."""
+    text = METHOD.read_text(encoding="utf-8")
+    deciles = " ".join(text[text.index("### 3.3") : text.index("### 3.4")].split())
+    assert (
+        "A company is ranked once, through its main ticker (section 1): a linked ticker is not"
+        " ranked (spec 2026-12-02 share classes, 5.9)."
+    ) in deciles
+    peers = " ".join(text[text.index("### 5a.4") : text.index("### 5a.5")].split())
+    for words in (
+        (
+            "Each symbol is read as its company's main ticker (section 1; spec 2026-12-02 share"
+            " classes, 5.9), so a ticker of the company itself is dropped and two tickers of one"
+            " peer are one candidate, at the first one's place; a ticker with no row in the"
+            " company table stands for itself."
+        ),
+        (
+            "A candidate is kept when the latest universe lists it (the main tickers of the"
+            " admitted companies of the newest refresh that admitted any, which the industry"
+            " fallback reads too)"
+        ),
+    ):
+        assert words in peers, words
+    ten = " ".join(_section(10).split())
+    assert (
+        "**A company counts once** (spec 2026-12-02 share classes, 5.9). The deciles rank it"
+        " through its main ticker (3.3), and a peer list is read as companies (5a.4). The"
+        " calibration that a full refresh, or a revalue of every company, saves with its record"
+        " counts the main tickers and their own snapshots, a copy left out: the companies, those"
+        " valued, the refusals, the phases, the flags and the universe's admitted companies. The"
+        " Screen keeps a row a ticker; the statistics of its groups, and the Methodology page's"
+        " counts by phase and of the universe, count the rows of main tickers. A price refresh's"
+        " counts stay a ticker's, each ticker repriced at its own quote. The hourly results check"
+        " reads a filing as the filing of the company of its symbol, where a row of the company"
+        " table or the universe holds the symbol, else of the company that holds the filing's"
+        " CIK; it writes the candidate under the company's main ticker, probes and refreshes the"
+        " company through it, and holds it back while a work item of the company is claimed."
+    ) in ten
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    assert (
+        "A company counts once (spec 2026-12-02 share classes 5.9; 3.3, 5a.4, section 10): the"
+        " deciles rank its main ticker alone, a peer list is read as companies, the calibration"
+        " counts the main tickers and their own snapshots, the Screen's group statistics count"
+        " the main tickers' rows, and the results check reads a filing under any of its tickers,"
+        " or under its CIK, as the company's. A peer set can change by it, and a value with it,"
+        " either way: a company whose peer list named two classes of one company now reads one of"
+        " them, so its peer median can move up or down, and a peer named by a class that is not"
+        " its company's main ticker now counts as that company. The deciles rank one series a"
+        " company, so where two classes of one company were each ranked, the next full refresh's"
+        " edges can move a little, and a growth word with them."
+    ) in row
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    for section, words in (
+        ("what", "Each company counts once in the rankings, the peers and the statistics."),
+        ("classifier", "A company with two classes on the screen is ranked once."),
+        ("growth", "A peer list that names two classes of one company counts that company once."),
+    ):
+        found = page[page.index(f'<section id="{section}">') :]
+        assert words in found[: found.index("</section>")], words

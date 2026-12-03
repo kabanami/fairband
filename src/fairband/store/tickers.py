@@ -133,6 +133,27 @@ def company_tickers(conn: sqlite3.Connection, company_id: int) -> list[TickerRow
     return [_ticker_row(row) for row in rows]
 
 
+def main_tickers(conn: sqlite3.Connection) -> dict[str, str]:
+    """Each ticker with a row, a hidden one's too, and its company's main ticker (spec 2026-12-02
+    share classes, 5.9); a ticker with no row is its own and is not listed."""
+    rows = conn.execute(
+        "SELECT t.symbol, m.symbol AS main FROM tickers t"
+        " JOIN tickers m ON m.company_id = t.company_id AND m.main"
+    )
+    return {str(row["symbol"]): str(row["main"]) for row in rows}
+
+
+def main_tickers_of_ciks(conn: sqlite3.Connection) -> dict[str, str]:
+    """Each CIK a row holds and the main ticker of its company, the older where two companies hold
+    it, as ``place`` reads a CIK (spec 2026-12-02 share classes, 5.9)."""
+    rows = conn.execute(
+        "SELECT c.cik, m.symbol AS main FROM"
+        " (SELECT cik, MIN(company_id) AS company_id FROM tickers WHERE cik IS NOT NULL"
+        " GROUP BY cik) c JOIN tickers m ON m.company_id = c.company_id AND m.main"
+    )
+    return {str(row["cik"]): str(row["main"]) for row in rows}
+
+
 def mains_on_file(conn: sqlite3.Connection) -> set[str]:
     """The main tickers on file (spec 2026-12-02 share classes, 5.4): each company's main ticker
     that a full refresh admitted, so one with a ``last_refresh_id``, which ``rule_classes`` and

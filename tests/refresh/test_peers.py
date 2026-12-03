@@ -13,13 +13,16 @@ with ten years of margin each, and list universes of their own (``universe``), e
 import json
 import sqlite3
 from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from fixture_classes import serve_classes
 from fixture_universe import company
+from refresh_env import Env
 from synthetic import YEARS, M, add_company, balance_annual, balance_as_reported, income_annual
 from vendor_double import FIXTURES, Clients, Clock, Router
 
@@ -32,6 +35,7 @@ from fairband.refresh.fetch import fetch_company
 from fairband.refresh.inputs_statements import statements_for, stored_payload
 from fairband.refresh.peers import peer_figures
 from fairband.store.companies import insert_companies, latest_company
+from fairband.store.refreshes import latest_deciles
 
 TODAY = date(2026, 11, 1)
 DECILES = Deciles((-0.1, -0.05, 0.0, 0.03, 0.06, 0.09, 0.12, 0.18, 0.3), (0.0,) * 9, 1, 1, 1)
@@ -264,6 +268,38 @@ def test_a_peers_sales_to_capital_reads_one_fiscal_year(
     assert newest.year == 2024 and max(revenue) == 2025
     assert peer.sales_to_capital == pytest.approx(revenue[2024] / newest.average_capital)
     assert peer.sales_to_capital != pytest.approx(revenue[2025] / newest.average_capital)
+
+
+@pytest.fixture
+def classes(env_without_universe: Env) -> Env:
+    """The env after a full refresh of ``fixture_classes``, ACME.B linked to ACME, KRON's stored
+    peers naming ACME.B, ACME and AXLE, and ACME's naming ACME.B and KRON, in FMP's form."""
+    env = env_without_universe
+    serve_classes(env.router)
+    for symbol, peers in (("KRON", ("ACME-B", "ACME", "AXLE")), ("ACME", ("ACME-B", "KRON"))):
+        named = [{"symbol": peer} for peer in peers]
+        env.router.symbol_bodies[("peers", symbol)] = json.dumps(named).encode()
+    env.refresh().run("full")
+    assert env.last().status == "done"
+    return env
+
+
+def test_a_peer_list_is_read_as_companies(classes: Env, tax: TaxTable) -> None:
+    """Spec 2026-12-02 share classes, 5.9: each symbol of FMP's list is read as its company's main
+    ticker, so KRON's ACME.B and ACME are one peer, ACME, at the first one's place, and ACME.B is
+    no peer of ACME, its own company. A policy that needs one peer keeps FMP's list; one that needs
+    two takes ACME's industry, whose companies are the main tickers': AXLE, KRON and MILD by size,
+    not ACME.B, which the universe admits at MILD's size."""
+    one = replace(classes.policy, peer_min=1)
+    with closing(classes.connect()) as conn:
+        deciles = latest_deciles(conn)
+        kron = peer_figures(conn, "KRON", deciles, one, tax, TODAY)
+        acme = peer_figures(conn, "ACME", deciles, one, tax, TODAY)
+        industry = peer_figures(conn, "ACME", deciles, replace(one, peer_min=2), tax, TODAY)
+    assert symbols(kron) == ["ACME", "AXLE"] and kron.source == PeerSource("fmp", None, 2)
+    assert symbols(acme) == ["KRON"] and acme.source == PeerSource("fmp", None, 1)
+    assert industry.source == PeerSource("industry", INDUSTRY, 1)
+    assert symbols(industry) == ["AXLE", "KRON", "MILD"]
 
 
 def test_the_industry_supplies_the_peers_when_fmp_leaves_too_few(

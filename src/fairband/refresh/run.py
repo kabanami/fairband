@@ -40,8 +40,10 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   refresh reuses within it. A currency whose call fails or gives no close is counted failed and
   the run goes on: its companies are still valued, on the rates on file. The stage runs only when
   the fetch stage ran to its end, and reports after each currency.
-- ``deciles`` (full only): ``deciles_for_universe`` over every admitted symbol, from the statements
-  the store holds, saved under the refresh (spec 6.6). When they rank no company on growth, the run
+- ``deciles`` (full only): ``deciles_for_universe`` over every main ticker admitted
+  (``UniverseResult.mains``), so each company once, a linked ticker left out (spec 2026-12-02
+  share classes, 5.9), from the statements the store holds, saved under the refresh (spec 6.6);
+  the stage counts the main tickers. When they rank no company on growth, the run
   ends ``failed``, "deciles rank no company", and saves none: empty deciles would put every later
   company in decile 1, and the last good universe's stay the ones a scoped refresh uses.
 - ``backfill``: ``backfill_statement_facts`` on the run's own connection writes the facts of the
@@ -77,7 +79,9 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   names the tickers it fetched again (``copies.company_symbols``), so it values the company in
   the hidden ticker's place, on the facts the store holds where it did not list the main
   ticker.
-- ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7).
+- ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7),
+  which counts the main tickers and their own snapshots, a linked ticker's copy left out, so each
+  company once (spec 2026-12-02 share classes, 5.9).
 
 Every kind but a revalue fetches, so without an FMP client (the server's worker without a key)
 ``run`` refuses it with a ``ValueError`` naming the keys file, before the record exists.
@@ -90,8 +94,9 @@ any universe, every company with a snapshot (``latest_snapshots``), the hidden t
 as the price refresh does. It lists them ``pending``, then runs the ``backfill`` and the value stage
 on the facts the store holds, with the latest stored deciles, then ``done``. A company the store
 holds no facts for gets the engine's refusal. A revalue of every company saves its
-``calibration`` like a full refresh, with no listing left out, since it builds no universe; one
-that names companies saves none, as a scoped refresh.
+``calibration`` like a full refresh, over the main tickers it lists and their own snapshots, with
+no listing left out, since it builds no universe; one that names companies saves none, as a
+scoped refresh.
 
 ``revalue_company`` values one company again inside its caller's transaction, for the write of a
 moat class (spec 2026-11-19 8.6): the policy recorded, a ``revalue`` record naming the company's
@@ -378,12 +383,13 @@ class Refresh:
         stopped = self._stopped(conn, refresh_id, fetched)
         if stopped is not None:
             return stopped
-        self._stage(conn, refresh_id, "deciles", len(symbols))
-        deciles = deciles_for_universe(conn, symbols, refresh_id)
+        mains = universe.mains  # each company once (spec 2026-12-02 share classes, 5.9)
+        self._stage(conn, refresh_id, "deciles", len(mains))
+        deciles = deciles_for_universe(conn, mains, refresh_id)
         if deciles.n_growth == 0:
             return "failed", NO_COMPANY_RANKED, None
         save_deciles(conn, refresh_id, deciles, self._clock())
-        self._report(refresh_id, "deciles", len(symbols), 0)
+        self._report(refresh_id, "deciles", len(mains), 0)
         self._backfill(conn, refresh_id)
         listed = self._skip_hidden(conn, refresh_id, fetched.symbols)
         valued = self._value_stage(conn, refresh_id, listed)
@@ -391,7 +397,7 @@ class Refresh:
             return "cancelled", None, None
         self._done(conn, refresh_id, valued, fetched.failed + len(listed) - valued)
         snapshots = refresh_snapshots(conn, refresh_id)
-        return "done", None, calibration(universe.admitted, universe.excluded, snapshots)
+        return "done", None, calibration(mains, universe.excluded, snapshots)
 
     def _price(self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int) -> _Finish:
         """The stages of a price refresh (``run_price``)."""
@@ -458,8 +464,9 @@ class Refresh:
         self._done(conn, refresh_id, valued, len(symbols) - valued)
         if names is not None:
             return "done", None, None
+        mains = [symbol for symbol in symbols if main_ticker(conn, symbol) == symbol]
         snapshots = refresh_snapshots(conn, refresh_id)
-        return "done", None, calibration(symbols, {}, snapshots)
+        return "done", None, calibration(mains, {}, snapshots)
 
     def _fetch_pending(
         self,
@@ -876,12 +883,15 @@ def _revalue_symbols(conn: sqlite3.Connection) -> tuple[str, ...]:
 def calibration(
     admitted: Sequence[str], excluded: Mapping[str, int], snapshots: Sequence[SnapshotRow]
 ) -> dict[str, Any]:
-    """A full refresh's or a revalue's counts (goal 7) over the snapshots it wrote, one per company
-    of ``admitted``: the companies, those with a value, the refusals by reason, the phases
-    (``unclassified`` for none), the companies flagged by a classifier check (``design.md`` 5.8: a
-    non-empty ``phase.checks``), each flag code's count over every flag, and how many companies
-    the universe admitted and the listings it left out by reason (``excluded``; none for a
-    revalue). Numbers only: the record stores it as JSON."""
+    """A full refresh's or a revalue's counts (goal 7) over the snapshots it wrote of its own, one
+    per company of ``admitted``, the main tickers: a linked ticker's copy (``source_snapshot_id``)
+    is left out, so each company counts once (spec 2026-12-02 share classes, 5.9). The counts:
+    the companies, those with a value, the refusals by reason, the phases (``unclassified`` for
+    none), the companies flagged by a classifier check (``design.md`` 5.8: a non-empty
+    ``phase.checks``), each flag code's count over every flag, and how many companies the
+    universe admitted and the listings it left out by reason (``excluded``; none for a revalue).
+    Numbers only: the record stores it as JSON."""
+    snapshots = [snapshot for snapshot in snapshots if snapshot.source_snapshot_id is None]
     phases = dict.fromkeys([*PHASE_NUMBER, UNCLASSIFIED], 0)
     refused: Counter[str] = Counter()
     flags: Counter[str] = Counter()

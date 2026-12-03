@@ -35,6 +35,7 @@ from support.engine_companies import (
     universe_deciles,
     young_growth_inputs,
 )
+from support.tickers import link
 
 from fairband.config import DEFAULT_PORT, Settings
 from fairband.engine import METHOD_VERSION
@@ -230,6 +231,26 @@ def test_the_groups_count_the_classifiers_phase(
         ("Young Growth", 1),
         ("unclassified", 1),
     ]
+
+
+def test_a_company_with_a_linked_ticker_counts_once(
+    tmp_path: Path, client: TestClient, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.9: BBB and CCC one company, CCC linked to BBB. The Screen
+    keeps a row a ticker, and the Methodology page's count of Mature Growth counts the company
+    once: its figures are those of the group without CCC's row, AAPL's and BBB's ratios."""
+    with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
+        link(conn, "BBB", ["CCC"], "1001", 1)
+    rows = client.get("/api/screen").json()["rows"]
+    assert [row["ticker"] for row in rows] == ["AAL", "AAPL", "BBB", "CCC", "NEWC", "STBL"]
+    growth = [ratio(results, symbol) for symbol in ("AAPL", "BBB")]
+    assert groups(client, "phase")[0] == {
+        "name": "Mature Growth",
+        "count": 2,
+        "valued": 2,
+        "medianPriceToValue": pytest.approx(statistics.median(growth)),
+        "shareBelowValue": 0.5,  # BBB at 0.63 × the value
+    }
 
 
 def test_groups_by_sector_and_cap(client: TestClient, results: dict[str, ValuationResult]) -> None:

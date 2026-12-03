@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from support.engine_companies import universe_deciles
+from support.tickers import link
 from support.web import HEADER, HOST, NOW, STARTED, _company, _settings
 
 from fairband.engine import METHOD_VERSION
@@ -27,6 +28,7 @@ from fairband.web.app import create_app
 
 R_SOURCE = "design.md 6.2 (stocks method v1.7 section 3): required return r = 9%"
 STALE = "settings: required_return: must be from 4% to 20%; reset it on the Settings page"
+LINKED = ["AAPL.B", "AAPL.C"]  # two linked tickers of AAPL's company
 
 
 def _setting(body: dict[str, Any], name: str) -> dict[str, Any]:
@@ -288,6 +290,37 @@ def test_valued_under_counts_the_screens_snapshots_only(
     assert [row["ticker"] for row in client.get("/api/screen").json()["rows"]] == ["AAPL"]
     under = client.get("/api/settings").json()["valuedUnder"]
     assert (under["policyVersion"], under["settingsHash"]) == (policy.version, current)
+
+
+def test_valued_under_counts_a_company_once(
+    client: TestClient, db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.9: a revalue under r = 10% values AAPL, whose company
+    lists AAPL.B and AAPL.C too, linked, each with a copy under the same hash. The three rows
+    are one company against AAL's and HGCO's two under the old hash, so the screen is still
+    valued under the old one."""
+    r = client.put("/api/settings", json={"changes": {"required_return": 0.1}}, headers=HEADER)
+    current = r.json()["current"]["settingsHash"]
+    later = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
+    aapl = replace(results["AAPL"], settings_hash=current)
+    with closing(connect(db_path)) as conn:
+        insert_companies(
+            conn,
+            [_company(s, 1, "Mature Growth Co", Decimal(150_000_000_000)) for s in LINKED],
+        )
+        link(conn, "AAPL", LINKED, "1001", 1)
+        revalue = create_refresh(
+            conn, "revalue", None, policy.version, METHOD_VERSION, later, current
+        )
+        source = insert_snapshot(conn, aapl, revalue)
+        for symbol in LINKED:
+            copy = replace(aapl, symbol=symbol)
+            insert_snapshot(conn, copy, revalue, source_snapshot_id=source)
+        finish_refresh(conn, revalue, "done", later)
+    tickers = [row["ticker"] for row in client.get("/api/screen").json()["rows"]]
+    assert tickers == ["AAL", "AAPL", "AAPL.B", "AAPL.C", "HGCO"]
+    under = client.get("/api/settings").json()["valuedUnder"]
+    assert (under["policyVersion"], under["settingsHash"]) == (policy.version, EMPTY_SETTINGS_HASH)
 
 
 def _full_refresh(db_path: Path, policy: Policy, at: datetime) -> int:

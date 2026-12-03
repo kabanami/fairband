@@ -30,6 +30,8 @@ from fairband.store.tickers import (
     hidden_tickers,
     linked_tickers,
     main_ticker,
+    main_tickers,
+    main_tickers_of_ciks,
     mains_on_file,
     merge,
     place,
@@ -175,6 +177,27 @@ def test_a_cik_two_companies_hold_places_a_new_ticker_in_the_older(
     place(conn, "ALFB", "2002")
     assert beta.company_id > alfa.company_id
     assert place(conn, "BETB", "2002").company_id == alfa.company_id
+
+
+def test_each_ticker_and_each_cik_on_file_names_its_company_s_main_ticker(
+    conn: sqlite3.Connection,
+) -> None:
+    """What the results check reads a filing by (spec 2026-12-02 share classes, 5.9): each ticker
+    with a row, a hidden one's too, names its company's main ticker, and each CIK on file names
+    the main ticker of the older company that holds it. A ticker with no row and a row with no CIK
+    name nothing."""
+    assert main_tickers(conn) == {} and main_tickers_of_ciks(conn) == {}
+    alfa = place(conn, "ALFA", "1001")
+    place(conn, "ALFB", "1001")
+    place(conn, "ALFC", "1001")
+    place(conn, "BETA", "2002")
+    place(conn, "GAMA", None)
+    rule_classes(conn, {alfa.company_id: ("ALFB", ["ALFA"])}, 7)
+    mains = {"ALFA": "ALFB", "ALFB": "ALFB", "ALFC": "ALFB", "BETA": "BETA", "GAMA": "GAMA"}
+    assert main_tickers(conn) == mains
+    assert main_tickers_of_ciks(conn) == {"1001": "ALFB", "2002": "BETA"}
+    place(conn, "ALFC", "2002")  # two companies hold 2002 now: ALFB's is the older
+    assert main_tickers_of_ciks(conn) == {"1001": "ALFB", "2002": "ALFB"}
 
 
 def test_a_placed_ticker_keeps_a_ruled_row_and_a_company_takes_new_ids(
