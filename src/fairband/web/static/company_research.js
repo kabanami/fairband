@@ -686,15 +686,16 @@
      refresh ends, after a note is taken), so the charts follow each answer; what landed before
      stays drawn until each new series takes its place. Starting them, it lets go
      of every other report's, so `held` keeps the report shown alone. Drawn again with the same
-     answer, it starts no read and gives what has landed. */
-  function series(report, held) {
+     answer, it starts no read and gives what has landed. `symbol` is the page's ticker, the
+     answer's. */
+  function series(report, held, symbol) {
     var kept = Object.prototype.hasOwnProperty.call(held, report.id) ? held[report.id] : null;
     if (!kept || kept.of !== report) {
       Object.keys(held).forEach(function (id) {
         if (id !== String(report.id)) delete held[id];
       });
       kept = held[report.id] = { of: report, got: kept ? kept.got : {} };
-      readSeries(report, held);
+      readSeries(report, held, symbol);
     }
     return kept.got;
   }
@@ -702,14 +703,18 @@
   /* The report's series, each on its own, its body or the server's sentence why not: the six
      financial tables, the multiples history, the closes of the
      five years, the band's history and each sensitivity reading the references name, once, in
-     the order first cited, the company's own: its main ticker the report's, whichever of the
-     company's tickers it was written under. Each lands under the report's id, taking the place
+     the order first cited. The tables are read under the ticker the report was written under,
+     and their route reads them through the company's main ticker; the multiples, the closes and
+     the band are read under `symbol`, the page's own ticker, since each ticker has its own price;
+     a reading is the company's where its main ticker is the report's, whichever of the company's
+     tickers it was written under. Each lands under the report's id, taking the place
      of the one before it, and the page draws again; one of a report no longer shown, or of an
      older run of the reads, landing after a newer run started, is dropped and draws nothing
      again. */
-  function readSeries(report, held) {
+  function readSeries(report, held, symbol) {
     var id = report.id;
     var company = '/api/companies/' + encodeURIComponent(report.symbol);
+    var page = '/api/companies/' + encodeURIComponent(symbol);
     var land = function (key) {
       return function (got) {
         var kept = held[id];
@@ -723,9 +728,9 @@
       };
     };
     settle(read(company + '/financial-tables')).then(land('tables'));
-    settle(read(company + '/multiples-history')).then(land('multiples'));
-    settle(read(company + '/price-history?years=5')).then(land('closes'));
-    settle(read(company + '/band-history')).then(land('band'));
+    settle(read(page + '/multiples-history')).then(land('multiples'));
+    settle(read(page + '/price-history?years=5')).then(land('closes'));
+    settle(read(page + '/band-history')).then(land('band'));
     Promise.all(cited(report.references).map(function (n) {
       return settle(read('/api/sensitivities/' + n));
     })).then(function (got) {
@@ -948,7 +953,7 @@
       }
     };
     var drawn = view[0] === 'report' && report;
-    var landed = drawn ? series(report, HELD) : null;
+    var landed = drawn ? series(report, HELD, answer.symbol) : null;
     var cards = drawn ? cardsOf(answer, props.detail, landed) : null;
     var open = function (id) { opened[1](opened[0] === id ? null : id); };
     return h('div', {

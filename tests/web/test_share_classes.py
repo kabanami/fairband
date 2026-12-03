@@ -33,6 +33,7 @@ from support.vendor import Vendor
 from support.web import CREATED, HEADER, NOW
 
 from fairband.engine.classifier import Deciles
+from fairband.engine.review import Review
 from fairband.engine.route import CompanyInputs
 from fairband.engine.sensitivity import SensitivityGrid
 from fairband.engine.types import ValuationResult
@@ -45,6 +46,7 @@ from fairband.store.db import connect
 from fairband.store.guidance import insert_guidance
 from fairband.store.ledger import Writer
 from fairband.store.reports import insert_report
+from fairband.store.reviews import insert_review, log_review
 from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.snapshots import insert_snapshot, latest_snapshot
 from fairband.store.tickers import place
@@ -196,6 +198,36 @@ def test_the_review_log_asked_under_the_linked_ticker_lists_the_company_s_rows(
     under_b = client.get("/api/review-log", params={"symbol": "AAPL.B"}).json()["reviewLog"]
     assert under_b and {row["symbol"] for row in under_b} == {"AAPL"}
     assert under_b == client.get("/api/review-log", params={"symbol": "AAPL"}).json()["reviewLog"]
+    assert client.get("/api/review-log", params={"symbol": "AAL"}).json() == {"reviewLog": []}
+
+
+def test_the_reviews_and_the_log_of_an_earlier_main_ticker_are_the_company_s(
+    client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.8: OLDA, an earlier main ticker of AAPL's
+    company, holds a made review and its log row on a snapshot of its own. Asked under AAPL and
+    under AAPL.B, the company's reviews, the Research tab's records and the review log list them
+    after the review an override then makes under AAPL, whose copy on AAPL.B's snapshot is not
+    listed again; AAL's list none of them."""
+    with closing(connect(db_path)) as conn:
+        place(conn, "OLDA", CIK)
+        older = replace(results["AAPL"], symbol="OLDA")
+        old = insert_snapshot(conn, older, 1, clock=lambda: CREATED)
+        review = Review(older, older.value, (), ())
+        made = insert_review(conn, review, "OLDA", old, None, clock=lambda: CREATED)
+        figures = ("Mature Growth", older.value, "Mature Growth", older.value, None, 150.0)
+        log_review(conn, CREATED, "OLDA", None, old, made, *figures, "near", None, kind="made")
+    posted = client.post("/api/companies/AAPL/overrides", json=OVERRIDE, headers=AGENT)
+    assert posted.status_code == 201, posted.text
+    newer = posted.json()["review"]["id"]
+    for symbol in ("AAPL", "AAPL.B"):
+        reviews = client.get(f"/api/companies/{symbol}/reviews").json()["reviews"]
+        assert [r["id"] for r in reviews] == [newer, made], symbol
+        page = client.get(f"/api/companies/{symbol}/page/research").json()
+        assert [r["id"] for r in page["records"]["reviews"]] == [newer, made], symbol
+        log = client.get("/api/review-log", params={"symbol": symbol}).json()["reviewLog"]
+        assert [(r["symbol"], r["reviewId"]) for r in log] == [("AAPL", newer), ("OLDA", made)]
+    assert client.get("/api/companies/AAL/reviews").json()["reviews"] == []
     assert client.get("/api/review-log", params={"symbol": "AAL"}).json() == {"reviewLog": []}
 
 

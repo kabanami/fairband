@@ -891,6 +891,23 @@ def test_the_series_are_read_once_an_answer_with_the_request_header() -> None:
     assert redrawn["fetched"] == []
 
 
+def test_the_prices_the_band_and_the_multiples_are_the_page_s_own_ticker_s() -> None:
+    """Spec 2026-12-02 share classes, 5.10 and ruling 17: on the page of LFOX.B, another ticker of
+    LFOX's company, report 31, written under LFOX, reads the closes, the band's history and the
+    multiples history under LFOX.B, the answer's ``symbol``, and the financial tables under LFOX,
+    whose route reads them through the company's main ticker. Each lands and draws."""
+    answer = answers.answer()
+    answer["symbol"] = "LFOX.B"
+    page = "/api/companies/LFOX.B"
+    own = ("/multiples-history", "/price-history?years=5", "/band-history")
+    replies = answers.series_replies()
+    for path in own:
+        replies[page + path] = replies.pop(answers.COMPANY + path)
+    mounted, landed = _drive([_mount(answer), {"do": "wait"}], replies)
+    assert _urls(mounted) == sorted([TABLES, *(page + path for path in own)])
+    assert landed["redrawn"] == 5  # the four series and the readings the report cites, none
+
+
 def test_the_charts_drawn_stay_until_the_new_answer_s_series_land() -> None:
     """A new answer of the report shown keeps the charts the first run drew until its own series
     land, each taking the old one's place: here the second run's tables, which carry no quarters,

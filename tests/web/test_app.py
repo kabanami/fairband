@@ -3750,13 +3750,13 @@ def test_each_series_lands_as_its_read_settles() -> None:
     research = _code(_static_file("company_research.js"))
     reads = _function(research, "readSeries")
     assert "Promise.all([" not in reads
-    for url, key in (
-        ("'/financial-tables'", "tables"),
-        ("'/multiples-history'", "multiples"),
-        ("'/price-history?years=5'", "closes"),
-        ("'/band-history'", "band"),
+    for base, url, key in (  # the page's own ticker's prices (spec 2026-12-02 share classes, 5.10)
+        ("company", "'/financial-tables'", "tables"),
+        ("page", "'/multiples-history'", "multiples"),
+        ("page", "'/price-history?years=5'", "closes"),
+        ("page", "'/band-history'", "band"),
     ):
-        assert f"settle(read(company + {url})).then(land('{key}'));" in reads, key
+        assert f"settle(read({base} + {url})).then(land('{key}'));" in reads, key
     _in_order(
         reads,
         "Promise.all(cited(report.references).map(function (n) {",

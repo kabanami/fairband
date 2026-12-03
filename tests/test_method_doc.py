@@ -2800,7 +2800,8 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
             " and its `closes` input, as of the snapshot it is written on, where a carry on the"
             " ticker the review was made under keeps those of the day the review was made. A made"
             " review is copied as `held`, and a reading as a reading. A copy writes no row of the"
-            " review log and none of the ledger: the log is the main ticker's."
+            " review log and none of the ledger: the main ticker writes the company's rows, which"
+            " the log lists under any of its tickers (14.7)."
         ),
         (
             "An override's write or drop, and a review made again, under a linked ticker review"
@@ -2821,7 +2822,7 @@ def test_method_1_11_values_a_company_once_and_copies_it_to_each_linked_ticker()
         " from the review's newest copy under any of the company's tickers. A linked ticker"
         " (section 10) takes its copy of the review written on the main ticker's snapshot, and a"
         " price refresh carries the held review onto a linked ticker's new record at its own"
-        " quote with no log row: the log is the main ticker's."
+        " quote with no log row: the main ticker writes the company's rows (14.7)."
     ) in held
     sixteen = " ".join(_section(16).split())
     assert (
@@ -2900,6 +2901,53 @@ def test_method_1_11_acts_on_a_company_from_any_of_its_tickers() -> None:
         " ticker named, and the company page's head names the company's other tickers on the"
         " Screen."
     ) in row
+
+
+def test_method_1_11_reads_a_company_s_reviews_its_log_and_its_prices() -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.10, method 1.11, the final review's Important 1 and
+    ruling 17: 14.6 says the company's reviews are read under each of its tickers, a linked
+    ticker's copies left out; 14.7 says its log is read the same way; 16.6 says the export reads
+    its tables and its prices under the main ticker while the page charts its own ticker's
+    prices; the 1.11 row says both in short."""
+    fourteen = _section(14)
+    held = " ".join(fourteen[fourteen.index("### 14.6") : fourteen.index("### 14.7")].split())
+    assert (
+        "So are its reviews: the `reviews` tool and the Research tab list the reviews written"
+        " under each of the company's tickers, an earlier main ticker's included, and leave out a"
+        " linked ticker's copies, each of which repeats a review of the main ticker."
+    ) in held
+    log = " ".join(fourteen[fourteen.index("### 14.7") : fourteen.index("### 14.8")].split())
+    assert (
+        "A company's log is read under any of its tickers (spec 2026-12-02 share classes, 5.7): it"
+        " lists the rows written under each of them, an earlier main ticker's included; a linked"
+        " ticker's copy of a review writes none (14.6)."
+    ) in log
+    sixteen = " ".join(_section(16).split())
+    for words in (
+        (
+            "The tables are read from the store when the report is exported, no vendor called,"
+            " under the company's main ticker, whichever of its tickers the report was written"
+            " under (spec 2026-12-02 share classes, 5.11);"
+        ),
+        (
+            "and the two P/E series, the closes, the band's history and the P/E series under the"
+            " page's own ticker, whose price they chart (section 10)."
+        ),
+    ):
+        assert words in sixteen, words
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
+    for words in (
+        (
+            "A company's reviews and its review log are read under any of its tickers the same"
+            " way, a linked ticker's copy of a review left out (14.6, 14.7)."
+        ),
+        (
+            "The Research tab charts the closes, the band and the multiples of the page's own"
+            " ticker, and a report's export those of the main ticker (16.6)."
+        ),
+    ):
+        assert words in row, words
 
 
 def test_method_1_11_lets_every_tool_take_any_ticker_of_a_company() -> None:

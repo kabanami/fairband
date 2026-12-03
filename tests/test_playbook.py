@@ -3274,18 +3274,32 @@ def test_a_launch_test_answers_and_a_named_item_is_claimed_where_it_is_pending()
 
 
 def test_the_tools_answer_under_the_company_s_main_ticker() -> None:
-    """Spec 2026-12-02 share classes, 5.11: in step 3, after the line that calls `company`, a
-    paragraph of its own says in one line that a company can have several tickers and that the
-    tools answer under its main ticker."""
+    """Spec 2026-12-02 share classes, 5.11 and ruling 18: in step 3, after the line that calls
+    `company`, a paragraph of its own says that a company can have several tickers, that the
+    tools answer under its main ticker, and which answer for the ticker named, as method 14.1
+    names them."""
     three = _steps(_frontmatter(_read(SKILL))[1])[3]
     paragraphs = [_flat(p) for p in three.split("\n\n")]
     sentence = (
         "A company can have several tickers. The tools answer under its main ticker, whichever of"
-        " its tickers you name."
+        " its tickers you name. `price_history`, `multiples_history` and the pass-throughs to the"
+        " vendor (a transcript and its dates, the news, the segments, the insider trades and the"
+        " DCF) answer for the ticker you name."
     )
     assert sentence in paragraphs
     called = next(i for i, p in enumerate(paragraphs) if "- Call `company(symbol)`." in p)
     assert paragraphs.index(sentence) == called + 1
+
+
+def test_a_company_can_hold_more_than_one_open_item() -> None:
+    """Spec 2026-12-02 share classes, 5.7: step 2 says what holds of a company's open items, as
+    ``store/inbox.py`` does: a post is refused while one is open, a company joined from two can
+    hold more than one, and the agent claims the open item."""
+    assert (
+        "A post is refused while the company holds an open item (pending or claimed). A company"
+        " can hold more than one open item, where Fairband joined two companies on file into one."
+        ' When `inbox_post` answers "an item for <symbol> is open", claim the open item instead.'
+    ) in _flat(_read(SKILL))
 
 
 def test_the_company_entry_names_the_main_ticker_and_the_other_tickers() -> None:

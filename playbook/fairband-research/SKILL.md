@@ -72,9 +72,10 @@ When the user asks for research in chat, post the request first with `inbox_post
 note)`, then claim the item it answers. Every piece of work has a work item. The note is the
 request in the user's own words, on one line, with no commentary and without adding the mode:
 "Complete research on QCOM", not "Complete research on QCOM, asked in chat on 2026-11-08 (the
-second run)". The mode is `valuation review` or `full report`. A company holds one open item
-(pending or claimed) at a time: when `inbox_post` answers "an item for <symbol> is open", claim
-that item instead.
+second run)". The mode is `valuation review` or `full report`. A post is refused while the
+company holds an open item (pending or claimed). A company can hold more than one open item, where
+Fairband joined two companies on file into one. When `inbox_post` answers "an item for <symbol>
+is open", claim the open item instead.
 
 A full report covers the business, the industry and the value. A valuation review re-values the
 company and reuses the newest full report for the business and the industry.
@@ -110,7 +111,9 @@ fetched that day) and values it. It takes about a minute.
 - Read the rest of the company as below.
 
 A company can have several tickers. The tools answer under its main ticker, whichever of its
-tickers you name.
+tickers you name. `price_history`, `multiples_history` and the pass-throughs to the vendor (a
+transcript and its dates, the news, the segments, the insider trades and the DCF) answer for the
+ticker you name.
 
 When a stock split has taken effect, this scoped refresh is the remedy: a price refresh reprices
 the stored pre-split value at the post-split quote, which reads as a fall by the split's ratio (a

@@ -419,25 +419,36 @@ def test_a_merge_moves_every_record_to_the_id_that_stays(
     """Spec 2026-12-02 share classes, 5.7: ``merge`` moves the records of all fifteen tables, the
     eleven ``written`` holds under NEWT and the four of one a company, to the id that stays, the
     smaller whichever company joins: here ALFA's company joins NEWT's, whose main ticker stays
-    main. The tickers of the joining company are neither main nor linked; ``company_ids`` keeps
-    both ids."""
+    main. No row is lost: each table holds at the id that stays the rows the two ids held before,
+    since neither company held a record of one a company that the other held too. The tickers of
+    the joining company are neither main nor linked; ``company_ids`` keeps both ids."""
     alfa, newt = company_id_of(conn, "ALFA"), company_id_of(conn, "NEWT")
     assert alfa is not None and newt is not None and alfa < newt
     rule_classes(conn, {alfa: ("ALFA", ["ALFB"])}, 3)
     hold_review(conn, "NEWT", 7, NOW)
     set_moat(conn, "NEWT", "Wide", OWNER, None, None, NOW)
     post_item(conn, "NEWT", "full report", "", None, "owner", OWNER, NOW)
+
+    def counts(*ids: int) -> dict[str, int]:
+        """The rows of each of the fifteen tables that hold one of ``ids``, by table."""
+        marks = ", ".join("?" * len(ids))
+        return {
+            table: conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE company_id IN ({marks})", ids
+            ).fetchone()[0]
+            for table in (*ELEVEN, "moat_classes", "reports", "work_items", "held_reviews")
+        }
+
+    before = counts(alfa, newt)
+    assert all(before.values()), before
     assert merge(conn, alfa, newt) == alfa
     assert main_ticker(conn, "ALFA") == "NEWT" and hidden_tickers(conn) == {"ALFA", "ALFB"}
     assert [(r.symbol, r.revision) for r in reports_for(conn, "ALFA")] == [
         ("NEWT", 2),
         ("ALFB", 1),
     ]
-    for table in (*ELEVEN, "moat_classes", "reports", "work_items", "held_reviews"):
-        found = conn.execute(
-            f"SELECT COUNT(*) FROM {table} WHERE company_id = ?", (newt,)
-        ).fetchone()[0]
-        assert found == 0, table
+    assert set(counts(newt).values()) == {0}
+    assert counts(alfa) == before
     ids = [r[0] for r in conn.execute("SELECT id FROM company_ids ORDER BY id")]
     assert alfa in ids and newt in ids
     assert not conn.in_transaction

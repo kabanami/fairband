@@ -23,7 +23,7 @@ A company of several tickers (spec 2026-12-02 share classes, 5.8): the main tick
 company's held review whichever of its tickers it was made under. Its own newest copy moves, else,
 for a main ticker that holds no row of the review, the review's newest copy under any of the
 company's tickers, so a review made under a ticker that is no longer the main one is carried to the
-new one. A linked ticker's copy writes no log row: the log is the main ticker's.
+new one. A linked ticker's copy writes no log row: the main ticker writes the company's rows.
 ``refresh.copies.copy_review`` gives each linked ticker its copy of a review written on the main
 ticker (``moved``, at ρ = 1), and a price refresh carries the held review onto each ticker's new
 record, a linked ticker's from its own copy. ``moved`` reads a snapshot of another ticker as it

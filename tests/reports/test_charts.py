@@ -401,6 +401,28 @@ def test_the_export_reads_the_company_under_any_of_its_tickers(
     assert any(table.rows for table in under_old[HEADINGS[3]])
 
 
+def test_the_export_reads_the_prices_the_band_and_the_multiples_under_the_main_ticker(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.11 and ruling 17: OLDA is an earlier main ticker of AAPL's
+    company, with no closes, snapshot or multiples of its own. A report written under OLDA exports
+    the price against the band and the P/E of AAPL, the company's main ticker, as a report written
+    under AAPL does."""
+    place(conn, "AAPL", "320193")
+    place(conn, "OLDA", "320193")
+    at = datetime(2026, 11, 1, tzinfo=UTC)
+    for day, pe_forward in (("2025-12-30", 21.0), ("2026-10-29", 21.5)):
+        log_multiples(
+            conn, "AAPL", date.fromisoformat(day), 150.0, None, None, pe_forward, 1, 1, at
+        )
+    sid = snapshots["AAPL"]
+    under_main = chart_tables(conn, _report(conn, sid), policy)["Price and multiples"]
+    under_old = chart_tables(conn, _report(conn, sid, symbol="OLDA"), policy)["Price and multiples"]
+    assert under_old == under_main
+    band, _, year_end = under_old
+    assert band.rows and year_end.rows
+
+
 def test_a_company_in_another_currency_names_its_code_on_its_figures(
     conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
 ) -> None:

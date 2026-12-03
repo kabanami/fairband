@@ -39,6 +39,13 @@ company held before. A company that holds none has none: ``clear_held`` ends it,
 overrides do not decide it. ``latest_review_on`` gives the newest made or held review on one
 snapshot, and ``newest_copy`` the newest row of a made review under any ticker.
 
+The reviews and the log are stored under the ticker each was written under, and read as the
+company's (spec 2026-12-02 share classes, 5.7): ``reviews_for`` and ``review_log`` with a ticker
+list the rows written under each of its company's tickers (``store.tickers.tickers_of``), an
+earlier main ticker's and a hidden one's included, and those of the ticker alone where it has no
+row. ``reviews_for`` leaves out a review on a linked ticker's copy of a snapshot (5.8), which
+repeats a review of the main ticker; a copy writes no row of the log.
+
 The log keeps one row for each review written (10.6): the time, the company, the refresh, the
 snapshot and the review; the mechanical phase and value; the reviewed phase and value (no value on
 a refusal); the latest secondary value; the price; the mechanical designation; and the latest
@@ -67,7 +74,7 @@ from fairband.store._codec import (
     load_stamp,
 )
 from fairband.store.db import transaction
-from fairband.store.tickers import company_id_of, ensure_company
+from fairband.store.tickers import company_id_of, ensure_company, tickers_of
 
 # A made review or a held copy of one, not a reading.
 _STANDS = "kind IN ('made', 'held')"
@@ -308,8 +315,16 @@ def latest_review_on(conn: sqlite3.Connection, snapshot_id: int) -> ReviewRow | 
 
 
 def reviews_for(conn: sqlite3.Connection, symbol: str) -> list[ReviewRow]:
-    """Every review of the company, newest first."""
-    rows = conn.execute("SELECT * FROM reviews WHERE symbol = ? ORDER BY id DESC", (symbol,))
+    """Every review of the ticker's company, newest first, under any of its tickers (module
+    docstring), but a review on a linked ticker's copy of a snapshot, which repeats one of the
+    main ticker's."""
+    symbols = tickers_of(conn, symbol)
+    rows = conn.execute(
+        f"SELECT * FROM reviews r WHERE r.symbol IN ({', '.join('?' * len(symbols))})"
+        " AND NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.id = r.snapshot_id"
+        " AND s.source_snapshot_id IS NOT NULL) ORDER BY r.id DESC",
+        symbols,
+    )
     return [_review(r) for r in rows]
 
 
@@ -370,11 +385,17 @@ def log_review(
 
 
 def review_log(conn: sqlite3.Connection, symbol: str | None = None) -> list[LogRow]:
-    """The log's rows, newest first: the company's when ``symbol`` names one, else every row."""
+    """The log's rows, newest first: those of the ticker's company when ``symbol`` names one,
+    under any of its tickers (module docstring), else every row."""
     if symbol is None:
         rows = conn.execute("SELECT * FROM review_log ORDER BY id DESC")
     else:
-        rows = conn.execute("SELECT * FROM review_log WHERE symbol = ? ORDER BY id DESC", (symbol,))
+        symbols = tickers_of(conn, symbol)
+        rows = conn.execute(
+            f"SELECT * FROM review_log WHERE symbol IN ({', '.join('?' * len(symbols))})"
+            " ORDER BY id DESC",
+            symbols,
+        )
     return [_log(r) for r in rows]
 
 

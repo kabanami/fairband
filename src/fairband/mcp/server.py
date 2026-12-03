@@ -35,10 +35,11 @@ newest first, then the first whole; with none, ``{"refused": "no report for <sym
 
 Every tool takes any ticker of a company (spec 2026-12-02 share classes, 5.11), as its route does:
 a write and a read of the company's data or records answer under its main ticker, and
-``price_history`` and ``multiples_history`` answer for the ticker named. ``company`` is two calls
-where the ticker named is not its company's main ticker: its read names the main ticker
-(``mainTicker``), and the tool answers the main ticker's read, whose ``otherTickers`` lists the
-company's other tickers as the route gives them.
+``price_history``, ``multiples_history`` and the six pass-throughs (``transcript``, ``news``,
+``segments``, ``insider_trades``, ``transcript_dates`` and ``dcf``) answer for the ticker named.
+``company`` is two calls where the ticker named is not its company's main ticker: its read names
+the main ticker (``mainTicker``), and the tool answers the main ticker's read, whose
+``otherTickers`` lists the company's other tickers as the route gives them.
 
 Two tools answer less than their route, since the route's answer overflows a host's result and is
 saved to a file the agent then reads: ``multiples_history`` keeps the last point of each month of

@@ -646,7 +646,7 @@ def checked_symbol(text: str) -> str:
 def checked_company(conn: sqlite3.Connection, text: str) -> str:
     """The main ticker of the company of the ticker ``text`` names (``checked_symbol``, then
     ``store.tickers.main_ticker``; spec 2026-12-02 share classes, 5.10): a read of the company
-    reads it before anything else. The company page's Research tab shares it."""
+    reads it before anything else."""
     return main_ticker(conn, checked_symbol(text))
 
 

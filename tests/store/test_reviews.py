@@ -3,6 +3,7 @@ is, its bridge and override ids beside it; the current review while an override 
 log row for each review written."""
 
 import sqlite3
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -19,6 +20,7 @@ from fairband.store.reports import insert_report
 from fairband.store.reviews import (
     HeldRow,
     LogRow,
+    ReviewKind,
     clear_held,
     held_row,
     held_rows,
@@ -34,7 +36,8 @@ from fairband.store.reviews import (
     reviews_for,
     set_held_state,
 )
-from fairband.store.tickers import ensure_company
+from fairband.store.snapshots import insert_snapshot
+from fairband.store.tickers import company_id_of, ensure_company, place, rule_classes
 
 TODAY = date(2026, 10, 31)
 NOW = datetime(2026, 11, 6, 9, 30, tzinfo=UTC)
@@ -297,6 +300,56 @@ def test_review_log_by_symbol(conn: sqlite3.Connection) -> None:
     assert {row.kind for row in review_log(conn)} == {None}  # a row written with no kind
     read = log_review(conn, *refused, "above", None, kind="reading")
     assert review_log(conn, "AAPL")[0] == LogRow(read, *refused, "above", None, "reading")
+
+
+def test_a_company_s_reviews_and_log_are_read_under_any_of_its_tickers(
+    conn: sqlite3.Connection, pair: tuple[str, str], new_refresh: Callable[[], int]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.7 and 5.8: a company's reviews and its log rows are read
+    under each of its tickers. ALFB, an earlier main ticker, holds a made review and its log row
+    on a snapshot of its own; ALFA, the main ticker now, holds the review's carry and its log row;
+    ALFC, a linked ticker, holds the carry's copy on its copy of ALFA's snapshot, with no log row.
+    Under each of the three the reviews are ALFA's carry and ALFB's review, the copy left out, and
+    the log ALFA's row and ALFB's. BETA, another company, reads its own alone."""
+    refresh_id = new_refresh()
+    company = company_id_of(conn, "ALFA")
+    assert company is not None
+    place(conn, "ALFC", "1001")
+    rule_classes(conn, {company: ("ALFA", ["ALFC"])}, refresh_id)
+    review = _review("ALFA", _applied(conn, "ALFA"))
+
+    def at() -> datetime:
+        return NOW
+
+    def snapshot(symbol: str, source: int | None = None) -> int:
+        result = replace(review.result, symbol=symbol)
+        return insert_snapshot(conn, result, refresh_id, source_snapshot_id=source, clock=at)
+
+    def written(symbol: str, snapshot_id: int, made_id: int | None = None) -> int:
+        kind: ReviewKind = "made" if made_id is None else "held"
+        return insert_review(
+            conn, review, symbol, snapshot_id, refresh_id, kind=kind, made_id=made_id, clock=at
+        )
+
+    def logged(symbol: str, snapshot_id: int, review_id: int) -> int:
+        figures = ("Mature Growth", 33.5, "Mature Growth", 41.25, None, 150.0, "above", None)
+        return log_review(conn, NOW, symbol, refresh_id, snapshot_id, review_id, *figures)
+
+    old = snapshot("ALFB")
+    made = written("ALFB", old)
+    made_log = logged("ALFB", old, made)
+    main = snapshot("ALFA")
+    carry = written("ALFA", main, made)
+    carry_log = logged("ALFA", main, carry)
+    written("ALFC", snapshot("ALFC", main), made)
+    other = snapshot("BETA")
+    beta = written("BETA", other)
+    beta_log = logged("BETA", other, beta)
+    for symbol in ("ALFA", "ALFB", "ALFC"):
+        assert [r.id for r in reviews_for(conn, symbol)] == [carry, made], symbol
+        assert [r.id for r in review_log(conn, symbol)] == [carry_log, made_log], symbol
+    assert [r.id for r in reviews_for(conn, "BETA")] == [beta]
+    assert [r.id for r in review_log(conn, "BETA")] == [beta_log]
 
 
 def test_the_latest_secondary_value_and_stance(conn: sqlite3.Connection) -> None:

@@ -131,7 +131,7 @@ def serve_quotes(env: Env) -> None:
 
 def same_reviewed_value(conn: sqlite3.Connection) -> None:
     """ACME and ACME.B show one reviewed value, each on its newest snapshot; the copy writes no
-    row of the review log."""
+    row of the review log, which reads the same under either ticker."""
     main, copy = latest_review(conn, "ACME"), latest_review(conn, "ACME.B")
     assert main is not None and copy is not None
     assert copy.value == main.value and copy.override_ids == main.override_ids
@@ -141,7 +141,8 @@ def same_reviewed_value(conn: sqlite3.Connection) -> None:
     assert newest is not None and copy.snapshot_id == newest.id
     held = held_row(conn, "ACME.B")
     assert held is not None and held.review_id == main.held_id
-    assert review_log(conn, "ACME.B") == []
+    log = review_log(conn, "ACME.B")
+    assert log == review_log(conn, "ACME") and "ACME.B" not in {row.symbol for row in log}
 
 
 def stored_quote(env: Env, symbol: str) -> ObservationRow:
@@ -439,8 +440,16 @@ def test_the_main_ticker_carries_a_held_review_made_under_another_of_the_company
     assert (main.result.price, copy.result.price) == (90.0, 100.0)
     assert copy.price_to_value == pytest.approx(100.0 / made.value)
     with closing(env.connect()) as conn:
-        assert [row.symbol for row in review_log(conn, "ACME")] == ["ACME"]  # the write's alone
-        assert review_log(conn, "ACME.B")[0].review_id == main.id
+        log = review_log(conn, "ACME")
+        assert log == review_log(conn, "ACME.B")  # the company's, under either ticker
+        # the revalue's rows on the main ticker, its reading and its carry, and the write's:
+        # ACME's copy writes none
+        assert [(row.symbol, row.kind) for row in log] == [
+            ("ACME.B", "held"),
+            ("ACME.B", "reading"),
+            ("ACME", "made"),
+        ]
+        assert log[0].review_id == main.id
 
 
 @pytest.mark.parametrize("linked_first", [False, True])

@@ -275,7 +275,10 @@ These tables gain `company_id`, filled by the migration from each row's ticker: 
 `watchlist_entries` stays by ticker: a list holds rows of the Screen. `snapshots`, `reviews`,
 `review_log`, `multiples_log`, `refresh_items`, `companies`, `vendor_responses`, `facts` and
 `observations` stay by ticker. So does `results_candidates`, whose rows are written under the
-company's main ticker, so one filing makes one candidate (5.9).
+company's main ticker, so one filing makes one candidate (5.9). A company's reviews and its review
+log are still read as the company's: a read by a ticker lists the rows written under each of the
+company's tickers, an earlier main ticker's included, and the reviews leave out a linked ticker's
+copies (5.8), which repeat the main ticker's (the final review of the build).
 
 When two companies become one (at the migration, or by rule 4 of 5.1), the records of both point
 at the older id. Where one a company is allowed (*my call*): the newest made review is the held
@@ -293,9 +296,9 @@ its copy for each linked ticker whose newest snapshot is a copy of the same valu
 value, levels, bridge and made review, resting on the linked ticker's own snapshot, with the
 linked ticker's price ÷ value and word. A made review is copied as `held`, naming the made
 review, since a company holds one made review (the plan's ruling 7); a reading is copied as a
-reading. A copy writes
-no row of the review log and none of the ledger: the log is the main ticker's. The same holds
-when a price refresh carries the held review onto a linked ticker's new record. *My call.*
+reading. A copy writes no row of the review log and none of the ledger: the main ticker writes
+the company's rows. The same holds when a price refresh carries the held review onto a linked
+ticker's new record. *My call.*
 
 So the Screen, the drawer and the live prices read a linked ticker's reviewed value as they read
 any ticker's today. The held review is the company's (5.7); a price refresh carries it onto each

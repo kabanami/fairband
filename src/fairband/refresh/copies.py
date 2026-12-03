@@ -26,7 +26,8 @@ onto that snapshot at the linked ticker's price, with its price facts and its ``
 (``held.moved``, at ρ = 1), a made review as a
 ``held`` copy and a ``held`` copy or a reading as its own kind, each naming the made review. A
 linked ticker whose snapshot already holds a copy of that made review gets no second one. A copy
-writes no row of the review log and none of the ledger: the log is the main ticker's.
+writes no row of the review log and none of the ledger: the main ticker writes the company's
+rows.
 
 ``company_symbols`` names the companies a scoped refresh or a revalue is given by any of their
 tickers: each name's company's main ticker, then its linked tickers in symbol order. A ticker with

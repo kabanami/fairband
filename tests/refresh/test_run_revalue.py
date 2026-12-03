@@ -705,6 +705,9 @@ def test_the_migration_keeps_the_records_of_a_company_whose_ticker_changed(
         assert moat is not None and moat.moat == "Wide"
         held = held_row(conn, "NEWA")
         assert held is not None and held.review_id == held_before.review_id
+        carried = latest_review(conn, "NEWA")  # carried onto NEWA's new snapshot
+        assert carried is not None
+        assert (carried.snapshot_id, carried.made_id) == (new.id, held_before.review_id)
         report = latest_report(conn, "NEWA")
         assert report is not None and report.revision == 2
         assert [c.symbol for c in latest_companies(conn)] == ["NEWA", "PAIR"]  # PAIR.C is hidden

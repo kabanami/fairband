@@ -13,10 +13,11 @@ reading's money axis is in the report's snapshot's currency: the code before the
 grid are US dollars, `$` as before.
 
 ``chart_tables`` reads them from the store at export, no vendor called, by the heading of the
-section each leads. The company's tables are read under its main ticker
-(``store.tickers.main_ticker``), whichever of its tickers the report was written under, as the
-Research tab's reads answer them, so no linked ticker's statements or inputs are read; the price
-and the multiples are the report's ticker's own (spec 2026-12-02 share classes, 5.5 and 5.11):
+section each leads. The company's tables, its closes, its band and its multiples are read under
+its main ticker (``store.tickers.main_ticker``), whichever of its tickers the report was written
+under, as the Research tab's read of the tables answers them, so no linked ticker's statements or
+inputs are read; an export has no page, so its prices are the main ticker's where the Research
+tab draws the page's own ticker's (spec 2026-12-02 share classes, 5.5, 5.10 and 5.11):
 
 - "Financial performance and health": the six tables of ``tables.financial_tables``, one each,
   titled by the table (``TITLES``), each row by its name in words (``row_name``, "Altman's Z″",
@@ -139,8 +140,7 @@ def chart_tables(
 ) -> dict[str, tuple[ChartTable, ...]]:
     """The report's chart tables by the heading of the section they lead (module docstring);
     ``policy`` is the effective one and ``tax`` the statements' table."""
-    symbol = report.symbol
-    company = main_ticker(conn, symbol)
+    company = main_ticker(conn, report.symbol)
     snapshot = snapshot_row(conn, report.snapshot_id)
     valued_in = "USD" if snapshot is None else money_of(snapshot.result)[1]
     stored = stored_quarters(conn, company).periods  # once, for the six and the quarters
@@ -154,7 +154,7 @@ def chart_tables(
         "Financial performance and health": tuple(_financial(t, stated_in) for t in financial),
         "The last earnings call": (_twin(QUARTERS_TITLE, _PERIOD, quarters, stated_in),),
         "Valuation": (*_sensitivities(conn, report, valued_in), *_secondary_grid(conn, report)),
-        "Price and multiples": (_band(conn, symbol), *_multiples(conn, symbol)),
+        "Price and multiples": (_band(conn, company), *_multiples(conn, company)),
     }
 
 
