@@ -58,7 +58,15 @@ its value misses a written edge by one step of a double for about four values in
 ``dayChange``, a row key: the day's change in percent of the company's newest stored quote where
 that quote's price is the row's (4.6 point 4; ``web.day_change``), ``None`` otherwise.
 ``live_row`` gives a row at a live quote: the price, the day's change, price ÷ value and its word,
-P/E and forward P/E, and the price's date the session's day, computed and stored nowhere.
+P/E and forward P/E, the price against its 52-week high and low, and the price's date the session's
+day, computed and stored nowhere.
+
+And ``fromHigh52w`` and ``fromLow52w``, two row keys (the founder, 2026-12-04): the row's price
+against its 52-week high and against its 52-week low, price ÷ level − 1, a fraction, so a sort
+finds the rows nearest a level, which a sort by the level in dollars does not. The levels are the
+record's, read on the closes on file at its valuation, and a price refresh moves the price and not
+them (``docs/method.md`` 10), so a later price can stand past one, and the figure then crosses
+zero: a new high or a new low since those closes.
 """
 
 import json
@@ -121,6 +129,8 @@ EXTRA_KEYS = (
     "peForward",
     "high52w",
     "low52w",
+    "fromHigh52w",
+    "fromLow52w",
     "dayChange",
     "change1y",
     "change3y",
@@ -595,6 +605,8 @@ def screen_row(
         "peForward": multiples.get("pe_forward"),
         "high52w": facts.get("high_52w"),
         "low52w": facts.get("low_52w"),
+        "fromHigh52w": _from_level(snapshot.price, facts.get("high_52w")),
+        "fromLow52w": _from_level(snapshot.price, facts.get("low_52w")),
         "dayChange": _record_day_change(snapshot.price, quote),
         "change1y": facts.get("change_1y"),
         "change3y": facts.get("change_3y"),
@@ -635,6 +647,15 @@ def screen_row(
         row["freshness"] = "expired" if row["expiredEarly"] else held["state"]
         row["validUntil"] = held["validUntil"]
     return row
+
+
+def _from_level(price: float | None, level: float | None) -> float | None:
+    """``price`` against ``level``, a row's 52-week high or low: price ÷ level − 1, below zero
+    under the level and above zero over it; ``None`` with no price, no level, or a level of zero or
+    less, which nothing divides by."""
+    if price is None or level is None or level <= 0:
+        return None
+    return price / level - 1
 
 
 def _record_day_change(price: float | None, quote: Quote | None) -> float | None:
@@ -719,9 +740,11 @@ def live_row(row: dict[str, Any], quote: Quote, day: date) -> dict[str, Any]:
     ``dayChange`` the quote's (``schedule.prices.day_change``); where the row has ``edges`` and a
     ``fairValue`` above zero, ``priceToValue`` the price over that value and ``designation`` its
     word on those edges, by the engine's comparison (``designation_for``), never against the
-    levels in dollars; and ``peReported`` and ``peForward`` each moved by the new price over the
+    levels in dollars; ``peReported`` and ``peForward`` each moved by the new price over the
     row's, as a price refresh moves them, where it is a number (a refusal has none, so a refused
-    row keeps its nothing). Every other figure stays the record's. A row with no price above
+    row keeps its nothing); and ``fromHigh52w`` and ``fromLow52w`` the price against the row's
+    ``high52w`` and ``low52w`` (``_from_level``), the record's two levels, which stay. Every other
+    figure stays the record's. A row with no price above
     zero, a placeholder's, and a quote with none are returned as they are, so nothing divides by
     zero. The page computes the same figures from a price answer by the same arithmetic."""
     old = row["price"]
@@ -735,6 +758,8 @@ def live_row(row: dict[str, Any], quote: Quote, day: date) -> dict[str, Any]:
         "dayChange": day_change(price, quote.change),
         "peReported": _moved(row["peReported"], moved),
         "peForward": _moved(row["peForward"], moved),
+        "fromHigh52w": _from_level(price, row["high52w"]),
+        "fromLow52w": _from_level(price, row["low52w"]),
     }
     value, edges = row["fairValue"], row["edges"]
     if edges is not None and value is not None and value > 0:

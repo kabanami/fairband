@@ -1535,6 +1535,13 @@
       cell: function (r) { return figureCell(money(r.high52w)); } },
     { key: 'low52w', head: '52w low', num: true,
       cell: function (r) { return figureCell(money(r.low52w)); } },
+    // fairband: the price against each of the two levels, price ÷ level − 1, the row's
+    // fraction as a percentage, so a sort finds the rows nearest a level (the founder,
+    // 2026-12-04).
+    { key: 'fromHigh52w', head: 'From 52w high', num: true,
+      cell: function (r) { return figureCell(percent(r.fromHigh52w)); } },
+    { key: 'fromLow52w', head: 'From 52w low', num: true,
+      cell: function (r) { return figureCell(percent(r.fromLow52w)); } },
     { key: 'change1y', head: '1y', num: true,
       cell: function (r) { return figureCell(percent(r.change1y)); } },
     { key: 'change3y', head: '3y', num: true,

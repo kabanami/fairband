@@ -920,6 +920,64 @@ def test_the_screen_and_the_log_carry_the_forward_pe_and_never_the_one_after_sto
         assert multiples_log_for(conn, "AAPL")[-1].pe_forward == 25.4
 
 
+def _year_s_row(
+    db_path: Path,
+    policy: Policy,
+    results: dict[str, ValuationResult],
+    high: float | None,
+    low: float | None,
+    price: float | None = 150.0,
+) -> dict[str, Any]:
+    """AAPL's row on a later snapshot at ``price`` whose 52-week high and low are ``high`` and
+    ``low``."""
+    found = results["AAPL"]
+    facts = {**found.intermediates["price_facts"], "high_52w": high, "low_52w": low}
+    _snapshot(db_path, replace(found, intermediates={**found.intermediates, "price_facts": facts}))
+    snapshot = replace(_newest(db_path, "AAPL"), price=price)
+    return screen_row(
+        snapshot, None, TODAY, 0.6667, [], NO_AGENT_FIELDS, mark_min=3, policy=policy, moat=None
+    )
+
+
+def test_a_row_says_how_far_its_price_is_from_its_52_week_high_and_low(
+    db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """The founder, 2026-12-04: a sort by the 52-week high orders dollar levels, which compares
+    no two companies, so the row carries the price against each level, price ÷ level − 1, a
+    fraction: $150 under a high of $200 is −25%, and over a low of $120, +25%. The two levels
+    stay as they were."""
+    row = _year_s_row(db_path, policy, results, 200.0, 120.0)
+    assert row["fromHigh52w"] == pytest.approx(-0.25)
+    assert row["fromLow52w"] == pytest.approx(0.25)
+    assert (row["high52w"], row["low52w"]) == (200.0, 120.0)
+
+
+def test_a_price_past_a_52_week_level_reads_on_its_other_side(
+    db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """The levels are the closes' of the valuation's day, so a later price can stand over the
+    high or under the low: the figure crosses zero and is not held at it."""
+    row = _year_s_row(db_path, policy, results, 120.0, 160.0)
+    assert row["fromHigh52w"] == pytest.approx(0.25)
+    assert row["fromLow52w"] == pytest.approx(-0.0625)
+
+
+@pytest.mark.parametrize(
+    ("high", "low", "price"), [(None, None, 150.0), (0.0, 0.0, 150.0), (200.0, 120.0, None)]
+)
+def test_a_row_with_no_level_or_no_price_has_no_distance(
+    db_path: Path,
+    policy: Policy,
+    results: dict[str, ValuationResult],
+    high: float | None,
+    low: float | None,
+    price: float | None,
+) -> None:
+    """No close on file, so no level; a level of zero, which nothing divides by; or no price."""
+    row = _year_s_row(db_path, policy, results, high, low, price)
+    assert (row["fromHigh52w"], row["fromLow52w"]) == (None, None)
+
+
 def test_a_row_valued_under_an_older_policy_reads_the_policy_in_force(
     db_path: Path, policy: Policy
 ) -> None:
@@ -1110,6 +1168,10 @@ ROW = {
     "edges": [0.8, 0.9, 1.1, 1.35],
     "peReported": 24.0,
     "peForward": 12.0,
+    "high52w": 50.0,
+    "low52w": 40.0,
+    "fromHigh52w": -0.04,
+    "fromLow52w": 0.2,
     "marketCap": 9e9,
 }
 DAY = date(2026, 11, 25)
@@ -1122,18 +1184,23 @@ LIVE_KEYS = (
     "designation",
     "peReported",
     "peForward",
+    "fromHigh52w",
+    "fromLow52w",
 )
 
 
-def test_a_live_price_moves_five_figures_and_the_date() -> None:
+def test_a_live_price_moves_seven_figures_and_the_date() -> None:
     """At $45, $3 down on the day: the price, the day's change over the previous close of $48,
-    price ÷ value and its word on the row's edges, and the two P/Es by 45 ÷ 48; the price's date
-    becomes the session's day, and every other figure stays the record's."""
+    price ÷ value and its word on the row's edges, the two P/Es by 45 ÷ 48, and the price against
+    its 52-week high of $50 and low of $40 (the founder, 2026-12-04); the price's date becomes
+    the session's day, and every other figure stays the record's, the two levels among them."""
     row = live_row(dict(ROW), Quote(45.0, -3.0), date(2026, 11, 25))
     assert row["price"] == 45.0 and row["priceDate"] == "2026-11-25"
     assert row["dayChange"] == pytest.approx(-6.25)
     assert row["priceToValue"] == pytest.approx(0.75) and row["designation"] == "well-below"
     assert row["peReported"] == pytest.approx(22.5) and row["peForward"] == pytest.approx(11.25)
+    assert row["fromHigh52w"] == pytest.approx(-0.1)
+    assert row["fromLow52w"] == pytest.approx(0.125)
     assert row["marketCap"] == 9e9
     assert {k: v for k, v in row.items() if k not in LIVE_KEYS} == {
         k: v for k, v in ROW.items() if k not in LIVE_KEYS
@@ -1157,6 +1224,22 @@ def test_a_refused_row_takes_the_price_and_keeps_its_nothing() -> None:
     assert row["price"] == 45.0
     assert (row["priceToValue"], row["designation"], row["peReported"]) == (None, None, None)
     assert row["peForward"] is None
+
+
+def test_a_live_price_over_the_52_week_high_reads_above_it() -> None:
+    """The high is the record's, the highest close up to its day, so a live price can pass it:
+    $55 on a high of $50 is +10%, a new high, and is not held at zero."""
+    row = live_row(dict(ROW), Quote(55.0, 7.0), DAY)
+    assert row["fromHigh52w"] == pytest.approx(0.1)
+    assert row["fromLow52w"] == pytest.approx(0.375)
+
+
+def test_a_row_with_no_52_week_level_keeps_its_nothing_at_a_live_price() -> None:
+    """A row with no close on file has no level to read a price against."""
+    bare = {**ROW, "high52w": None, "low52w": None, "fromHigh52w": None, "fromLow52w": None}
+    row = live_row(bare, Quote(45.0, -3.0), DAY)
+    assert row["price"] == 45.0
+    assert (row["fromHigh52w"], row["fromLow52w"]) == (None, None)
 
 
 def test_a_change_equal_to_the_price_gives_no_day_s_change() -> None:

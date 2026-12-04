@@ -917,7 +917,6 @@ def test_the_trading_rows_are_one_list_for_the_page_and_the_drawer() -> None:
     bare = _page("tradingRows", dict.fromkeys(TRADING))
     assert [row[0] for row in bare] == [row[0] for row in rows]
     assert {row[1] for row in bare} == {"—"}
-    assert "C.group('Trading', tradingRows(t))," in _static_file("company_overview.js")
 
 
 def test_a_range_with_an_end_missing_and_a_change_of_nothing() -> None:
@@ -937,6 +936,147 @@ def test_a_range_with_an_end_missing_and_a_change_of_nothing() -> None:
     assert text(_fact(groups["Price change"], "1 day")) == "0.0%"
     assert text(_fact(groups["Price change"], "5 days")) == "0.0%"
     assert text(_fact(groups["Price change"], "1 month")) == "—"
+
+
+# The fixture's own two ranges: the day's, $179.60 to $183.05, and the year's, $121.75 to
+# $201.30, around its quote of $182.40 on 16 November 2026.
+RANGES = answers.OVERVIEW["trading"]
+QUOTE = answers.OVERVIEW["quote"]
+
+
+def _ranged(dots: dict[str, Any] | None, trading: dict[str, Any] = RANGES) -> dict[str, Any]:
+    """The Trading rows' figures by their names, the two ranges' bars standing their dots at
+    ``dots``."""
+    return dict(_page("tradingRows", trading, dots))
+
+
+def _dot(figure: Any) -> tuple[str, str]:
+    """Where a range's bar stands its dot, its ``left``, and the bar's words; there is one bar
+    with one dot."""
+    [bar] = classed(figure, "app-range__bar")
+    [dot] = classed(bar, "app-range__dot")
+    assert bar["props"]["role"] == "img"
+    assert bar["props"]["title"] == bar["props"]["aria-label"]
+    assert list(dot["props"]["style"]) == ["left"]
+    return dot["props"]["style"]["left"], bar["props"]["title"]
+
+
+def test_a_range_draws_its_two_ends_and_a_bar_with_a_dot_at_the_price() -> None:
+    """The founder, 2026-12-04: Day range and 52 weeks keep their two figures and gain a bar
+    under them whose dot stands at the price, by its share of the way from the low to the high:
+    $182.40 is 81.2% of the way through the day's range and 76.2% through the year's. The bar
+    says the price and that share in words, for a reader who does not see it and on hover. The
+    figures' text is as before, and no other row draws a bar."""
+    rows = _ranged({"day": 182.4, "year": 182.4})
+    day, year = rows["Day range"], rows["52 weeks"]
+    assert (text(day), text(year)) == ("$179.60 – $183.05", "$121.75 – $201.30")
+    for figure in (day, year):
+        assert figure["type"] == "span" and figure["props"]["className"] == "app-range"
+        [ends] = classed(figure, "app-range__ends")
+        assert text(ends) == text(figure)
+    assert _dot(day) == ("81.2%", "$182.40, 81% of the way from the low to the high")
+    assert _dot(year) == ("76.2%", "$182.40, 76% of the way from the low to the high")
+    others = [figure for name, figure in rows.items() if name not in ("Day range", "52 weeks")]
+    assert len(others) == 7 and all(isinstance(figure, str) for figure in others)
+
+
+def test_a_price_outside_a_range_stands_at_the_bar_s_end() -> None:
+    """The ranges are the stored quote's and the price can be a later one, so it can stand
+    outside a range: the dot stops at the bar's end, and the words say on which side the price
+    is, not a share of the way. A price at an end is in the range."""
+    rows = _ranged({"day": 190.0, "year": 100.0})
+    assert _dot(rows["Day range"]) == ("100%", "$190.00, above the high")
+    assert _dot(rows["52 weeks"]) == ("0%", "$100.00, below the low")
+    ends = _ranged({"day": 179.6, "year": 201.3})
+    assert _dot(ends["Day range"]) == ("0%", "$179.60, 0% of the way from the low to the high")
+    assert _dot(ends["52 weeks"]) == ("100%", "$201.30, 100% of the way from the low to the high")
+
+
+def test_a_range_with_no_price_or_no_width_draws_no_bar() -> None:
+    """A bar needs a price and a range with a low under its high: with no price to stand the dot
+    at, a range of one price (a day with one trade), an end missing or the two ends the wrong
+    way round, the figure is its text alone, as before."""
+    for dots in (None, {}, {"day": None, "year": None}):
+        rows = _ranged(dots)
+        assert (rows["Day range"], rows["52 weeks"]) == ("$179.60 – $183.05", "$121.75 – $201.30")
+    flat = RANGES | {"dayHigh": RANGES["dayLow"], "yearLow": RANGES["yearHigh"]}
+    rows = _ranged({"day": 179.6, "year": 201.3}, flat)
+    assert (rows["Day range"], rows["52 weeks"]) == ("$179.60 – $179.60", "$201.30 – $201.30")
+    turned = RANGES | {"dayLow": RANGES["dayHigh"], "dayHigh": RANGES["dayLow"]}
+    assert _ranged({"day": 182.4, "year": 182.4}, turned)["Day range"] == "$183.05 – $179.60"
+    missing = RANGES | {"dayHigh": None, "yearLow": {"value": None, "currency": "USD"}}
+    rows = _ranged({"day": 182.4, "year": 182.4}, missing)
+    assert (rows["Day range"], rows["52 weeks"]) == ("—", "—")
+
+
+@pytest.mark.parametrize(
+    ("row", "dots"),
+    [
+        # no row held, or one with no price: the stored quote's own price on both bars
+        (None, {"day": 182.4, "year": 182.4}),
+        ({"price": None, "priceDate": "2026-11-16"}, {"day": 182.4, "year": 182.4}),
+        # a price of the quote's own day: the page's price on both
+        ({"price": 181.0, "priceDate": "2026-11-16"}, {"day": 181.0, "year": 181.0}),
+        # a live price of a later day: the year's bar follows it; the day's range is the stored
+        # day's, so its dot stays at that day's price
+        ({"price": 190.0, "priceDate": "2026-11-17"}, {"day": 182.4, "year": 190.0}),
+    ],
+)
+def test_the_prices_the_two_dots_stand_at(row: dict[str, Any] | None, dots: dict[str, Any]) -> None:
+    """The year's dot stands at the price the page shows, the company's row's, live between two
+    price refreshes, else the stored quote's. The day's range is the stored quote's day's, so its
+    dot stands at the page's price only where that price is of the same day, and else at the
+    quote's own price: a price of another day has no place in this day's range."""
+    assert _page("rangeDots", QUOTE, row) == dots
+
+
+def test_the_dots_without_a_stored_price() -> None:
+    """A quote with no price leaves the day's bar without a dot, unless the page's price is of
+    the quote's day; the year's takes the page's price, or none."""
+    bare = QUOTE | {"price": None}
+    later = {"price": 190.0, "priceDate": "2026-11-17"}
+    assert _page("rangeDots", bare, later) == {"day": None, "year": 190.0}
+    assert _page("rangeDots", bare, None) == {"day": None, "year": None}
+    assert _page("rangeDots", None, later) == {"day": None, "year": 190.0}
+    assert _page("rangeDots", None, None) == {"day": None, "year": None}
+    # a quote with no day and a row with no date are not of one day
+    undated = {"price": 190.0, "priceDate": None}
+    assert _page("rangeDots", QUOTE | {"day": None}, undated) == {"day": 182.4, "year": 190.0}
+
+
+def test_price_facts_stands_the_dots_at_the_price_the_page_shows() -> None:
+    """Price facts draws the bars on the answer's stored quote and the company's row the page
+    holds (FairbandPage.shown): with no row both dots at the quote's $182.40; with a live price
+    of a later day the year's dot follows it and the day's stays."""
+
+    def dots(rows: list[dict[str, Any]] | None) -> tuple[str, str]:
+        tree = node("companyPage.priceFacts", [answers.OVERVIEW], *SCRIPTS, rows=rows)
+        trading = _groups(tree)["Trading"]
+        return _dot(_fact(trading, "Day range"))[0], _dot(_fact(trading, "52 weeks"))[0]
+
+    live = {"ticker": answers.SYMBOL, "price": 190.0, "priceDate": "2026-11-17", "watchlists": []}
+    assert dots(None) == ("81.2%", "76.2%")
+    assert dots([live | {"ticker": "MSCO"}]) == ("81.2%", "76.2%")
+    assert dots([live]) == ("81.2%", "85.8%")
+    assert dots([live | {"price": 181.0, "priceDate": "2026-11-16"}]) == ("40.6%", "74.5%")
+
+
+def test_the_bar_s_rules() -> None:
+    """The bar's two rules that are the founder's: nothing moves, so the dot takes its new place
+    with no transition (CLAUDE.md, the three motions); and the track is in the border's grey and
+    the dot in the ink, since teal, yellow and terracotta mean the buy zone, phase 4 and the
+    trim zone. Its sizes are checked in a browser, not here."""
+    rules = " ".join(
+        _rule(selector)
+        for selector in (
+            ".app-range {",
+            ".app-range__bar {",
+            ".app-range__run {",
+            ".app-range__dot {",
+        )
+    )
+    assert "transition" not in rules and "animation" not in rules
+    assert re.findall(r"var\(--[a-z-]+\)", rules) == ["var(--border)", "var(--ink)"]
 
 
 # -------------------------------------------------------------------------------------- news

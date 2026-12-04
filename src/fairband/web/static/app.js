@@ -680,10 +680,12 @@
 
   /* ------------------------------------------------------- the live prices */
 
-  /* The columns whose figures follow the price (spec 2026-11-27 automatic refresh, 4.6 point 8):
-     where a table is sorted by one of them, a price update puts its rows in their new order
-     itself (liveOrder), since the server sorted them at the prices of their read. */
-  var LIVE_COLUMNS = ['price', 'dayChange', 'designation', 'peReported', 'peForward'];
+  /* The columns whose figures follow the price (spec 2026-11-27 automatic refresh, 4.6 point 8;
+     the two distances from a 52-week level, the founder, 2026-12-04): where a table is sorted by
+     one of them, a price update puts its rows in their new order itself (liveOrder), since the
+     server sorted them at the prices of their read. */
+  var LIVE_COLUMNS = ['price', 'dayChange', 'designation', 'peReported', 'peForward',
+    'fromHigh52w', 'fromLow52w'];
 
   /* The last answer of /api/prices laid on the rows (applyPrices), kept so a read of the rows
      that lands after it at older prices takes it too (atLastPrices); null before one, and once
@@ -710,7 +712,9 @@
      where the row has its edges and a value above zero, price ÷ value is the price over that
      value and the word its band (band); P/E and forward P/E each move by the new price over the
      row's, as a price refresh moves them, where the row has them, so a refused row keeps its
-     nothing. Every other figure stays the record's. A row with no price above zero, a
+     nothing; and the price stands against the row's 52-week high and low, the record's two
+     levels, which stay (fromLevel; the founder, 2026-12-04). Every other figure stays the
+     record's. A row with no price above zero, a
      placeholder's, and a quote with none come back as they are, so nothing divides by zero.
      Pure: the row changed is a copy. */
   function priced(row, quote, day) {
@@ -720,7 +724,8 @@
     var moved = price / old;
     var live = {
       price: price, priceDate: day, dayChange: changeOfDay(price, quote[1]),
-      peReported: movedBy(row.peReported, moved), peForward: movedBy(row.peForward, moved)
+      peReported: movedBy(row.peReported, moved), peForward: movedBy(row.peForward, moved),
+      fromHigh52w: fromLevel(price, row.high52w), fromLow52w: fromLevel(price, row.low52w)
     };
     var value = row.fairValue;
     if (row.edges != null && value != null && value > 0) {
@@ -740,6 +745,13 @@
 
   /* A multiple of the price moved with it, × `by`, the new price over the old; null for none. */
   function movedBy(figure, by) { return figure == null ? null : figure * by; }
+
+  /* `price` against `level`, a row's 52-week high or low, as the server writes it (web/rows.py,
+     _from_level): price ÷ level − 1, below zero under the level and above zero over it; null
+     with no level, or one of zero or less, which nothing divides by. */
+  function fromLevel(price, level) {
+    return typeof level === 'number' && level > 0 ? price / level - 1 : null;
+  }
 
   /* `rows` in the server's order for `sort` where its column follows the price (LIVE_COLUMNS;
      spec 2026-11-27 automatic refresh, 4.6 point 8), by the figure the server sorts the column by
@@ -1514,15 +1526,18 @@
      refreshes (shownRow; spec 2026-11-27 automatic refresh, 4.2 "One company in full"), else the
      multiples of the detail's result. Trading: the rows of the
      company page's Price facts on `answer`, the company page's Overview answer, from the page's
-     own function (company_overview.js, tradingRows), so the two views show the same rows; and
+     own function (company_overview.js, tradingRows), so the two views show the same rows, the
+     two ranges each over its bar, whose dot stands at the price the page's own rule gives from
+     the answer's stored quote and the row (rangeDots; the founder, 2026-12-04); and
      under them the day of the answer's data, in the company page's words. The multiples are the
      detail's or the row's, so Valuation draws without the answer; the Trading rows and the day
      wait for it. Vendor reference data, shown plain: no chip, no cite and no vendor's name. */
   function facts(body, answer) {
     var multiples = (body.result.intermediates || {}).multiples || {};
     var row = shownRow(body.result.symbol);
+    var page = window.FairbandPage.companyPage;
     var trading = answer && answer.trading
-      ? window.FairbandPage.companyPage.tradingRows(answer.trading) : null;
+      ? page.tradingRows(answer.trading, page.rangeDots(answer.quote, row)) : null;
     return h('section', { key: 'facts', className: 'app-drawer__facts' },
       factGroup('Valuation', [
         ['P/E', multipleText(row ? row.peReported : multiples.pe_reported)],

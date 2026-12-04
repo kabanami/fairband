@@ -514,7 +514,9 @@ export interface ScreenRow {
   industry?: string | null;
   /**
    * fairband: the extra columns (spec 6.3). Fractions (`impliedGrowth`, `expectedReturn`, the
-   * changes, `drawdown`) render as percentages; dates are ISO. `null` renders an em dash.
+   * changes, `fromHigh52w`, `fromLow52w`, `drawdown`) render as percentages; dates are ISO.
+   * `null` renders an em dash. `fromHigh52w` and `fromLow52w` are the price against the 52-week
+   * high and low, price ÷ level − 1 (the founder, 2026-12-04).
    */
   capBand?: string | null;
   marketCap?: number | null;
@@ -526,6 +528,8 @@ export interface ScreenRow {
   peForward?: number | null;
   high52w?: number | null;
   low52w?: number | null;
+  fromHigh52w?: number | null;
+  fromLow52w?: number | null;
   change1y?: number | null;
   change3y?: number | null;
   change5y?: number | null;
@@ -679,10 +683,11 @@ export interface ScreenTableProps {
   dense?: boolean;
   /**
    * For the header indicator only; sorting happens in the engine. fairband: between two reads
-   * the page orders the rows itself for the five columns that follow a live price, `price`,
-   * `dayChange`, `designation`, `peReported` and `peForward`, by the engine's rule: a row with no
-   * figure last in either direction, equal figures in ticker order (spec 2026-11-27 automatic
-   * refresh, 4.6 point 8). The component still sorts nothing.
+   * the page orders the rows itself for the seven columns that follow a live price, `price`,
+   * `dayChange`, `designation`, `peReported`, `peForward`, `fromHigh52w` and `fromLow52w`, by the
+   * engine's rule: a row with no figure last in either direction, equal figures in ticker order
+   * (spec 2026-11-27 automatic refresh, 4.6 point 8; the founder, 2026-12-04). The component
+   * still sorts nothing.
    */
   sort?: { column: string; direction: 'asc' | 'desc' };
   /**

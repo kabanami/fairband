@@ -700,7 +700,8 @@
      for the tests. */
   P.companyPage = {
     head: head, tabs: tabs, panel: panel, kv: kv, group: group, table: table,
-    money: money, big: big, percent: percent, points: points, signed: signed,
+    money: money, dollars: dollars, ok: ok, big: big, percent: percent, points: points,
+    signed: signed,
     multiple: multiple, decimal: decimal, day: day, count: count,
     watchRow: watchRow, failure: failure, freshNews: freshNews, readVendor: readVendor,
     redraw: render, draw: {}, dataDate: {}

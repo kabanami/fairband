@@ -596,6 +596,34 @@ def test_the_figures_are_the_screen_s_multiples_and_the_page_s_trading_rows() ->
         assert valuation == list(zip(["P/E", "Forward P/E"], figures, strict=True))
 
 
+def test_the_two_ranges_draw_the_company_page_s_bars() -> None:
+    """The founder, 2026-12-04: in the drawer Day range and 52 weeks draw the company page's
+    figure, the two ends over a bar whose dot stands at the price, from the page's own functions
+    on the answer's stored quote and the company's row the page holds, so the two views never
+    differ: with no row both dots at the quote's $182.40, 81.2% of the way through the day's
+    range and 76.2% through the year's; with a live price of a later day the year's dot follows
+    it and the day's, whose range is the stored day's, stays."""
+
+    def bars(rows: list[dict[str, Any]] | None) -> list[Any]:
+        tree = node("sections", [answers.DETAIL, answers.OVERVIEW], *SCRIPTS, rows=rows)
+        return classed(_one(tree, "app-drawer__facts"), "app-range")
+
+    def lefts(drawn: list[Any]) -> list[str]:
+        return [dot["props"]["style"]["left"] for dot in classed(drawn, "app-range__dot")]
+
+    def page(dots: dict[str, float]) -> list[Any]:
+        rows = node("companyPage.tradingRows", [answers.OVERVIEW["trading"], dots], *SCRIPTS)
+        return [figure for name, figure in rows if name in ("Day range", "52 weeks")]
+
+    live = {"ticker": answers.SYMBOL, "price": 190.0, "priceDate": "2026-11-17", "watchlists": []}
+    stored, held = bars(None), bars([live])
+    assert lefts(stored) == ["81.2%", "76.2%"]
+    assert lefts(held) == ["81.2%", "85.8%"]
+    assert stored == page({"day": 182.4, "year": 182.4})
+    assert held == page({"day": 182.4, "year": 190.0})
+    assert [text(bar) for bar in held] == ["$179.60 – $183.05", "$121.75 – $201.30"]
+
+
 def test_the_figures_before_the_page_s_answer_lands() -> None:
     """The multiples are the detail's own, so the Valuation group draws with the detail; the
     Trading rows and the day of their data wait for the company page's Overview answer, and stay

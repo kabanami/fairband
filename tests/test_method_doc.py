@@ -76,9 +76,10 @@ def test_section_10_counts_the_page_s_answers_and_leaves_the_investor_relations_
 
 
 def test_section_10_says_which_figures_follow_a_live_price() -> None:
-    """Spec 2026-11-27 automatic refresh, 4.2: between two price refreshes the page shows five
+    """Spec 2026-11-27 automatic refresh, 4.2: between two price refreshes the page shows seven
     figures at the newest quote the server holds, computed and not stored, and every other figure
-    as the record holds it. A paragraph right after the list of the refresh kinds says so, so it
+    as the record holds it: the spec's five, and the price against its 52-week high and low (the
+    founder, 2026-12-04). A paragraph right after the list of the refresh kinds says so, so it
     splits no list (the final review). No value moves by it, so it left the method version at
     1.10; the head names the version in force."""
     lines = _section(10).splitlines()
@@ -89,9 +90,10 @@ def test_section_10_says_which_figures_follow_a_live_price() -> None:
     assert [x for x in lines[revalue + 1 : live] if x] == []
     for words in (
         (
-            "**Between two price refreshes** the page shows five figures at the newest quote the"
+            "**Between two price refreshes** the page shows seven figures at the newest quote the"
             " server holds, computed and not stored: the price, the day's change, price ÷ value"
-            " with its band word, and P/E and forward P/E."
+            " with its band word, P/E and forward P/E, and the price against its 52-week high and"
+            " against its 52-week low, price ÷ level − 1, each level the record's."
         ),
         "The band word is 4.10's comparison on the row's own edges.",
         (

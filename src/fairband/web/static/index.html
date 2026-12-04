@@ -815,6 +815,26 @@
   .app-kv__k { color: var(--ink-muted); }
   .app-kv__v { text-align: right; white-space: nowrap; }
   .app-kv__v.body { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  /* A range's figure, the day's or the year's (the founder, 2026-12-04; company_overview.js,
+     ranged), on the company page's Price facts and in the drawer: its two ends, and under them,
+     at the figure's right edge, a bar whose dot stands at the price. The bar is 128px wide
+     whatever the length of its ends' text, so a company's two bars are one length: as wide as
+     their own text they differed by 7 to 14px on 58 of 200 companies of the Screen. The track is
+     in the border's grey and the dot in the ink: teal, yellow and terracotta mean the buy zone,
+     phase 4 and the trim zone. The dot's run is the track less half a dot at each end, so a dot
+     at an end stays on the track. Nothing moves: the dot takes its new place at once. */
+  .app-range {
+    display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  }
+  .app-range__bar {
+    position: relative; display: block; width: 128px; height: 4px; border-radius: 2px;
+    background: var(--border); margin-bottom: 5px;
+  }
+  .app-range__run { position: absolute; inset: 0 5px; display: block; }
+  .app-range__dot {
+    position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--ink); transform: translate(-50%, -50%);
+  }
   .app-company__table { width: 100%; border-collapse: collapse; }
   .app-company__table th {
     padding: 5px 0 5px var(--space-2); color: var(--ink-faint); font-weight: 500;

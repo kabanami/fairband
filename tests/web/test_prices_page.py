@@ -8,7 +8,7 @@ from datetime import date
 from typing import Any
 
 import pytest
-from support.page import NODE, node
+from support.page import NODE, elements, node, text
 from support.web import _static_file
 
 from fairband.engine.designation import designation_for
@@ -29,6 +29,10 @@ ROW = {
     "edges": EDGES,
     "peReported": 24.0,
     "peForward": 12.0,
+    "high52w": 50.0,
+    "low52w": 40.0,
+    "fromHigh52w": -0.04,
+    "fromLow52w": 0.2,
     "marketCap": 9e9,
 }
 # Rows in no order of the ticker's or a figure's, as a sort by another column leaves them.
@@ -71,12 +75,23 @@ def _same(page: dict[str, Any], server: dict[str, Any]) -> None:
 
 
 def test_a_row_at_a_quote_is_the_server_s_live_row() -> None:
-    """The price, its date, the day's change, price ÷ value with its word and the two P/Es, by
-    the server's own arithmetic; every other figure stays the record's."""
-    _same(
-        node("priced", [ROW, [45.0, -3.0], "2026-11-25"]),
-        live_row(dict(ROW), Quote(45.0, -3.0), date(2026, 11, 25)),
-    )
+    """The price, its date, the day's change, price ÷ value with its word, the two P/Es and the
+    price against its 52-week high and low (the founder, 2026-12-04), by the server's own
+    arithmetic; every other figure stays the record's."""
+    page = node("priced", [ROW, [45.0, -3.0], "2026-11-25"])
+    _same(page, live_row(dict(ROW), Quote(45.0, -3.0), date(2026, 11, 25)))
+    assert page["fromHigh52w"] == pytest.approx(-0.1)  # $45 on a high of $50
+    assert page["fromLow52w"] == pytest.approx(0.125)  # and on a low of $40
+
+
+def test_a_row_with_no_52_week_level_keeps_its_nothing() -> None:
+    """A row with no close on file has no level to read the price against, on the page as on
+    the server; a level of zero divides nothing."""
+    for level in (None, 0.0):
+        bare = ROW | {"high52w": level, "low52w": level, "fromHigh52w": None, "fromLow52w": None}
+        page = node("priced", [bare, [45.0, -3.0], "2026-11-25"])
+        _same(page, live_row(dict(bare), Quote(45.0, -3.0), date(2026, 11, 25)))
+        assert (page["fromHigh52w"], page["fromLow52w"]) == (None, None)
 
 
 def test_a_refused_row_takes_the_price_and_keeps_its_nothing() -> None:
@@ -140,12 +155,37 @@ def test_price_vs_value_sorts_by_the_ratio(descending: bool) -> None:
     assert [r["ticker"] for r in page] == [r["ticker"] for r in server]
 
 
-@pytest.mark.parametrize("column", ["price", "dayChange", "designation", "peReported", "peForward"])
+@pytest.mark.parametrize(
+    "column",
+    ["price", "dayChange", "designation", "peReported", "peForward", "fromHigh52w", "fromLow52w"],
+)
 def test_each_column_that_follows_the_price_is_ordered(column: str) -> None:
     key = "priceToValue" if column == "designation" else column
     rows = [{"ticker": t, key: v} for t, v in [("A", 3.0), ("B", 1.0), ("C", 2.0)]]
     page = node("liveOrder", [rows, {"column": column, "direction": "asc"}])
     assert [r["ticker"] for r in page] == ["B", "C", "A"]
+
+
+def test_the_table_writes_each_distance_as_a_percentage() -> None:
+    """The founder, 2026-12-04: From 52w high and From 52w low, the row's two fractions, each a
+    percentage to one decimal with U+2212 for a minus, as the changes over the years are written;
+    an em dash where the row has none. The two levels beside them stay in dollars."""
+    columns = ["ticker", "price", "high52w", "low52w", "fromHigh52w", "fromLow52w"]
+
+    def drawn(row: dict[str, Any]) -> tuple[list[str], list[str]]:
+        props = {"rows": [{"name": "Acme Co"} | row], "chooser": False, "columns": columns}
+        tree = node("Fairband.ScreenTable", [props])
+        heads = [text(e) for e in elements(tree) if e.get("type") == "th"]
+        cells = [text(e) for e in elements(tree) if e.get("type") == "td"]
+        return heads[2:], cells[2:]
+
+    heads, cells = drawn(ROW | {"fromHigh52w": -0.1, "fromLow52w": 0.125})
+    assert heads == ["52w high", "52w low", "From 52w high", "From 52w low"]
+    assert cells == ["$50.00", "$40.00", "−10.0%", "12.5%"]
+    over = drawn(ROW | {"fromHigh52w": 0.0319, "fromLow52w": -0.085})[1]
+    assert over[2:] == ["3.2%", "−8.5%"]  # a price past a level, on its other side
+    bare = drawn(ROW | dict.fromkeys(["high52w", "low52w", "fromHigh52w", "fromLow52w"]))[1]
+    assert bare == ["—", "—", "—", "—"]
 
 
 @pytest.mark.parametrize("column", ["ticker", "mechanical", "marketCap", "agentStance"])

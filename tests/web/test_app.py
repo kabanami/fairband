@@ -129,6 +129,8 @@ EXTRA_COLUMNS = [
     "peForward",
     "high52w",
     "low52w",
+    "fromHigh52w",
+    "fromLow52w",
     "dayChange",
     "change1y",
     "change3y",
@@ -254,6 +256,10 @@ def test_screen_rows_and_default_sort(
         "peForward": im["multiples"]["pe_forward"],
         "high52w": facts["high_52w"],
         "low52w": facts["low_52w"],
+        # the price against each level, price ÷ level − 1 (the founder, 2026-12-04):
+        # tests/web/test_rows.py
+        "fromHigh52w": 150.0 / facts["high_52w"] - 1,
+        "fromLow52w": 150.0 / facts["low_52w"] - 1,
         "dayChange": None,  # no quote stored: tests/web/test_day_change.py
         "change1y": facts["change_1y"],
         "change3y": None,
@@ -446,10 +452,10 @@ def test_the_screen_answers_records_without_the_parameter(live_client: TestClien
     assert _row(_screen(live_client, "?live=0"), "AAPL") == aapl
 
 
-def test_live_1_answers_the_five_figures_at_the_live_price(
+def test_live_1_answers_the_seven_figures_at_the_live_price(
     live_client: TestClient, live_stub: Stub
 ) -> None:
-    """The row the server holds a live quote for answers the five figures and the price's date
+    """The row the server holds a live quote for answers the seven figures and the price's date
     at it, by ``live_row``'s arithmetic on its record; the others answer their records. No read
     with ``live=1`` asks FMP: the stub's one call is the fixture's read."""
     record = _screen(live_client)
@@ -459,6 +465,9 @@ def test_live_1_answers_the_five_figures_at_the_live_price(
     assert row["priceToValue"] == pytest.approx(LIVE_PRICE / row["fairValue"])
     assert row["dayChange"] == pytest.approx(-2.0 / 102.0 * 100)
     assert (_row(record, "AAPL")["designation"], row["designation"]) == ("above", "well-below")
+    assert row["fromHigh52w"] == pytest.approx(LIVE_PRICE / row["high52w"] - 1)
+    assert row["fromLow52w"] == pytest.approx(LIVE_PRICE / row["low52w"] - 1)
+    assert row["fromHigh52w"] != _row(record, "AAPL")["fromHigh52w"]
     assert row == live_row(_row(record, "AAPL"), Quote(LIVE_PRICE, -2.0), LIVE_DAY)
     for symbol in ("AAL", "HGCO"):
         assert _row(live, symbol) == _row(record, symbol), symbol
@@ -3864,6 +3873,8 @@ EXTRA_COLUMN_HEADS = {
     "peForward": "Forward P/E",
     "high52w": "52w high",
     "low52w": "52w low",
+    "fromHigh52w": "From 52w high",
+    "fromLow52w": "From 52w low",
     "change1y": "1y",
     "change3y": "3y",
     "change5y": "5y",
@@ -4685,10 +4696,11 @@ def test_index_d_ts_says_columns_are_ordered() -> None:
     assert "fairband: ordered" in declarations
 
 
-def test_index_d_ts_says_the_page_orders_the_five_live_columns() -> None:
+def test_index_d_ts_says_the_page_orders_the_seven_live_columns() -> None:
     """Spec 2026-11-27 automatic refresh, 4.6 point 8: the note on ``sort`` keeps that sorting
-    happens in the engine and names the exception, the five columns that follow a live price,
-    which the page orders itself between two reads by the engine's rule."""
+    happens in the engine and names the exception, the columns that follow a live price, which
+    the page orders itself between two reads by the engine's rule: the spec's five, and the two
+    distances from a 52-week level (the founder, 2026-12-04)."""
     declarations = _component_file("index.d.ts")
     props = re.search(r"export interface ScreenTableProps \{\n(.*?)\n\}", declarations, re.DOTALL)
     assert props is not None
@@ -4696,10 +4708,11 @@ def test_index_d_ts_says_the_page_orders_the_five_live_columns() -> None:
     note = " ".join(note[note.rindex("/**") :].replace("*", " ").split())
     assert note.startswith("/ For the header indicator only; sorting happens in the engine.")
     assert (
-        "fairband: between two reads the page orders the rows itself for the five columns that "
-        "follow a live price, `price`, `dayChange`, `designation`, `peReported` and `peForward`, "
-        "by the engine's rule: a row with no figure last in either direction, equal figures in "
-        "ticker order (spec 2026-11-27 automatic refresh, 4.6 point 8)." in note
+        "fairband: between two reads the page orders the rows itself for the seven columns that "
+        "follow a live price, `price`, `dayChange`, `designation`, `peReported`, `peForward`, "
+        "`fromHigh52w` and `fromLow52w`, by the engine's rule: a row with no figure last in either "
+        "direction, equal figures in ticker order (spec 2026-11-27 automatic refresh, 4.6 point "
+        "8; the founder, 2026-12-04)." in note
     )
 
 

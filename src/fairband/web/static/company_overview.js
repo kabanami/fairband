@@ -264,15 +264,16 @@
   /* The Price facts block (8.5) of the overview answer: three groups side by side, or in two
      columns (index.html) Trading beside the two price changes, one under the other. Trading, from
      the stored quote's row: the money rows to cents, the day's and the year's range from low to
-     high, the volumes compact as bare counts and the next earnings date. Price change and Price
-     change, years: each a change, a percent as given to one decimal with its sign, in the text's
-     own colour (14.1). */
+     high, each over a bar whose dot stands at the price (rangeDots, on the answer's stored quote
+     and the company's row the page holds; the founder, 2026-12-04), the volumes compact as bare
+     counts and the next earnings date. Price change and Price change, years: each a change, a
+     percent as given to one decimal with its sign, in the text's own colour (14.1). */
   function priceFacts(answer) {
     var t = answer.trading;
     var c = answer.priceChange;
     return C.panel('Price facts', null,
       h('div', { className: 'app-company__three' },
-        C.group('Trading', tradingRows(t)),
+        C.group('Trading', tradingRows(t, rangeDots(answer.quote, P.shown(answer.symbol)))),
         C.group('Price change', [
           ['1 day', moved(c.d1)],
           ['5 days', moved(c.d5)],
@@ -290,14 +291,16 @@
   }
 
   /* The Trading group's rows of the overview answer's `trading`, each its name and its figure
-     as text: the list the Price facts block draws, and the drawer under its chart (app.js,
-     facts), so the two show the same rows in the same words. */
-  function tradingRows(t) {
+     as text, the two ranges each over its bar (ranged) where `dots`, { day, year }, gives the
+     price its dot stands at (rangeDots): the list the Price facts block draws, and the drawer
+     under its chart (app.js, facts), so the two show the same rows in the same words. */
+  function tradingRows(t, dots) {
+    var at = dots || {};
     return [
       ['Open', C.money(t.open)],
       ['Previous close', C.money(t.previousClose)],
-      ['Day range', range(t.dayLow, t.dayHigh)],
-      ['52 weeks', range(t.yearLow, t.yearHigh)],
+      ['Day range', ranged(t.dayLow, t.dayHigh, at.day)],
+      ['52 weeks', ranged(t.yearLow, t.yearHigh, at.year)],
       ['50-day average', C.money(t.average50)],
       ['200-day average', C.money(t.average200)],
       ['Volume', C.big(t.volume)],
@@ -312,6 +315,45 @@
     var from = C.money(low);
     var to = C.money(high);
     return from === '—' || to === '—' ? '—' : from + ' – ' + to;
+  }
+
+  /* The prices the two ranges' bars stand their dots at (the founder, 2026-12-04), from
+     `quote`, the answer's stored quote, whose day the ranges are of, and `row`, the company's
+     row the page holds (FairbandPage.shown), live between two price refreshes, or none. The
+     year's dot stands at the price the page shows: the row's, else the quote's. The day's range
+     is that one day's, so its dot stands at the row's price only where that price is of the
+     quote's day, and else at the quote's own: a price of another day has no place in this day's
+     range. Null where there is no such price, and the range then draws no bar. */
+  function rangeDots(quote, row) {
+    var stored = quote && C.ok(quote.price) ? quote.price : null;
+    var shown = row && C.ok(row.price) ? row.price : null;
+    var sameDay = shown != null && !!quote && !!quote.day && row.priceDate === quote.day;
+    return { day: sameDay ? shown : stored, year: shown != null ? shown : stored };
+  }
+
+  /* A range's figure (the founder, 2026-12-04): its two ends as text (range) over a bar whose
+     dot stands at `price`, in US dollars as the ends are, by its share of the way from the low
+     to the high, to a tenth of a percent. A price outside the range, a later one than the stored
+     ends, stands at the bar's end. The bar says in words, on hover and to a reader who does not
+     see it, the price and that share, or the side the price is outside on. The text alone where
+     there is no price, an end is missing or the low is not under the high: a bar needs a width.
+     Nothing moves: the dot takes its place at each draw (index.html, .app-range). */
+  function ranged(low, high, price) {
+    var ends = range(low, high);
+    var from = low && low.value;
+    var to = high && high.value;
+    if (ends === '—' || !C.ok(price) || !C.ok(from) || !C.ok(to) || !(from < to)) return ends;
+    var share = Math.min(1, Math.max(0, (price - from) / (to - from)));
+    var words = C.money(C.dollars(price)) + ', ' + (price > to ? 'above the high'
+      : price < from ? 'below the low'
+        : Math.round(share * 100) + '% of the way from the low to the high');
+    return h('span', { className: 'app-range' },
+      h('span', { className: 'app-range__ends' }, ends),
+      h('span', { className: 'app-range__bar', role: 'img', title: words, 'aria-label': words },
+        h('span', { className: 'app-range__run' },
+          h('span', {
+            className: 'app-range__dot', style: { left: Math.round(share * 1000) / 10 + '%' }
+          }))));
   }
 
   /* A price change, a percent as given, with its sign: +1.2%, −0.7%; none at 0.0%. */
@@ -359,6 +401,7 @@
   C.statistics = statistics;
   C.priceFacts = priceFacts;
   C.tradingRows = tradingRows;
+  C.rangeDots = rangeDots;
   C.news = news;
   C.draw.overview = overview;
 })();
