@@ -14,7 +14,10 @@ file (spec 2026-11-19 8.4, 8.6): each company on the class it is valued on (``MO
 Wide and the others None. A test module may give its own; the database and the app then share it.
 ``verdicts`` records an agent's verdict on each company's class on its snapshot, the class it is
 valued on, which a report needs there (spec 2026-11-19 8.7); a test module that submits reports
-asks for it, and ``record_verdict`` records one on a snapshot a test writes."""
+asks for it, and ``record_verdict`` records one on a snapshot a test writes. ``reviewed`` enters
+the mechanical value of each valued company as its reviewed value, the review a report on a
+valued company needs (the founder's ruling of 2026-12-04; ``method.md`` 14.6); a test module that
+submits reports asks for it, and ``record_review`` makes one on a snapshot a test writes."""
 
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -27,6 +30,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fairband.engine import METHOD_VERSION
+from fairband.engine.review import Review
 from fairband.engine.route import value_company
 from fairband.engine.secondary import Part, secondary_value
 from fairband.engine.types import ValuationResult
@@ -38,8 +42,9 @@ from fairband.store.db import connect, migrate
 from fairband.store.ledger import Writer
 from fairband.store.moat import load_moat_file, set_moat, set_snapshot
 from fairband.store.refreshes import create_refresh, finish_refresh, set_stage
+from fairband.store.reviews import insert_review
 from fairband.store.secondary import insert_secondary
-from fairband.store.snapshots import insert_snapshot, latest_snapshot
+from fairband.store.snapshots import insert_snapshot, latest_snapshot, snapshot_row
 from fairband.web.app import create_app
 from support.engine_companies import (
     high_growth_inputs,
@@ -173,6 +178,34 @@ def verdicts(db_path: Path) -> None:
             snapshot = latest_snapshot(conn, symbol)
         assert snapshot is not None
         record_verdict(db_path, symbol, snapshot.id, moat)
+
+
+def record_review(db_path: Path, symbol: str, snapshot_id: int | None = None) -> int:
+    """The review of the mechanical value of the company's snapshot ``snapshot_id``, its latest
+    when none is named: the made review Review again writes with no override applied, the
+    snapshot's result with an empty bridge, without the route's rebuild of the inputs. A report
+    on a valued company needs it (the founder's ruling of 2026-12-04; ``method.md`` 14.6). The
+    review's id."""
+    with closing(connect(db_path)) as conn:
+        if snapshot_id is None:
+            snapshot = latest_snapshot(conn, symbol)
+        else:
+            snapshot = snapshot_row(conn, snapshot_id)
+        assert snapshot is not None and snapshot.value is not None
+        agreed = Review(snapshot.result, snapshot.value, (), ())
+        return insert_review(conn, agreed, symbol, snapshot.id, None, clock=lambda: CREATED)
+
+
+@pytest.fixture
+def reviewed(db_path: Path) -> None:
+    """The mechanical value of each valued company entered as its reviewed value on its snapshot
+    (``record_review``), as a report there needs; AAL, which the route refuses, has none."""
+    for symbol in MOAT_CLASSES:
+        with closing(connect(db_path)) as conn:
+            snapshot = latest_snapshot(conn, symbol)
+        assert snapshot is not None
+        if snapshot.value is not None:
+            record_review(db_path, symbol, snapshot.id)
 
 
 @pytest.fixture

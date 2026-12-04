@@ -147,11 +147,13 @@ def test_a_reading_is_refused_on_a_review_a_refresh_read_again(
     _post(client, GRID)
 
 
-@pytest.mark.usefixtures("secondaries", "verdicts")  # a report needs both on its snapshot
+@pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")  # a report needs the three
 def test_a_sensitivity_is_stored_and_cited(
     client: TestClient, stored_inputs: dict[str, CompanyInputs], policy: Policy
 ) -> None:
     sid = _snapshot_id(client)
+    review_id = client.get("/api/companies/AAPL/reviews/latest").json()["id"]
+    reviews = client.get("/api/companies/AAPL/reviews").json()
     found = _post(client, GRID)
     cells = [
         [
@@ -165,7 +167,7 @@ def test_a_sensitivity_is_stored_and_cited(
         "symbol": "AAPL",
         "mainTicker": "AAPL",  # its company's, which the Research tab draws it by
         "snapshotId": sid,
-        "reviewId": None,  # no override applied
+        "reviewId": review_id,  # the mechanical value's review: no override applied
         "createdAt": NOW.isoformat(),
         "principal": "agent",
         "actor": "claude-opus-5-5",
@@ -196,7 +198,7 @@ def test_a_sensitivity_is_stored_and_cited(
     )
     assert entry["summary"] == "growth.belief by return.runway, a grid of two rows and two columns"
     assert client.get("/api/companies/AAPL/overrides").json() == {"overrides": []}  # a reading
-    assert client.get("/api/companies/AAPL/reviews").json() == {"held": None, "reviews": []}
+    assert client.get("/api/companies/AAPL/reviews").json() == reviews  # it writes no review
 
     cell = cells[0][1]  # row 1, column 2: the belief at 5% and the runway return at 20%
     assert cell is not None
@@ -213,7 +215,7 @@ def test_a_sensitivity_is_stored_and_cited(
     assert f"### Sensitivity {found['id']}: the belief by the runway return" in text
 
 
-@pytest.mark.usefixtures("secondaries", "verdicts")
+@pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")
 def test_a_refused_cell_is_null_and_cannot_be_cited(
     client: TestClient, stored_inputs: dict[str, CompanyInputs], policy: Policy
 ) -> None:

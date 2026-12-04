@@ -570,7 +570,8 @@
      holds no line, a review that refused, the bridge's refusal where it has one and the count of
      the overrides inside the review in the head where it holds any, `none` where it holds none.
      For a report on no review, `none` and that it changes no input, where its snapshot has a
-     mechanical value for that to be. */
+     mechanical value for that to be; and the same for a report on a review of the mechanical
+     value, one with a value, no line and no override inside (method 14.6). */
   function changesCard(report) {
     var a = report.appendixA;
     var lines = a.bridge ? a.bridge.lines : [];
@@ -584,6 +585,9 @@
       }));
     } else if (a.bridge) {
       if (a.bridge.refusal) body = h('p', { className: 'body app-refusal' }, a.bridge.refusal);
+      else if (!a.overrides.length && a.bridge.reviewedValue != null) {
+        body = h('p', { className: 'body app-research__muted' }, NO_CHANGE);
+      }
     } else if (a.snapshot.value != null) {
       body = h('p', { className: 'body app-research__muted' }, NO_CHANGE);
     }

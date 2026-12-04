@@ -18,8 +18,8 @@ recomputed. The applied overrides reach the engine as a review's do, on the snap
 after a split (``refresh.reviews.engine_overrides``, spec 2026-11-14 7), so a reading and the
 review read the same figure.
 
-The reading is stored with the snapshot, the current review's id (``null`` without an applied
-override), the writer, the policy version and the settings hash, with a ``sensitivity`` ledger
+The reading is stored with the snapshot, the current review's id (``null`` for a company
+with no review), the writer, the policy version and the settings hash, with a ``sensitivity`` ledger
 row resting on the snapshot, its summary "<row tag> by <column tag>, a grid of <n> rows and <m>
 columns". The answer and ``GET /api/sensitivities/{id}`` (404 without it) carry its fields
 camelCase, the pair in force as ``current``, ``[i, j]`` counted from 1 as the ref

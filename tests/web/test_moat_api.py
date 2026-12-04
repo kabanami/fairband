@@ -26,6 +26,7 @@ from support.engine_companies import (
 )
 from support.moat import moat_table
 from support.web import CREATED, HEADER, HOST, NOW, TODAY
+from support.web_app import record_review
 
 from fairband import __main__ as cli
 from fairband.engine import METHOD_VERSION
@@ -37,7 +38,7 @@ from fairband.engine.types import TaggedInput
 from fairband.policy import Moat, Policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.tax import TaxTable
-from fairband.refresh import run
+from fairband.refresh import reviews, run
 from fairband.refresh.inputs import with_table_moat
 from fairband.store.db import connect
 from fairband.store.ledger import LedgerRow, Writer, entries
@@ -400,8 +401,9 @@ def test_a_moat_write_makes_the_review(client: TestClient, db_path: Path) -> Non
     """Spec 2026-11-23 held reviewed value, 5.1: a moat class's write is a deliberate act. A
     company that holds a review holds, after the write, the review of the write's revalue: a made
     review on the new snapshot with an empty state, and no reading or copy beside it, as a
-    refresh would write. A write that finds no override applied leaves the company with no
-    review: a person's act left none."""
+    refresh would write. A write that finds no override applied makes the review of the
+    mechanical value on the new snapshot, so a company that holds a review holds one after it
+    (the founder's ruling of 2026-12-04)."""
     snapshot = _latest(db_path)
     writer = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
     with closing(connect(db_path)) as conn:
@@ -430,10 +432,54 @@ def test_a_moat_write_makes_the_review(client: TestClient, db_path: Path) -> Non
     assert kinds == ["made", "made"] and second.id != first.id
     with closing(connect(db_path)) as conn:
         drop_override(conn, belief, "guidance withdrawn", NOW)
+    body = _put(client, {"class": "Wide"})
+    with closing(connect(db_path)) as conn:
+        third, held = latest_review(conn, "AAPL"), held_row(conn, "AAPL")
+        assert len(reviews_for(conn, "AAPL")) == 3  # the history stays
+    assert third is not None and held is not None and held.review_id == third.id
+    assert (third.kind, third.snapshot_id, third.override_ids, third.bridge) == (
+        "made",
+        body["snapshot"]["id"],
+        (),
+        (),
+    )
+    assert third.value == third.mechanical_value == body["snapshot"]["value"]
+
+
+def test_a_moat_write_alone_makes_no_review(client: TestClient, db_path: Path) -> None:
+    """The founder's ruling of 2026-12-04 enters the mechanical value as the reviewed value when
+    a person reviews the value and changes no input. A moat class is not a review of the value:
+    its write on a company that holds no review and has no override applied makes none."""
     _put(client, {"class": "Wide"})
     with closing(connect(db_path)) as conn:
         assert latest_review(conn, "AAPL") is None and held_row(conn, "AAPL") is None
-        assert len(reviews_for(conn, "AAPL")) == 2  # the history stays
+        assert reviews_for(conn, "AAPL") == []
+
+
+def test_a_moat_write_whose_review_fails_leaves_the_refusal_held(
+    client: TestClient, db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A moat class's write on a company that holds the review of the mechanical value, no
+    override applied, whose review raises: the company holds the refusal "review failed" on the
+    new snapshot, as it does with an override applied, and not an empty reviewed value."""
+    record_review(db_path, "AAPL")
+
+    def falls_over(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("the engine fell over")
+
+    monkeypatch.setattr(reviews, "review_company", falls_over)
+    body = _put(client, {"class": "Wide"})
+    with closing(connect(db_path)) as conn:
+        review, held = latest_review(conn, "AAPL"), held_row(conn, "AAPL")
+    assert review is not None and held is not None and held.review_id == review.id
+    assert (review.kind, review.snapshot_id, review.override_ids, review.bridge) == (
+        "made",
+        body["snapshot"]["id"],
+        (),
+        (),
+    )
+    assert review.refusal == "review failed: RuntimeError: the engine fell over"
+    assert review.value is None and review.mechanical_value == body["snapshot"]["value"]
 
 
 def test_a_company_without_a_row(client: TestClient, db_path: Path) -> None:

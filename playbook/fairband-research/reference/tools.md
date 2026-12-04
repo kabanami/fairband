@@ -153,7 +153,8 @@ be left out.
   with `reviewId`, `madeAt` and `readAgainAt`, the time a refresh first read it again; `null`
   for a company that holds none), and `reviews`, the company's reviews, newest first, each with
   its `kind`, `made`, `held` or `reading`, its bridge and without its result. A `made` review is
-  an act's: an override written or dropped, a moat class written, or `review_again`. A `held`
+  an act's: an override written or dropped, a moat class written, or `review_again`; one with
+  an empty bridge is the mechanical value, entered as the reviewed value. A `held`
   one is a copy a refresh carried onto a newer snapshot. A `reading` is what the review gives on
   a newer snapshot, which replaces nothing. The review's intermediates, cited as
   `review:<id>/intermediates/<path>`, are in the
@@ -394,15 +395,19 @@ and store nothing:
   route); refused, the sentence and the `override`. A lasting `earnings.sbc` of 0 on a row whose
   trailing stock pay is above zero is refused with the sentence alone, and nothing is stored.
 - `override_drop(override_id, reason)`: drop an applied override; the review is recomputed over
-  the rest, or cleared when none is left. It answers `{override, review, bridge, dropped}`,
+  the rest: with none left it is the review of the mechanical value, or cleared on a row the route
+  refuses. It answers `{override, review, bridge, dropped}`,
   `dropped` as `override_add`'s: dropping a `phase` override drops the overrides only its route
   read.
-- `review_again(symbol)`: make the company's review again on its latest snapshot, over the
+- `review_again(symbol)`: make the company's review on its latest snapshot, over the
   overrides still applied and with no change of an input. The review it writes is the one the
   company holds from there, so what the review gives today takes the held value's place. It
   answers `{review, bridge, dropped}`, as `override_add` does without the override. With no
-  override applied it clears the held review and answers `review` none: the row is mechanical
-  again. Refused, "no review for <symbol>", for a company that holds none.
+  override applied it enters the mechanical value as the reviewed value, the review's bridge
+  empty, for a company that holds no review too: call it when you agree with the mechanical
+  value. On a row the route refuses, with no override applied, it clears the held review and
+  answers `review` none; there it is refused, "no review for <symbol>", for a company that
+  holds none.
 - `secondary_valuation(symbol, reason, evidence, drivers?, parts?, debt?, cash?)`: the fallback
   where neither the route nor your review values the company: value the company by the standard
   discounted cash flow from your `drivers`, or from your own free-cash-flow path in `parts`,

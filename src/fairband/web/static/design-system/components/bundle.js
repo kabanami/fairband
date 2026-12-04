@@ -29,7 +29,9 @@
   };
   var BASIS = {
     mechanical: { word: 'mechanical', note: 'Computed from the system’s own inputs only' },
-    reviewed: { word: 'reviewed', note: 'Computed with one or more overrides inside' }
+    // fairband: a review can hold no override, the mechanical value entered as the reviewed
+    // value (method 14.6), so the note names the review and not a count of overrides.
+    reviewed: { word: 'reviewed', note: 'Entered by a review, with its overrides inside, if any' }
   };
   var GLYPH_INPUT = '◆';
   var GLYPH_DERIVED = 'ƒ';

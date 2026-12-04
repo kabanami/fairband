@@ -353,11 +353,13 @@ def _head(card: Any) -> list[str]:
 
 
 def test_the_changes_card_of_a_review_with_no_line() -> None:
-    """Spec 7.6: "changes no input" is for a report with no review alone, and not for one on a
-    refused snapshot, whose value is then not the mechanical value. A report that rests on a
-    review whose bridge holds no line, a review that refused with its overrides inside, draws the
-    bridge's refusal and the count of the overrides inside the review in its head; one with no
-    refusal draws no sentence, and `none` in its head where it holds no override."""
+    """Spec 7.6: "changes no input" is for a report with no review and for one on a review of
+    the mechanical value, a review with a value, no line and no override inside (the founder's
+    ruling of 2026-12-04), and not for one on a refused snapshot, whose value is then not the
+    mechanical value. A report that rests on a review whose bridge holds no line, a review that
+    refused with its overrides inside, draws the bridge's refusal and the count of the overrides
+    inside the review in its head; one with an override inside and no refusal draws no
+    sentence."""
     no_change = "The report changes no input, so its value is the mechanical value."
     unreviewed = answers.answer()["report"] | {"reviewId": None}
     unreviewed["appendixA"]["bridge"] = None
@@ -382,8 +384,14 @@ def test_the_changes_card_of_a_review_with_no_line() -> None:
     assert no_change not in text(refused)
     _clean(refused)
 
-    quiet = _research("changesCard", _bridged([], {}))
-    assert _head(quiet) == ["Changes to Fairband's inputs", "none"]
+    agreed = _research("changesCard", _bridged([], {}))
+    assert _head(agreed) == ["Changes to Fairband's inputs", "none"]
+    assert [text(e) for e in classed(agreed, "app-research__muted")] == [no_change]
+    assert classed(agreed, "app-research__rec") == []
+    _clean(agreed)
+    unvalued = _bridged([], {})
+    unvalued["appendixA"]["bridge"] |= {"reviewedValue": None}
+    quiet = _research("changesCard", unvalued)
     assert text(quiet) == "Changes to Fairband's inputsnone"  # no sentence, no line
     one = _research("changesCard", _bridged([], {21: "ratio"}))
     assert _head(one) == ["Changes to Fairband's inputs", "1"]

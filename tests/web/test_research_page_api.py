@@ -22,7 +22,7 @@ from support.page_payloads import QUOTE
 from support.reports import AGENT, body, published, snapshot_id
 from support.vendor import Vendor, passthrough_client
 from support.web import HEADER, NOW, TODAY
-from support.web_app import record_verdict
+from support.web_app import record_review, record_verdict
 
 from fairband.engine.designation import designation_for
 from fairband.engine.overrides import Override
@@ -408,7 +408,7 @@ def _aal_review(db_path: Path, policy: Policy, results: dict[str, ValuationResul
         return insert_review(conn, review, "AAL", snapshot.id, None, clock=lambda: NOW)
 
 
-@pytest.mark.usefixtures("verdicts")  # a report needs it on its snapshot
+@pytest.mark.usefixtures("verdicts", "reviewed")  # a report needs it on its snapshot
 def test_the_latest_report_and_a_named_revision(client: TestClient) -> None:
     sid = snapshot_id(client)
     older = published(client, body(sid))
@@ -425,7 +425,7 @@ def test_the_latest_report_and_a_named_revision(client: TestClient) -> None:
     assert latest["reports"] == client.get("/api/companies/AAPL/reports").json()["reports"]
 
 
-@pytest.mark.usefixtures("verdicts")  # a report needs it on its snapshot
+@pytest.mark.usefixtures("verdicts", "reviewed")  # a report needs it on its snapshot
 def test_the_report_is_the_report_read_s_answer(
     client: TestClient, db_path: Path, policy: Policy
 ) -> None:
@@ -447,16 +447,19 @@ def test_the_report_is_the_report_read_s_answer(
     assert answer["report"] == client.get(f"/api/reports/{report['id']}").json()
     with closing(connect(db_path)) as conn:
         snapshot = snapshot_row(conn, sid)
+        # the report rests on the mechanical value, entered as the reviewed value
+        review = review_row(conn, report["reviewId"])
     assert snapshot is not None and snapshot.value is not None
-    assert answer["call"] == report_call(snapshot, None, None)
-    assert (answer["call"]["value"], answer["call"]["basis"]) == (snapshot.value, "mechanical")
+    assert review is not None and review.override_ids == ()
+    assert answer["call"] == report_call(snapshot, review, None)
+    assert (answer["call"]["value"], answer["call"]["basis"]) == (snapshot.value, "reviewed")
     research = client.get("/api/companies/AAPL/research").json()
     own = [k for k in research["killCriteria"] if k["reportId"] == report["id"]]
     assert [k["text"] for k in own] == [criterion["text"]]
     assert answer["ofReport"] == {"killCriteria": own, "newsItems": research["newsItems"]}
 
 
-@pytest.mark.usefixtures("verdicts")  # a report needs it on its snapshot
+@pytest.mark.usefixtures("verdicts", "reviewed")  # a report needs it on its snapshot
 def test_the_call_is_of_the_records_the_report_rests_on(
     client: TestClient,
     db_path: Path,
@@ -490,7 +493,7 @@ def test_the_call_is_of_the_records_the_report_rests_on(
     assert (reviewed["value"], reviewed["basis"]) == (review.value, "reviewed")
 
 
-@pytest.mark.usefixtures("verdicts")  # a report needs it on its snapshot
+@pytest.mark.usefixtures("verdicts", "reviewed")  # a report needs it on its snapshot
 def test_another_company_s_report_and_none(
     client: TestClient, db_path: Path, policy: Policy
 ) -> None:
@@ -501,6 +504,7 @@ def test_another_company_s_report_and_none(
         result = value_company(inputs, universe_deciles(), policy, TODAY)
         sid = insert_snapshot(conn, result, refresh.id, clock=lambda: NOW)
     record_verdict(db_path, "MSFT", sid)
+    record_review(db_path, "MSFT", sid)
     report = published(client, body(sid, sections=PLAIN), "MSFT")
     r = client.get("/api/companies/AAPL/page/research", params={"report": report["id"]})
     detail = f"report {report['id']} is MSFT's, not AAPL's"
@@ -617,7 +621,7 @@ def test_a_review_s_bridge_lines_carry_their_label_and_unit(
     }
 
 
-@pytest.mark.usefixtures("verdicts")  # a report needs it on its snapshot
+@pytest.mark.usefixtures("verdicts", "reviewed")  # a report needs it on its snapshot
 def test_the_read_calls_no_vendor(
     tmp_path: Path, db_path: Path, policy: Policy, vendor: Vendor, passthrough: Passthrough
 ) -> None:

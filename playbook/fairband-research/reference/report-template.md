@@ -189,7 +189,8 @@ worth owning at the prices shown. The kill criteria of section 11 test it.
   as that case.
 - **The value.** The value before any change to the inputs (the mechanical value) and after the
   changes that stand (the reviewed value). One sentence in words for each override that moved it,
-  citing its bridge line: `review:<id>/bridge/<n>/old`, `/new` and `/delta`.
+  citing its bridge line: `review:<id>/bridge/<n>/old`, `/new` and `/delta`. Where you changed no
+  input, say in one sentence that the reviewed value is the mechanical value.
 - **The one-time items**, on Mature Stable: the items of the trailing periods, after tax and a
   share, set through `earnings.nri_gap` and cited as its bridge line, `review:<id>/bridge/<n>/new`,
   with the filing; where the filings show none, say so with the filings cited, and that the value

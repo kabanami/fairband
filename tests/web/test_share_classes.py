@@ -159,8 +159,9 @@ def test_an_act_on_the_linked_ticker_acts_on_the_company(
 ) -> None:
     """An override written under AAPL.B is AAPL's, and both rows show its reviewed value; the
     review made again under AAPL.B shows one reviewed value on both; the class the owner sets
-    under AAPL.B is the class of both rows; and the override dropped, neither row shows a reviewed
-    value. No inputs are built for AAPL.B."""
+    under AAPL.B is the class of both rows; and the override dropped, both rows show the
+    mechanical value as the reviewed value (the founder's ruling of 2026-12-04). No inputs are
+    built for AAPL.B."""
     made = client.post("/api/companies/AAPL.B/overrides", json=OVERRIDE, headers=AGENT)
     assert made.status_code == 201 and made.json()["override"]["symbol"] == "AAPL"
     main, linked = rows(client)
@@ -182,9 +183,10 @@ def test_an_act_on_the_linked_ticker_acts_on_the_company(
     override_id = made.json()["override"]["id"]
     gone = {"reason": "guidance withdrawn"}
     dropped = client.request("DELETE", f"/api/overrides/{override_id}", json=gone, headers=AGENT)
-    assert dropped.status_code == 200 and dropped.json()["review"] is None
+    assert dropped.status_code == 200 and dropped.json()["review"]["overrideIds"] == []
     main, linked = rows(client)
-    assert main["reviewed"] is None and linked["reviewed"] is None
+    assert main["reviewed"] == linked["reviewed"] == main["mechanical"]
+    assert (main["overrides"], linked["overrides"]) == (0, 0)
     assert "AAPL.B" not in built
 
 
@@ -473,7 +475,7 @@ def test_a_complete_takes_a_report_written_under_another_ticker_of_the_company(
     assert r.status_code == 200 and r.json()["reportId"] == report_id
 
 
-@pytest.mark.usefixtures("verdicts")
+@pytest.mark.usefixtures("verdicts", "reviewed")
 def test_a_report_under_the_linked_ticker_names_the_company_s_work_item(
     client: TestClient, db_path: Path
 ) -> None:

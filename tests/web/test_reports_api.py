@@ -6,6 +6,9 @@ on AAPL's and HGCO's valued ones a record made before plan 3 that a report there
 once a margin override values AAL (``_aal_review``), AAL's is such a record too. Every test starts
 with an agent's moat verdict on each company's snapshot (``verdicts``), which a report needs there
 (spec 2026-11-19 8.7); a test that writes a later snapshot records one on it (``record_verdict``).
+And with the mechanical value of AAPL and of HGCO entered as the reviewed value (``reviewed``),
+the review a report on a valued company needs (the founder's ruling of 2026-12-04); a test that
+writes a later valued snapshot makes one on it (``record_review``).
 A clean submission publishes, completes the work item it names and stores its judgments, kill
 criteria and news items; a rejected one stores nothing but its ledger row."""
 
@@ -29,7 +32,7 @@ from support.reports import snapshot_id as _snapshot_id
 from support.reports import submit as _submit
 from support.vendor import FIXTURES, Vendor
 from support.web import HEADER, NOW, TODAY
-from support.web_app import record_verdict
+from support.web_app import record_review, record_verdict
 
 from fairband.engine.overrides import Override
 from fairband.engine.review import Review, review_company
@@ -37,7 +40,7 @@ from fairband.engine.route import reprice, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy
 from fairband.policy.moat import MoatTable
-from fairband.reports.check import HEADINGS, NO_REFERENCE, UNRESOLVED
+from fairband.reports.check import HEADINGS, NO_REFERENCE, NO_REVIEW, UNRESOLVED
 from fairband.reports.refs import day_words
 from fairband.store.db import connect
 from fairband.store.ledger import Writer
@@ -47,7 +50,7 @@ from fairband.store.refreshes import latest_refresh
 from fairband.store.reviews import held_row, hold_review, insert_review, set_held_state
 from fairband.store.snapshots import insert_snapshot, snapshot_row
 
-pytestmark = pytest.mark.usefixtures("secondaries", "verdicts")
+pytestmark = pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")
 
 # AAL's route, the revenue-growth route's, asks for the target margin in place of the ROIC.
 REFUSED_JUDGMENTS = [
@@ -96,6 +99,7 @@ def test_a_clean_submission_publishes_and_completes_the_item(
     client: TestClient, secondaries: dict[str, int]
 ) -> None:
     sid = _snapshot_id(client)
+    review_id = client.get("/api/companies/AAPL/reviews/latest").json()["id"]
     item = client.post("/api/inbox", json={"symbol": "AAPL", "mode": "full report"}, headers=HEADER)
     item_id = item.json()["id"]
     client.post("/api/inbox/claim", json={"itemId": item_id}, headers=AGENT)
@@ -111,7 +115,7 @@ def test_a_clean_submission_publishes_and_completes_the_item(
         "sections": _sections(sid),
         "reusesFullReportOf": None,
         "snapshotId": sid,
-        "reviewId": None,
+        "reviewId": review_id,  # the mechanical value, entered as the reviewed value
         "secondaryId": None,  # the route values AAPL: the secondary on file is not the report's
         "workItemId": item_id,
         "principal": "agent",
@@ -655,6 +659,7 @@ def test_a_report_needs_the_agent_s_verdict(
     with closing(connect(db_path)) as conn:
         revalued = replace(results["AAPL"], value=cited.value + 1.0)
         latest = insert_snapshot(conn, revalued, cited.refresh_id, clock=lambda: NOW)
+    record_review(db_path, "AAPL", latest)
     plain = [{"heading": h, "parts": ["Plain words."]} for h in HEADINGS]
     older = f"the report needs the moat verdict recorded on snapshot {latest}: call moat_set"
     refused(older, latest, sections=plain)  # an agent's on an older snapshot
@@ -707,6 +712,7 @@ def test_a_valued_row_revalued_needs_no_secondary(
         revalued = replace(results["AAPL"], value=cited.value + 1.0)
         latest = insert_snapshot(conn, revalued, cited.refresh_id, clock=lambda: NOW)
     record_verdict(db_path, "AAPL", latest)
+    record_review(db_path, "AAPL", latest)
     sections = [{"heading": h, "parts": ["Plain words."]} for h in HEADINGS]
     report = _published(client, _body(latest, sections=sections))
     assert (report["snapshotId"], report["secondaryId"]) == (latest, None)
@@ -774,6 +780,29 @@ def test_a_refused_row_the_review_values_needs_no_secondary(
     assert (a["secondary"], a["noSecondary"]) == (None, REVIEW_VALUES)
     text = client.get(f"/api/reports/{report['id']}/markdown").text
     assert text.split("### Secondary valuation\n\n", 1)[1].split("\n", 1)[0] == REVIEW_VALUES
+
+
+def test_a_report_on_a_valued_company_with_no_review_is_refused_whole(
+    client: TestClient, db_path: Path
+) -> None:
+    """The founder's ruling of 2026-12-04: an agent that agrees with the mechanical value enters
+    it as the reviewed value, so a report on a company the route values needs a review. Without
+    one the submit is refused whole, with the tool that makes it, and nothing is stored; once
+    the review is made the same report publishes on it. A row the route refuses needs none."""
+    sid = _snapshot_id(client)
+    with closing(connect(db_path)) as conn:
+        conn.execute("DELETE FROM held_reviews WHERE symbol = 'AAPL'")
+        conn.execute("DELETE FROM reviews WHERE symbol = 'AAPL'")
+        conn.commit()
+    refused = _submit(client, _body(sid))
+    assert (refused.status_code, refused.json()) == (409, {"detail": NO_REVIEW})
+    assert NO_REVIEW == "review the value first: review_again"
+    assert client.get("/api/companies/AAPL/reports").json()["reports"] == []
+    assert _ledger(client) == []  # a refusal before the number check is no ledger row
+    review_id = record_review(db_path, "AAPL", sid)
+    assert _published(client, _body(sid))["reviewId"] == review_id
+    assert client.get("/api/companies/AAL/reviews").json()["reviews"] == []
+    assert _published(client, _refused_body(_snapshot_id(client, "AAL")), "AAL")["id"]
 
 
 def test_a_report_on_a_review_a_refresh_read_again_is_refused_whole(
@@ -932,6 +961,8 @@ def test_a_company_that_can_have_no_secondary_publishes_without_one(
         assert refresh is not None
         sid = insert_snapshot(conn, result, refresh.id, clock=lambda: NOW)
     record_verdict(db_path, symbol, sid)
+    if result.value is not None:
+        record_review(db_path, symbol, sid)
     sections = [{"heading": h, "parts": ["Plain words."]} for h in HEADINGS]
     body = _body(sid, sections=sections)
     report = _published(client, body, symbol)

@@ -465,11 +465,15 @@ def add_review_routes(
         """The company's review over its applied overrides on ``snapshot``, written, once the
         system has dropped those the row's route does not read (``reviews.drop_off_route``): a
         made review, which the company holds from here on (spec 2026-11-23 held reviewed value,
-        5.1). ``None`` with none left, and the company then holds no review: a person's act
-        left no override applied. With it, the overrides so dropped, each with its reason. A
-        company is reviewed through its main ticker, on that ticker's newest snapshot, whichever
-        of its tickers the act names, and the review is copied to each linked ticker (spec
-        2026-12-02 share classes, 5.8): no inputs are built for a linked ticker."""
+        5.1). With none left it is the review of the mechanical value, the snapshot's result
+        with an empty bridge: a person who leaves every input as it is agrees with the
+        mechanical value, and it is entered as the reviewed value (the founder's ruling of
+        2026-12-04). ``None`` with none left on a snapshot with no value, and the company then
+        holds no review: there is no value to agree with. With it, the overrides so dropped,
+        each with its reason. A company is reviewed through its main ticker, on that ticker's
+        newest snapshot, whichever of its tickers the act names, and the review is copied to
+        each linked ticker (spec 2026-12-02 share classes, 5.8): no inputs are built for a
+        linked ticker."""
         main = main_ticker(conn, symbol)
         if main != symbol:
             symbol, snapshot = main, snapshot_of(conn, main)
@@ -477,7 +481,7 @@ def add_review_routes(
         dropped = drop_off_route(conn, applied, snapshot.result.phase.phase, snapshot.id, clock)
         gone = {o.id for o, _ in dropped}
         kept = [o for o in applied if o.id not in gone]
-        if not kept:
+        if not kept and snapshot.result.value is None:
             clear_held(conn, symbol)
             return None, dropped
         today = clock().date()
@@ -572,7 +576,8 @@ def add_review_routes(
 
     @app.delete("/api/overrides/{override_id}")
     def delete_override(override_id: int, body: OverrideDrop, writer: WriterOf) -> dict[str, Any]:
-        """Drop the applied override; the review is recomputed over the rest, or cleared."""
+        """Drop the applied override; the review is recomputed over the rest: with none left
+        it is the review of the mechanical value, or cleared on a snapshot with no value."""
         agents_only(writer)
         if not body.reason.strip():
             raise HTTPException(400, "a drop needs a reason")
@@ -595,22 +600,26 @@ def add_review_routes(
 
     @app.post("/api/companies/{symbol}/review")
     def review_again(symbol: str, writer: WriterOf) -> dict[str, Any]:
-        """Make the company's review again on its latest snapshot, over the overrides still
-        applied and with no change of an input (spec 2026-11-23 held reviewed value, 5.6): an
-        agent's write or the owner's. It runs the recompute of an override's write, with its
-        refusals, and writes a made review, which the company holds from there, with the ledger
-        row of who did it; with no override applied it clears the held review, and the row is
-        mechanical again. The answer is an override write's, without the override. 404 for a
-        company that holds no review."""
+        """Make the company's review on its latest snapshot, over the overrides still applied
+        and with no change of an input (spec 2026-11-23 held reviewed value, 5.6): an agent's
+        write or the owner's. It runs the recompute of an override's write, with its refusals,
+        and writes a made review, which the company holds from there, with the ledger row of who
+        did it. With no override applied the review is of the mechanical value, for a company
+        that holds no review too: this is how an agent that agrees with the mechanical value
+        enters it as the reviewed value (the founder's ruling of 2026-12-04). On a snapshot
+        with no value and with no override applied there is nothing to review: it clears the
+        held review, and the row is mechanical again; 404 for a company that holds none. The
+        answer is an override write's, without the override."""
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             symbol = company_of(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
-            if held_row(conn, symbol) is None:
-                raise HTTPException(404, f"no review for {symbol}")
+            holds = held_row(conn, symbol) is not None
             current = effective(conn, policy)
             require_current(current, snapshot)
             review_id, dropped = recompute(conn, symbol, snapshot, current)
+            if review_id is None and not holds:
+                raise HTTPException(404, f"no review for {symbol}")
             if review_id is None:
                 summary = "review cleared: no override applies"
                 record(

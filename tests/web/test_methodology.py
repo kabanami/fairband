@@ -944,6 +944,21 @@ def _sentences(html: str) -> list[str]:
     return sentences
 
 
+def test_the_page_says_an_agent_that_agrees_enters_the_mechanical_value() -> None:
+    """The founder's decision of 2026-12-04: the page says in plain words that an agent that
+    changes no input agrees with the mechanical value, and that Review again enters it as the
+    reviewed value, which holds as every reviewed value does."""
+    page = " ".join(_static_file("methodology.html").split())
+    for words in (
+        "An agent that changes no input agrees with the mechanical value.",
+        (
+            "Review again then enters it as the reviewed value, and it holds as every reviewed"
+            " value does."
+        ),
+    ):
+        assert words in page, words
+
+
 def test_the_page_says_a_reviewed_value_holds() -> None:
     """Spec 2026-11-23 held reviewed value, 5.11: the page says in plain words that a reviewed
     value holds until the next review and what "Expired early" means, and no longer says a

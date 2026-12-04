@@ -611,9 +611,10 @@ def build_server(client: FairbandClient) -> MCPServer:
         return write(lambda: client.delete(f"/api/overrides/{override_id}", {"reason": reason}))
 
     @server.tool(
-        description="Make the company's review again on its latest snapshot, over the overrides"
-        " still applied and with no change of an input; with none applied the held review is"
-        " cleared."
+        description="Make the company's review on its latest snapshot, over the overrides still"
+        " applied and with no change of an input; with none applied it enters the mechanical"
+        " value as the reviewed value, the call for an agent that agrees with the mechanical"
+        " value, since a report on a valued company needs a review."
     )
     def review_again(symbol: str) -> dict[str, Any]:
         return write(lambda: client.post(_company(symbol, "review"), {}))

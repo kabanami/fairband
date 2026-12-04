@@ -13,8 +13,9 @@ nothing. A company with an applied override and no held review, a state no write
 makes, holds the review the refresh writes, so no override is hidden.
 
 The moat class's write values the company through the same follow with ``made`` set (spec 5.1):
-the review it writes is a made one, which the company holds from there, and with no override
-left the company holds none.
+the review it writes is a made one, which the company holds from there. With no override
+left, a company that held a review holds the review of the mechanical value (the founder's
+ruling of 2026-12-04), and one that held none holds none.
 
 The drop tests: the applied ``phase`` override's own tests (below) run first, then the route's,
 then the other overrides' own tests on those left.
@@ -191,15 +192,21 @@ def follow_snapshot(
     docstring): the drop tests, the route's among them, then the review over the overrides left.
     For a company that holds a review it is a reading, and the held review is carried onto the
     snapshot with the facts of its state stored. With ``made``, a moat class's write, and for a
-    company that holds none, it is a made review, which the company holds; with no override left
-    a ``made`` follow leaves the company with no review. The id of the company's current review
-    on the snapshot, the held copy or the made review; ``None`` when it holds none."""
+    company that holds none, it is a made review, which the company holds. With no override left
+    a ``made`` follow of a company that holds a review makes the review of the mechanical value,
+    the result with an empty bridge, so the company holds a review after the write as before it
+    (the founder's ruling of 2026-12-04); on a result with no value it leaves the company with
+    no review. A company that holds none and has no override gets none: a moat class is no
+    review of the value. The id of the company's current review on the snapshot, the held copy
+    or the made review; ``None`` when it holds none."""
     symbol = result.symbol
     # It reads before it writes, and a system drop's ledger row takes its company, so alone it
     # takes the write lock first; inside the refresh's transaction, which wrote the snapshot
     # first, the lock is held already (store.tickers).
     with transaction(conn, immediate=True):
-        held = None if made else held_row(conn, symbol)
+        holds = held_row(conn, symbol)
+        held = None if made else holds
+        agreed = made and holds is not None and result.value is not None
         kind: ReviewKind = "made" if held is None else "reading"
         made_id = None if held is None else held.review_id
         failed = False
@@ -217,11 +224,12 @@ def follow_snapshot(
                     clock,
                     kind,
                     made_id,
+                    agreed,
                 )
         except Exception as exc:  # noqa: BLE001 - the snapshot stands; the review is the refusal
             failed = True
             written = _review_failed(
-                conn, result, snapshot_id, policy, refresh_id, clock, exc, kind, made_id
+                conn, result, snapshot_id, policy, refresh_id, clock, exc, kind, made_id, agreed
             )
         if held is None:
             if made and written is None:
@@ -278,9 +286,11 @@ def _follow(
     clock: Callable[[], datetime],
     kind: ReviewKind,
     made_id: int | None,
+    agreed: bool = False,
 ) -> int | None:
     """The drop tests, then the review over the overrides left, written as ``kind``; ``None``
-    with none left."""
+    with none left, but for an ``agreed`` follow, which writes the review of the mechanical
+    value (``follow_snapshot``)."""
     symbol = result.symbol
     trailing = inputs.trailing
     base = (
@@ -305,7 +315,7 @@ def _follow(
     stale = drop_off_route(conn, [*phases, *others], result.phase.phase, snapshot_id, clock)
     gone = {o.id for o, _ in stale}
     kept = [*phases, *(o for o in others if o.id not in gone and holds(o))]
-    if not kept:
+    if not kept and not agreed:
         return None
     return write_review(
         conn,
@@ -503,9 +513,12 @@ def _review_failed(
     exc: Exception,
     kind: ReviewKind,
     made_id: int | None,
+    agreed: bool = False,
 ) -> int | None:
     """The refusal review of a follow that raised ``exc``, of ``kind``, on the snapshot it
-    followed and valid as long as it; a warning names the company and the refusal."""
+    followed and valid as long as it; a warning names the company and the refusal. An ``agreed``
+    follow's is written with no override applied too, so the company holds the refusal and not
+    an empty reviewed value."""
     detail = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
     reason = f"review failed: {detail}"
     logger.warning("%s: %s", mechanical.symbol, reason)
@@ -520,7 +533,7 @@ def _review_failed(
     )
     refused = replace(refused, valid_until=mechanical.valid_until)
     return _write_refusal(
-        conn, mechanical, refused, snapshot_id, policy, refresh_id, clock, kind, made_id
+        conn, mechanical, refused, snapshot_id, policy, refresh_id, clock, kind, made_id, agreed
     )
 
 
@@ -534,12 +547,14 @@ def _write_refusal(
     clock: Callable[[], datetime],
     kind: ReviewKind,
     made_id: int | None,
+    agreed: bool = False,
 ) -> int | None:
     """``refused`` as the review of ``mechanical``, snapshot ``snapshot_id``'s result, of
     ``kind``: an empty bridge over the applied overrides, with its log row and its copy for each
-    linked ticker (``copies.copy_review``); ``None`` with none applied."""
+    linked ticker (``copies.copy_review``); ``None`` with none applied, but for an ``agreed``
+    follow (``follow_snapshot``)."""
     applied = applied_overrides(conn, mechanical.symbol)
-    if not applied:
+    if not applied and not agreed:
         return None
     review = Review(refused, mechanical.value, (), tuple(o.id for o in applied))
     review_id = insert_review(

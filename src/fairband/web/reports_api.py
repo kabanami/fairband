@@ -55,7 +55,10 @@ judgments: [{judgment, decision, overrideId?}], killCriteria?: [{text}], newsIte
 headline, source, text, killCriterionId?}], workItemId?}``, a part a plain string or ``{cite,
 ref, period?}``, from any writer. A judgment is a record and takes no other key: one with a
 ``bull`` or a ``bear`` is refused 400 by the body's validation, naming the field. On the
-company's latest snapshot (404 "no snapshot for <symbol>" without one): the structural checks
+company's latest snapshot (404 "no snapshot for <symbol>" without one): a valued snapshot the
+company has no review on is refused 409, "review the value first: review_again", since an agent
+that changes no input enters the mechanical value as the reviewed value (the founder's ruling of
+2026-12-04; ``method.md`` 14.6); then the structural checks
 (``check.structure_refusal``), each a 400 with its sentence, the required judgments by the route
 of the company's current review when it rests on that snapshot, else the snapshot's (its phase's
 for a refused row); the moat verdict, the company's row of the moat table an agent's whose
@@ -139,6 +142,7 @@ from fairband.refresh.inputs_statements import (
 from fairband.refresh.peers import peer_figures
 from fairband.reports.charts import chart_tables
 from fairband.reports.check import (
+    NO_REVIEW,
     READ_AGAIN,
     check_judgments,
     check_sections,
@@ -397,6 +401,11 @@ def add_report_routes(
                 # the latest snapshot, is made again first (spec 2026-11-23 held reviewed value,
                 # 5.8)
                 raise HTTPException(409, READ_AGAIN)
+            if review is None and latest.result.value is not None:
+                # a report on a valued company rests on a reviewed value: an agent that changed
+                # no input agrees with the mechanical value, and Review again enters it (the
+                # founder's ruling of 2026-12-04)
+                raise HTTPException(409, NO_REVIEW)
             secondary = latest_secondary(conn, symbol)
             if secondary is not None and not same_snapshot(conn, secondary.snapshot_id, latest.id):
                 secondary = None

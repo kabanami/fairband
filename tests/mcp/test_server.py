@@ -505,7 +505,7 @@ def test_every_tool_takes_any_ticker_of_the_company(api: FairbandClient) -> None
     assert item["symbol"] == "AAPL"
 
 
-@pytest.mark.usefixtures("linked", "verdicts")
+@pytest.mark.usefixtures("linked", "verdicts", "reviewed")
 def test_a_report_submitted_under_the_linked_ticker_is_the_company_s_next_revision(
     api: FairbandClient, client: TestClient, db_path: Path
 ) -> None:
@@ -877,14 +877,15 @@ def test_a_refusal_is_the_api_s_sentence(api: FairbandClient) -> None:
         "refused": "no override 99",
         "status": 404,
     }
-    # Review again posts to the company's review route: the API's sentence for one that holds none
-    assert _call(server, "review_again", WRITES["review_again"]) == {
-        "refused": "no review for AAPL",
+    # Review again posts to the company's review route: the API's sentence for one that holds
+    # none and has no value to review, AAL, which the route refuses
+    assert _call(server, "review_again", {"symbol": "AAL"}) == {
+        "refused": "no review for AAL",
         "status": 404,
     }
 
 
-@pytest.mark.usefixtures("secondaries", "verdicts")  # a report needs both on its snapshot
+@pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")  # a report needs the three
 def test_report_submit_passes_the_sections_through(api: FairbandClient, client: TestClient) -> None:
     snapshot_id = client.get("/api/companies/AAPL").json()["snapshot"]["id"]
     server = build_server(api)
@@ -994,7 +995,7 @@ def test_multiples_history_answers_the_last_point_of_each_month_unless_daily() -
     assert (answered["pe"], answered["peNote"]) == (None, "no FMP key")
 
 
-@pytest.mark.usefixtures("secondaries", "verdicts")
+@pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")
 def test_a_rejected_report_carries_its_findings(api: FairbandClient, client: TestClient) -> None:
     snapshot_id = client.get("/api/companies/AAPL").json()["snapshot"]["id"]
     server = build_server(api)

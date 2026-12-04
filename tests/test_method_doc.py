@@ -16,7 +16,7 @@ from fairband.engine.secondary import SECONDARY_METHOD
 from fairband.policy import load_policy
 from fairband.policy.moat_rule import CYCLICAL
 from fairband.refresh.fetch import PAGE_ENDPOINTS
-from fairband.reports.check import FAILURES
+from fairband.reports.check import FAILURES, NO_REVIEW
 from fairband.store.guidance import METRICS
 from fairband.web.reviews_api import DEPENDS_ON_A_FIGURE, FIXED_NUMBERS, NEEDS_A_FIGURE, REDERIVE
 
@@ -830,8 +830,9 @@ def test_a_review_is_made_held_and_read_again() -> None:
     """Spec 2026-11-23 held reviewed value, 5.1 to 5.5 and 5.11: 14.6 says a review is made by a
     deliberate act, held, and read again by a refresh; what a carried copy keeps and what moves;
     the plain move; and the facts a refresh stores. Section 10 says each refresh carries the held
-    review. 14.7's log tells the kinds apart, the review method is ``fairband-review/2``, and the
-    versions table has its row."""
+    review. 14.7's log tells the kinds apart, the review method of the held review is
+    ``fairband-review/2``, whose row the versions table keeps, and 14.5 names the review method
+    in force."""
     reviews = _section(14)
     held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
     for words in (
@@ -850,7 +851,7 @@ def test_a_review_is_made_held_and_read_again() -> None:
         assert words in held, words
     assert "A review follows its company's snapshots." not in reviews
     made = reviews[reviews.index("### 14.5") : reviews.index("### 14.6")]
-    assert "`fairband-review/2`" in made and "`fairband-review/1`" not in made
+    assert f"`{REVIEW_METHOD}`" in made and "`fairband-review/1`" not in made
     log = reviews[reviews.index("### 14.7") : reviews.index("### 14.8")]
     assert "its kind, `made`, `held` or `reading`" in log
     ten = _section(10)
@@ -860,14 +861,56 @@ def test_a_review_is_made_held_and_read_again() -> None:
     [row] = [x for x in _section(11).splitlines() if x.startswith("| 1.9, `fairband-review/2`")]
     assert row.startswith("| 1.9, `fairband-review/2`, policy v19 | 2026-11-23 | The held")
     assert "No mechanical value moves" in row
-    assert REVIEW_METHOD == "fairband-review/2"
+
+
+def test_a_made_act_with_no_override_reviews_the_mechanical_value() -> None:
+    """The founder's decision of 2026-12-04, "when the agent agrees with the mechanical
+    valuation, it should enter it under reviewed": 14.6 says a made act that leaves no override
+    applied makes the review of the mechanical value, names the three acts that write it and the
+    cases that write none; section 16 refuses a report on a valued company that has no review,
+    in the server's own sentence; the review method is ``fairband-review/3``, which 14's
+    opening, 14.5 and the register name, and the versions table has its row, last."""
+    reviews = _section(14)
+    held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
+    for words in (
+        "A made act that leaves no override applied makes the review of the mechanical value",
+        '"when the agent agrees with the mechanical valuation, it should enter it under reviewed"',
+        "the snapshot's result with an empty bridge and no override inside",
+        "the value is fixed at its number until the next made review",
+        "Review again with no override applied, for a company that holds no review too",
+        "an agent's drop of its last override",
+        "a moat class's write on a company that holds a review",
+        "a class is no review of the value",
+        "On a snapshot with no value there is nothing to agree with",
+    ):
+        assert words in held, words
+    assert "leaves the company with no review, and its row is mechanical again" not in held
+    text = METHOD.read_text(encoding="utf-8")
+    cite = next(x for x in text.splitlines() if x.startswith("- `wrong snapshot`:"))
+    assert f'is refused whole too, 409, "{NO_REVIEW}"' in cite
+    assert NO_REVIEW == "review the value first: review_again"
+    assert REVIEW_METHOD == "fairband-review/3"
+    assert text.count("`fairband-review/3`") == 4  # 14's opening, 14.5, the register and the row
+    assert "A review cites `fairband-review/3` (section 11)" in reviews
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert rows[-1].startswith(
+        "| 1.11, `fairband-review/3`, policy v20 | 2026-12-04 | The mechanical value as the"
+        " reviewed value (the founder's decision of 2026-12-04:"
+    )
+    for words in (
+        "A made act that leaves no override applied writes the review of the mechanical value",
+        f'"{NO_REVIEW}" (16.3)',
+        "The mechanical method and the policy are unchanged at 1.11 and v20",
+        "No mechanical value moves and no review on file changes",
+    ):
+        assert words in rows[-1], words
 
 
 def test_review_again_is_the_third_act() -> None:
     """Spec 2026-11-23 held reviewed value, 5.6: 14.6 names Review again as the third act that
     makes a review, an agent's (``review_again``) or the owner's, says it runs the recompute of an
-    override's write with its refusals, and that with no override applied it clears the held
-    review."""
+    override's write with its refusals, and that with no override applied on a snapshot with no
+    value it clears the held review."""
     reviews = _section(14)
     held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
     for words in (
@@ -2424,7 +2467,7 @@ def test_method_1_11_adds_the_warrant_pattern_and_the_four_link_values() -> None
     assert "the notes, debentures, preferreds and warrants whose symbols carry no suffix" in rule
     rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
     row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
-    assert row == rows[-1]
+    assert row == rows[-2]  # the last of the mechanical method's; the review method's follows
     assert row.startswith("| 1.11, policy v20 | 2026-12-02 | Share classes (spec 2026-12-02 share")
     for words in (
         r"The name rule gains `\bwarrants?\b`",

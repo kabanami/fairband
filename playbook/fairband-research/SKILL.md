@@ -381,9 +381,12 @@ where the judgment still holds, or leave it out and say why in the report. Where
 on file, read the new filing before you keep a period-tied input. Where the reading is outside
 the held value's fair band, find what moved it before you accept it. End the step with a review
 made on the latest snapshot: each applied `override_add` and each `override_drop` makes one, and
-where you change no input `review_again` makes it over the overrides still applied. A report and
+where you change no input `review_again` makes it over the overrides still applied. With no
+override applied `review_again` enters the mechanical value as the reviewed value: call it when
+you agree with the mechanical value (step 10). A report and
 a sensitivity reading are refused on a review that a refresh read again since it was made, "the
-review was made before the latest refresh: make it again".
+review was made before the latest refresh: make it again". A report on a company the route
+values is refused while the company has no review, "review the value first: review_again".
 
 Read the engine's result in the answer of `company`: the value, the levels (the buy level, the fair
 band and the trim level), the inputs with their tags (DATA, RULE or JUDGMENT), the intermediates,
@@ -689,6 +692,14 @@ change from the mechanical value, one line per override). Read both. `override_d
 applied override. See "Overrides" below. On a company in another currency a money override's
 `new` and its range are in the reporting currency a share or in total, and the bridge's change a
 share is in US dollars, as the value is.
+
+Where the thesis changes no input, you agree with the mechanical value. Enter it as the reviewed
+value: call `review_again` after your moat verdict, with no override applied. Take your
+sensitivity reading after it, since the call moves the review a reading is taken under. The
+review it answers is the mechanical value with an empty bridge. The company holds that value at
+its number until the next review, as it holds every reviewed value, and the screen's Reviewed
+column shows it. The drop of your last override enters the mechanical value the same way. On a
+row the route refuses there is no value to agree with, and `review_again` makes no review.
 
 Test each input in both directions. A review that only finds reasons to lower a value is half a
 review. Before you settle a judgment, write the strongest case for a higher figure of each of
@@ -1345,8 +1356,9 @@ Nothing is overridden, and the review does not move.
 Cite a cell as `sensitivity:<id>/<i>/<j>`, rows and columns counted from 1, and the axis value a
 row or a column names as `sensitivity:<id>/rows/<i>` or `/cols/<j>`, so a sentence that reads
 "at a 10% runway return the value is $120" cites both figures. A reading is taken under the
-review in force; an override or a drop after it moves the review, and a cite of the reading is
-then `wrong snapshot`, "the review moved". Take the reading after your last override.
+review in force; an override, a drop or a `review_again` after it moves the review, and a cite
+of the reading is then `wrong snapshot`, "the review moved". Take the reading after your last
+override, or after `review_again` where you change no input.
 A grid the route reads well:
 
 | Route | Rows | Columns |

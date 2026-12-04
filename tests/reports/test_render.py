@@ -353,7 +353,7 @@ def test_appendix_a_is_generated_from_the_records(
         "method": "fairband-mechanical/1.11",
         "policy": policy.version,
         "settingsHash": policy.settings_hash,
-        "review": "fairband-review/2",
+        "review": "fairband-review/3",
         "secondary": "fairband-secondary/2",
     }
     assert a["classifier"]["phase"] == "Mature Growth" and a["classifier"]["checks"] == []
@@ -1166,6 +1166,30 @@ def test_a_report_on_file_renders_with_the_columns_and_the_quarters(
     assert "| 12 months to 30 Sep 2026 | 2027 estimate |" in growth
     assert "2026 estimate" not in growth
     assert text.endswith(f"[^4]: {estimate} — {words}\n")
+
+
+def test_the_bridge_of_a_review_of_the_mechanical_value_says_no_input_changed(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """The founder's ruling of 2026-12-04: a report on a review made with no override applied
+    rests on the mechanical value, entered as the reviewed value. Appendix A's bridge names the
+    review with both values and holds no line, and the export says so in words in place of an
+    empty table."""
+    sid = snapshots["AAPL"]
+    snapshot = snapshot_row(conn, sid)
+    assert snapshot is not None and snapshot.value is not None
+    agreed = Review(snapshot.result, snapshot.value, (), ())
+    review_id = insert_review(conn, agreed, "AAPL", sid, None)
+    report = _stored(conn, sid, review_id=review_id)
+    a = appendix_a(conn, report, policy)
+    bridge = a["bridge"]
+    assert (bridge["reviewId"], bridge["lines"], bridge["refusal"]) == (review_id, [], None)
+    assert bridge["reviewedValue"] == bridge["mechanicalValue"] == snapshot.value
+    assert a["overrides"] == []
+    text = markdown(report, a, [], [], {})
+    block = text.split("### Bridge\n\n", 1)[1].split("\n\n### ", 1)[0].split("\n")
+    assert block[0].startswith(f"Review {review_id}: mechanical value ")
+    assert block[1:] == ["", "No input changed: the reviewed value is the mechanical value."]
 
 
 def test_the_bridge_table_has_labels(

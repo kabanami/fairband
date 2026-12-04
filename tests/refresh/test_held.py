@@ -29,6 +29,7 @@ from fairband.engine import METHOD_VERSION
 from fairband.engine.designation import designation_for
 from fairband.engine.levels import levels_for
 from fairband.engine.overrides import Lifetime, OverrideTag, current_reading
+from fairband.engine.review import Review
 from fairband.engine.route import value_company
 from fairband.policy import Policy
 from fairband.refresh import reviews
@@ -38,6 +39,7 @@ from fairband.store.overrides import insert_override, override_row
 from fairband.store.reviews import (
     ReviewRow,
     held_row,
+    insert_review,
     latest_review,
     review_log,
     review_row,
@@ -252,6 +254,43 @@ def test_a_refresh_that_drops_the_last_override_holds_the_review(env_valued: Env
         again = latest_review(conn, "AXLE")
     assert again is not None and (again.kind, again.value) == ("held", made.value)
     assert again.snapshot_id == env.snapshot("AXLE").id
+
+
+def test_a_refresh_leaves_a_review_of_the_mechanical_value_as_made(env_valued: Env) -> None:
+    """The founder's rulings of 2026-12-04: a review made with no override applied enters the
+    mechanical value as the reviewed value, and that value is fixed at its number as every
+    reviewed value is. A revalue that moves the mechanical value carries the held value onto the
+    new snapshot and computes no reading: the reading is the new mechanical value, and the held
+    value expires early when the reading is outside its fair band."""
+    env = env_valued
+    first = env.snapshot("ACME")
+    assert first.value is not None
+    agreed = Review(first.result, first.value, (), ())
+    with closing(env.connect()) as conn:
+        made_id = insert_review(conn, agreed, "ACME", first.id, None, clock=env.clock)
+    env.clock.now += timedelta(hours=1)
+    env.policy = replace(env.policy, required_return=env.policy.required_return + 0.01)
+    env.refresh().run("revalue")
+    at = env.clock()
+    later = env.snapshot("ACME")
+    with closing(env.connect()) as conn:
+        current, held = latest_review(conn, "ACME"), held_row(conn, "ACME")
+        kinds = [r.kind for r in reviews_for(conn, "ACME")]
+    assert current is not None and held is not None
+    assert later.value is not None and later.value != first.value
+    assert (current.kind, current.made_id, current.snapshot_id, current.value) == (
+        "held",
+        made_id,
+        later.id,
+        first.value,
+    )
+    assert (current.bridge, current.override_ids) == ((), ())
+    assert kinds == ["held", "made"]  # no reading
+    assert (held.review_id, held.read_again_at, held.dropped) == (made_id, at, ())
+    assert (held.reading_value, held.reading_refusal) == (later.value, None)
+    low, high = env.policy.fair_band
+    outside = not low <= later.value / first.value <= high
+    assert held.early_at == (at.date() if outside else None)
 
 
 def test_a_refresh_after_the_company_reports_stores_the_newer_period(env_valued: Env) -> None:

@@ -550,6 +550,10 @@ def _cite_failure(
 # Why a held review that a valuing refresh read again is not cited, and why no sensitivity
 # reading is taken under it (spec 2026-11-23 held reviewed value, 5.8).
 READ_AGAIN = "the review was made before the latest refresh: make it again"
+# Why a report on a company the route values is not published while the company has no review
+# (the founder's ruling of 2026-12-04): the agent that changes no input agrees with the mechanical
+# value, and Review again enters it as the reviewed value.
+NO_REVIEW = "review the value first: review_again"
 
 
 def _stale_review(conn: sqlite3.Connection, symbol: str, ref: str) -> str | None:

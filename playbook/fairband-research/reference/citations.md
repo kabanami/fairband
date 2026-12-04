@@ -207,9 +207,10 @@ a price refresh carried onto the latest snapshot. Each applied override, each dr
 ran after the review was made, the cite is refused, "the review was made before the latest
 refresh: make it again": call `review_again`, or write the override you came to write, and cite
 the review it answers. When a drop leaves no override applied, the
-company has no review: cite the snapshot. A `sensitivity:` cite goes stale the same way: a reading
-taken before your last applied override or drop is `wrong snapshot`, "the review moved". Take the
-reading again after your last override, and cite the new one.
+review it answers is of the mechanical value: cite it or the snapshot. On a refused row such a
+drop leaves the company with no review: cite the snapshot. A `sensitivity:` cite goes stale the same way: a reading
+taken before your last applied override, drop or `review_again` is `wrong snapshot`, "the
+review moved". Take the reading again after the last of them, and cite the new one.
 
 ## What counts as a quantity
 

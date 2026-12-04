@@ -170,7 +170,7 @@ def test_an_applied_override_returns_the_review_and_the_bridge(
         mechanical,
     )
     assert (
-        review["reviewMethod"] == "fairband-review/2"
+        review["reviewMethod"] == "fairband-review/3"
         and review["result"]["value"] == (review["value"])
     )
     assert body["bridge"] == review["bridge"] == latest["bridge"]
@@ -592,37 +592,106 @@ def test_review_again_makes_the_review_on_the_latest_snapshot(
     assert (held_state["state"], held_state["reasons"]) == ("current", [])
 
 
-def test_review_again_with_no_override_clears_the_review(client: TestClient, db_path: Path) -> None:
-    """Spec 5.6, Review Focus 4: after a refresh dropped its last override a company still holds
-    its review. Review again finds no override applied and clears the held review, with its
-    ledger row: the row is mechanical again, and a second call finds no review."""
+def test_review_again_with_no_override_reviews_the_mechanical_value(
+    client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """The founder's ruling of 2026-12-04: a person who reviews a company and changes no input
+    agrees with the mechanical value, and it is entered as the reviewed value. After a refresh
+    dropped its last override a company still holds its review. Review again finds no override
+    applied and makes the review of the mechanical value: a made review with an empty bridge,
+    which the company holds from there."""
     override = _post(client, BELIEF_8)["override"]["id"]
+    snapshot_id = client.get("/api/companies/AAPL").json()["snapshot"]["id"]
     with closing(connect(db_path)) as conn:  # as a refresh drops one: the held review stays
         drop_override(conn, override, "the input the override corrected changed", NOW)
-        assert latest_review(conn, "AAPL") is not None
+        before = latest_review(conn, "AAPL")
+    assert before is not None and before.value != results["AAPL"].value
     r = _again(client, HEADER)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    review = body["review"]
+    assert (body["bridge"], body["dropped"], review["overrideIds"]) == ([], [], [])
+    assert (review["kind"], review["snapshotId"]) == ("made", snapshot_id)
+    assert review["value"] == review["mechanicalValue"] == results["AAPL"].value
+    with closing(connect(db_path)) as conn:
+        held = held_row(conn, "AAPL")
+        newest = entries(conn, "AAPL")[0]
+    assert held is not None and held.review_id == review["id"] != before.id
+    assert (newest.kind, newest.principal, newest.ref_table, newest.ref_id) == (
+        "review",
+        "owner",
+        "reviews",
+        review["id"],
+    )
+    assert newest.summary == f"review made again on snapshot {snapshot_id}"
+    assert client.get("/api/companies/AAPL/reviews/latest").json()["id"] == review["id"]
+
+
+@pytest.mark.parametrize(("headers", "who"), [(AGENT, "agent"), (HEADER, "owner")])
+def test_review_again_enters_the_mechanical_value_for_a_company_that_holds_no_review(
+    client: TestClient,
+    db_path: Path,
+    results: dict[str, ValuationResult],
+    headers: dict[str, str],
+    who: str,
+) -> None:
+    """The founder's ruling of 2026-12-04: an agent that agrees with the mechanical value enters
+    it as the reviewed value. Review again on a valued company that holds no review and has no
+    override applied makes that review: the mechanical result with an empty bridge, held as
+    every made review is, so the row's Reviewed column is filled and the value no longer moves
+    with a refresh."""
+    assert client.get("/api/companies/AAPL/reviews").json() == {"held": None, "reviews": []}
+    r = _again(client, headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    review = body["review"]
+    assert (body["bridge"], body["dropped"], review["overrideIds"]) == ([], [], [])
+    assert review["kind"] == "made" and review["refusal"] is None
+    assert review["value"] == review["mechanicalValue"] == results["AAPL"].value
+    mechanical = client.get("/api/companies/AAPL").json()["result"]
+    assert review["result"]["levels"] == mechanical["levels"]
+    assert review["result"]["flags"] == mechanical["flags"]
+    with closing(connect(db_path)) as conn:
+        held = held_row(conn, "AAPL")
+        newest = entries(conn, "AAPL")[0]
+    assert held is not None and held.review_id == review["id"]
+    assert (newest.kind, newest.principal, newest.ref_id) == ("review", who, review["id"])
+    state = client.get("/api/companies/AAPL/reviews").json()["held"]
+    assert (state["state"], state["reasons"], state["reviewId"]) == ("current", [], review["id"])
+    rows = {row["ticker"]: row for row in client.get("/api/screen").json()["rows"]}
+    assert (rows["AAPL"]["reviewed"], rows["AAPL"]["overrides"]) == (results["AAPL"].value, 0)
+
+
+def test_review_again_with_no_override_and_no_value_reviews_nothing(
+    client: TestClient, db_path: Path
+) -> None:
+    """A row the method refuses has no value to agree with. With no override applied Review
+    again is refused for a company that holds no review, and it clears the review of one that
+    holds one, with its ledger row: the row is mechanical again."""
+    r = _again(client, symbol="AAL")
+    assert (r.status_code, r.json()) == (404, {"detail": "no review for AAL"})
+    target = BELIEF_8 | {"tag": "margin.target", "new": 0.25}
+    override = _post(client, target, "AAL")["override"]["id"]
+    with closing(connect(db_path)) as conn:  # as a refresh drops one: the held review stays
+        drop_override(conn, override, "the input the override corrected changed", NOW)
+        assert latest_review(conn, "AAL") is not None
+    r = _again(client, HEADER, "AAL")
     assert (r.status_code, r.json()) == (200, {"review": None, "bridge": [], "dropped": []})
     with closing(connect(db_path)) as conn:
-        assert latest_review(conn, "AAPL") is None and held_row(conn, "AAPL") is None
-        newest = entries(conn, "AAPL")[0]
+        assert latest_review(conn, "AAL") is None and held_row(conn, "AAL") is None
+        newest = entries(conn, "AAL")[0]
     assert (newest.kind, newest.principal, newest.summary) == (
         "review",
         "owner",
         "review cleared: no override applies",
     )
-    assert client.get("/api/companies/AAPL/reviews/latest").status_code == 404
-    again = _again(client, HEADER)
-    assert (again.status_code, again.json()) == (404, {"detail": "no review for AAPL"})
+    again = _again(client, HEADER, "AAL")
+    assert (again.status_code, again.json()) == (404, {"detail": "no review for AAL"})
 
 
-def test_review_again_is_refused_without_a_review_and_under_changed_settings(
-    client: TestClient, db_path: Path
-) -> None:
-    """Spec 5.6: Review again is refused for a company that holds no review, and it runs the
-    recompute of an override's write with its refusals: under changed settings the held review
-    stays as it is."""
-    r = _again(client)
-    assert (r.status_code, r.json()) == (404, {"detail": "no review for AAPL"})
+def test_review_again_is_refused_under_changed_settings(client: TestClient, db_path: Path) -> None:
+    """Spec 5.6: Review again runs the recompute of an override's write with its refusals: under
+    changed settings the held review stays as it is, and a company that holds none gets none."""
     made = _post(client, BELIEF_8)["review"]
     saved = client.put("/api/settings", json={"changes": {"required_return": 0.1}}, headers=HEADER)
     assert saved.status_code == 200
@@ -631,9 +700,14 @@ def test_review_again_is_refused_without_a_review_and_under_changed_settings(
     with closing(connect(db_path)) as conn:
         held = held_row(conn, "AAPL")
     assert held is not None and held.review_id == made["id"]
+    r = _again(client, symbol="HGCO")
+    assert (r.status_code, r.json()) == (409, {"detail": "settings changed: run a revalue"})
+    assert client.get("/api/companies/HGCO/reviews").json() == {"held": None, "reviews": []}
 
 
-def test_a_drop_recomputes_or_clears_the_review(client: TestClient) -> None:
+def test_a_drop_recomputes_the_review_and_the_last_one_leaves_the_mechanical_value(
+    client: TestClient, results: dict[str, ValuationResult]
+) -> None:
     belief = _post(client, BELIEF_8)["override"]["id"]
     runway = _post(client, RUNWAY_20)["override"]["id"]
     both = client.get("/api/companies/AAPL/reviews/latest").json()
@@ -660,12 +734,18 @@ def test_a_drop_recomputes_or_clears_the_review(client: TestClient) -> None:
     r = _drop(client, 99)
     assert (r.status_code, r.json()["detail"]) == (404, "no override 99")
 
+    # the founder's ruling of 2026-12-04: the drop of the last override is the agent's agreement
+    # with the mechanical value, which is entered as the reviewed value
     body = _drop(client, runway).json()
-    assert (body["override"]["state"], body["review"], body["bridge"]) == ("dropped", None, [])
-    assert client.get("/api/companies/AAPL/reviews/latest").status_code == 404
+    assert (body["override"]["state"], body["bridge"]) == ("dropped", [])
+    agreed = body["review"]
+    assert (agreed["kind"], agreed["overrideIds"]) == ("made", [])
+    assert agreed["value"] == agreed["mechanicalValue"] == results["AAPL"].value
+    assert client.get("/api/companies/AAPL/reviews/latest").json()["id"] == agreed["id"]
     reviews = client.get("/api/companies/AAPL/reviews").json()["reviews"]
-    assert [r["overrideIds"] for r in reviews] == [[runway], [belief, runway], [belief]]
-    assert all("result" not in r and r["bridge"] for r in reviews)
+    assert [r["overrideIds"] for r in reviews] == [[], [runway], [belief, runway], [belief]]
+    assert all("result" not in r for r in reviews)
+    assert [bool(r["bridge"]) for r in reviews] == [False, True, True, True]
 
 
 def test_a_changed_threshold_refuses_no_override(client: TestClient) -> None:

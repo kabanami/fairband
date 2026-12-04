@@ -16,6 +16,7 @@ from support.web_app import (  # noqa: F401
     moat_file,
     policy,
     results,
+    reviewed,
     secondaries,
     verdicts,
 )

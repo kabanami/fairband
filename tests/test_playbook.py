@@ -44,6 +44,7 @@ from fairband.reports.charts import BAND_TITLE
 from fairband.reports.check import (
     FAILURES,
     HEADINGS,
+    NO_REVIEW,
     STRUCTURE,
     parse_cite,
     quantities,
@@ -3487,6 +3488,50 @@ def _shape(text: str) -> str:
     """The summary page's shape: the fenced block after ``## The summary page``."""
     after = text[text.index("## The summary page") :]
     return re.search(r"^```\n(.*?)^```", after, re.MULTILINE | re.DOTALL)[1]
+
+
+def test_an_agent_that_agrees_enters_the_mechanical_value() -> None:
+    """The founder's decision of 2026-12-04, "when the agent agrees with the mechanical
+    valuation, it should enter it under reviewed": step 8 says ``review_again`` with no override
+    applied enters the mechanical value and names the report's refusal in the server's own
+    sentence; step 10 tells the agent that changes no input to call it after the moat verdict;
+    the references say what the tool answers, what a drop of the last override leaves to cite,
+    and what section 8 of the report says."""
+    skill = " ".join(SKILL.read_text(encoding="utf-8").split())
+    step = skill[skill.index("### 8. The valuation") : skill.index("### 9. The debate")]
+    for words in (
+        (
+            "With no override applied `review_again` enters the mechanical value as the reviewed"
+            " value: call it when you agree with the mechanical value (step 10)."
+        ),
+        f'is refused while the company has no review, "{NO_REVIEW}"',
+    ):
+        assert words in step, words
+    decisions = skill[skill.index("### 10. The decisions") : skill.index("### 11. The stance")]
+    for words in (
+        "Where the thesis changes no input, you agree with the mechanical value.",
+        "call `review_again` after your moat verdict, with no override applied",
+        "Take your sensitivity reading after it, since the call moves the review",
+        "The company holds that value at its number until the next review",
+        "The drop of your last override enters the mechanical value the same way.",
+        "On a row the route refuses there is no value to agree with",
+    ):
+        assert words in decisions, words
+    tools = " ".join(TOOLS.read_text(encoding="utf-8").split())
+    for words in (
+        (
+            "With no override applied it enters the mechanical value as the reviewed value, the"
+            " review's bridge empty, for a company that holds no review too"
+        ),
+        "one with an empty bridge is the mechanical value, entered as the reviewed value",
+        "with none left it is the review of the mechanical value, or cleared on a row the route",
+    ):
+        assert words in tools, words
+    assert "With no override applied it clears the held review" not in tools
+    cites = " ".join(CITATIONS.read_text(encoding="utf-8").split())
+    assert "the review it answers is of the mechanical value: cite it or the snapshot" in cites
+    template = " ".join(TEMPLATE.read_text(encoding="utf-8").split())
+    assert "say in one sentence that the reviewed value is the mechanical value" in template
 
 
 def test_the_valuation_starts_from_the_held_review_s_state() -> None:

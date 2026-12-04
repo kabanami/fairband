@@ -264,8 +264,9 @@ GLOSSARY: dict[str, str] = {
     "Review": (
         "The engine's valuation of a company under its applied overrides: the reviewed value, its"
         " levels and designation on the same edges, and the bridge from the mechanical value, one"
-        " line per override. A deliberate act makes it, the company holds it until the next one,"
-        " and a refresh reads it again beside it; it cites `fairband-review/2`"
+        " line per override; with no override applied it is the mechanical value, entered as the"
+        " reviewed value. A deliberate act makes it, the company holds it until the next one, and"
+        " a refresh reads it again beside it; it cites `fairband-review/3`"
     ),
     "Finding": (
         "A dated fact an agent records with its source (a filing, a transcript, a URL, a vendor "
@@ -755,7 +756,11 @@ def _appendix_a_tables(a: Mapping[str, Any]) -> list[str]:
             (x["tag"], x["label"], x["overrideId"], x["old"], x["new"], x["delta"], x["refusal"])
             for x in bridge["lines"]
         ]
-        out += _table(("Input", "Label", "Override", "Old", "New", "Delta", "Refusal"), rows)
+        if not rows and not a["overrides"] and bridge["reviewedValue"] is not None:
+            # a review made with no override applied (method 14.6): no table to draw
+            out.append("No input changed: the reviewed value is the mechanical value.")
+        else:
+            out += _table(("Input", "Label", "Override", "Old", "New", "Delta", "Refusal"), rows)
     out += ["", "### Secondary valuation", ""]
     secondary, why = a["secondary"], a["noSecondary"]
     if secondary is not None:
