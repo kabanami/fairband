@@ -21,6 +21,10 @@ guidance item at all is left to the evidence rule, which stores it refused. An o
 before a later record superseded the one it cites stays applied. An override of ``moat.class``
 is then refused ``refused-locked``, "moat.class is the moat table's: record the verdict with
 moat_set" (``overrides.MOAT_SET``), on any row, an unclassified one too (spec 2026-11-19 8.7).
+An agent's override of either rate, ``rate.required_return`` or ``rate.terminal_growth``, is
+refused ``refused-locked`` the same way, before its route, with its sentence, "the hurdle rate is
+the owner's alone" or "the terminal growth is the owner's alone" (``overrides.OWNERS_ALONE``;
+spec 2026-12-05 valuation tab, 5.5).
 ``check_override`` then judges it on the route the row takes: its phase's, or the phase an applied
 ``phase`` override sets (the new one included); an unclassified row with no phase override reads
 no input but its phase. The evidence rule's cap is the ``sales_p90_5y`` of the sales class of the
@@ -45,21 +49,27 @@ phase (``reviews.row_route``), so adding, replacing or dropping a ``phase`` over
 the overrides only the old route read, each with the reason "the <route> route does not read the
 input"; an unclassified row with no ``phase`` override keeps them all. The new override itself
 was judged on the route the row now takes, by the same rule (``judged_route`` reads
-``row_route``), so it stays. Then ``build_inputs`` on the latest deciles and today's date, a row
-in another currency at the snapshot's own rate and its date, which are snapshot data as the price
-is (``built_inputs``); the engine with no override on them must give the snapshot's route and
-value a share, else the write is refused 409, "the store moved since snapshot <id>: run a
-revalue", and nothing is stored, since a store change after the snapshot (a full refresh's new
-deciles before its value stage, a peer's figures from a scoped refresh) would land on the
-bridge's first line as the agent's; then ``review_company`` over every override still applied
-from the snapshot's result, the review written on the snapshot with its validity window and its
-log row; it answers 201 with ``{override, review, bridge, dropped}``, ``dropped`` the overrides
-the system dropped, each ``{id, tag, reason}``, empty when none.
+``row_route``), so it stays. Then the system drops each of the company's own rates whose pair no
+longer holds under the settings in force, "the hurdle rate must be above the terminal growth" (spec
+2026-12-05 valuation tab, 5.5; ``reviews.drop_failed_rates``). Then ``build_inputs`` on the latest
+deciles and today's date, a row in another currency at the snapshot's own rate and its date, which
+are snapshot data as the price is (``built_inputs``); the engine with no override on them must give
+the snapshot's route and value a share, else the write is refused 409, "the store moved since
+snapshot <id>: run a revalue", and nothing is stored, since a store change after the snapshot (a
+full refresh's new deciles before its value stage, a peer's figures from a scoped refresh) would
+land on the bridge's first line as the agent's; then ``review_company`` over every override still
+applied from the snapshot's result, the review written on the snapshot with its validity window and
+its log row; it answers 201 with ``{override, review, bridge, dropped}``, ``dropped`` the overrides
+the system dropped, each ``{id, tag, reason}``, empty when none. The recompute is
+``recompute_review``, which every route that writes a review calls.
 
 ``DELETE /api/overrides/{id}`` drops an applied override with ``{reason}`` (the same 409s; 404
-for no such override, 409 for one not applied) and recomputes the review over the rest, the
-route's drops and the store-moved 409 included, or clears it when none is left; it answers
-``{override, review, bridge, dropped}``, the review ``null`` when cleared.
+for no such override, 409 for one not applied, then 403 for either rate with its sentence: an
+agent may drop the owner's override of an input, and neither of the two rates, which are the
+owner's alone; spec 2026-12-05 valuation tab, 5.9) and recomputes the review over the rest, the
+route's and the rates' drops and the store-moved 409 included, or clears it when none is left; it
+answers ``{override, review, bridge, dropped}``, the review ``null`` when cleared. An agent's
+override replaces the owner's on its tag as it replaces another agent's.
 Both writes are an agent's: the owner's answer 403 (spec 10.3, the founder's ruling of
 2026-11-06). Each write is a ledger row in its transaction, the agent's (``override``, and
 ``override-drop`` for a drop or a replacement), resting on the company's latest snapshot; a drop
@@ -199,6 +209,7 @@ from fairband.engine.levels import levels_for
 from fairband.engine.overrides import (
     ANCHOR_METRICS,
     MOAT_SET,
+    OWNERS_ALONE,
     PHASES,
     TAGS,
     Lifetime,
@@ -224,7 +235,7 @@ from fairband.policy import Moat, Policy, in_currency
 from fairband.policy.tax import TaxTable
 from fairband.refresh.inputs import build_inputs
 from fairband.refresh.inputs_statements import newest_debt_and_cash
-from fairband.refresh.reviews import drop_off_route, row_route, write_review
+from fairband.refresh.reviews import drop_failed_rates, drop_off_route, row_route, write_review
 from fairband.refresh.run_price import METHOD_CHANGED, POLICY_CHANGED, SETTINGS_CHANGED
 from fairband.reports.refs import (
     KILL_FORM,
@@ -241,7 +252,7 @@ from fairband.reports.refs import (
 from fairband.store.currency import MONEY_UNITS
 from fairband.store.db import transaction
 from fairband.store.guidance import anchor_year, guidance_row
-from fairband.store.ledger import Writer, record
+from fairband.store.ledger import Principal, Writer, record
 from fairband.store.moat import moat_row
 from fairband.store.overrides import (
     OverrideRow,
@@ -310,7 +321,8 @@ _MOVED = 1e-9
 _BOUND = 4.0
 _EPS = 2.0**-52
 type _Figure = tuple[float, str | None]  # a resolved ref's number and unit
-# The overrides the system dropped at a recompute, each with its reason (``drop_off_route``).
+# The overrides the system dropped at a recompute, each with its reason (``drop_off_route``,
+# ``drop_failed_rates``).
 type _Dropped = Sequence[tuple[OverrideRow, str]]
 # The small counts a sentence writes in words (the register: "three years").
 _SMALL_COUNTS = (
@@ -459,47 +471,6 @@ def add_review_routes(
     """Register the override and review routes; ``policy`` is the file's, which the user's
     settings overlay, and ``tax`` the table the inputs are built with."""
 
-    def recompute(
-        conn: sqlite3.Connection, symbol: str, snapshot: SnapshotRow, current: Policy
-    ) -> tuple[int | None, _Dropped]:
-        """The company's review over its applied overrides on ``snapshot``, written, once the
-        system has dropped those the row's route does not read (``reviews.drop_off_route``): a
-        made review, which the company holds from here on (spec 2026-11-23 held reviewed value,
-        5.1). With none left it is the review of the mechanical value, the snapshot's result
-        with an empty bridge: a person who leaves every input as it is agrees with the
-        mechanical value, and it is entered as the reviewed value (the founder's ruling of
-        2026-12-04). ``None`` with none left on a snapshot with no value, and the company then
-        holds no review: there is no value to agree with. With it, the overrides so dropped,
-        each with its reason. A company is reviewed through its main ticker, on that ticker's
-        newest snapshot, whichever of its tickers the act names, and the review is copied to
-        each linked ticker (spec 2026-12-02 share classes, 5.8): no inputs are built for a
-        linked ticker."""
-        main = main_ticker(conn, symbol)
-        if main != symbol:
-            symbol, snapshot = main, snapshot_of(conn, main)
-        applied = applied_overrides(conn, symbol)
-        dropped = drop_off_route(conn, applied, snapshot.result.phase.phase, snapshot.id, clock)
-        gone = {o.id for o, _ in dropped}
-        kept = [o for o in applied if o.id not in gone]
-        if not kept and snapshot.result.value is None:
-            clear_held(conn, symbol)
-            return None, dropped
-        today = clock().date()
-        inputs, deciles = built_inputs(conn, snapshot, current, tax, today)
-        review_id = write_review(
-            conn,
-            inputs,
-            snapshot.result,
-            snapshot.id,
-            kept,
-            deciles,
-            current,
-            today,
-            None,
-            clock,
-        )
-        return review_id, dropped
-
     def answer(
         conn: sqlite3.Connection, override_id: int, reviewed: bool, dropped: _Dropped = ()
     ) -> dict[str, Any]:
@@ -534,7 +505,7 @@ def add_review_routes(
             require_guidance(conn, symbol, body.evidence)
             _require_anchor_record(conn, body.tag, body.evidence)
             applied = applied_overrides(conn, symbol)
-            state, message = _check(body, applied, snapshot, current)
+            state, message = _check(body, applied, snapshot, current, writer.principal)
             spec = next((s for s in TAGS.values() if s.tag == body.tag), None)
             old = None if spec is None else current_reading(snapshot.result, spec.tag)
             nil = lasting_nil_refusal(body.tag, body.lifetime, old)
@@ -568,7 +539,7 @@ def add_review_routes(
                 drop_override(conn, replaced.id, why, at)
                 summary = f"{body.tag} {why}"
                 _record(conn, writer, at, "override-drop", symbol, replaced.id, snapshot, summary)
-            review_id, dropped = recompute(conn, symbol, snapshot, current)
+            review_id, dropped = recompute_review(conn, symbol, snapshot, current, tax, clock)
             # the new override is applied, and stays: it was judged on the route the row takes
             assert review_id is not None
             set_review(conn, override_id, review_id)
@@ -588,6 +559,8 @@ def add_review_routes(
                 raise HTTPException(404, f"no override {override_id}")
             if found.state != "applied":
                 raise HTTPException(409, f"override {override_id} is {found.state}, not applied")
+            if found.tag in OWNERS_ALONE:  # an agent's drop: the two rates are the owner's alone
+                raise HTTPException(403, OWNERS_ALONE[found.tag])
             company = main_ticker(conn, found.symbol)
             snapshot = snapshot_of(conn, company)
             current = effective(conn, policy)
@@ -595,7 +568,7 @@ def add_review_routes(
             drop_override(conn, override_id, body.reason, at)
             summary = f"{found.tag} dropped: {gist(body.reason)}"
             _record(conn, writer, at, "override-drop", company, override_id, snapshot, summary)
-            review_id, dropped = recompute(conn, company, snapshot, current)
+            review_id, dropped = recompute_review(conn, company, snapshot, current, tax, clock)
             return answer(conn, override_id, reviewed=review_id is not None, dropped=dropped)
 
     @app.post("/api/companies/{symbol}/review")
@@ -617,7 +590,7 @@ def add_review_routes(
             holds = held_row(conn, symbol) is not None
             current = effective(conn, policy)
             require_current(current, snapshot)
-            review_id, dropped = recompute(conn, symbol, snapshot, current)
+            review_id, dropped = recompute_review(conn, symbol, snapshot, current, tax, clock)
             if review_id is None and not holds:
                 raise HTTPException(404, f"no review for {symbol}")
             if review_id is None:
@@ -984,6 +957,58 @@ def built_inputs(
     return inputs, deciles
 
 
+def recompute_review(
+    conn: sqlite3.Connection,
+    symbol: str,
+    snapshot: SnapshotRow,
+    current: Policy,
+    tax: TaxTable,
+    clock: Callable[[], datetime],
+) -> tuple[int | None, _Dropped]:
+    """The company's review over its applied overrides on ``snapshot``, written, once the system
+    has dropped those the row's route does not read (``reviews.drop_off_route``), then each of
+    the company's own rates whose pair no longer holds under ``current``, the settings in force
+    (``reviews.drop_failed_rates``): a made review, which the company holds from here on (spec
+    2026-11-23 held reviewed value, 5.1). With none left it is the review of the mechanical value,
+    the snapshot's result with an empty bridge: a person who leaves every input as it is agrees
+    with the mechanical value, and it is entered as the reviewed value (the founder's ruling of
+    2026-12-04). ``None`` with none left on a snapshot with no value, and the company then holds
+    no review: there is no value to agree with. With it, the overrides so dropped, each with its
+    reason. A company is reviewed through its main ticker, on that ticker's newest snapshot,
+    whichever of its tickers the act names, and the review is copied to each linked ticker (spec
+    2026-12-02 share classes, 5.8): no inputs are built for a linked ticker. The inputs are built
+    with ``tax`` on ``clock``'s day. Every route that writes a review calls it: an override's
+    write and drop, and Review again."""
+    main = main_ticker(conn, symbol)
+    if main != symbol:
+        symbol, snapshot = main, snapshot_of(conn, main)
+    applied = applied_overrides(conn, symbol)
+    stale = drop_off_route(conn, applied, snapshot.result.phase.phase, snapshot.id, clock)
+    on_route = [o for o in applied if o.id not in {s.id for s, _ in stale}]
+    failed = drop_failed_rates(conn, on_route, current, snapshot.id, clock)
+    dropped = [*stale, *failed]
+    gone = {o.id for o, _ in failed}
+    kept = [o for o in on_route if o.id not in gone]
+    if not kept and snapshot.result.value is None:
+        clear_held(conn, symbol)
+        return None, dropped
+    today = clock().date()
+    inputs, deciles = built_inputs(conn, snapshot, current, tax, today)
+    review_id = write_review(
+        conn,
+        inputs,
+        snapshot.result,
+        snapshot.id,
+        kept,
+        deciles,
+        current,
+        today,
+        None,
+        clock,
+    )
+    return review_id, dropped
+
+
 def _at_its_rate(inputs: CompanyInputs, result: ValuationResult, policy: Policy) -> CompanyInputs:
     """``inputs`` at the rate ``result`` was valued or last repriced at: its ``fx_rate`` and
     ``fx_date`` intermediates, its ``fx_rate`` input's provenance, and stale as a reprice reads
@@ -1026,12 +1051,19 @@ def judged_route(
 
 
 def _check(
-    body: OverridePost, applied: Sequence[OverrideRow], snapshot: SnapshotRow, policy: Policy
+    body: OverridePost,
+    applied: Sequence[OverrideRow],
+    snapshot: SnapshotRow,
+    policy: Policy,
+    principal: Principal,
 ) -> tuple[State, str]:
-    """The rule's answer on the route the row takes (module docstring); the moat class's before
-    the route's, an unclassified row's among them (spec 2026-11-19 8.7)."""
+    """The rule's answer for ``principal`` on the route the row takes (module docstring); the moat
+    class's, and a rate's for a principal that is not the owner, before the route's, an
+    unclassified row's among them (spec 2026-11-19 8.7; spec 2026-12-05 valuation tab, 5.5)."""
     if body.tag == "moat.class":
         return "refused-locked", MOAT_SET
+    if body.tag in OWNERS_ALONE and principal != "owner":
+        return "refused-locked", OWNERS_ALONE[body.tag]
     route = judged_route(body.tag, applied, snapshot, body.new if body.tag == "phase" else None)
     if isinstance(route, tuple):
         return route
@@ -1048,6 +1080,7 @@ def _check(
         cap,
         fx_rate=rate,
         currency=currency,
+        principal=principal,
     )
 
 

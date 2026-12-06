@@ -993,6 +993,27 @@ def test_the_page_says_a_company_may_have_its_own_rates() -> None:
     assert items.index(rates) == [i.split(":")[0] for i in items].index("No ranking yet") + 1
 
 
+def test_the_page_says_an_agent_keeps_to_the_owner_s_rates_and_when_one_drops() -> None:
+    """Spec 2026-12-05 valuation tab, 5.5 and 5.9: an agent may replace or drop the owner's change
+    to an input and no rate of the company's own, which drops when a change of the settings leaves
+    its pair out of order; each said after the sentences it follows."""
+    agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
+    for before, words in (
+        (
+            "You change an input on the company's Valuation tab.",
+            "An agent may replace or drop your change to an input, but not a company's own rate.",
+        ),
+        (
+            "When the company's phase moves, an override that only the old route read drops too.",
+            (
+                "A company's own rate drops when the settings change and leave the terminal growth"
+                " at or above the hurdle rate."
+            ),
+        ),
+    ):
+        assert f"{before} {words}" in agents, words
+
+
 def test_the_page_says_a_reviewed_value_holds() -> None:
     """Spec 2026-11-23 held reviewed value, 5.11: the page says in plain words that a reviewed
     value holds until the next review and what "Expired early" means, and no longer says a

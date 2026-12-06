@@ -190,8 +190,9 @@ def test_a_company_may_have_its_own_rates() -> None:
     assert (
         "A reader that rebuilds figures from a stored result, a price refresh's reprice and what"
         " the price needs, takes the two rates from the result, and the returns table's hurdle"
-        " rate row shows the rate in force for the company (4.1). No mechanical value moves."
+        " rate row shows the rate in force for the company (4.1)."
     ) in rows[-1]
+    assert rows[-1].endswith(" No mechanical value moves. |")
     # the refusal stands in 5.1's guard order, right after the deciles' guard, and in section 9
     guards = next(x for x in _section(5).splitlines() if x.startswith("Before any route"))
     assert guards.startswith(
@@ -202,6 +203,39 @@ def test_a_company_may_have_its_own_rates() -> None:
     reasons = [x for x in _section(9).splitlines() if x.startswith("| ")]
     pair = f"| {RATES_PAIR} (only under a company's own rates) | 14.4 |"
     assert reasons.index(pair) == reasons.index("| no universe deciles yet | 3.3 |") + 1
+
+
+def test_the_system_drops_a_rate_whose_pair_no_longer_holds() -> None:
+    """Spec 2026-12-05 valuation tab, 5.5 and 5.9: 14.6 says the system drops a company's own rate
+    where the pair no longer holds, with the engine's refusal as its reason, after the route's
+    test and before the period-tied tests, and that an agent may replace or drop an owner's
+    override of an input and neither rate; the versions table's last row says both."""
+    reviews = _section(14)
+    held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
+    dropped = (
+        "The system drops a company's own rate where the terminal growth in force is no longer"
+        " below the hurdle rate in force, with the reason"
+        f' "{RATES_PAIR}".'
+    )
+    assert dropped in held
+    route = held.index('"the Decline route does not read the input" say')
+    assert route < held.index(dropped) < held.index("Each period-tied override left is then")
+    assert (
+        "This test runs after the route's, on any row, an unclassified one too, with its ledger"
+        " row resting on the snapshot, and the web's answer names the rate so dropped"
+    ) in held
+    agent = (
+        "An agent may replace or drop an owner's override of an input, and neither of the two"
+        " rates."
+    )
+    assert agent in held
+    assert f'Its drop of either rate is refused, "{OWNERS_ALONE["rate.required_return"]}"' in held
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert (
+        "The system drops a company's own rate where the terminal growth in force is no longer"
+        " below the hurdle rate in force, and an agent may replace or drop an owner's override of"
+        " an input, and neither of the two rates (14.6)."
+    ) in rows[-1]
 
 
 def test_an_agent_s_revenue_step_is_the_one_the_charge_pays_for() -> None:

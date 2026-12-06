@@ -17,7 +17,9 @@ valued on, which a report needs there (spec 2026-11-19 8.7); a test module that 
 asks for it, and ``record_verdict`` records one on a snapshot a test writes. ``reviewed`` enters
 the mechanical value of each valued company as its reviewed value, the review a report on a
 valued company needs (the founder's ruling of 2026-12-04; ``method.md`` 14.6); a test module that
-submits reports asks for it, and ``record_review`` makes one on a snapshot a test writes."""
+submits reports asks for it, and ``record_review`` makes one on a snapshot a test writes.
+``owners_override`` stores an owner's applied override as the owner's Save stores one (spec
+2026-12-05 valuation tab, 5.2 and 5.4), without the route's rules or recompute."""
 
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -30,17 +32,28 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fairband.engine import METHOD_VERSION
+from fairband.engine.held import trailing_end_of
+from fairband.engine.overrides import (
+    RATE_RANGES,
+    TAGS,
+    OverrideTag,
+    current_reading,
+    owner_lifetime,
+    unit_in,
+)
+from fairband.engine.rates import setting_of
 from fairband.engine.review import Review
 from fairband.engine.route import value_company
 from fairband.engine.secondary import Part, secondary_value
-from fairband.engine.types import ValuationResult
+from fairband.engine.types import ValuationResult, money_of
 from fairband.policy import Moat, Policy, load_policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.store.companies import insert_companies
 from fairband.store.db import connect, migrate
-from fairband.store.ledger import Writer
+from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import load_moat_file, set_moat, set_snapshot
+from fairband.store.overrides import insert_override
 from fairband.store.refreshes import create_refresh, finish_refresh, set_stage
 from fairband.store.reviews import insert_review
 from fairband.store.secondary import insert_secondary
@@ -194,6 +207,41 @@ def record_review(db_path: Path, symbol: str, snapshot_id: int | None = None) ->
         assert snapshot is not None and snapshot.value is not None
         agreed = Review(snapshot.result, snapshot.value, (), ())
         return insert_review(conn, agreed, symbol, snapshot.id, None, clock=lambda: CREATED)
+
+
+def owners_override(db_path: Path, symbol: str, tag: OverrideTag, value: float | str) -> int:
+    """The owner's applied override of ``symbol``'s ``tag`` at ``value``, made on the company's
+    latest snapshot at ``NOW``, the app's clock: no reason and no evidence, the lifetime the
+    input's (``owner_lifetime``), the engine's reading on the snapshot as its old value, a rate's
+    the packaged policy's setting, and for a period-tied one that reading as the value it
+    corrected, its period the snapshot's trailing period end. The override's id."""
+    with closing(connect(db_path)) as conn:
+        snapshot = latest_snapshot(conn, symbol)
+        assert snapshot is not None
+        result = snapshot.result
+        rate = tag in RATE_RANGES
+        old = setting_of(load_policy(), tag) if rate else current_reading(result, tag)
+        lifetime = owner_lifetime(tag)
+        tied = lifetime == "period-tied"
+        end = trailing_end_of(result) if tied else None
+        return insert_override(
+            conn,
+            symbol,
+            tag,
+            old,
+            value,
+            unit_in(TAGS[tag].unit, money_of(result)[1]),
+            "",
+            [],
+            lifetime,
+            None if end is None else end.isoformat(),
+            old if tied else None,
+            snapshot.id,
+            OWNER,
+            NOW,
+            "applied",
+            "",
+        )
 
 
 @pytest.fixture

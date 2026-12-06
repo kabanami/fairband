@@ -26,11 +26,13 @@ from support.engine_companies import (
 )
 from support.payloads import split_rows, store_payloads
 from support.web import CREATED, HEADER, NOW, TODAY
+from support.web_app import owners_override
 
 from fairband.engine import METHOD_VERSION
 from fairband.engine.anchor import sales_class
 from fairband.engine.classifier import Deciles
 from fairband.engine.overrides import TAGS, Override, OverrideTag, current_reading
+from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import review_company
 from fairband.engine.route import CompanyInputs, reprice, value_company
 from fairband.engine.types import ValuationResult, result_from_json
@@ -46,6 +48,7 @@ from fairband.store.snapshots import insert_snapshot, snapshot_row
 from fairband.web import reviews_api
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 from fairband.web.reviews_api import lasting_nil_refusal
+from fairband.web.settings_api import effective
 
 AGENT = HEADER | {
     PRINCIPAL_HEADER: "agent",
@@ -780,6 +783,97 @@ def test_the_owner_neither_adds_nor_drops_an_override(client: TestClient) -> Non
     r = _drop(client, applied, HEADER)
     assert (r.status_code, r.json()) == (403, {"detail": OWNERS_REFUSAL})
     assert [(o["id"], o["state"]) for o in _overrides(client)] == [(applied, "applied")]
+
+
+# An agent beside the owner (spec 2026-12-05 valuation tab, 5.5 and 5.9): an agent may replace or
+# drop the owner's override of an input, and neither of the two rates, which are the owner's alone.
+OWN_HURDLE = "the hurdle rate is the owner's alone"
+OWN_GROWTH = "the terminal growth is the owner's alone"
+
+
+def test_an_agent_replaces_an_owners_input(client: TestClient, db_path: Path) -> None:
+    owners = owners_override(db_path, "AAPL", "growth.belief", 0.06)
+    written = _post(client, BELIEF_8)
+    by_id = {o["id"]: o for o in _overrides(client)}
+    assert by_id[owners]["state"] == "dropped"
+    assert by_id[owners]["dropReason"] == f"replaced by override {written['override']['id']}"
+    assert by_id[owners]["principal"] == "owner" and by_id[owners]["reason"] == ""
+
+
+def test_an_agent_may_drop_an_owners_input_and_not_a_rate(
+    client: TestClient, db_path: Path
+) -> None:
+    belief = owners_override(db_path, "AAPL", "growth.belief", 0.06)
+    rate = owners_override(db_path, "AAPL", "rate.required_return", 0.10)
+    assert _drop(client, belief).status_code == 200
+    refused = _drop(client, rate)
+    assert (refused.status_code, refused.json()["detail"]) == (403, OWN_HURDLE)
+    by_id = {o["id"]: o for o in _overrides(client)}
+    assert (by_id[belief]["state"], by_id[rate]["state"]) == ("dropped", "applied")
+
+
+def test_an_agents_rate_is_stored_refused(client: TestClient) -> None:
+    body = BELIEF_8 | {"tag": "rate.required_return", "new": 0.10}
+    r = client.post("/api/companies/AAPL/overrides", json=body, headers=AGENT)
+    assert (r.status_code, r.json()["detail"]) == (400, OWN_HURDLE)
+    assert r.json()["override"]["state"] == "refused-locked"
+
+
+def test_an_agents_rate_is_refused_as_the_owners_on_an_unclassified_row(
+    client: TestClient, db_path: Path, stored_inputs: dict[str, CompanyInputs], policy: Policy
+) -> None:
+    """Spec 5.5 refuses an agent's override of either rate with no exception, and method 14.3
+    puts that rule before the route's: on a row with one fiscal year, which has no phase, the
+    agent is told the rate is the owner's, not to set the phase first."""
+    aapl = stored_inputs["AAPL"]
+    unclassified = replace(aapl, symbol="UNCL", series=aapl.series[:1])
+    result = value_company(unclassified, universe_deciles(), policy, TODAY)
+    assert result.phase.phase is None
+    with closing(connect(db_path)) as conn:
+        insert_snapshot(conn, result, 1, clock=lambda: CREATED)
+    stored_inputs["UNCL"] = unclassified
+    for tag, new, sentence in (
+        ("rate.required_return", 0.10, OWN_HURDLE),
+        ("rate.terminal_growth", 0.02, OWN_GROWTH),
+    ):
+        body = BELIEF_8 | {"tag": tag, "new": new}
+        r = client.post("/api/companies/UNCL/overrides", json=body, headers=AGENT)
+        assert (r.status_code, r.json()["detail"]) == (400, sentence), tag
+        stored = r.json()["override"]
+        assert (stored["state"], stored["message"]) == ("refused-locked", sentence), tag
+
+
+def test_a_recompute_drops_a_rate_whose_pair_no_longer_holds(
+    client: TestClient, db_path: Path, stored_inputs: dict[str, CompanyInputs], policy: Policy
+) -> None:
+    """Spec 5.5, "When the setting moves": AAPL holds the owner's own hurdle rate of 4.5%. The
+    terminal growth setting is raised to 5%, and AAPL's latest snapshot is valued under it with
+    no follow, as when the follow failed. Review again drops the rate, by the system, "the hurdle
+    rate must be above the terminal growth", with its ledger row on the snapshot, and answers it
+    in ``dropped``; with no override left the review is of the mechanical value."""
+    rate = owners_override(db_path, "AAPL", "rate.required_return", 0.045)
+    saved = client.put("/api/settings", json={"changes": {"terminal_growth": 0.05}}, headers=HEADER)
+    assert saved.status_code == 200, saved.text
+    with closing(connect(db_path)) as conn:
+        raised = effective(conn, policy)
+        assert raised.terminal_growth == 0.05
+        result = value_company(stored_inputs["AAPL"], universe_deciles(), raised, TODAY)
+        snapshot_id = insert_snapshot(conn, result, 1, clock=lambda: CREATED)
+    r = _again(client, HEADER)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["dropped"] == [{"id": rate, "tag": "rate.required_return", "reason": RATES_PAIR}]
+    review = body["review"]
+    assert (review["snapshotId"], review["overrideIds"], body["bridge"]) == (snapshot_id, [], [])
+    assert review["value"] == review["mechanicalValue"] == result.value
+    [stored] = _overrides(client)
+    assert (stored["id"], stored["state"], stored["dropReason"]) == (rate, "dropped", RATES_PAIR)
+    entries = client.get("/api/companies/AAPL/ledger").json()["entries"]
+    assert [(e["principal"], e["kind"], e["refId"], e["snapshotId"]) for e in entries[:2]] == [
+        ("owner", "review", review["id"], snapshot_id),
+        ("system", "override-drop", rate, snapshot_id),
+    ]
+    assert entries[1]["summary"] == f"rate.required_return dropped: {RATES_PAIR}"
 
 
 def test_every_override_write_is_a_ledger_row(client: TestClient) -> None:

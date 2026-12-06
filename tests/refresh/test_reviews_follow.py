@@ -1,7 +1,8 @@
 """A review follows its company's snapshots (spec 2026-11-06 Tier 2, 10.5 and 10.6): every refresh
 that writes a snapshot for a company with an applied override writes a review on it, and a log row
 for it. A revalue, a scoped or a full refresh recomputes it on the new inputs, after dropping an
-override the row's route does not read (spec 2026-11-14 8) and a period-tied override when a newer
+override the row's route does not read (spec 2026-11-14 8), a company's own rate whose pair no
+longer holds (spec 2026-12-05 valuation tab, 5.5) and a period-tied override when a newer
 period is on file or its input moved (spec 2026-11-13 11a), with each override in dollars a share
 or in shares made before a split on the new basis (spec 2026-11-14 7); a price refresh reprices it.
 
@@ -44,7 +45,8 @@ from vendor_double import FIXTURES
 
 from fairband.engine import METHOD_VERSION
 from fairband.engine.levels import levels_for
-from fairband.engine.overrides import TAGS, Lifetime, OverrideTag, current_reading
+from fairband.engine.overrides import TAGS, Lifetime, OverrideTag, current_reading, owner_lifetime
+from fairband.engine.rates import RATES_PAIR
 from fairband.engine.route import CompanyInputs, reprice, value_company
 from fairband.engine.types import TaggedInput, ValuationResult
 from fairband.policy import Policy
@@ -1489,6 +1491,125 @@ def test_an_unclassified_row_has_no_route_and_keeps_every_override(
     assert (review.value, review.refusal) == (None, "fewer than two fiscal years")
     rows = [override_row(conn, i) for i in (belief, target, moat)]
     assert [r.state for r in rows if r is not None] == ["applied"] * 3
+    assert entries(conn, "MGCO") == []
+
+
+# A company's own rate when the setting moves (spec 2026-12-05 valuation tab, 5.5): the owner's
+# hurdle rate of 4.5% passes the pair against the setting's terminal growth of 3%, and no longer
+# against a terminal growth setting raised to 5%.
+OWN_HURDLE, RAISED_GROWTH = 0.045, 0.05
+
+
+def test_an_owners_rate_drops_where_the_pair_no_longer_holds(
+    conn: sqlite3.Connection, policy: Policy
+) -> None:
+    """MGCO holds the owner's own hurdle rate of 4.5% and the owner's long-term growth of 8%. The
+    terminal growth setting is raised to 5%, and the next snapshot is valued under it: the follow
+    drops the rate, by the system, "the hurdle rate must be above the terminal growth", with its
+    ledger row on the new snapshot, and the review written holds the growth alone, under the
+    setting's hurdle rate."""
+    inputs = _as_mgco(mature_growth_inputs())
+    made_on = _route_snapshot(conn, policy, inputs)
+    rate = made_on_mgco(conn, made_on, "rate.required_return", OWN_HURDLE, "ratio", owner=True)
+    belief = made_on_mgco(conn, made_on, "growth.belief", 0.08, "ratio", owner=True)
+    raised = replace(policy, terminal_growth=RAISED_GROWTH)
+    review_id = _follow_inputs(conn, raised, inputs)
+    review = latest_review(conn, "MGCO")
+    assert review is not None and (review.id, review.override_ids) == (review_id, (belief,))
+    assert review.value is not None and review.refusal is None
+    names = {x.name: x.value for x in review.result.inputs}
+    assert "rate.required_return" not in names
+    assert names["required_return"] == policy.required_return
+    assert [line["tag"] for line in review.bridge] == ["growth.belief"]
+    dropped = override_row(conn, rate)
+    assert dropped is not None and (dropped.state, dropped.drop_reason) == ("dropped", RATES_PAIR)
+    [entry] = entries(conn, "MGCO")
+    assert (entry.principal, entry.kind, entry.ref_id, entry.snapshot_id, entry.summary) == (
+        SYSTEM.principal,
+        "override-drop",
+        rate,
+        review.snapshot_id,
+        "rate.required_return dropped: the hurdle rate must be above the terminal growth",
+    )
+
+
+def test_a_company_with_both_rates_of_its_own_keeps_them_when_the_setting_moves(
+    conn: sqlite3.Connection, policy: Policy
+) -> None:
+    """MGCO holds the owner's own hurdle rate of 4.5% and terminal growth of 1%: the pair reads no
+    setting, so a terminal growth setting raised to 5% leaves both applied, with no ledger row,
+    and the review holds both."""
+    inputs = _as_mgco(mature_growth_inputs())
+    made_on = _route_snapshot(conn, policy, inputs)
+    rates = (
+        made_on_mgco(conn, made_on, "rate.required_return", OWN_HURDLE, "ratio", owner=True),
+        made_on_mgco(conn, made_on, "rate.terminal_growth", 0.01, "ratio", owner=True),
+    )
+    review_id = _follow_inputs(conn, replace(policy, terminal_growth=RAISED_GROWTH), inputs)
+    review = latest_review(conn, "MGCO")
+    assert review is not None and (review.id, review.override_ids) == (review_id, rates)
+    assert review.value is not None and review.refusal is None
+    rows = [override_row(conn, i) for i in rates]
+    assert [r.state for r in rows if r is not None] == ["applied", "applied"]
+    assert entries(conn, "MGCO") == []
+
+
+def test_an_owners_period_tied_share_count_drops_when_a_newer_period_is_on_file(
+    conn: sqlite3.Connection, policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.4: the owner's diluted share count is period-tied, the
+    input taking no other lifetime, and ends by the rule that stands. A snapshot of the same
+    figures keeps it; a quarter on, it drops, "a newer period is on file than the one the override
+    corrected", with the system's ledger row."""
+    assert owner_lifetime("shares.diluted") == "period-tied"
+    inputs = _as_mgco(mature_growth_inputs())
+    made_on = _route_snapshot(conn, policy, inputs)
+    shares = made_on_mgco(
+        conn, made_on, "shares.diluted", 1_050e6, "shares", "period-tied", owner=True
+    )
+    assert _follow_inputs(conn, policy, inputs) is not None
+    kept = override_row(conn, shares)
+    assert kept is not None and kept.state == "applied"
+    assert _no_reading(conn, _follow_inputs(conn, policy, _a_quarter_on(inputs)))
+    dropped = override_row(conn, shares)
+    assert dropped is not None and (dropped.state, dropped.drop_reason) == ("dropped", NEWER)
+    [entry] = entries(conn, "MGCO")
+    assert (entry.principal, entry.summary) == (
+        SYSTEM.principal,
+        f"shares.diluted dropped: {NEWER}",
+    )
+
+
+def test_an_owners_lasting_ntm_earnings_stays_when_the_base_year_moves_on(
+    conn: sqlite3.Connection, policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.4: the owner's NTM EPS is lasting and cites no guidance
+    record, so no guided year passes. A snapshot whose consensus has moved a year on, its base
+    year 2028, keeps it applied, with no ledger row, and the review holds it."""
+    assert owner_lifetime("earnings.ntm") == "lasting"
+    inputs = _as_mgco(mature_growth_inputs())
+    made_on = _route_snapshot(conn, policy, inputs)
+    first = snapshot_row(conn, made_on)
+    assert first is not None and first.result.intermediates["path"]["base_year"] == 2027
+    ntm = current_reading(first.result, "earnings.ntm")
+    assert isinstance(ntm, float)
+    anchor = made_on_mgco(conn, made_on, "earnings.ntm", ntm * 1.05, "USD a share", owner=True)
+    a_year_on = tuple(
+        replace(
+            q,
+            period_end=q.period_end.replace(year=q.period_end.year + 1),
+            fiscal_year=q.fiscal_year + 1,
+        )
+        for q in inputs.quarter_estimates
+    )
+    later = replace(inputs, quarter_estimates=a_year_on)
+    moved = value_company(later, universe_deciles(), policy, HGCO_TODAY)
+    assert moved.intermediates["path"]["base_year"] == 2028
+    review_id = _follow_inputs(conn, policy, later)
+    review = latest_review(conn, "MGCO")
+    assert review is not None and (review.id, review.override_ids) == (review_id, (anchor,))
+    kept = override_row(conn, anchor)
+    assert kept is not None and kept.state == "applied"
     assert entries(conn, "MGCO") == []
 
 

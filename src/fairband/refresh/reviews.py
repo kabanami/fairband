@@ -18,7 +18,7 @@ left, a company that held a review holds the review of the mechanical value (the
 ruling of 2026-12-04), and one that held none holds none.
 
 The drop tests: the applied ``phase`` override's own tests (below) run first, then the route's,
-then the other overrides' own tests on those left.
+then the rates', then the other overrides' own tests on those left.
 
 The route's test (spec 2026-11-14 8): the row's route is the route of the ``phase`` override still
 applied, else of the new result's phase, the mechanical one, and each other override whose tag
@@ -30,6 +30,16 @@ route that no longer reads it drops with that reason, not as a changed reading. 
 row, with no ``phase`` override left and no mechanical phase, has no route and keeps every
 override: a row unclassified for one refresh does not lose its review's inputs. The web's
 recompute drops the same overrides the same way (``drop_off_route``), on its snapshot's phase.
+
+The rates' test (spec 2026-12-05 valuation tab, 5.5): a company's own hurdle rate or terminal
+growth, the owner's applied ``rate.required_return`` or ``rate.terminal_growth``, stays when the
+setting moves, until the pair no longer holds on the two figures in force (``rates.pair_holds``),
+the terminal growth no longer below the hurdle rate, the owner having raised the terminal growth
+setting to the company's own hurdle rate, say. Each of the company's own rates then drops, by the
+system, with a ledger row resting on the new snapshot, "the hurdle rate must be above the terminal
+growth" (``rates.RATES_PAIR``), on any row, an unclassified one too, and the review reads the
+settings. With both rates its own the pair reads no setting, so a moved setting drops neither. The
+web's recompute drops them the same way (``drop_failed_rates``), after the route's drop.
 
 The own tests: a period-tied override drops, by the system, with a ledger row resting on the new
 snapshot, on the first of these that holds (spec 2026-11-13 11a):
@@ -133,6 +143,7 @@ from fairband.engine.held import trailing_end_of
 from fairband.engine.overrides import (
     ANCHOR_METRICS,
     PHASES,
+    RATE_RANGES,
     ROUTE_NAMES,
     TAGS,
     Override,
@@ -140,6 +151,7 @@ from fairband.engine.overrides import (
     current_reading,
     route_of,
 )
+from fairband.engine.rates import RATES_PAIR, pair_holds
 from fairband.engine.review import Review, review_company
 from fairband.engine.route import CompanyInputs, refusal_result
 from fairband.engine.types import Phase, Route, ValuationResult
@@ -313,8 +325,10 @@ def _follow(
     phases = [o for o in applied if o.tag == "phase" and holds(o)]
     others = [o for o in applied if o.tag != "phase"]
     stale = drop_off_route(conn, [*phases, *others], result.phase.phase, snapshot_id, clock)
-    gone = {o.id for o, _ in stale}
-    kept = [*phases, *(o for o in others if o.id not in gone and holds(o))]
+    on_route = [o for o in others if o.id not in {s.id for s, _ in stale}]
+    failed = drop_failed_rates(conn, on_route, policy, snapshot_id, clock)
+    gone = {o.id for o, _ in failed}
+    kept = [*phases, *(o for o in on_route if o.id not in gone and holds(o))]
     if not kept and not agreed:
         return None
     return write_review(
@@ -369,6 +383,24 @@ def drop_off_route(
     for override in stale:
         _system_drop(conn, override, reason, snapshot_id, clock())
     return [(o, reason) for o in stale]
+
+
+def drop_failed_rates(
+    conn: sqlite3.Connection,
+    rows: Sequence[OverrideRow],
+    policy: Policy,
+    snapshot_id: int,
+    clock: Callable[[], datetime],
+) -> list[tuple[OverrideRow, str]]:
+    """Drop, by the system, each applied rate override among ``rows`` where the pair in force
+    under ``policy`` does not hold, each with its ledger row and the reason ``RATES_PAIR``."""
+    rates = [o for o in rows if o.tag in RATE_RANGES]
+    in_force = {cast(OverrideTag, o.tag): as_override(o) for o in rates}
+    if pair_holds(policy, in_force):
+        return []
+    for override in rates:
+        _system_drop(conn, override, RATES_PAIR, snapshot_id, clock())
+    return [(o, RATES_PAIR) for o in rates]
 
 
 def _system_drop(
