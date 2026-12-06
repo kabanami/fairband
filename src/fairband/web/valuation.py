@@ -33,10 +33,13 @@ snapshot, the stage, the moat class in force, the inputs of the route in force i
 (``valuation_words.ROWS``), the value and its levels on the class in force at the snapshot's price,
 the bridge, the steps of a mature route that values (``engine.steps.mature_steps``), the result's
 flags, the held review, the overrides the system dropped since it was made, and the refused and
-left-out changes. The route adds ``quote``, the page's own ticker's. One input follows a rate, the
-runway return under an owner's rate (5.5, 5.8 and ruling R6): its row reads ``follows`` where no
-override is in force on it, a rate override is, and its figure in force is a number, the review
-reading it, other than Fairband's figure. No other row follows.
+left-out changes. The route adds ``quote``, the page's own ticker's. Asked under another ticker of
+the company, a linked share class, the price, its date, and price ÷ value with its word are that
+ticker's: at its latest snapshot's price, as the Screen's row of that ticker reads them (ruling
+R10); the snapshot's id, the symbol, the values and the levels stay the company's. One input
+follows a rate, the runway return under an owner's rate (5.5, 5.8 and ruling R6): its row reads
+``follows`` where no override is in force on it, a rate override is, and its figure in force is a
+number, the review reading it, other than Fairband's figure. No other row follows.
 """
 
 import sqlite3
@@ -237,10 +240,15 @@ def calculate(
     )
 
 
-def answer_json(conn: sqlite3.Connection, found: Calculation, today: date) -> dict[str, Any]:
+def answer_json(
+    conn: sqlite3.Connection, found: Calculation, today: date, priced: SnapshotRow | None = None
+) -> dict[str, Any]:
     """The design's 5.8, in the shape of the module docstring; ``today`` the day a changed class
-    is the owner's as of."""
+    is the owner's as of; ``priced`` the latest snapshot of the page's own ticker where it is
+    another ticker of the company, whose price and date the answer reads (ruling R10), else
+    ``None``, the company's snapshot's."""
     snapshot, review = found.snapshot, found.review
+    at = snapshot if priced is None else priced
     fx_rate, currency = money_of(snapshot.result)
     applied = applied_overrides(conn, snapshot.symbol)
     store_route = row_route(applied, snapshot.result.phase.phase)
@@ -249,15 +257,15 @@ def answer_json(conn: sqlite3.Connection, found: Calculation, today: date) -> di
         "dataDate": snapshot.data_date.isoformat(),
         "snapshot": {
             "id": snapshot.id,
-            "price": snapshot.price,
-            "priceDate": None if snapshot.price_date is None else snapshot.price_date.isoformat(),
+            "price": at.price,
+            "priceDate": None if at.price_date is None else at.price_date.isoformat(),
             "currency": currency,
             "fxRate": fx_rate,
         },
         "stage": _stage(found),
         "moat": _moat(conn, found, today),
         "inputs": _inputs(found, currency, fx_rate),
-        "value": _value(found),
+        "value": _value(found, at.price),
         "bridge": [
             {
                 "tag": line.tag,
@@ -428,16 +436,16 @@ def _override(row: OverrideRow) -> dict[str, Any]:
     }
 
 
-def _value(found: Calculation) -> dict[str, Any]:
+def _value(found: Calculation, price: float | None) -> dict[str, Any]:
     """The reviewed value or its refusal, the mechanical value or its, and the levels, price ÷
-    value and its word on the class in force at the snapshot's price; those ``None`` with no value
-    above zero."""
+    value and its word on the class in force at ``price``; those ``None`` with no value above
+    zero."""
     result = found.review.result
     moat = found.moat if found.moat is not None else moat_of(result)
     levels: dict[str, Any] = dict.fromkeys(_LEVELS)
     ratio, word = None, None
     if result.value is not None and result.value > 0 and moat is not None:
-        standing = standing_for(result.value, moat, found.snapshot.price, found.policy)
+        standing = standing_for(result.value, moat, price, found.policy)
         found_levels = standing.levels
         levels = dict(
             zip(

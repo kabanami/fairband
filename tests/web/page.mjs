@@ -78,10 +78,11 @@ new Function('window', 'React', bundle)(window, React);
 new Function('window', 'React', 'ReactDOM', 'Fairband', 'document', 'fetch', app)(
   window, React, ReactDOM, window.Fairband, document, fetch);
 
-// The views' loaders, which controls.js holds on the page: a view's script (inbox.js, company.js)
-// registers its own there as it loads, and controls.js, which draws the header and polls, is not
-// loaded here.
+// The views' loaders and hooks of leaving, which controls.js holds on the page: a view's script
+// (inbox.js, company.js) registers its own there as it loads, and controls.js, which draws the
+// header and polls, is not loaded here.
 window.FairbandPage.onShow = window.FairbandPage.onShow || {};
+window.FairbandPage.onLeave = window.FairbandPage.onLeave || {};
 for (const path of process.argv.slice(5)) {
   new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'document', 'fetch',
     readFileSync(path, 'utf8'))(

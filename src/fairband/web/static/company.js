@@ -67,6 +67,12 @@
   };
   var latest = 0;
   var markTimer = null;
+  /* The tabs' hooks of leaving (companyPage.onLeave), each run as the page asks for another
+     company than the one it shows, on any tab, before that read lands, and as another view opens
+     (controls.js, onLeave.company), so a tab drops what it holds of the company left: the
+     Valuation tab its unsaved changes and what it has out (the Valuation tab's design, 6.6).
+     Another tab of the company, a new read of it and the page opened again on it run none. */
+  var leaving = [];
 
   /* The key a tab's answer is held under, of `at`, { tab, id }: the tab, and for a report the
      Research tab names by its id, research/<id>, so each report read is a tab of its own. The
@@ -132,6 +138,7 @@
     var company = '/api/companies/' + encodeURIComponent(want.symbol);
     if (state.request && state.request.symbol !== want.symbol) P.stopLaunch(state.request);
     if (state.symbol !== want.symbol) P.notesShown(want.symbol);
+    if (state.symbol !== null && state.symbol !== want.symbol) left();
     /* The panel stays shown from one company to the next (the header's finder, the browser's
        Back): the next page opens at its head, not at the depth the reader left. */
     if (state.symbol !== want.symbol) mount.scrollTop = 0;
@@ -223,6 +230,12 @@
     state.reading = null;
     shown();
     return true;
+  }
+
+  /* The page leaves the company it shows: each tab's hook of leaving runs, in the order the
+     tabs' scripts registered them. */
+  function left() {
+    leaving.forEach(function (drop) { drop(); });
   }
 
   /* The page shows the company's detail it holds, as a read lands or a tab read before is shown
@@ -697,8 +710,9 @@
      function, draw.overview(answer, detail), draw.financials(answer, detail),
      draw.estimates(answer, detail), draw['investor-relations'](answer, detail, id) and
      draw.research(answer, detail), each returning the tab's element, `id` the id the page shows,
-     the Investor relations tab's word; and dataDate, where a tab's script hangs the function that
-     works out its data date, dataDate['investor-relations'](answer, id) (asOf). The read of newer
+     the Investor relations tab's word; dataDate, where a tab's script hangs the function that
+     works out its data date, dataDate['investor-relations'](answer, id) (asOf); and
+     onLeave(drop), which registers a tab's hook of leaving the company (left). The read of newer
      news (freshNews), the row the watchlists popup opens on and a failed read's sentence are here
      for the tests. */
   P.companyPage = {
@@ -707,9 +721,11 @@
     signed: signed,
     multiple: multiple, decimal: decimal, day: day, count: count,
     watchRow: watchRow, failure: failure, freshNews: freshNews, readVendor: readVendor,
-    redraw: render, draw: {}, dataDate: {}
+    redraw: render, draw: {}, dataDate: {},
+    onLeave: function (drop) { leaving.push(drop); }
   };
   P.onShow.company = load;
+  P.onLeave.company = left;
 
   /* The page draws again after each draw of the screen while it shows, as the Watchlists view
      does: the screen draws as its rows and the lists land, and the watchlists control waits on

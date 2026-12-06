@@ -1711,8 +1711,11 @@
      line in ink-faint, Fairband's figure in ink-muted, the field on the sunken surface, ringed in
      the accent where an override stands on it, who set it, Reset: the mockup's columns, the
      name's and the author's narrower at their least, so a row holds Reset in a 1,440px window,
-     the author's chip wrapping where its column is narrower than it; a row wider than its panel
-     scrolls sideways inside the panel. A group's title in caption, upper case, in ink-faint, as
+     the author's chip wrapping where its column is narrower than it. In a panel narrower than
+     the five columns at their least, 684px, from a 1,100px window to about 1,275px, who set it
+     and Reset go on a second line under Fairband's figure and the field, the head's Set by left
+     out, and a row with neither has no second line; a row wider than its panel still scrolls
+     sideways inside the panel. A group's title in caption, upper case, in ink-faint, as
      the column heads are. The links in the accent, since they act; a sentence under a row and a
      refusal of Save in the caution colour. While a trial is out the figures stay, in ink-faint;
      nothing moves. */
@@ -1793,6 +1796,14 @@
   .app-valuation__status.is-refused { color: var(--caution); }
   .app-valuation__actions {
     display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4);
+  }
+  @container (width < 684px) {
+    .app-valuation__headrow, .app-valuation__row {
+      grid-template-columns: minmax(160px, 1fr) 128px 132px 48px; row-gap: var(--space-1);
+    }
+    .app-valuation__who { grid-column: 2 / 4; }
+    .app-valuation__headrow > :nth-child(4), .app-valuation__who:empty,
+    .app-valuation__end:empty { display: none; }
   }
   @media (width < 1100px) {
     .app-valuation { grid-template-columns: minmax(0, 1fr); }

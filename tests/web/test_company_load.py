@@ -50,6 +50,7 @@ ESTIMATES = LFOX + "/page/estimates"
 FINANCIALS = LFOX + "/page/financials"
 RESEARCH = LFOX + "/page/research"
 INVESTOR = LFOX + "/page/investor-relations"
+VALUATION = LFOX + "/page/valuation"
 IR = "#company/LFOX/investor-relations"
 NOTES = LFOX + "/notes"
 BRK = "/api/companies/BRK.B"
@@ -719,6 +720,55 @@ def test_a_failed_read_of_a_tab_draws_its_sentence_under_the_tabs() -> None:
         "tab": "Estimates",
         "drawn": None,
     }
+
+
+def test_a_failed_read_of_the_valuation_tab_draws_the_server_s_sentence_under_the_tabs() -> None:
+    """The Valuation tab's design, 6.6: the read's 404 and 409 draw, under the head and the tabs,
+    the server's sentence in the Words table's frame, as every tab but Research does (ruling R2),
+    and no tab."""
+    for message, status in (
+        ("no snapshot for LFOX", 404),
+        ("the store moved since snapshot 61: run a revalue", 409),
+        ("settings changed: run a revalue", 409),
+    ):
+        trace = _drive(
+            [
+                _show("LFOX", "valuation"),
+                _answer(LFOX, _detail(182.4)),
+                _answer(VALUATION, {"detail": message}, status),
+            ]
+        )
+        assert trace[0]["fetched"] == _get(LFOX) and trace[1]["fetched"] == _get(VALUATION)
+        assert trace[2]["page"] == OPENED | {
+            "sentence": RETRY.format(message),
+            "tab": "Valuation",
+            "drawn": None,
+        }
+
+
+def test_the_page_tells_the_tabs_as_it_leaves_the_company() -> None:
+    """The Valuation tab's design, 6.6: the page runs the tabs' hooks of leaving
+    (companyPage.onLeave) as it asks for another company, on any tab, before that read lands, and
+    as another view opens; another tab of the company shown, a new read of it and the page
+    opened again on the same company run none."""
+    trace = _drive(
+        [
+            *OPEN,
+            _show("LFOX", "financials"),
+            _answer(FINANCIALS, _tab("financials 1")),
+            AGAIN,
+            _answer(LFOX, _detail(182.4)),
+            _answer(FINANCIALS, _tab("financials 2")),
+            _show("BRK.B", "estimates"),
+            _answer(BRK, _detail(501.25, "BRK.B")),
+            _answer(BRK + "/page/estimates", _tab("estimates of BRK.B", "BRK.B")),
+            LEFT,
+            {"do": "hash", "hash": "#company/BRK.B/estimates"},
+        ]
+    )
+    assert [step["left"] for step in trace] == [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2]
+    assert trace[9]["page"]["ticker"] == "LFOX" and trace[10]["page"]["ticker"] == "BRK.B"
+    assert trace[11]["shows"] is False and trace[12]["shows"] is True
 
 
 def test_a_tab_whose_function_throws_as_its_read_lands_draws_the_failure_sentence() -> None:

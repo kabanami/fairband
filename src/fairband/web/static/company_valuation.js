@@ -14,8 +14,10 @@
    the Overview and the Screen's row show the new review.
    The script holds no name of an input and no formula: the names, the lines, the groups, the
    units, the limits and the words are the answer's, and every figure is the server's. Its state
-   lives in a closure keyed by the company: the page's answer of another company starts it
-   again, so the unsaved changes live across the company's tabs and go with the company. */
+   lives in a closure keyed by the company: the unsaved changes live while the company's page is
+   open, across its tabs and its new reads, and go as the page leaves the company, for another
+   company or another view (6.6): the page's hook of leaving (companyPage.onLeave) drops them
+   with what is out, and the page's answer of another company starts the state again. */
 (function () {
   'use strict';
 
@@ -48,8 +50,10 @@
     read: null, more: false, reasons: {}, saving: false, waiting: false
   };
   var latest = 0; /* the number of the newest trial asked for */
+  var era = 0; /* the state's turn, moved on as it starts again, so what is out lands on nothing */
   var timer = null; /* the trial due KEYS_MS after the last key */
   var sent = figuresOf({ set: [], reset: [] }); /* the changes of the answer shown or out */
+  var handed = null; /* the answer the page last drew the tab on: another is a new read */
 
   /* A draft with no change: no moat class, no set and no reset. */
   function emptyDraft() { return { moat: null, sets: {}, resets: [] }; }
@@ -88,11 +92,21 @@
     var suffix = m[6] ? m[6].toLowerCase() : null;
     if ((suffix === '%' && unit !== 'ratio') || (suffix === 'm' && !inMillions(unit)) ||
       (suffix === 'x' && unit !== 'multiple')) return bad;
-    var n = Number((m[4] || '0').replace(/,/g, '') + (m[5] || ''));
+    var shift = unit === 'ratio' ? -2 : inMillions(unit) ? 6 : 0;
+    var n = shifted((m[4] || '0').replace(/,/g, ''), (m[5] || '.').slice(1), shift);
     if (m[1] === '-' || m[3] === '-') n = -n;
-    if (unit === 'ratio') n = n / 100;
-    else if (inMillions(unit)) n = n * 1e6;
     return { value: n };
+  }
+
+  /* The number of the digits `whole` and `part`, its decimals, times ten to `shift`, read from
+     the digits with the point moved, so a percent and a count in millions are the number typed
+     with no remainder of a division: "1.1" percent is 0.011, not 0.011000000000000001. */
+  function shifted(whole, part, shift) {
+    var digits = whole + part;
+    var point = whole.length + shift;
+    while (point < 1) { digits = '0' + digits; point++; }
+    while (point > digits.length) digits += '0';
+    return Number(digits.slice(0, point) + '.' + (digits.slice(point) || '0'));
   }
 
   /* A figure in its unit as a field and the Fairband column show it: a word as it is, a share
@@ -223,6 +237,17 @@
     return String(entry.text).trim() === '' ? null : NOT_A_NUMBER;
   }
 
+  /* Whether the draft changes the row `r` (6.2; "not saved" is the page's own draft): the moat
+     class chosen, or a field whose text reads as no figure or as a figure other than the
+     store's, the trial's refusal of it or not. */
+  function drafted(r, d) {
+    if (r.tag === 'moat') return !!d.moat;
+    var entry = d.sets[r.tag];
+    if (!entry) return false;
+    if (entry.value === undefined || entry.value === null) return !!misread(entry);
+    return !same(valuation.read, r.tag, entry.value);
+  }
+
   /* Whether any field of the draft reads as no figure: Save waits for the owner to mend it. */
   function anyMisread(d) {
     return Object.keys(d.sets).some(function (tag) { return !!misread(d.sets[tag]); });
@@ -230,12 +255,13 @@
 
   /* ---------------------------------------------------------------------------- the requests */
 
+  /* The address of the company's valuation, Save's; the trial's is under it. */
   function path(symbol) { return '/api/companies/' + encodeURIComponent(symbol) + '/valuation'; }
 
   /* The trial of the draft (5.7), where its figures are not those of the answer shown or out, or
      with `force`, on a new read. With no change the read is the answer: nothing is asked and a
-     trial out is dropped. Its answer is drawn where it is the newest asked for and the company is
-     the same; a Save that waited on it goes then. */
+     trial out is dropped. Its answer is drawn where it is the newest asked for and the state has
+     not started again since (era); a Save that waited on it goes then. */
   function trial(force) {
     var v = valuation;
     if (timer !== null) { clearTimeout(timer); timer = null; }
@@ -251,10 +277,10 @@
       return;
     }
     var request = ++latest;
-    var symbol = v.symbol;
+    var turn = era;
     v.out = request;
-    P.api.post(path(symbol) + '/trial', body).then(function (r) {
-      if (request !== latest || v.symbol !== symbol) return;
+    P.api.post(path(v.symbol) + '/trial', body).then(function (r) {
+      if (request !== latest || turn !== era) return;
       v.out = null;
       if (r.ok) {
         v.shown = r.body;
@@ -265,7 +291,7 @@
       }
       C.redraw();
     }, function (err) {
-      if (request !== latest || v.symbol !== symbol) return;
+      if (request !== latest || turn !== era) return;
       v.out = null;
       v.waiting = false;
       v.status = { text: 'The figures did not load: ' + err.message + '.', caution: true };
@@ -290,7 +316,8 @@
      rate where a moat change of a company in another currency moved the figure from the one
      shown, and has the page read the company again. A refusal shows the server's sentence, in
      the caution colour, and keeps the draft; a 409 has the page read the tab again, whose new
-     read runs a trial of the draft (drawValuation). */
+     read runs a trial of the draft (drawValuation). A write that lands after the page left the
+     company (era) lands on nothing: no sentence and no read of the page, which shows another. */
   function save() {
     var v = valuation;
     if (v.saving || (v.waiting && v.out !== null)) return;
@@ -307,12 +334,12 @@
     body.set = body.set.filter(function (s) { return gone.indexOf(s.tag) === -1; });
     body.reset = body.reset.filter(function (tag) { return gone.indexOf(tag) === -1; });
     body.snapshot = before.snapshot.id;
-    var symbol = v.symbol;
+    var turn = era;
     v.saving = true;
     v.status = null;
     C.redraw();
-    P.api.put(path(symbol), body).then(function (r) {
-      if (v.symbol !== symbol) return;
+    P.api.put(path(v.symbol), body).then(function (r) {
+      if (turn !== era) return;
       v.saving = false;
       if (r.ok) {
         saved(r.body, before, moat);
@@ -324,15 +351,16 @@
       C.redraw();
       if (r.status === 409) P.onShow.company();
     }, function (err) {
-      if (v.symbol !== symbol) return;
+      if (turn !== era) return;
       v.saving = false;
       v.status = { text: 'Not saved: ' + err.message + '.', caution: true };
       C.redraw();
     });
   }
 
-  /* Save's answer drawn: the draft cleared, a trial out dropped, and the sentence of what the
-     Screen's Reviewed column now shows (6.3, 5.7). */
+  /* Save's answer drawn and kept as the read, the store as it now stands, which Discard draws
+     and a change is read against until the page's own read lands: the draft cleared, a trial out
+     dropped, and the sentence of what the Screen's Reviewed column now shows (6.3, 5.7). */
   function saved(answer, before, moat) {
     var v = valuation;
     var held = answer.held;
@@ -347,7 +375,7 @@
     v.reasons = {};
     latest++;
     v.out = null;
-    v.shown = answer;
+    v.shown = v.read = answer;
     sent = figuresOf({ set: [], reset: [] });
     v.status = { text: text, caution: false };
   }
@@ -442,6 +470,7 @@
     C.redraw();
   }
 
+  /* `list` without `tag`, in place. */
   function without(list, tag) {
     var at = list.indexOf(tag);
     if (at !== -1) list.splice(at, 1);
@@ -464,23 +493,28 @@
     return figure(r.inForce, r.unit);
   }
 
-  /* A row's field: a select of its words, or a text field with its limits on its hover. Both
-     are off while Save's write is out. */
-  function field(r, id, d) {
+  /* Whether the fields and Reset are off: while Save waits on the trial out or its write is
+     out, so no change reaches the draft that Save sends. */
+  function locked() { return valuation.saving || valuation.waiting; }
+
+  /* A row's field: a select of its words, or a text field with its limits on its hover, labelled
+     by the row's name and described by its line, `line` its id (none where the row has none).
+     Both are off while Save waits or writes (locked). */
+  function field(r, id, d, line) {
     var text = fieldText(r, d);
-    var off = valuation.saving;
+    var off = locked();
     if (r.words) {
       var options = r.words.map(function (w) { return h('option', { key: w, value: w }, w); });
       if (!text) options.unshift(h('option', { key: '', value: '' }, '—'));
       return h('select', {
         id: id, className: 'control app-valuation__field', value: text, disabled: off,
-        onChange: function (ev) { chosen(r, ev.target.value); }
+        'aria-describedby': line, onChange: function (ev) { chosen(r, ev.target.value); }
       }, options);
     }
     return h('input', {
       id: id, type: 'text', inputMode: 'decimal', className: 'figure app-valuation__field',
       value: text, placeholder: '—', title: rangeWords(r.range, r.unit), disabled: off,
-      onChange: function (ev) { typed(r, ev.target.value); },
+      'aria-describedby': line, onChange: function (ev) { typed(r, ev.target.value); },
       onBlur: function () { settled(r.tag); },
       onKeyDown: function (ev) {
         if (ev.key !== 'Enter') return;
@@ -496,27 +530,27 @@
       h('span', { key: 'not', className: 'caption' }, 'not saved')];
   }
 
-  /* Who set a row's figure in force: an unsaved change, with "Add a reason" while its field is
-     closed (none for the moat class, saved without one); the chip of the stored override, its
-     author, its day and its reason on the hover; the moat class's author where an owner or an
-     agent set it; or, for the input that follows the hurdle rate, those words. */
-  function setBy(r, shown, d) {
+  /* Who set a row's figure in force: a change of the draft, `mine`, with "Add a reason" while
+     its field is closed (none for the moat class, saved without one); the chip of the stored
+     override, its author, its day and its reason on the hover; the moat class's author where an
+     owner or an agent set it; or, for the input that follows the hurdle rate, those words. */
+  function setBy(r, shown, d, mine) {
     if (r.tag === 'moat') {
-      if (r.unsaved) return notSaved();
+      if (mine) return notSaved();
       var m = shown.moat;
       if (m.source !== 'owner' && m.source !== 'agent') return null;
       return h(F.PrincipalChip, {
         principal: m.source, actor: m.actor, at: m.judgedOn, reason: m.reason
       });
     }
-    if (r.follows) return h('span', { className: 'caption' }, 'follows the hurdle rate');
-    if (r.unsaved) {
-      var open = d.sets[r.tag] && !valuation.reasons[r.tag];
+    if (mine) {
+      var open = !valuation.reasons[r.tag];
       return notSaved().concat(open ? h('button', {
         key: 'reason', type: 'button', className: 'caption app-valuation__link',
         onClick: function () { valuation.reasons[r.tag] = true; C.redraw(); }
       }, 'Add a reason') : []);
     }
+    if (r.follows) return h('span', { className: 'caption' }, 'follows the hurdle rate');
     var o = r.override;
     if (!o) return null;
     return h(F.PrincipalChip, {
@@ -525,36 +559,40 @@
     });
   }
 
-  /* One input's row (6.2): its name with its line under it, labelling its field; Fairband's
-     figure; the field with the figure in force, in the accent where an override, stored or
-     unsaved, stands on it; who set it; Reset. Under it the sentence of a refused value or of a
-     text that reads as no figure, in the caution colour, and the field of the change's reason
-     where it is open. The row's hover is the input's tag. */
+  /* One input's row (6.2): its name, labelling its field, with its line under it, describing
+     the field; Fairband's figure; the field with the figure in force, in the accent where an
+     override, stored or of the draft, stands on it; who set it; Reset. A row the draft changes
+     reads the owner and "not saved" whether the trial refused its value or not. Under it the
+     sentence of a refused value or of a text that reads as no figure, in the caution colour, and
+     the field of the change's reason where it is open. The row's hover is the input's tag. */
   function row(r, shown, d) {
     var id = 'valuation-' + r.tag;
+    var line = r.line ? id + '-line' : undefined;
     var entry = d.sets[r.tag];
     var moat = r.tag === 'moat';
-    var changed = moat ? r.unsaved : !r.follows && (r.override != null || r.unsaved);
+    var mine = drafted(r, d);
+    var changed = mine || (!moat && !r.follows && r.override != null);
     var refused = shown.refused.filter(function (x) { return x.tag === r.tag; })[0];
     var sentence = misread(entry) || (refused ? refused.sentence : null);
-    var reason = !moat && r.unsaved && entry && valuation.reasons[r.tag];
+    var reason = !moat && mine && valuation.reasons[r.tag];
     return h('div', {
       key: r.tag, className: 'app-valuation__row' + (changed ? ' is-changed' : ''), title: r.tag
     },
-      h('label', { htmlFor: id, className: 'body app-valuation__label' },
-        r.name, h('span', { className: 'caption' }, r.line)),
+      h('div', { className: 'body app-valuation__label' },
+        h('label', { htmlFor: id }, r.name),
+        line ? h('span', { id: line, className: 'caption' }, r.line) : null),
       h('div', { className: 'figure app-valuation__base' }, figure(r.fairband, r.unit) || '—'),
-      h('div', { className: 'app-valuation__in' }, field(r, id, d)),
-      h('div', { className: 'app-valuation__who' }, setBy(r, shown, d)),
+      h('div', { className: 'app-valuation__in' }, field(r, id, d, line)),
+      h('div', { className: 'app-valuation__who' }, setBy(r, shown, d, mine)),
       h('div', { className: 'app-valuation__end' }, changed && !moat ? h('button', {
-        type: 'button', className: 'caption app-valuation__link',
+        type: 'button', className: 'caption app-valuation__link', disabled: locked(),
         title: 'Return to Fairband\'s figure', onClick: function () { resetRow(r); }
       }, 'Reset') : null),
       sentence ? h('p', { className: 'caption app-valuation__refusal' }, sentence) : null,
       reason ? h('div', { className: 'app-valuation__sub' }, h('input', {
         type: 'text', className: 'body app-valuation__field app-valuation__reason',
         placeholder: 'Reason or source, optional', 'aria-label': 'Reason for ' + r.name,
-        value: entry.reason || '', disabled: valuation.saving,
+        value: entry.reason || '', disabled: locked(),
         onChange: function (ev) { reasoned(r.tag, ev.target.value); }
       })) : null);
   }
@@ -567,7 +605,8 @@
     var words = (COUNTS[count] || String(count)) + ' more correction' + (count === 1 ? '' : 's') +
       ' of the earnings';
     var changed = rare.some(function (r) {
-      return r.override != null || r.unsaved || !!d.sets[r.tag] || d.resets.indexOf(r.tag) !== -1;
+      return r.override != null || drafted(r, d) || !!d.sets[r.tag] ||
+        d.resets.indexOf(r.tag) !== -1;
     });
     if (changed) {
       return { open: true, line: h('p', { key: 'more', className: 'caption app-valuation__more' },
@@ -643,7 +682,8 @@
      your changes, not saved" where the draft holds a change, or the refusal's sentence in the
      figure's place; the four levels and price ÷ value with its word, their names in caption as
      the mockup has them; the bridge from the mechanical value, each line by the input's plain
-     name, its reason's first sentence; the line of the Screen's Reviewed column where the figure
+     name, its reason's first sentence, a line whose step refused with no change, which the
+     bridge draws as a dash, as the Research tab's records hand it one; the line of the Screen's Reviewed column where the figure
      is not the one it shows; then Save, off where nothing is unsaved and the figure is the held
      review's, or is refused with no review held, and Discard, off with nothing in the draft.
      While a trial or Save's write is out the figures wait, faint. */
@@ -661,7 +701,7 @@
     var price = shown.snapshot;
     var head = h('p', { className: 'caption app-company__note' },
       'price ' + usd(price.price) + ', close ' + C.day(price.priceDate));
-    var hero = h('div', { className: 'app-valuation__hero' },
+    var hero = h('div', { key: 'hero', className: 'app-valuation__hero' },
       value.reviewed == null ? h('p', { className: 'body app-refusal' }, value.refusal)
         : h(F.ValueCell, { value: value.reviewed, basis: 'reviewed', emphasis: 'strong',
           align: 'left' }),
@@ -688,7 +728,8 @@
             var entry = line.overrideId == null ? d.sets[line.tag] : null;
             return {
               tag: line.name, from: unbroken(figure(line.old, line.unit)) || '—',
-              to: unbroken(figure(line.new, line.unit)) || '—', delta: line.delta,
+              to: unbroken(figure(line.new, line.unit)) || '—',
+              delta: line.delta == null ? undefined : line.delta,
               principal: line.principal, actor: line.actor,
               reason: brief(entry ? entry.reason : line.reason)
             };
@@ -722,27 +763,41 @@
 
   /* ---------------------------------------------------------------------------- the tab */
 
-  /* The tab on the page's answer (6.1): another company's answer starts the state again; a new
-     read of the same company with changes unsaved runs their trial on the new data, the old
-     figures shown meanwhile, and with none is drawn as it is. Then the two columns. */
+  /* The state started again on `answer`, a company's first, or on none as the page leaves the
+     company (6.6, the page's hook of leaving): the draft and its reasons dropped, the trial due
+     or out dropped, a Save that waits on it ended, the sentence gone, and the turn moved on
+     (era), so a trial's answer or a Save's write out lands on nothing. */
+  function begin(answer) {
+    var v = valuation;
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    latest++;
+    era++;
+    handed = answer;
+    v.symbol = answer ? answer.symbol : null;
+    v.draft = emptyDraft();
+    v.shown = v.read = answer;
+    v.out = null;
+    v.status = null;
+    v.year = 4;
+    v.open = true;
+    v.more = false;
+    v.reasons = {};
+    v.saving = false;
+    v.waiting = false;
+    sent = figuresOf({ set: [], reset: [] });
+  }
+
+  /* The tab on the page's answer (6.1): another company's answer, or the company's after the page
+     left it, starts the state again; a new read of the same company with changes unsaved runs
+     their trial on the new data, the old figures shown meanwhile, and with none is drawn as it
+     is; the answer drawn before, drawn again, keeps the state, Save's answer kept as the read
+     among it. Then the two columns. */
   function drawValuation(answer) {
     var v = valuation;
     if (v.symbol !== answer.symbol) {
-      if (timer !== null) { clearTimeout(timer); timer = null; }
-      latest++;
-      v.symbol = answer.symbol;
-      v.draft = emptyDraft();
-      v.shown = v.read = answer;
-      v.out = null;
-      v.status = null;
-      v.year = 4;
-      v.open = true;
-      v.more = false;
-      v.reasons = {};
-      v.saving = false;
-      v.waiting = false;
-      sent = figuresOf({ set: [], reset: [] });
-    } else if (answer !== v.read) {
+      begin(answer);
+    } else if (answer !== handed) {
+      handed = answer;
       v.read = answer;
       if (unsaved(v.draft, answer)) {
         trial(true);
@@ -760,6 +815,7 @@
   }
 
   C.draw.valuation = drawValuation;
+  C.onLeave(function () { begin(null); });
   C.valuationInputs = valuationInputs;
   C.valuationValue = valuationValue;
   C.valuationField = valuationField;

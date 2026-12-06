@@ -27,7 +27,7 @@ from support.web_app import owners_override, record_review
 from fairband.engine import METHOD_VERSION
 from fairband.engine.classifier import Deciles
 from fairband.engine.held import trailing_end_of
-from fairband.engine.levels import levels_for
+from fairband.engine.levels import levels_for, standing_for
 from fairband.engine.overrides import PHASES, TAGS, current_reading, range_text
 from fairband.engine.review import review_company
 from fairband.engine.route import CompanyInputs, value_company
@@ -629,20 +629,46 @@ def test_a_company_with_no_snapshot_or_a_store_that_moved_is_refused(
 def test_a_linked_ticker_reads_its_company(
     client: TestClient, db_path: Path, policy: Policy, results: dict[str, ValuationResult]
 ) -> None:
-    """Spec 2026-12-02 share classes, 5.10: asked under AAPL.B, the read and a trial are AAPL's,
-    named by the main ticker, but the head's quote, which is the page's own ticker's."""
+    """Spec 2026-12-02 share classes, 5.10, and ruling R10: asked under AAPL.B, the read and a
+    trial are AAPL's, named by the main ticker and resting on its snapshot, but the head's quote,
+    the price, its date, and price ÷ value with its word, which are the page's own ticker's: its
+    latest snapshot's price, as the Screen's row of AAPL.B reads it. The values and the levels
+    are the company's, and the main ticker's answer is at its own price."""
     with closing(connect(db_path)) as conn, transaction(conn):
         # the helper stores the universe deciles under the full refresh, as stored_inputs did
         conn.execute("DELETE FROM deciles")
         add_linked_ticker(conn, policy, results)
+        own, company = latest_snapshot(conn, "AAPL.B"), latest_snapshot(conn, "AAPL")
+    assert own is not None and own.price_date is not None and company is not None
     linked, main = _read(client, "AAPL.B"), _read(client)
     assert linked["symbol"] == "AAPL" and linked["quote"]["price"] == PRICE_B
-    assert {k: v for k, v in linked.items() if k != "quote"} == {
-        k: v for k, v in main.items() if k != "quote"
+    assert main["snapshot"]["price"] == company.price != PRICE_B
+    assert linked["snapshot"] == main["snapshot"] | {
+        "price": PRICE_B,
+        "priceDate": own.price_date.isoformat(),
+    }
+    moat = main["moat"]["class"]
+
+    def at(answer: dict[str, Any], price: float) -> dict[str, Any]:
+        """The answer's value at ``price``: its price ÷ value and its word on the class in
+        force."""
+        standing = standing_for(answer["value"]["reviewed"], moat, price, policy)
+        ratio = {"priceToValue": standing.price_to_value, "designation": standing.designation}
+        return dict(answer["value"]) | ratio
+
+    assert main["value"] == at(main, company.price)
+    assert linked["value"] == at(main, PRICE_B)
+    assert linked["value"]["priceToValue"] != main["value"]["priceToValue"]
+    rest = ("quote", "snapshot", "value")
+    assert {k: v for k, v in linked.items() if k not in rest} == {
+        k: v for k, v in main.items() if k not in rest
     }
     assert _trial(client, {}, "AAPL.B") == linked
-    moved = _trial(client, {"set": TWO}, "AAPL.B")
-    assert moved["value"] == _trial(client, {"set": TWO})["value"]
+    moved, moved_main = _trial(client, {"set": TWO}, "AAPL.B"), _trial(client, {"set": TWO})
+    assert moved["value"]["reviewed"] != main["value"]["reviewed"]
+    assert moved["value"] == at(moved_main, PRICE_B)
+    assert moved["snapshot"] == linked["snapshot"]
+    assert moved_main["value"] == at(moved_main, company.price)
 
 
 def test_a_company_in_another_currency_reads_its_inputs_in_it(
@@ -1363,6 +1389,21 @@ def test_a_linked_ticker_s_save_acts_on_its_company(
     assert (review["symbol"], review["snapshotId"], review["kind"]) == ("AAPL", main.id, "made")
     assert {(e.symbol, e.snapshot_id) for e in _ledger(db_path)} == {("AAPL", main.id)}
     assert {k: v for k, v in body.items() if k != "dropped"} == _read(client, "AAPL.B")
+    # ruling R10: the tab of each ticker reads the price and price ÷ value of its Screen's row
+    screen = {r["ticker"]: r for r in client.get("/api/screen").json()["rows"]}
+    assert screen["AAPL.B"]["reviewed"] == body["value"]["reviewed"]
+    tab = (body["snapshot"]["price"], body["value"]["priceToValue"], body["value"]["designation"])
+    row = screen["AAPL.B"]
+    assert tab == (row["price"], row["priceToValue"], row["designation"])
+    assert tab[0] == PRICE_B
+    company = _read(client)
+    row = screen["AAPL"]
+    assert (
+        company["snapshot"]["price"],
+        company["value"]["priceToValue"],
+        company["value"]["designation"],
+    ) == (row["price"], row["priceToValue"], row["designation"])
+    assert company["value"]["priceToValue"] != body["value"]["priceToValue"]
 
 
 def test_a_start_up_saves_an_input_and_holds_no_value(

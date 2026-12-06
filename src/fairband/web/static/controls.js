@@ -451,7 +451,9 @@
      other view shown tells messages.js the Messages tab no longer does, so its marks go (spec
      2026-11-25 owner's inbox, 7.3 and 7.4).
      A view shown closes the watchlist popup and the Notes box (FairbandPage.closePopups), which
-     no press closes when the browser's Back or Forward moves the hash. Once a view has opened
+     no press closes when the browser's Back or Forward moves the hash; the view it replaces runs
+     its hook of leaving (onLeave), the company page's dropping the Valuation tab's unsaved
+     changes (the Valuation tab's design, 6.6). Once a view has opened
      (viewed), fromHash holds the address while the page is locked (spec 2026-11-23 refresh
      experience, 4.1). */
   function show(tab, section, id, report) {
@@ -468,6 +470,7 @@
         (tab === 'watchlists' && P.listId != null ? '/' + P.listId : ''));
     if (!opened && !P.section && !moved && !listed && !turned) return;
     if (tab !== 'inbox') P.messages.watch(false);
+    if (opened && P.onLeave[state.tab]) P.onLeave[state.tab]();
     state.tab = tab;
     state.detailsOpen = false; /* a view opened with no press, by Back or Forward, shuts it too */
     P.closePopups();
@@ -1011,7 +1014,9 @@
   });
 
   /* What the later views use: show opens a view; each view registers its loader in onShow, and
-     onShow[tab]() runs each time that view opens; section is the Methodology section a hash
+     onShow[tab]() runs each time that view opens; a view may register in onLeave a hook that
+     onLeave[tab]() runs as another view opens in its place (the company page's, which tells its
+     tabs, company.js); section is the Methodology section a hash
      named; company is the company, the tab and the id the company page shows,
      { symbol, tab, id }, the id null but on a report of the Research tab and on a word of the
      Investor relations tab; listId is the list's id the address names, a number or null, which
@@ -1035,6 +1040,7 @@
      without its tint (spec 2026-11-23 refresh experience, 4.2). */
   P.show = show;
   P.onShow = {};
+  P.onLeave = {};
   P.listId = null;
   P.inboxTab = 'messages';
   P.section = null;

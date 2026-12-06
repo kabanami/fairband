@@ -6,7 +6,8 @@
 // driver holds until a step advances its clock. The page's own reads are not made here: a step
 // hands the tab its answer as the page does once its read lands (draw.valuation), and the
 // page's reload, FairbandPage.onShow.company, is a counter. The page's redraw draws the tab
-// again on the answer last handed to it, as the page does on every render.
+// again on the answer last handed to it, as the page does on every render. The page's hook of
+// leaving the company, FairbandPage.onLeave.company, is company.js's own.
 //
 // The steps, a JSON list on stdin, each one object:
 //   {"do": "open", "answer", "detail"?}  the page draws the tab on `answer`, a new read each time
@@ -22,8 +23,15 @@
 //   {"do": "answer", "status", "body", "last"?}  the oldest request out lands, the newest where
 //                                         `last` is true, answered `status` with `body`
 //   {"do": "leave", "symbol"}             the page opens another company, `symbol`, on this tab:
-//                                         it draws the tab on the answer last handed to it, its
+//                                         it runs its hook of leaving as the read starts, then
+//                                         draws the tab on the answer last handed to it, its
 //                                         symbol `symbol`
+//   {"do": "away"}                        the page leaves the company, for another company on any
+//                                         tab or for another view: it runs its hook of leaving
+//                                         and, while the other company's read is out, draws the
+//                                         tab, faded, on the answer it holds
+//   {"do": "tab"}                         the page draws the tab again on the answer it holds, as
+//                                         on coming back from another of the company's tabs
 // After each step and the work it sets off, the trace on stdout gains: the requests the step
 // made (each its method, path and JSON body), the requests still out, the times the page's
 // reload ran; each row drawn, by tag: its reason field's placeholder and text (null where none
@@ -99,6 +107,7 @@ new Function('window', 'React', 'ReactDOM', 'Fairband', 'document', 'fetch', app
   window, React, ReactDOM, window.Fairband, document, fetch);
 const P = window.FairbandPage;
 P.onShow = P.onShow || {};
+P.onLeave = P.onLeave || {};
 for (const script of [company, valuation]) {
   new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'document', 'fetch',
     'setTimeout', 'clearTimeout', script)(
@@ -248,8 +257,13 @@ for (const step of steps) {
       found.resolve({ ok: status < 400, status, json: () => Promise.resolve(step.body) });
     }
   } else if (step.do === 'leave') {
+    if (P.onLeave.company) P.onLeave.company();
     answer = Object.assign({}, answer, { symbol: step.symbol });
     tab();
+  } else if (step.do === 'away') {
+    if (P.onLeave.company) P.onLeave.company();
+  } else if (step.do !== 'tab') {
+    throw new Error('no step ' + step.do);
   }
   await new Promise((done) => later(done, 0));
   trace.push(seen());

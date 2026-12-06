@@ -16,7 +16,8 @@
 // (company_investor.js), so a step can press its switch, and its Earnings calls view reads its
 // call's transcript through the driver's fetch, as the page does. An answer that carries `throws`
 // makes the tab's function throw an error of that message, as a fault in a tab's script would.
-// The timers of company.js and prices.js are held until a step fires them.
+// The timers of company.js and prices.js are held until a step fires them. A hook of leaving
+// of the driver's own (companyPage.onLeave) counts the times the page runs the tabs' hooks.
 //
 // The steps, a JSON list on stdin, each one object:
 //   {"do": "show", "symbol", "tab", "id"?}  a link or a tab's button opens the company page there,
@@ -60,7 +61,8 @@
 // { changed, the arrow's words or null }, null with no head), the head's quote (quote: the line
 // under the price and its hover, the day's change and its classes, and the classes of the arrow
 // before the price, each null where the head draws none; null with no head) and the delays of the
-// pending timers of company.js and prices.js.
+// pending timers of company.js and prices.js, and the times the page ran the tabs' hooks of
+// leaving the company so far (left).
 //
 //   node company_load.mjs <bundle.js> <app.js> <finder.js> <messages.js> <controls.js>
 //     <prices.js> <company.js> <company_investor.js>  < steps.json  > trace.json
@@ -171,6 +173,8 @@ for (const tab of ['overview', 'financials', 'estimates', IR, 'research']) {
     return { type: 'drawn', props: { ...props, id, children: [frame(answer, detail, id)] } };
   };
 }
+let left = 0; // the times the page ran the tabs' hooks of leaving the company
+if (P.companyPage.onLeave) P.companyPage.onLeave(() => { left += 1; });
 let vendor = null; // how the last readVendor settled
 let shown = []; // the companies the current step handed notesShown
 const notesShown = P.notesShown;
@@ -346,6 +350,7 @@ for (const step of steps) {
     priceMark: priceMark(),
     quote: quote(),
     waits: timers.map((timer) => timer.ms),
+    left,
   });
 }
 process.stdout.write(JSON.stringify(trace));

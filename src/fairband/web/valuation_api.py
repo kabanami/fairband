@@ -1,7 +1,8 @@
 """The Valuation tab's read, trial and Save (spec 2026-12-05 valuation tab, 5.7): the calculation of
 ``valuation``, on the company from any of its tickers (``agents_api.company_of``), answered in
 one shape (``valuation.answer_json``) with the page's own ticker's quote, as the company page's
-other tabs read it (``company_api``).
+other tabs read it (``company_api``), and, asked under another ticker of the company, at that
+ticker's price (ruling R10).
 
 - ``GET /api/companies/{symbol}/page/valuation`` answers the tab on the store as it stands: the
   calculation with no change.
@@ -104,7 +105,7 @@ from fairband.store.overrides import (
 )
 from fairband.store.refreshes import current_refresh
 from fairband.store.reviews import held_row
-from fairband.store.snapshots import SnapshotRow
+from fairband.store.snapshots import SnapshotRow, latest_snapshot
 from fairband.vendors import page_fmp
 from fairband.web.agents_api import WriterOf, company_of, gist
 from fairband.web.company_api import _payload, _quote
@@ -182,8 +183,11 @@ def add_valuation_routes(
     def shown(
         conn: sqlite3.Connection, page: str, found: Calculation, now: datetime
     ) -> dict[str, Any]:
-        """The answer of ``found``, with the quote of the page's own ticker, ``page``."""
-        answer = answer_json(conn, found, now.date())
+        """The answer of ``found``, with the quote of the page's own ticker, ``page``; where that
+        is another ticker of the company, at its latest snapshot's price (ruling R10), the
+        company's where it holds none."""
+        own = None if page == found.snapshot.symbol else latest_snapshot(conn, page)
+        answer = answer_json(conn, found, now.date(), own)
         quote = page_fmp.head_quote(_payload(_quote(conn, page)))
         return {"symbol": answer["symbol"], "dataDate": answer["dataDate"], "quote": quote} | answer
 

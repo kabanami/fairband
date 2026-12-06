@@ -143,6 +143,7 @@ new Function('window', 'React', bundle)(window, React);
 new Function('window', 'React', 'ReactDOM', 'Fairband', 'document', 'fetch', app)(
   window, React, ReactDOM, window.Fairband, document, fetch);
 window.FairbandPage.onShow = window.FairbandPage.onShow || {};
+window.FairbandPage.onLeave = window.FairbandPage.onLeave || {};
 for (const script of scripts) {
   new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'document', 'fetch',
     script)(window, React, ReactDOM, window.Fairband, window.FairbandPage, document, fetch);
