@@ -3,8 +3,8 @@
    input of the route in force with Fairband's figure, a field holding the figure in force, who
    set it and Reset; at the right the Value panel, which stays in view while the left column
    scrolls: the reviewed figure of the calculation with its state in words, the levels, the
-   bridge from the mechanical value, and Save and Discard. One column under 1,100px, the Value
-   panel first (index.html's rules).
+   bridge from the mechanical value, and Save and Discard. One column under 1,265px, the Value
+   panel first, and neither panel scrolls sideways (index.html's rules; ruling R12).
    The tab draws the page's read of /page/valuation as it lands. A change of a field asks the
    trial route for the figures with the owner's changes, which writes nothing: as the field loses
    focus, on Enter, on a choice in a select and 300 ms after the last key. Each request takes a

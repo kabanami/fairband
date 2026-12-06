@@ -2,8 +2,9 @@
 Inputs panel and the Value panel, read as the trees their builders return
 (``companyPage.valuationInputs``, ``companyPage.valuationValue`` and ``companyPage.valuationField``,
 company.js and company_valuation.js run in node after the bundle and app.js, ``support.page``),
-and the tab driven through ``valuation.mjs``: a trial after each change, only the newest answer
-drawn, Save after the trial out, Save's answers and Discard.
+the tab driven through ``valuation.mjs``: a trial after each change, only the newest answer
+drawn, Save after the trial out, Save's answers and Discard; and the tab's columns as index.html
+sets them (ruling R12).
 
 The answers are ``support.valuation_answers``' made-up companies, in the server's shape. Every
 company, figure and sentence is invented."""
@@ -1019,3 +1020,37 @@ def test_discard_draws_the_read_and_the_buttons_are_off_with_nothing_unsaved() -
     same = _mature(held=answers.MATURE["held"] | {"same": True})
     [shown] = _drive([_open(same)])
     assert (shown["save"], shown["discard"], shown["state"]) == (True, True, "saved")
+
+
+# ------------------------------------------------------------------------------------ the columns
+
+
+def test_neither_panel_scrolls_sideways_and_one_column_stands_under_1265_px() -> None:
+    """Ruling R12: the Value panel's column is at least its own content's width, so the bridge
+    stands whole with the panel's scrollbar; the panel is no size container, which would give it
+    no width of its content. The two columns stand from a 1,265px window, the least at which the
+    widest value panel measured, 648px (the longest input's name on a bridge line, the agent's
+    chip and four-digit figures), stands beside the inputs in their narrow rows, 538px; under it
+    one column, the Value panel first and in the page's flow. The rows take their narrow form in
+    an Inputs panel under the five columns at their least, 684px."""
+    css = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert (
+        "  .app-valuation {\n"
+        "    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(min-content, 1fr);\n"
+        "    gap: var(--space-4); align-items: start; margin-top: var(--space-4);\n"
+        "  }\n"
+        "  .app-valuation__side > .app-company__panel { container-type: normal; }\n"
+    ) in css
+    assert (
+        "  @media (width < 1265px) {\n"
+        "    .app-valuation { grid-template-columns: minmax(0, 1fr); }\n"
+        "    .app-valuation__side { position: static; order: -1; max-height: none; overflow: visible; }\n"
+        "  }\n"
+    ) in css
+    assert (
+        css.count("@media (width < 1265px)") == 1
+        and "@media (width < 1100px) {\n    .app-valuation" not in css
+    )
+    assert (
+        "  @container (width < 684px) {\n    .app-valuation__headrow, .app-valuation__row {" in css
+    )
