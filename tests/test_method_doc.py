@@ -172,6 +172,16 @@ def test_a_company_may_have_its_own_rates() -> None:
     rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
     assert "`rate.required_return` and `rate.terminal_growth`" in rows[-1]
     assert "No mechanical value moves." in rows[-1]
+    # the refusal stands in 5.1's guard order, right after the deciles' guard, and in section 9
+    guards = next(x for x in _section(5).splitlines() if x.startswith("Before any route"))
+    assert guards.startswith(
+        "Before any route, in this order: no universe deciles yet; under a company's own hurdle"
+        f' rate or terminal growth (14.4), "{RATES_PAIR}"'
+    )
+    assert guards.index(RATES_PAIR) < guards.index("the assembly's refusal")
+    reasons = [x for x in _section(9).splitlines() if x.startswith("| ")]
+    pair = f"| {RATES_PAIR} (only under a company's own rates) | 14.4 |"
+    assert reasons.index(pair) == reasons.index("| no universe deciles yet | 3.3 |") + 1
 
 
 def test_an_agent_s_revenue_step_is_the_one_the_charge_pays_for() -> None:

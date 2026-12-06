@@ -980,6 +980,15 @@ def test_the_page_says_a_company_may_have_its_own_rates() -> None:
     ) in agents
     assert "Locked inputs, such as the reported figures, take no override." in agents
     assert "such as the hurdle rate, terminal growth and the reported figures" not in agents
+    # the refusals list names the engine's refusal of a pair that fails, after the deciles' guard
+    value = _section(" ".join(_static_file("methodology.html").split()), "value")
+    refusals = value[value.index(">Refusals</h3>") :]
+    items = re.findall(r"<li>(.*?)</li>", refusals[: refusals.index("</ul>")])
+    rates = (
+        "Rates out of order: a company's own hurdle rate or terminal growth leaves the terminal"
+        " growth at or above the hurdle rate."
+    )
+    assert items.index(rates) == [i.split(":")[0] for i in items].index("No ranking yet") + 1
 
 
 def test_the_page_says_a_reviewed_value_holds() -> None:
