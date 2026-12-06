@@ -259,8 +259,9 @@ GLOSSARY: dict[str, str] = {
     "Override": (
         "A change an agent or the owner makes to one tagged input, with its reason, its evidence "
         "and its lifetime (lasting, or tied to a period), the owner's with no evidence and its "
-        "reason optional; applied, or refused with the rule it breaks, and stored either way. The "
-        "engine, not the agent or the owner, computes the value it gives"
+        "reason optional; applied, or refused with the rule it breaks, an agent's stored either "
+        "way and the owner's only when applied. The engine, not the agent or the owner, "
+        "computes the value it gives"
     ),
     "Review": (
         "The engine's valuation of a company under its applied overrides: the reviewed value, its"

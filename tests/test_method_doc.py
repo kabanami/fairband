@@ -1098,6 +1098,109 @@ def test_save_is_the_fourth_act() -> None:
     assert rows[-1].endswith(" No mechanical value moves. |")
 
 
+def test_the_method_names_the_owner_s_override_where_it_reads_one() -> None:
+    """Spec 2026-12-05 valuation tab, 5.1 to 5.4 and 7: where the method said an agent alone
+    changes an input, the owner's override counts too. 14's opening names both; 14.1 says the
+    principal moves no reading, the engine's three phrases that still name the agent, that an
+    agent's refused override is stored and the owner's is not, and the owner's lifetime; 14.2's
+    heading names the override, not the agent, and the moat class's row the owner's write; 14.3
+    names Save among the writes the store-moved refusal binds; 14.6 says the owner's NTM anchor
+    never drops by its guided year and an owner's reset is no reason a held value expires; 14.9
+    binds the guidance item to an agent's anchor; 4.1, 4.2, 5.8 and the glossary read the
+    owner's override and the company's own rate."""
+    text = " ".join(METHOD.read_text(encoding="utf-8").split())
+    reviews = " ".join(_section(14).split())
+    for words in (
+        (
+            "An agent or the owner changes the method's inputs only through overrides, the moat"
+            " class aside, which an agent records in the moat table with `moat_set` and the owner"
+            " sets on the company page (4.9); the engine, not the agent or the owner, computes the"
+            " value the overrides give: the reviewed value."
+        ),
+        (
+            "An override's principal moves no reading: where this document names an agent's"
+            " override of an input, or an agent's figure, the owner's does the same."
+        ),
+        "`held_growth_cap`'s note",
+        "An agent's refused override is stored and applies nothing; the owner's is not stored",
+        (
+            "The owner chooses no lifetime (spec 2026-12-05 valuation tab, 5.4): the owner's"
+            " override of an input that takes a period-tied override only is period-tied"
+        ),
+        "### 14.2 The inputs an override may change",
+        (
+            "which an agent sets with `moat_set`, its verdict with its reasons and evidence, or the"
+            " owner on the company page,"
+        ),
+        (
+            "An override, a drop, a recompute and a Save are refused with the price refresh's own"
+            " sentence"
+        ),
+        "would otherwise land on the bridge's first line as the override's.",
+        "An owner's NTM anchor cites no guidance record, so the guided year's test never drops it",
+        (
+            "an override an agent replaced or dropped, or the owner reset or replaced with a Save, is"
+            " a made review of its own and never a reason"
+        ),
+        "an agent's NTM anchor needs such an item",
+    ):
+        assert words in reviews, words
+    for gone in (
+        "An agent changes the method's inputs only through overrides",
+        "### 14.2 The inputs an agent may override",
+        "A refused override is stored and applies nothing.",
+        "An override, a drop and a recompute are refused",
+        "on the bridge's first line as the agent's.",
+    ):
+        assert gone not in reviews, gone
+    for words in (
+        (
+            "The override ranges bound an agent's overrides and the owner's, the evidence rule an"
+            " agent's alone (14.3)"
+        ),
+        "A `shares.diluted` override, an agent's or the owner's, replaces it",
+        "r is the hurdle rate in force, a company's own where it has one (4.1)",
+        (
+            "applied, or refused with the rule it breaks, an agent's stored either way and the"
+            " owner's only when applied"
+        ),
+    ):
+        assert words in text, words
+    assert "The override ranges and the evidence rule bound an agent's overrides" not in text
+    assert "and stored either way. The engine" not in text
+
+
+def test_the_method_states_the_valuation_tab_and_its_steps() -> None:
+    """Spec 2026-12-05 valuation tab, 5.7, 5.8 and 5.10: 14.6 says what the Valuation tab reads,
+    that a trial writes nothing, that Save writes under the main ticker as an override's write
+    does, and that the steps are the engine's own figures, rebuilt from the
+    result's intermediates at its own rates, whose last step is the value a share, a Wide moat's
+    spread and the return its rule read among them. The versions table's last row says so, and
+    that two revalues of one copy of the store, the code before and after, moved no mechanical
+    value."""
+    reviews = _section(14)
+    held = " ".join(reviews[reviews.index("### 14.6") : reviews.index("### 14.7")].split())
+    for words in (
+        "The company page's Valuation tab (spec 2026-12-05 valuation tab, 5.7 and 5.8) reads",
+        "a trial computes it with the owner's changes and writes nothing",
+        "`engine.steps`",
+        "whose last step equals the result's value a share",
+        "(`wide_spread`, `wide_basis`; 4.7)",
+        "under the company's main ticker as an override's write (section 10)",
+    ):
+        assert words in held, words
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    for words in (
+        (
+            "The company page's Valuation tab reads the calculation, tries the owner's changes"
+            " without storing them and saves them"
+        ),
+        "whose last step is the value a share (14.6)",
+        "two revalues of one copy of the store, the code before and after,",
+    ):
+        assert words in rows[-1], words
+
+
 def test_a_report_cites_a_company_s_own_rate_by_its_bridge_line() -> None:
     """Spec 2026-12-05 valuation tab, 5.9, and the controller's ruling R8: 16.3's `unresolved
     reference` refuses the setting's figure of a rate the company's current review holds as its

@@ -7,8 +7,13 @@ more than a reading of those decisions, and can be overturned as any other. This
 backlog question B-220 and ends the ruling of 2026-11-06 that the owner writes no override
 (spec 2026-11-06 Tier 2, 10.1). A builder's read of the first draft (an Opus 5.5 subagent,
 2026-12-05) found the gaps that sections 5.5, 5.7, 5.8, 5.9, 5.10 and 6.2 now close. The founder
-approved the design on 2026-12-06 ("approved"). Nothing is built yet: the plan for part 1 is the
-next step.
+approved the design on 2026-12-06 ("approved"). Part 1 is built on the branch
+`worktree-valuation-tab` (2026-12-06; the plan is
+`docs/superpowers/plans/2026-12-06-valuation-tab-part-1.md`), and its acceptance passed on a
+copy of the founder's store (section 8, "The acceptance"); the merge, the restart and the push
+wait for the founder's look at the tab. Where the build departed from this document is section
+8's paragraph "The build": each departure is a ruling made during the build, for the founder to
+overturn, and 6.1 states the measured widths.
 
 No mechanical value moves, and no policy value is added. The rule of who writes an override
 changes, and the engine reads two new inputs, the owner's alone. So `docs/method.md` (sections
@@ -438,8 +443,9 @@ thin revenue step (the earnings step stands in); a year that pays out less than 
 ### 6.1 The layout
 
 The mockup's version 5, whose sources stand in `2026-12-05-valuation-tab-mockup/`. The tab is
-the sixth, "Valuation", after Research. Two columns; one column under 1,100 px, the value panel
-first.
+the sixth, "Valuation", after Research. Two columns from a window of 1,248 px, the Value
+column at least 631 px wide; one column under it, the value panel first (the build's ruling
+R13, section 8, in place of the 1,100 px this section first said).
 
 ```
 Overview  Financials  Estimates  Investor relations  Research  [Valuation]        data 3 Dec 2026
@@ -643,6 +649,86 @@ The tests mirror the package, as the plan lays out. They cover at least:
 
 The founder then judges the tab in his browser before the merge.
 
+- **The build**, 6 December 2026, in eleven tasks on the branch `worktree-valuation-tab`
+  (7de235c to 28db962, then the commit of the documents and of this readout). No version
+  moved past the design's: method 1.11, `fairband-review/4`, policy v20, schema 014. The
+  build departed from this document at these points, each a ruling of the build, for the
+  founder to overturn. R3: an agent's override of a rate on an unclassified row is refused
+  "the hurdle rate is the owner's alone", the rate's rule before the route's, as method
+  14.3 orders its rules (5.5). R4: the answer's `held.same` compares the held review's value
+  with the answer's own reviewed value, so on a trial it reads against the trial's figure
+  (5.8). R5: an input whose plain name on the mechanical route differs from its name on the
+  route in force (`path.step_2` and `path.step_3`, an EPS growth on Mature Growth and a
+  revenue growth on the revenue routes) takes as Fairband's figure the reading under the
+  stage change alone, so Reset returns its row to a figure of the same quantity (5.8). R6:
+  an answer marks a row as following a rate on the runway return alone, where no override
+  stands on it, a rate's override does, and its figure in force is a number other than
+  Fairband's (5.8; B-378 holds the rows that follow another input). R8 with R9: the number
+  check refuses the setting's figure of a rate the company holds as its own by every
+  reference that resolves to it, the policy's, the snapshot's RULE input and a derivation
+  of either, not by the policy's alone, and leaves the terminal return's references, other
+  quantities, to B-375 (5.9). R10: on a linked ticker the tab's price, its date and price ÷
+  value with its word are the page's own ticker's, as the page's head shows them, and the
+  trial and Save go under that ticker, while the snapshot Save checks stays the main
+  ticker's (5.7, 5.8). R13, which replaced R12: the two columns hang on the window alone,
+  the Value column at least 631 px, the width that holds the bridge's widest line, two
+  columns from a window of 1,248 px and one under it, content wider than the Value column
+  scrolling inside that panel, and a long run of a reason given places to break (6.1; the
+  mockup's 1,100 px cut the column of amounts at 1,280 and 1,366 px). R14: the formulas
+  panel and the Warnings panel stand in the left column under the Inputs panel and change
+  no column's width; a formula's lines wrap, and the table of the years scrolls sideways
+  inside its own box where the column is narrower than the table (6.4). R15 and R16: the
+  words of the formulas for the cases of 5.10 are each true of the record they are drawn
+  on, step 2's opening follows the record's labels of years 2 and 3, and the steps record
+  gains two figures a Wide moat's line needs, `wide_spread`, the spread above the hurdle
+  rate, and `wide_basis`, the return the moat's rule read, so the page computes none (5.10,
+  section 10). The leftovers are B-374 to B-383 in the backlog, with B-369 to B-373, the
+  rows of section 11.
+- **The acceptance**, 6 December 2026, on a copy of the founder's store (12.8 GB, 92,267
+  snapshots, made that morning with SQLite's backup through a read-only connection), with
+  an empty configuration folder, so no key and no vendor call. Two revalues of the one
+  copy, first by the code of main (4287401) and then by the built code, each valued 1,599
+  tickers with none failed: 1,580 companies, 1,332 with a value, in 303 and 211 seconds.
+  The 1,599 snapshots of the second equal the first's in every column, every figure and
+  every intermediate, so no mechanical value, level, route or refusal moved. Each wrote 181
+  reviews (93 held copies, 88 readings) with the same values, which differ in the review
+  method they cite alone. The ten steps then ran in order on a scratch server of the copy
+  started with `--no-schedule`, each read through the API and in a headless browser of a
+  1,440 px window, all ten passed, and two scripts run them again on a new copy. (1) GOOG
+  opens on GOOGL's snapshot at the reading $307.24 on today's data, beside the mechanical
+  value $346.11 and the held review of 26 Nov, $337.38; the last of the eight steps is
+  $307.24, the Value panel's figure. (2) A hurdle rate of 10% and a long-term growth of 6%
+  give $266.16; Save answers "Saved. The Screen's Reviewed column shows $266.16."; the held
+  review, the Screen's rows of GOOG and GOOGL, the Overview and the Research tab's newest
+  review read $266.16, the bridge opening with the owner's two lines (hurdle rate 9.0% →
+  10.0%, −$53.84; long-term growth 5.3% → 6.0%, +$12.78) before the agent's three; the
+  mechanical value stays $346.11. (3) Reset of both and Save give $307.24 again, the two
+  overrides dropped "reset by the owner". (4) MSFT's moat class Narrow with a long-term
+  growth of 6% saves in one act: a new snapshot, the mechanical value from $500.15 to
+  $400.63, one made review, $426.53, the trial's figure; no refresh ran. (5) MSFT's stage
+  set to Mature Stable lists that route's inputs, no long-term growth and no NTM earnings among them, says "Ends with the stage change:
+  Long-term growth." and saves at $249.45, the long-term growth dropped by the system.
+  (6) A long-term growth of 70% on GOOG keeps "70" in its field with "Long-term growth
+  takes −20% to 60%"; Save is refused 400 with that sentence, from the page and through the
+  API, and the overrides and reviews are as they were. (7) AAOI (High Growth, $20.57), ARWR
+  (Young Growth, $18.54), ADM (Decline, $30.65), ABVX (Start-up, no value by design), ALK
+  (Mature Growth, refused: no positive forward anchor), FRVO (unclassified, an agent's stage
+  of Young Growth, refused) and ALM (unclassified: the Stage row alone and "Set the stage
+  first.") open with their inputs and their value or refusal, no formulas panel and no
+  console error. (8) ASML's money inputs read in EUR (NTM earnings a share EUR 39.35, an
+  agent's mid-cycle correction EUR 14.68) and its value in dollars, $882.27, the last step's
+  figure. (9) Step 2's review, repriced by `route.reprice` at 1.1 times GOOGL's price on the
+  next day, equals a fresh review at that price on the snapshot's inputs under the same
+  five overrides: value $266.16, price ÷ value 1.179, "above", the 38 intermediates
+  equal, the hurdle rate read 10% against the setting's 9%. (10) On MSFT an agent's `phase`
+  override, through the route `override_add` calls, replaces the owner's stage, "replaced
+  by override 265", and the tab's Stage row names the agent; its override of the hurdle
+  rate is refused 400, "the hurdle rate is the owner's alone", and stored
+  `refused-locked`. The browser logged two errors, both expected: the Overview's news call
+  answered 503 for want of a key, and step 6's refused Save 400. One company first picked
+  for step 7, AMBA, is outside the universe, its newest snapshot from before the revalues:
+  its tab says "The company's data did not load: policy changed: run a revalue." (B-382).
+
 ## 9. Part 2
 
 The formulas panel for the other three routes, each with its steps function in the engine and
@@ -669,9 +755,10 @@ with a mockup of one company of each route for the founder's look.
 
 ## 11. Backlog rows this design adds
 
-- The secondary valuation under a company's own rates (3).
+- The secondary valuation under a company's own rates (3): B-369.
 - The external design system's `TaggedInput` text, "A reason is required before this change is
-  saved", against D2 (6.6).
-- An owner's sensitivity grid on the tab, and a rate on a sensitivity reading's axis (5.5).
-- A question before unsaved changes are lost (6.6).
-- Part 2 (9).
+  saved", against D2 (6.6): B-370.
+- An owner's sensitivity grid on the tab, and a rate on a sensitivity reading's axis (5.5):
+  B-371.
+- A question before unsaved changes are lost (6.6): B-372.
+- Part 2 (9): B-373.

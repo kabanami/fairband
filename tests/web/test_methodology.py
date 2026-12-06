@@ -969,6 +969,29 @@ def test_the_page_says_the_owner_changes_an_input_on_the_valuation_tab() -> None
     assert "you read them" not in page
 
 
+def test_the_page_says_an_override_is_an_agent_s_or_yours() -> None:
+    """Spec 2026-12-05 valuation tab, 5.1, 5.2 and 7: the section's first paragraph says an
+    override is a change to one input, an agent's with a reason and evidence or the owner's on
+    the Valuation tab with no evidence and a reason only if he wishes, and no longer that an
+    override is an agent's change."""
+    agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
+    for words in (
+        "An override is a change to one input of the engine.",
+        (
+            "An agent (a model that researches one company through Fairband's tools) makes one"
+            " with a reason and evidence."
+        ),
+        (
+            "You make one on the company's Valuation tab, with no evidence and a reason only if you"
+            " wish."
+        ),
+        "Neither an agent nor you writes a value.",
+    ):
+        assert words in agents, words
+    assert "An override is a change an agent (" not in agents
+    assert "An agent never writes a value." not in agents
+
+
 def test_the_page_says_a_save_makes_a_reviewed_value() -> None:
     """Spec 2026-12-05 valuation tab, 5.7: a Save on the Valuation tab makes a new reviewed value,
     named among the acts that do."""
