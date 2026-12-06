@@ -818,13 +818,24 @@
     sent = figuresOf({ set: [], reset: [] });
   }
 
+  /* A year of the formulas panel picked (6.4), by its select or a row of its table: the tab's
+     state, which the panel draws; nothing is asked. */
+  function pick(year) {
+    valuation.year = year;
+    C.redraw();
+  }
+
   /* The tab on the page's answer (6.1) and the detail it read under the same ticker, the page's,
      its result's symbol: an answer under another ticker, another company's or another ticker of
      the same company (ruling R10), or under the ticker after the page left it, starts the state
-     again; a new read under the same ticker with changes unsaved runs their trial on the new
-     data, the old figures shown meanwhile, and with none is drawn as it is; the answer drawn
-     before, drawn again, keeps the state, Save's answer kept as the read among it. Then the two
-     columns. */
+     again, year 4 picked and the table of the years open; a new read under the same ticker with
+     changes unsaved runs their trial on the new data, the old figures shown meanwhile, and with
+     none is drawn as it is; the answer drawn before, drawn again, keeps the state, Save's answer
+     kept as the read among it. The picked year and the table's state stay across a trial, a new
+     read and the company's tabs; a year above the runway of the answer drawn, after a change of
+     the moat class, falls to its last year. Then the two columns, the formulas panel and the
+     Warnings panel under the Inputs panel (6.4, 6.5), waiting, faint, with the Value panel's
+     figures while a trial or Save's write is out. */
   function drawValuation(answer, detail) {
     var v = valuation;
     var page = detail.result.symbol;
@@ -842,10 +853,17 @@
         sent = figuresOf({ set: [], reset: [] });
       }
     }
+    var shown = v.shown;
+    if (shown.steps && v.year > shown.steps.runway) v.year = shown.steps.runway;
+    var steps = C.valuationSteps(shown.steps, v.year, v.open, pick, shown.inputs);
+    var warnings = C.valuationWarnings(shown.flags);
     return h('div', { className: 'app-valuation' },
-      h('div', { className: 'app-valuation__main' }, valuationInputs(v.shown, v.draft)),
+      h('div', { className: 'app-valuation__main' }, valuationInputs(shown, v.draft),
+        steps || warnings ? h('div', {
+          className: 'app-valuation__how' + (v.out !== null || v.saving ? ' is-waiting' : '')
+        }, steps, warnings) : null),
       h('div', { className: 'app-valuation__side' },
-        valuationValue(v.shown, v.draft, v.status)));
+        valuationValue(shown, v.draft, v.status)));
   }
 
   C.draw.valuation = drawValuation;
@@ -853,5 +871,6 @@
   C.valuationInputs = valuationInputs;
   C.valuationValue = valuationValue;
   C.valuationField = valuationField;
+  C.valuationFigure = figure;
   C.valuation = valuation;
 })();

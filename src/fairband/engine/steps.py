@@ -22,6 +22,11 @@ step and the year's earnings step for a revenue step, missing or thin; ``"fade"`
 4 that fade from year 3's figure to the long-term growth; ``"long-term"``, the years after; and
 ``"terminal"``, the terminal growth, which year N pays for and Mature Stable grows at in every
 year.
+
+A Wide moat's terminal return is the return its rule reads, at least the hurdle rate and at most
+the hurdle rate plus the policy's spread (``method.md`` 4.7): the record holds the spread, a
+setting, and that return (``_wide``), which under the floor is the measure below the hurdle rate
+and not the runway return, so the page writes the rule with the figures it ran on.
 """
 
 import math
@@ -86,6 +91,8 @@ class Steps:
     moat: Moat
     runway_return: float | None  # None: the charge off, the runway years charge nothing
     terminal_return: float
+    wide_spread: float | None  # a Wide moat's cap above the hurdle rate; None on another moat
+    wide_basis: float | None  # the return a Wide moat's terminal rule reads (_wide)
     charge_off: bool
     years: tuple[StepYear, ...]
     terminal_multiple: float
@@ -110,12 +117,14 @@ def mature_steps(result: ValuationResult, policy: Policy) -> Steps | None:
     differential = im["inflation_differential"] if rated(result) else 0.0
     local = in_currency(policy_of(result, policy), differential)
     diluted = _diluted(result)
+    wide = _wide(result, local)
     if result.route == "mature-growth":
         path, charge = rebuilt(im, local)
         year1 = _growth_year1(result)
         sources = (_growth_sources(path), _paid_sources(path))
         hold: int = im["charge"]["hold_years"]
-        return _steps(result, "mature-growth", path, charge, hold, year1, sources, diluted, None)
+        route: MatureRoute = "mature-growth"
+        return _steps(result, route, path, charge, hold, year1, sources, diluted, None, wide)
     if result.route == "mature-stable":
         g_t = local.terminal_growth
         path = GrowthPath(im["e_normalized"], (g_t, g_t), g_t, im["runway"])
@@ -125,7 +134,8 @@ def mature_steps(result: ValuationResult, policy: Policy) -> Steps | None:
         n = path.runway
         sources = ((stable,) * (n - 1), (stable,) * n)
         year1 = _stable_year1(result, diluted)
-        return _steps(result, "mature-stable", path, charge, 0, year1, sources, diluted, im["epv"])
+        epv = im["epv"]
+        return _steps(result, "mature-stable", path, charge, 0, year1, sources, diluted, epv, wide)
     return None
 
 
@@ -139,9 +149,11 @@ def _steps(
     sources: tuple[tuple[Source, ...], tuple[Source, ...]],
     diluted: float,
     no_growth: float | None,
+    wide: tuple[float | None, float | None],
 ) -> Steps:
     """The steps on the rebuilt ``path`` and ``charge``: ``sources`` are the sources of the
-    earnings growth of years 2 to N and of the growth years 1 to N pay for."""
+    earnings growth of years 2 to N and of the growth years 1 to N pay for; ``wide`` the Wide
+    moat's spread and the return its rule reads (``_wide``)."""
     im = result.intermediates
     r, n = charge.r, path.runway
     first: Source = "first"  # year 1 grows from nothing
@@ -162,6 +174,7 @@ def _steps(
     outside: float = im.get("outside_value_per_share", 0.0)
     value_in_currency = total / (diluted + committed) + outside
     fx_rate, currency = money_of(result)
+    wide_spread, wide_basis = wide
     return Steps(
         route=route,
         currency=currency,
@@ -176,6 +189,8 @@ def _steps(
         moat=im["moat"],
         runway_return=None if charge.charge_off else charge.runway_roic,
         terminal_return=charge.terminal_roic,
+        wide_spread=wide_spread,
+        wide_basis=wide_basis,
         charge_off=charge.charge_off,
         years=years,
         terminal_multiple=multiple,
@@ -279,6 +294,31 @@ def _stable_year1(result: ValuationResult, diluted: float) -> Year1:
         "cycle_gap": cycle,
         "earnings": im["e_normalized"],
     }
+
+
+def _wide(result: ValuationResult, policy: Policy) -> tuple[float | None, float | None]:
+    """A Wide moat's terminal rule (``method.md`` 4.7) as ``roic.terminal_return`` ran it:
+    ``(spread, basis)``, the policy's spread above the hurdle rate, a setting, and the return the
+    rule holds at least the hurdle rate and at most the hurdle rate plus the spread: an
+    override's runway return; else the engine's start where it is the return without goodwill;
+    else the measure chosen before the floor, the floored one too (``RunwayReturn.chosen``).
+    The basis is ``None`` where the rule reads no return: too few ROIC years, the hurdle rate,
+    and the charge off, the cap. Both ``None`` on a Narrow or None moat, whose terminal return
+    is the hurdle rate."""
+    im = result.intermediates
+    if im["moat"] != "Wide":
+        return None, None
+    spread = policy.wide_terminal_roic_spread
+    judged = _cited(result, "return.runway", "JUDGMENT")
+    if judged is not None:
+        return spread, judged
+    measured = im["runway_return"]
+    if measured["used"] in ("unavailable", "off"):
+        return spread, None
+    if measured["used"] == "without-goodwill":
+        return spread, measured["value"]
+    chosen = measured["marginal"] if measured["marginal_usable"] else measured["three_year"]
+    return spread, chosen
 
 
 def _diluted(result: ValuationResult) -> float:

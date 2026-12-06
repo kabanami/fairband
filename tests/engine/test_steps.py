@@ -384,6 +384,77 @@ def test_year_one_on_mature_stable(policy: Policy, deciles: Deciles) -> None:
     assert y1["earnings"] == pytest.approx(3_100e6 * 0.20 / 0.32 - 0.2 * 1_000e6)
 
 
+def _low_returns(i: CompanyInputs) -> CompanyInputs:
+    """``i`` earning 7% of revenue on its capital of 0.83 × revenue: a marginal return near 6.3%,
+    and near 7.7% on capital without goodwill and intangibles, both below the 9% hurdle rate, so
+    the charge starts at the floor."""
+    low = tuple(
+        replace(y, operating_income=0.07 * (y.total_current_assets or 0) / 0.40)
+        for y in i.capital_years
+    )
+    return replace(i, capital_years=low)
+
+
+def _wide_rule(steps: Steps) -> float:
+    """The terminal return the Wide moat's rule gives on the steps' own fields (``method.md``
+    4.7): the return it reads, at least the hurdle rate and at most the hurdle rate plus the
+    spread; the cap with the charge off; the hurdle rate where it reads none."""
+    assert steps.wide_spread is not None
+    cap = steps.hurdle_rate + steps.wide_spread
+    if steps.wide_basis is not None:
+        return max(steps.hurdle_rate, min(steps.wide_basis, cap))
+    return cap if steps.charge_off else steps.hurdle_rate
+
+
+@pytest.mark.parametrize("name,build,overrides", CASES)
+def test_the_wide_moat_s_rule_reads_the_steps_own_figures(
+    name: str,
+    build: Callable[[], CompanyInputs],
+    overrides: list[Override],
+    policy: Policy,
+    deciles: Deciles,
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.10, step 4: on a Wide moat the record holds the spread
+    above the hurdle rate, a setting, and the return the terminal rule reads, so the page prints
+    the rule with no figure of its own; the rule on them gives the terminal return, in the
+    result's currency and under the result's own rates."""
+    _, steps = _review(build(), policy, deciles, *overrides)
+    assert steps.moat == "Wide" and steps.wide_spread == policy.wide_terminal_roic_spread
+    assert steps.terminal_return == pytest.approx(_wide_rule(steps), rel=1e-12)
+
+
+@pytest.mark.parametrize("build", BOTH)
+def test_the_return_the_wide_moat_s_rule_reads(
+    build: Callable[[], CompanyInputs], policy: Policy, deciles: Deciles
+) -> None:
+    """Method 4.7: the runway return in force, the engine's or an override's; under the floor the
+    measure before it, not the floor; none with too few ROIC years (the hurdle rate) or with the
+    charge off (the cap). A Narrow or None moat holds neither field: its terminal return is the
+    hurdle rate."""
+    r, spread = policy.required_return, policy.wide_terminal_roic_spread
+    _, plain = _review(build(), policy, deciles)
+    assert plain.wide_basis == plain.runway_return and plain.terminal_return == min(
+        plain.wide_basis, r + spread
+    )
+    _, judged = _review(build(), policy, deciles, OWNER("return.runway", 0.20))
+    assert (judged.wide_basis, judged.runway_return) == (0.20, 0.20)
+    assert judged.terminal_return == pytest.approx(r + spread)
+    floored, floor = _review(_low_returns(build()), policy, deciles)
+    measure = floored.intermediates["runway_return"]
+    assert measure["used"] == "floor" and floor.runway_return == r
+    assert floor.wide_basis is not None and floor.wide_basis < r
+    chosen = measure["marginal"] if measure["marginal_usable"] else measure["three_year"]
+    assert floor.wide_basis == chosen and floor.terminal_return == r
+    _, few = _review(_few_returns(build()), policy, deciles)
+    assert (few.wide_basis, few.wide_spread, few.terminal_return) == (None, spread, r)
+    _, off = _review(_charge_off(build()), policy, deciles)
+    assert (off.wide_basis, off.charge_off) == (None, True)
+    assert off.terminal_return == pytest.approx(r + spread)
+    _, narrow = _review(replace(build(), moat_class="Narrow"), policy, deciles)
+    assert (narrow.moat, narrow.wide_spread, narrow.wide_basis) == ("Narrow", None, None)
+    assert narrow.terminal_return == r
+
+
 def test_no_steps_for_a_refusal_or_another_route(policy: Policy, deciles: Deciles) -> None:
     stable = mature_stable_inputs()
     assert stable.trailing is not None

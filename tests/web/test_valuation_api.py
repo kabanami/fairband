@@ -770,8 +770,9 @@ def test_the_page_s_answers_have_the_server_s_keys(
     stored_inputs: dict[str, CompanyInputs],
     policy: Policy,
 ) -> None:
-    """The page's tests draw the tab on ``support.valuation_answers``' three answers: each object
-    in them has exactly the keys the server's answer gives at its place, so the two cannot drift.
+    """The page's tests draw the tab on ``support.valuation_answers``' answers, each of them
+    (``answers.ALL``): each object in them has exactly the keys the server's answer gives at its
+    place, so the two cannot drift.
     The server's answers hold each part: an agent's override and its bridge line, a held review, a
     refused value and the inputs a stage change leaves out, what ended since the review was made,
     a refusal with no steps, the Mature Stable route's steps and a company in another currency."""
@@ -803,7 +804,7 @@ def test_the_page_s_answers_have_the_server_s_keys(
     for place in ("inputs[].override", "bridge[]", "held", "ended[]", "refused[]", "leftOut[]"):
         assert place in server, place
     assert server["steps"] and server[""] and len(server["steps.year1"]) == 2
-    for answer in (answers.MATURE, answers.REFUSED, answers.EUROS):
+    for answer in answers.ALL:
         mine = _shapes(answer, "", {})
         assert set(mine) <= set(server), set(mine) - set(server)
         for place, keys in mine.items():

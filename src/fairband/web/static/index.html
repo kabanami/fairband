@@ -1803,6 +1803,73 @@
   .app-valuation__actions {
     display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4);
   }
+  /* The Valuation tab's formulas panel and Warnings panel (spec 2026-12-05 valuation tab, 6.4
+     and 6.5), as the mockup's version 5 draws them: in the left column under the Inputs panel,
+     the wrapper no box of its own, so the column's gap parts the three panels and neither widens
+     it. The year's select on one line with its sentence, which wraps. Each step on a hairline,
+     its title in ink at 600, its sentence in ink-muted; each line a label in caption, upper case,
+     in ink-faint, and its words, a formula in ink-muted and the numbers in ink, the result at
+     600; a long line wraps, anywhere where it must. The table of the years in caption heads,
+     upper case, its figures at the right; it scrolls sideways inside its own wrapper where the
+     column is narrower than it, and nothing else does. A year's row is a pointer, its hover the
+     surface's, the picked row marked as a selection: the tint and a 2px accent edge. The row
+     after the runway in ink-muted, the total over a stronger rule. A flag's word over its
+     sentence in ink-muted. While a trial is out the figures stay, in ink-faint; nothing moves. */
+  .app-valuation__how { display: contents; }
+  .app-valuation__pick {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    margin: 0 0 var(--space-3); color: var(--ink-muted);
+  }
+  .app-valuation__pick .app-valuation__year { width: auto; }
+  .app-valuation__list {
+    display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-4);
+  }
+  .app-valuation__step { border-top: 1px solid var(--hairline); padding-top: var(--space-2); }
+  .app-valuation__step:first-child { border-top: 0; padding-top: 0; }
+  .app-valuation__steptitle { margin: 0 0 2px; color: var(--ink); font-weight: 600; }
+  .app-valuation__steptext { margin: 0 0 2px; color: var(--ink-muted); }
+  .app-valuation__line {
+    display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-2);
+    align-items: baseline; margin: 0; padding: 1px 0; overflow-wrap: anywhere;
+  }
+  .app-valuation__linelabel { color: var(--ink-faint); text-transform: uppercase; }
+  .app-valuation__formula { color: var(--ink-muted); }
+  .app-valuation__numbers { color: var(--ink); }
+  .app-valuation__numbers b { color: var(--ink); font-weight: 600; }
+  .app-valuation__scroll { overflow-x: auto; max-width: 100%; }
+  .app-valuation__years { width: 100%; border-collapse: collapse; }
+  .app-valuation__years th {
+    padding: 4px 0 4px var(--space-3); color: var(--ink-faint); font-weight: 500;
+    text-align: right; text-transform: uppercase; vertical-align: bottom;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .app-valuation__years td {
+    padding: 3px 0 3px var(--space-3); text-align: right; white-space: nowrap;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .app-valuation__years th:first-child, .app-valuation__years td:first-child {
+    padding-left: 0; text-align: left;
+  }
+  .app-valuation__years tbody tr.is-year { cursor: pointer; }
+  .app-valuation__years tbody tr.is-year:hover td { background: var(--surface-hover); }
+  .app-valuation__years tbody tr.is-picked td { background: var(--surface-selected); }
+  .app-valuation__years tbody tr.is-picked td:first-child {
+    box-shadow: inset 2px 0 0 var(--accent); padding-left: var(--space-2);
+  }
+  .app-valuation__years tr.is-terminal td { color: var(--ink-muted); }
+  .app-valuation__years tr.is-sum td { border-top: 1px solid var(--border-strong); border-bottom: 0; }
+  .app-valuation__rounded { margin: var(--space-2) 0 0; color: var(--ink-faint); }
+  .app-valuation__flags { margin: 0; padding: 0; list-style: none; }
+  .app-valuation__flags li { padding: 5px 0; border-top: 1px solid var(--hairline); }
+  .app-valuation__flags li:first-child { border-top: 0; }
+  .app-valuation__flags p { margin: 0; }
+  .app-valuation__flags .caption { color: var(--ink-muted); }
+  .app-valuation__how.is-waiting .app-valuation__numbers,
+  .app-valuation__how.is-waiting .app-valuation__numbers b,
+  .app-valuation__how.is-waiting .app-valuation__years td,
+  .app-valuation__how.is-waiting .app-valuation__flags p {
+    color: var(--ink-faint);
+  }
   @container (width < 684px) {
     .app-valuation__headrow, .app-valuation__row {
       grid-template-columns: minmax(160px, 1fr) 128px 132px 48px; row-gap: var(--space-1);
@@ -1934,5 +2001,6 @@
 <script src="/static/company_research.js"></script>
 <script src="/static/company_research_records.js"></script>
 <script src="/static/company_valuation.js"></script>
+<script src="/static/company_valuation_steps.js"></script>
 </body>
 </html>

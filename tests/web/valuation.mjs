@@ -1,6 +1,7 @@
-// The company page's Valuation tab driven in node (spec 2026-12-05 valuation tab, 6.6), for
-// tests/web/test_company_valuation.py, built as tests/web/moat.mjs is: the bundle, app.js,
-// company.js and company_valuation.js are loaded in the page's order with a stub React whose
+// The company page's Valuation tab driven in node (spec 2026-12-05 valuation tab, 6.4 and 6.6),
+// for tests/web/test_company_valuation.py and tests/web/test_company_valuation_steps.py, built as
+// tests/web/moat.mjs is: the bundle, app.js, company.js, company_valuation.js and
+// company_valuation_steps.js are loaded in the page's order with a stub React whose
 // trees the driver expands, each component called with its props as page.mjs does, a stub
 // ReactDOM, a fetch of the driver's own, answered only when a step answers it, and timers the
 // driver holds until a step advances its clock. The page's own reads are not made here: a step
@@ -26,8 +27,12 @@
 //   {"do": "choose", "tag", "value"}      the row's select is set to `value`
 //   {"do": "wait", "ms"}                  the clock moves on `ms`: each timer due fires, in order
 //   {"do": "press", "what"}               `save`, `discard`, `reset:<tag>` (the row's Reset),
-//                                         `reason:<tag>` (the row's Add a reason) or `more` (the
-//                                         line of the rare rows) is pressed
+//                                         `reason:<tag>` (the row's Add a reason), `more` (the
+//                                         line of the rare rows) or `years` (the formulas panel's
+//                                         link, Hide the years or Show the years) is pressed
+//   {"do": "year", "year", "how"?}        the formulas panel's year is picked: a choice in its
+//                                         select, or with `how` "row" a click on the year's row
+//                                         of the table
 //   {"do": "answer", "status", "body", "last"?}  the oldest request out lands, the newest where
 //                                         `last` is true, answered `status` with `body`
 //   {"do": "leave", "symbol", "main"?}    the page opens another ticker, `symbol`, on this tab:
@@ -51,14 +56,17 @@
 // lines above the rows, the rare rows' line (null for none);
 // the headline figure, the refusal in its place, the state's words and whether the figures wait
 // (is-waiting); the line under the bridge (null for none); whether Save and Discard are off; the
-// sentence above the buttons and whether it is in the caution colour; and the tab's state
-// (FairbandPage.companyPage.valuation) as JSON.
+// sentence above the buttons and whether it is in the caution colour; the formulas panel, null
+// for none: the year its select holds, the years of the rows marked picked, the labels of its
+// yearly lines (Year n), those lines' words in order, whether the table is drawn, its link's words
+// and whether the panels wait (is-waiting); the Warnings panel's words, null for none; and the
+// tab's state (FairbandPage.companyPage.valuation) as JSON.
 //
 //   node valuation.mjs <bundle.js> <app.js> <company.js> <company_valuation.js>
-//     < steps.json  > trace.json
+//     <company_valuation_steps.js>  < steps.json  > trace.json
 import { readFileSync } from 'node:fs';
 
-const [bundle, app, company, valuation] = process.argv.slice(2, 6)
+const [bundle, app, ...scripts] = process.argv.slice(2)
   .map((path) => readFileSync(path, 'utf8'));
 const steps = JSON.parse(readFileSync(0, 'utf8'));
 const later = globalThis.setTimeout; // the driver's own wait for the work a step sets off
@@ -119,7 +127,7 @@ new Function('window', 'React', 'ReactDOM', 'Fairband', 'document', 'fetch', app
 const P = window.FairbandPage;
 P.onShow = P.onShow || {};
 P.onLeave = P.onLeave || {};
-for (const script of [company, valuation]) {
+for (const script of scripts) {
   new Function('window', 'React', 'ReactDOM', 'Fairband', 'FairbandPage', 'document', 'fetch',
     'setTimeout', 'clearTimeout', script)(
     window, React, ReactDOM, window.Fairband, P, document, fetch, clock.setTimeout,
@@ -190,6 +198,40 @@ function button(tree, test) {
   return [...elements(tree)].find((e) => e.type === 'button' && test(e));
 }
 
+/* The year of a row of the table of the years: its first cell's words. */
+function yearOf(row) {
+  return Number(textOf([...elements(row)].find((e) => e.type === 'td')));
+}
+
+/* The formulas panel as the trace reads it, null for none. */
+function formulasOf(tree) {
+  const [panel] = tree ? classed(tree, 'app-valuation__formulas') : [];
+  if (!panel) return null;
+  const select = [...elements(panel)].find((e) => e.type === 'select');
+  const lines = classed(panel, 'app-valuation__line')
+    .map((line) => [textOf(classed(line, 'app-valuation__linelabel')),
+      textOf(classed(line, 'app-valuation__numbers'))])
+    .filter(([label]) => label.startsWith('Year '));
+  const [how] = classed(tree, 'app-valuation__how');
+  return {
+    year: select.props.value,
+    picked: classed(panel, 'is-picked').map(yearOf),
+    labels: [...new Set(lines.map(([label]) => label))],
+    numbers: lines.map(([, words]) => words),
+    table: classed(panel, 'app-valuation__years').length > 0,
+    toggle: textOf(classed(panel, 'app-valuation__toggle')),
+    waiting: String(how.props.className).split(' ').includes('is-waiting'),
+  };
+}
+
+/* The Warnings panel's words, each flag's, null for none. */
+function warningsOf(tree) {
+  const [panel] = tree ? classed(tree, 'app-valuation__warnings') : [];
+  if (!panel) return null;
+  return [...elements(panel)].filter((e) => e.type === 'li')
+    .map((li) => textOf([...elements(li)].find((e) => e.type === 'p')));
+}
+
 function seen() {
   const tree = tab();
   const rows = {};
@@ -236,6 +278,8 @@ function seen() {
     discard: discard ? !!discard.props.disabled : null,
     status: status ? textOf(status) : null,
     caution: status ? String(status.props.className).split(' ').includes('is-refused') : null,
+    formulas: formulasOf(tree),
+    warnings: warningsOf(tree),
     valuation: JSON.parse(JSON.stringify(C.valuation)),
   };
 }
@@ -272,8 +316,17 @@ for (const step of steps) {
       reset: 'Reset', reason: 'Add a reason' };
     const pressed = what === 'more'
       ? classed(tree, 'app-valuation__more').map((e) => button(e, () => true))[0]
-      : button(where, (e) => textOf(e) === words[what]);
+      : what === 'years' ? classed(tree, 'app-valuation__toggle')[0]
+        : button(where, (e) => textOf(e) === words[what]);
     pressed.props.onClick({ preventDefault() {} });
+  } else if (step.do === 'year') {
+    const [panel] = classed(tree, 'app-valuation__formulas');
+    if (step.how === 'row') {
+      classed(panel, 'is-year').find((row) => yearOf(row) === step.year).props.onClick({});
+    } else {
+      const select = [...elements(panel)].find((e) => e.type === 'select');
+      select.props.onChange({ target: { value: String(step.year) } });
+    }
   } else if (step.do === 'answer') {
     const found = step.last ? inFlight[inFlight.length - 1] : inFlight[0];
     if (found) {

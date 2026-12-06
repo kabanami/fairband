@@ -1,9 +1,9 @@
 """The Valuation tab's answers for the page's node tests (spec 2026-12-05 valuation tab, 5.8), in
 the shape ``web/valuation.py`` gives the read, the trial and Save (``answer_json``, with the route's
-``quote``), every key camelCase: three made-up companies, each built by hand. A test in
-``tests/web/test_valuation_api.py`` holds that every object here has the keys the server's answer
-gives at its place, so the two cannot drift. The plain names, the lines and the groups are the
-server's own (``web.valuation_words``).
+``quote``), every key camelCase: made-up companies, each built by hand. A test in
+``tests/web/test_valuation_api.py`` holds that every object here (``ALL``) has the keys the
+server's answer gives at its place, so the two cannot drift. The plain names, the lines and the
+groups are the server's own (``web.valuation_words``).
 
 ``MATURE``: Corvane Systems (``CRVN``), on the Mature Growth route in US dollars at a price of
 $281.75, a wide moat an agent set, the owner's own hurdle rate of 10.0%, under which the return
@@ -18,8 +18,18 @@ want of a target margin: no value, no levels and no steps.
 ``EUROS``: Aldmere Optics (``ALDM``), on the Mature Growth route, reporting in euros at 0.9254 a
 US dollar: its money inputs carry the code, and it holds no review.
 
+``STABLE`` and ``STABLE_PLAIN``: Hollins Water (``HLWT``), on the Mature Stable route, with and
+without the two stages of its earnings. The other answers are ``MATURE`` drawn on a record of
+each case the formulas panel's words cover (spec 2026-12-05 valuation tab, 5.10 and 6.4), named
+where they are built.
+
+A steps record (``steps_record``) is walked year by year as the routes walk it, so every line
+the formulas panel prints multiplies out; ``MATURE``'s and ``EUROS``' land on their reviewed
+value, the NTM EPS of year 1 being the one that gives it.
+
 Each is a new copy where a test takes ``copy.deepcopy``; the module's own are never changed."""
 
+import copy
 from typing import Any
 
 from fairband.engine.overrides import TAGS
@@ -82,6 +92,199 @@ def _moat_row(route: Any, in_force: str, *, changed: bool = False) -> dict[str, 
 
 
 MG = "mature-growth"
+MS = "mature-stable"
+
+
+def _rates(
+    steps: tuple[float | None, float | None], belief: float, fade_years: int, runway: int
+) -> tuple[list[float], int]:
+    """The growth of years 2 to the runway as ``mature_growth.growth_rates`` gives it, a missing
+    step the belief, and the count of the years that fade."""
+    g2, g3 = (belief if g is None else g for g in steps)
+    fade = (
+        [belief + (g3 - belief) * (fade_years - k) / fade_years for k in range(1, fade_years + 1)]
+        if fade_years > 0 and g3 > belief
+        else []
+    )
+    rates = [g2, g3, *fade] + [belief] * max(runway - 3 - len(fade), 0)
+    return rates[: runway - 1], len(fade)
+
+
+def _source(t: int, steps: tuple[float | None, float | None], fade: int) -> str:
+    """Where year ``t``'s growth comes from, from year 2 (``engine.steps._source``)."""
+    if t <= 3:
+        return "stand-in" if steps[t - 2] is None else "analysts"
+    return "fade" if t <= 3 + fade else "long-term"
+
+
+def steps_record(
+    *,
+    year1: dict[str, Any],
+    route: str = MG,
+    currency: str = "USD",
+    fx_rate: float = 1.0,
+    hurdle: float = 0.09,
+    terminal_growth: float = 0.03,
+    growth: tuple[float | None, float | None] = (0.12, 0.10),
+    revenue: tuple[float | None, float | None] = (0.11, 0.09),
+    belief: float = 0.06,
+    fade_years: int = 5,
+    runway: int = 20,
+    moat: str = "Wide",
+    runway_return: float | None = 0.20,
+    terminal_return: float = 0.13,
+    wide: tuple[float | None, float | None] | None = None,
+    returns: list[float | None] | None = None,
+    diluted: float = 1_000_000_000.0,
+    committed: float = 0.0,
+    outside: float = 0.0,
+    value: float | None = None,
+) -> dict[str, Any]:
+    """A steps record as ``engine.steps.mature_steps`` gives it, every key camelCase (ruling R1),
+    walked as the routes walk the years, so each line of the page multiplies out. ``year1`` holds
+    the figures year 1 rests on (Mature Growth's NTM EPS, stock pay, one-time item, guided EPS and
+    mid-cycle correction; Mature Stable's net income, one-time items, margins and correction);
+    the earnings follow from them. ``runway_return`` ``None`` is the charge off, the terminal
+    return then in every year; ``returns``, where given, each year's return, ``None`` an infinite
+    one; ``wide`` the Wide moat's spread and the return its rule reads, by default 4 points and
+    the runway return on a Wide moat. With ``value``, the value a share in US dollars the record
+    lands on, the first figure of year 1 (the NTM EPS, or the guided EPS) is the one that gives
+    it."""
+    stable = route == MS
+    if stable:
+        belief, fade_years = terminal_growth, 0
+        growth_rates, fade = [terminal_growth] * (runway - 1), 0
+        grown = ["first"] + ["terminal"] * (runway - 1)
+        paid = [terminal_growth] * runway
+        paid_sources = ["terminal"] * runway
+        hold = 0
+    else:
+        growth_rates, fade = _rates(growth, belief, fade_years, runway)
+        grown = ["first"] + [_source(t, growth, fade) for t in range(2, runway + 1)]
+        charged = (
+            growth[0] if revenue[0] is None else revenue[0],
+            growth[1] if revenue[1] is None else revenue[1],
+        )
+        paid_rates, paid_fade = _rates(charged, belief, fade_years, runway)
+        paid = [*paid_rates, terminal_growth]
+        paid_sources = [
+            "terminal" if t == runway else _source(t + 1, revenue, paid_fade)
+            for t in range(1, runway + 1)
+        ]
+        hold = max((t for t, g in enumerate(growth_rates, start=1) if g > belief), default=0)
+    start = terminal_return if runway_return is None else runway_return
+    if returns is None:
+        if hold >= runway - 1:
+            returns = [start] * (runway - 1) + [terminal_return]
+        else:
+            fading = [
+                start + (terminal_return - start) * (t - hold) / (runway - hold)
+                for t in range(hold + 1, runway)
+            ]
+            returns = [start] * hold + fading + [terminal_return]
+    count = diluted + committed
+    multiple = (
+        (1 + terminal_growth) * (1 - terminal_growth / terminal_return) / (hurdle - terminal_growth)
+    )
+
+    def walked(e1: float) -> tuple[list[dict[str, Any]], float, float]:
+        years, earnings = [], e1
+        for t in range(1, runway + 1):
+            g = None if t == 1 else growth_rates[t - 2]
+            if g is not None:
+                earnings *= 1 + g
+            ret = returns[t - 1]
+            off = runway_return is None and t < runway
+            kept = 0.0 if off or ret is None else paid[t - 1] / ret
+            cash = earnings * (1 - kept)
+            years.append(
+                {
+                    "year": t,
+                    "growth": g,
+                    "growthSource": grown[t - 1],
+                    "earnings": earnings,
+                    "paidGrowth": paid[t - 1],
+                    "paidSource": paid_sources[t - 1],
+                    "returnOnCapital": ret,
+                    "kept": kept,
+                    "cash": cash,
+                    "valueToday": cash / (1 + hurdle) ** t,
+                }
+            )
+        years_today = sum(y["valueToday"] for y in years)
+        terminal_today = years[-1]["earnings"] * multiple / (1 + hurdle) ** runway
+        return years, years_today, terminal_today
+
+    one = dict(year1)
+    if stable:
+        one["afterOneTime"] = one["netIncome"] - one["oneTime"] * diluted
+        scale = one["medianMargin"] / one["ttmMargin"] if one["marginScaled"] else 1.0
+        one["afterMargin"] = one["afterOneTime"] * scale
+        e1 = one["afterMargin"] - one["cycleGap"] * diluted
+    elif value is not None:
+        _, unit_years, unit_terminal = walked(1.0)
+        e1 = (value * fx_rate - outside) * count / (unit_years + unit_terminal)
+        first = "ntmEps" if one["guided"] is None else "guided"
+        taken = 0.0 if one["guided"] is not None else one["stockPay"] + one["oneTime"]
+        one[first] = e1 / diluted + taken + one["cycleGap"]
+    else:
+        base = one["ntmEps"] - one["stockPay"] - one["oneTime"]
+        e1 = ((base if one["guided"] is None else one["guided"]) - one["cycleGap"]) * diluted
+    one["earnings"] = e1
+    years, years_today, terminal_today = walked(e1)
+    total = years_today + terminal_today
+    in_currency = total / count + outside
+    if wide is None:
+        wide = (0.04, runway_return) if moat == "Wide" else (None, None)
+    return {
+        "route": route,
+        "currency": currency,
+        "fxRate": fx_rate,
+        "hurdleRate": hurdle,
+        "terminalGrowth": terminal_growth,
+        "year1": one,
+        "longTermGrowth": belief,
+        "fadeYears": fade_years,
+        "holdYears": hold,
+        "runway": runway,
+        "moat": moat,
+        "runwayReturn": runway_return,
+        "terminalReturn": terminal_return,
+        "wideSpread": wide[0],
+        "wideBasis": wide[1],
+        "chargeOff": runway_return is None,
+        "years": years,
+        "terminalMultiple": multiple,
+        "terminalValue": years[-1]["earnings"] * multiple,
+        "terminalToday": terminal_today,
+        "yearsToday": years_today,
+        "total": total,
+        "dilutedShares": diluted,
+        "committedShares": committed,
+        "outside": outside,
+        "valueInCurrency": in_currency,
+        "value": in_currency / fx_rate,
+        "noGrowthValue": e1 / hurdle / count if stable else None,
+    }
+
+
+def growth_year1(
+    ntm_eps: float = 6.0,
+    stock_pay: float = 0.0,
+    one_time: float = 0.0,
+    guided: float | None = None,
+    cycle_gap: float = 0.0,
+) -> dict[str, Any]:
+    """Mature Growth's year 1 before its earnings, which ``steps_record`` adds."""
+    return {
+        "ntmEps": ntm_eps,
+        "stockPay": stock_pay,
+        "oneTime": one_time,
+        "guided": guided,
+        "cycleGap": cycle_gap,
+    }
+
+
 OWNERS_RATE = _override(31, "owner", "2026-11-26T12:00:00+00:00", "")
 ONE_TIME = _override(
     32,
@@ -108,41 +311,6 @@ REVIEWED = 307.24
 MECHANICAL = 346.11
 HELD = 337.38
 
-
-def _mature_years() -> list[dict[str, Any]]:
-    """The 20 years of a wide moat's runway: the analysts' growth in years 2 and 3, a fade to the
-    long-term growth through year 8, and a return on new capital that follows the hurdle rate."""
-    years = []
-    earnings = (13.82 - 0.42) * SHARES
-    growths = [None, 0.134, 0.10, 0.092, 0.084, 0.076, 0.068, 0.06] + [0.06] * 12
-    for t in range(1, 21):
-        growth = growths[t - 1]
-        if growth is not None:
-            earnings *= 1 + growth
-        paid = growths[t] if t < 20 else 0.03
-        kept = (paid or 0.03) / 0.14
-        cash = earnings * (1 - kept)
-        source = "first" if t == 1 else "analysts" if t <= 3 else "fade" if t <= 8 else "long-term"
-        years.append(
-            {
-                "year": t,
-                "growth": growth,
-                "growthSource": source,
-                "earnings": earnings,
-                "paidGrowth": paid,
-                "paidSource": "analysts" if t <= 2 else "fade" if t <= 7 else "long-term",
-                "returnOnCapital": 0.14,
-                "kept": kept,
-                "cash": cash,
-                "valueToday": cash / 1.10**t,
-            }
-        )
-    return years
-
-
-_YEARS = _mature_years()
-_YEARS_TODAY = sum(y["valueToday"] for y in _YEARS)
-_TOTAL = REVIEWED * SHARES
 
 MATURE: dict[str, Any] = {
     "symbol": "CRVN",
@@ -258,41 +426,18 @@ MATURE: dict[str, Any] = {
             "overrideId": 34,
         },
     ],
-    "steps": {
-        "route": MG,
-        "currency": "USD",
-        "fxRate": 1.0,
-        "hurdleRate": 0.10,
-        "terminalGrowth": 0.03,
-        "year1": {
-            "ntmEps": 13.82,
-            "stockPay": 0.0,
-            "oneTime": 0.42,
-            "guided": None,
-            "cycleGap": 0.0,
-            "earnings": _YEARS[0]["earnings"],
-        },
-        "longTermGrowth": 0.06,
-        "fadeYears": 5,
-        "holdYears": 12,
-        "runway": 20,
-        "moat": "Wide",
-        "runwayReturn": 0.14,
-        "terminalReturn": 0.14,
-        "chargeOff": False,
-        "years": _YEARS,
-        "terminalMultiple": 12.86,
-        "terminalValue": (_TOTAL - _YEARS_TODAY) * 1.10**20,
-        "terminalToday": _TOTAL - _YEARS_TODAY,
-        "yearsToday": _YEARS_TODAY,
-        "total": _TOTAL,
-        "dilutedShares": SHARES,
-        "committedShares": 0.0,
-        "outside": 0.0,
-        "valueInCurrency": REVIEWED,
-        "value": REVIEWED,
-        "noGrowthValue": None,
-    },
+    # a return of 14.0% in every year: the runway return follows the owner's 10.0% hurdle rate
+    # up to the Wide moat's cap; the NTM EPS is the one that gives the reviewed value
+    "steps": steps_record(
+        year1=growth_year1(one_time=0.42),
+        hurdle=0.10,
+        growth=(0.134, 0.10),
+        revenue=(0.118, 0.105),
+        runway_return=0.14,
+        terminal_return=0.14,
+        diluted=SHARES,
+        value=REVIEWED,
+    ),
     "flags": [
         {
             "code": "value-spread",
@@ -455,19 +600,203 @@ EUROS: dict[str, Any] = {
         "designation": "below",
     },
     "bridge": [],
-    "steps": {
-        **MATURE["steps"],
-        "currency": "EUR",
-        "fxRate": EUR_RATE,
-        "hurdleRate": 0.09,
-        "valueInCurrency": EURO_VALUE * EUR_RATE,
-        "value": EURO_VALUE,
-        "total": EURO_VALUE * EUR_RATE * EURO_SHARES,
-        "dilutedShares": EURO_SHARES,
-    },
+    "steps": steps_record(
+        year1=growth_year1(cycle_gap=2.15),
+        currency="EUR",
+        fx_rate=EUR_RATE,
+        growth=(0.168, 0.142),
+        revenue=(0.151, 0.13),
+        belief=0.071,
+        runway_return=0.618,
+        diluted=EURO_SHARES,
+        value=EURO_VALUE,
+    ),
     "flags": [],
     "held": None,
     "ended": [],
     "refused": [],
     "leftOut": [],
 }
+
+GROWTH_SHARES = 1_000_000_000.0
+
+
+def _on(steps: dict[str, Any], base: dict[str, Any] | None = None) -> dict[str, Any]:
+    """``base``, ``MATURE`` by default, drawn on ``steps``: its reviewed value the record's, the
+    levels and price ÷ value on it, and no warning."""
+    shown = copy.deepcopy(MATURE if base is None else base)
+    value = steps["value"]
+    price = shown["snapshot"]["price"]
+    shown["steps"] = steps
+    shown["flags"] = []
+    shown["value"] |= {
+        "reviewed": value,
+        "levels": {
+            "buy": value * 0.8,
+            "fairLow": value * 0.9,
+            "fairHigh": value * 1.1,
+            "trim": value * 1.35,
+        },
+        "priceToValue": price / value,
+    }
+    return shown
+
+
+def _growth(**given: Any) -> dict[str, Any]:
+    """A Mature Growth answer on the record ``steps_record`` makes of ``given``, on 1,000M shares
+    with year 1's NTM EPS $6.00 where ``given`` holds no year 1."""
+    given.setdefault("year1", growth_year1())
+    given.setdefault("diluted", GROWTH_SHARES)
+    return _on(steps_record(**given))
+
+
+# Each case of the formulas panel (spec 2026-12-05 valuation tab, 5.10 and 6.4) on its own answer.
+# Step 1: a stock-pay adjustment above 0; a guided NTM EPS, which leaves the stock pay unread.
+STOCK_PAY = _growth(year1=growth_year1(ntm_eps=13.82, stock_pay=2.33))
+GUIDED = _growth(year1=growth_year1(stock_pay=0.5, guided=12.0, cycle_gap=0.40))
+# Step 2: no consensus for year 2, the long-term growth standing in; no year that fades, year 3's
+# growth below the long-term growth; a runway of 5 on a None moat, cut in the fade.
+STAND_IN = _growth(growth=(None, 0.10), belief=0.053)
+NO_FADE = _growth(
+    growth=(0.08, 0.05),
+    revenue=(0.07, 0.05),
+    moat="Narrow",
+    runway=10,
+    runway_return=0.15,
+    terminal_return=0.09,
+)
+SHORT = _growth(moat="None", runway=5, runway_return=0.18, terminal_return=0.09)
+# Step 4: no year whose next growth is above the long-term growth, a hold of 0; a Wide moat whose
+# runway return is above the cap; one return in every year on a Narrow moat; a null return.
+HOLD_0 = _growth(
+    growth=(0.05, 0.04),
+    revenue=(0.05, 0.04),
+    moat="Narrow",
+    runway=10,
+    runway_return=0.15,
+    terminal_return=0.09,
+)
+WIDE = _growth(
+    year1=growth_year1(ntm_eps=13.82),
+    growth=(0.208, 0.163),
+    revenue=(0.159, 0.138),
+    belief=0.053,
+    runway_return=0.214,
+    diluted=12_368_000_000.0,
+    committed=53_800_000.0,
+    outside=13.10,
+)
+ONE_RETURN = _growth(moat="Narrow", runway=10, runway_return=0.09, terminal_return=0.09)
+NULL_RETURN = _growth(
+    moat="Narrow",
+    runway=10,
+    runway_return=0.15,
+    terminal_return=0.09,
+    returns=[0.15, 0.15, 0.15, None, 0.15, 0.135, 0.12, 0.105, 0.09, 0.09],
+)
+# Step 4 on a Wide moat: the charge off, the terminal return the cap; the measure below the
+# hurdle rate, floored; too few ROIC years, the hurdle rate in every year.
+WIDE_OFF = _growth(runway_return=None, terminal_return=0.13)
+FLOORED = _growth(runway_return=0.09, terminal_return=0.09, wide=(0.04, 0.072))
+WIDE_FEW = _growth(runway_return=0.09, terminal_return=0.09, wide=(0.04, None))
+# Step 5: the charge off on a Narrow moat; no usable revenue step for year 3, its earnings step
+# standing in; a year whose growth costs more than it earns.
+CHARGE_OFF = _growth(moat="Narrow", runway=10, runway_return=None, terminal_return=0.09)
+PAID_STAND_IN = _growth(growth=(0.10, 0.08), revenue=(0.12, None))
+PAYS_OUT_LESS = _growth(growth=(0.10, 0.09), revenue=(0.60, 0.55), runway_return=0.25)
+
+STABLE_SHARES = 1_000_000_000.0
+STABLE_PRICE = 41.2
+
+
+def _stable_inputs() -> list[dict[str, Any]]:
+    """The Mature Stable route's rows: no consensus and no long-term growth."""
+    return [
+        _row("phase", MS, "phase", None, "Mature Stable"),
+        _moat_row(MS, "Narrow"),
+        _row("rate.required_return", MS, "ratio", (0.04, 0.2, False), 0.09),
+        _row("rate.terminal_growth", MS, "ratio", (0.0, 0.05, False), 0.03),
+        _row("earnings.cycle_gap", MS, "USD a share", (-100.0, 100.0, False), 0.0, 0.20),
+        _row("earnings.nri_gap", MS, "USD a share", (-100.0, 100.0, False), 0.0, 0.30),
+        _row("return.runway", MS, "ratio", (0.0, 5.0, True), 0.16),
+        _row("shares.diluted", MS, "shares", (0.0, 1e12, True), STABLE_SHARES),
+        _row("shares.committed", MS, "shares", (0.0, 1e12, True), 0.0),
+        _row("value.outside", MS, "USD a share", (-1000.0, 1000.0, False), 0.0),
+    ]
+
+
+def stable_year1(scaled: bool = True, cycle_gap: float = 0.20) -> dict[str, Any]:
+    """Mature Stable's year 1 before its stages, which ``steps_record`` adds: net income of
+    $3,400M less one-time items of $0.30 a share, at a 32.0% trailing margin against a 20.0%
+    median, scaled where ``scaled``, less the mid-cycle correction ``cycle_gap``."""
+    return {
+        "netIncome": 3_400_000_000.0,
+        "oneTime": 0.30,
+        "marginScaled": scaled,
+        "ttmMargin": 0.32,
+        "medianMargin": 0.20,
+        "cycleGap": cycle_gap,
+    }
+
+
+def _stable(**given: Any) -> dict[str, Any]:
+    """Hollins Water (``HLWT``), on the Mature Stable route in US dollars at $41.20, a Narrow
+    moat, with the record ``steps_record`` makes of ``given``."""
+    shown = copy.deepcopy(MATURE)
+    shown.update(
+        symbol="HLWT",
+        snapshot=MATURE["snapshot"] | {"id": 65, "price": STABLE_PRICE},
+        quote=MATURE["quote"] | {"price": STABLE_PRICE},
+        stage={
+            "classified": "Mature Stable",
+            "inForce": "Mature Stable",
+            "route": MS,
+            "routeName": "Mature Stable",
+        },
+        inputs=_stable_inputs(),
+        bridge=[],
+        held=None,
+        ended=[],
+    )
+    shown["moat"] |= {"class": "Narrow"}
+    given.setdefault("year1", stable_year1())
+    record = steps_record(
+        route=MS,
+        moat="Narrow",
+        runway=10,
+        runway_return=0.16,
+        terminal_return=0.09,
+        diluted=STABLE_SHARES,
+        **given,
+    )
+    return _on(record, shown)
+
+
+# ``STABLE``: the margin scaled and a mid-cycle correction, the return falling from 16.0% to the
+# hurdle rate; ``STABLE_PLAIN``: neither stage.
+STABLE = _stable()
+STABLE_PLAIN = _stable(year1=stable_year1(scaled=False, cycle_gap=0.0))
+
+# Every answer of this module, for the test that holds their keys to the server's.
+ALL = (
+    MATURE,
+    REFUSED,
+    EUROS,
+    STABLE,
+    STABLE_PLAIN,
+    STOCK_PAY,
+    GUIDED,
+    STAND_IN,
+    NO_FADE,
+    SHORT,
+    HOLD_0,
+    WIDE,
+    ONE_RETURN,
+    NULL_RETURN,
+    WIDE_OFF,
+    FLOORED,
+    WIDE_FEW,
+    CHARGE_OFF,
+    PAID_STAND_IN,
+    PAYS_OUT_LESS,
+)

@@ -1341,6 +1341,7 @@ def test_static_design_system_served_offline(client: TestClient) -> None:
         "/static/company_research.js",
         "/static/company_research_records.js",
         "/static/company_valuation.js",
+        "/static/company_valuation_steps.js",
     ]
     for url in references.urls:
         assert client.get(url).status_code == 200, url

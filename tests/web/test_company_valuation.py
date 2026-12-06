@@ -22,7 +22,11 @@ from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
-SCRIPTS = (STATIC / "company.js", STATIC / "company_valuation.js")
+SCRIPTS = (
+    STATIC / "company.js",
+    STATIC / "company_valuation.js",
+    STATIC / "company_valuation_steps.js",
+)
 DRIVER = Path(__file__).parent / "valuation.mjs"
 TRIAL = "/api/companies/CRVN/valuation/trial"
 SAVE = "/api/companies/CRVN/valuation"
