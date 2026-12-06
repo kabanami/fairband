@@ -969,6 +969,16 @@ def test_the_page_says_the_owner_changes_an_input_on_the_valuation_tab() -> None
     assert "you read them" not in page
 
 
+def test_the_page_says_a_save_makes_a_reviewed_value() -> None:
+    """Spec 2026-12-05 valuation tab, 5.7: a Save on the Valuation tab makes a new reviewed value,
+    named among the acts that do."""
+    agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
+    assert (
+        "An agent's override, a Save on the Valuation tab, a moat class you or an agent set, or"
+        " Review again makes a new one."
+    ) in agents
+
+
 def test_the_page_says_a_company_may_have_its_own_rates() -> None:
     """Spec 2026-12-05 valuation tab, 5.5 and 7: the hurdle rate and the terminal growth take no
     agent's override, and the owner may give one company its own on its Valuation tab, which its

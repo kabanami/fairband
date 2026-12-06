@@ -26,7 +26,9 @@ app was given, which ``serve`` also hands every refresh: a ``revalue`` record na
 following the snapshot, and no vendor call; and the row cites the snapshot it wrote
 (``set_snapshot``). The same class as the one in force is a write like any other: the row becomes
 the writer's and the company is valued again. Any exception rolls the whole transaction back, the
-revalue's record with it, so no record is left running to block a later refresh.
+revalue's record with it, so no record is left running to block a later refresh. ``write_class``
+is this write, from the row to the snapshot it cites; the Valuation tab's Save makes the owner's
+moat write through it too, in its own transaction, with no made review (``valuation_api``).
 
 ``DELETE`` on the same path is the owner's alone, 403 "returning to Fairband's class is the
 owner's" for an agent; 404 "the moat table holds no class for <symbol>" where the table holds no
@@ -121,20 +123,6 @@ def add_moat_routes(
     settings overlay, ``tax`` the table the inputs are built with and ``moat`` the moat table the
     revalue loads and a return reads."""
 
-    def revalued(
-        conn: sqlite3.Connection,
-        writer: Writer,
-        at: datetime,
-        symbol: str,
-        latest: SnapshotRow,
-        summary: str,
-    ) -> int:
-        """The write's ledger row, ``summary`` resting on ``latest``, the company's snapshot before
-        the write; then the company's revalue under the effective policy; the snapshot it wrote."""
-        current = effective(conn, policy)
-        record(conn, writer, at, "moat", symbol, None, None, snapshot_id=latest.id, summary=summary)
-        return revalue_company(conn, symbol, current, tax, moat, clock, made=True)
-
     def answer(conn: sqlite3.Connection, symbol: str, snapshot_id: int) -> dict[str, Any]:
         written = snapshot_row(conn, snapshot_id)
         assert written is not None  # this transaction's
@@ -160,11 +148,21 @@ def add_moat_routes(
             latest = _writable(conn, company)
             if agent:
                 require_guidance(conn, company, body.evidence or [])
-            row = set_moat(conn, company, body.moat_class, writer, reason, evidence, at)
-            why = None if reason is None else gist(reason)
-            summary = _summary(row.previous, row.moat, why)
-            snapshot_id = revalued(conn, writer, at, company, latest, summary)
-            set_snapshot(conn, company, snapshot_id)
+            current = effective(conn, policy)
+            snapshot_id = write_class(
+                conn,
+                company,
+                body.moat_class,
+                writer,
+                reason,
+                evidence,
+                at,
+                latest,
+                current,
+                tax,
+                moat,
+                clock,
+            )
             return answer(conn, company, snapshot_id)
 
     @app.delete("/api/companies/{symbol}/moat")
@@ -182,8 +180,68 @@ def add_moat_routes(
             held = moat_row(conn, company)
             row = file_moat(conn, company, moat, at)
             summary = _summary(None if held is None else held.moat, row.moat, FILES_CLASS)
-            snapshot_id = revalued(conn, writer, at, company, latest, summary)
+            current = effective(conn, policy)
+            snapshot_id = _revalued(
+                conn, writer, at, company, latest, summary, current, tax, moat, clock
+            )
             return answer(conn, company, snapshot_id)
+
+
+def write_class(
+    conn: sqlite3.Connection,
+    company: str,
+    moat_class: Moat,
+    writer: Writer,
+    reason: str | None,
+    evidence: list[dict[str, Any]] | None,
+    at: datetime,
+    latest: SnapshotRow,
+    current: Policy,
+    tax: TaxTable,
+    table: MoatTable,
+    clock: Callable[[], datetime],
+    *,
+    made: bool = True,
+) -> int:
+    """Set the class, write the ledger row resting on ``latest``, value the company again
+    (``revalue_company`` with ``made``) and point the moat row at the new snapshot; its id.
+
+    ``company`` is a main ticker, ``reason`` none where blank and ``evidence`` an agent's alone,
+    as ``put_moat`` reads them; ``latest`` is the company's snapshot before the write and
+    ``current`` the effective policy. It writes in the caller's transaction, which takes the
+    write lock and has checked that no refresh runs. ``put_moat`` calls it with ``made``, so the
+    revalue's review is a made one; the Valuation tab's Save without (``valuation_api``), so the
+    revalue's review of a company that holds one is a reading, and the Save's own recompute then
+    writes the one made review."""
+    row = set_moat(conn, company, moat_class, writer, reason, evidence, at)
+    why = None if reason is None else gist(reason)
+    summary = _summary(row.previous, row.moat, why)
+    snapshot_id = _revalued(
+        conn, writer, at, company, latest, summary, current, tax, table, clock, made=made
+    )
+    set_snapshot(conn, company, snapshot_id)
+    return snapshot_id
+
+
+def _revalued(
+    conn: sqlite3.Connection,
+    writer: Writer,
+    at: datetime,
+    symbol: str,
+    latest: SnapshotRow,
+    summary: str,
+    current: Policy,
+    tax: TaxTable,
+    table: MoatTable,
+    clock: Callable[[], datetime],
+    *,
+    made: bool = True,
+) -> int:
+    """The write's ledger row, ``summary`` resting on ``latest``, the company's snapshot before the
+    write; then the company's revalue under ``current``, the effective policy, loading ``table``;
+    the snapshot it wrote."""
+    record(conn, writer, at, "moat", symbol, None, None, snapshot_id=latest.id, summary=summary)
+    return revalue_company(conn, symbol, current, tax, table, clock, made=made)
 
 
 def _symbol(text: str) -> str:

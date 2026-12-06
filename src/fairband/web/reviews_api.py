@@ -61,7 +61,9 @@ land on the bridge's first line as the agent's; then ``review_company`` over eve
 applied from the snapshot's result, the review written on the snapshot with its validity window and
 its log row; it answers 201 with ``{override, review, bridge, dropped}``, ``dropped`` the overrides
 the system dropped, each ``{id, tag, reason}``, empty when none. The recompute is
-``recompute_review``, which every route that writes a review calls.
+``recompute_review``, which every route that writes a review over the overrides calls: an
+override's write and drop, Review again and the Valuation tab's Save (``valuation_api``); the moat
+class's write writes its review through its revalue's follow (``refresh.reviews``).
 
 ``DELETE /api/overrides/{id}`` drops an applied override with ``{reason}`` (the same 409s; 404
 for no such override, 409 for one not applied, then 403 for either rate with its sentence: an
@@ -593,32 +595,7 @@ def add_review_routes(
             review_id, dropped = recompute_review(conn, symbol, snapshot, current, tax, clock)
             if review_id is None and not holds:
                 raise HTTPException(404, f"no review for {symbol}")
-            if review_id is None:
-                summary = "review cleared: no override applies"
-                record(
-                    conn,
-                    writer,
-                    at,
-                    "review",
-                    symbol,
-                    None,
-                    None,
-                    snapshot_id=snapshot.id,
-                    summary=summary,
-                )
-            else:
-                summary = f"review made again on snapshot {snapshot.id}"
-                record(
-                    conn,
-                    writer,
-                    at,
-                    "review",
-                    symbol,
-                    "reviews",
-                    review_id,
-                    snapshot_id=snapshot.id,
-                    summary=summary,
-                )
+            record_review_again(conn, writer, at, symbol, snapshot.id, review_id)
             review = None if review_id is None else latest_review(conn, symbol)
             return {
                 "review": None if review is None else review_json(review),
@@ -977,8 +954,10 @@ def recompute_review(
     reason. A company is reviewed through its main ticker, on that ticker's newest snapshot,
     whichever of its tickers the act names, and the review is copied to each linked ticker (spec
     2026-12-02 share classes, 5.8): no inputs are built for a linked ticker. The inputs are built
-    with ``tax`` on ``clock``'s day. Every route that writes a review calls it: an override's
-    write and drop, and Review again."""
+    with ``tax`` on ``clock``'s day. Every route that writes a review over the overrides calls
+    it: an override's write and drop, Review again and the Valuation tab's Save
+    (``valuation_api``). The moat class's write alone writes its review otherwise, through its
+    revalue's follow (``refresh.reviews.follow_snapshot``)."""
     main = main_ticker(conn, symbol)
     if main != symbol:
         symbol, snapshot = main, snapshot_of(conn, main)
@@ -1007,6 +986,38 @@ def recompute_review(
         clock,
     )
     return review_id, dropped
+
+
+def record_review_again(
+    conn: sqlite3.Connection,
+    writer: Writer,
+    at: datetime,
+    symbol: str,
+    snapshot_id: int,
+    review_id: int | None,
+) -> None:
+    """Review again's ledger row, ``writer``'s, resting on snapshot ``snapshot_id``: "review made
+    again on snapshot <id>", naming the review ``review_id`` the recompute wrote, or "review
+    cleared: no override applies" where it cleared the held review (``review_id`` ``None``). The
+    Valuation tab's Save with no change writes it too (``valuation_api``)."""
+    cleared = review_id is None
+    summary = (
+        "review cleared: no override applies"
+        if cleared
+        else f"review made again on snapshot {snapshot_id}"
+    )
+    table = None if cleared else "reviews"
+    record(
+        conn,
+        writer,
+        at,
+        "review",
+        symbol,
+        table,
+        review_id,
+        snapshot_id=snapshot_id,
+        summary=summary,
+    )
 
 
 def _at_its_rate(inputs: CompanyInputs, result: ValuationResult, policy: Policy) -> CompanyInputs:

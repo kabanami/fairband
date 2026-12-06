@@ -1,12 +1,17 @@
-"""The Valuation tab's read and trial (spec 2026-12-05 valuation tab, 5.7 and 5.8), on the database
-of ``conftest.py``: AAPL (the Mature Growth golden, Wide in the moat table), AAL (Young Growth,
-refused for its target margin) and HGCO (High Growth, on the revenue-growth route), each with one
-snapshot. The routes build each company's inputs as the conftest valued them
-(``support.web_app.stored_inputs``). Neither route writes: ``_dump`` reads every row of each table
-a write could touch."""
+"""The Valuation tab's read, trial and Save (spec 2026-12-05 valuation tab, 5.7 and 5.8), on the
+database of ``conftest.py``: AAPL (the Mature Growth golden, Wide in the moat table), AAL (Young
+Growth, refused for its target margin) and HGCO (High Growth, on the revenue-growth route), each
+with one snapshot. The routes build each company's inputs as the conftest valued them
+(``support.web_app.stored_inputs``). Neither the read nor the trial writes: ``_dump`` reads every
+row of each table a write could touch, and a Save that is refused leaves each as it was. A Save
+that changes the moat class values the company again inside the request: there the routes and the
+revalue build the inputs on the company's row of the moat table (``on_the_table_row``), as
+``test_moat_api`` builds them."""
 
+import sqlite3
 from contextlib import closing
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -16,19 +21,29 @@ from support.engine_companies import fx_inputs, judged_moat, start_up_inputs, un
 from support.owner import OWNER
 from support.share_classes import PRICE_B, add_linked_ticker
 from support.web import CREATED, HEADER, NOW, TODAY
-from support.web_app import owners_override
+from support.web_app import owners_override, record_review
 
+from fairband.engine import METHOD_VERSION
+from fairband.engine.classifier import Deciles
+from fairband.engine.held import trailing_end_of
 from fairband.engine.levels import levels_for
 from fairband.engine.overrides import PHASES, TAGS, current_reading, range_text
 from fairband.engine.review import review_company
 from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy
+from fairband.policy.tax import TaxTable
+from fairband.refresh import run
+from fairband.refresh.inputs import with_table_moat
 from fairband.refresh.reviews import CHANGED
 from fairband.store.db import connect, transaction
+from fairband.store.ledger import LedgerRow, entries
+from fairband.store.moat import moat_row
 from fairband.store.overrides import drop_override
-from fairband.store.reviews import held_row, set_held_state
-from fairband.store.snapshots import insert_snapshot
+from fairband.store.refreshes import create_refresh, current_refresh
+from fairband.store.reviews import held_row, reviews_for, set_held_state
+from fairband.store.snapshots import SnapshotRow, insert_snapshot, latest_snapshot
+from fairband.web import reviews_api, valuation_api
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 from fairband.web.valuation_words import ROWS
 
@@ -47,6 +62,12 @@ BELIEF_8 = {
 BELIEF_RANGE = "Long-term growth takes −20% to 60%"
 PAIR = "The hurdle rate stays above the terminal growth"
 ONE_VALUE = "one value for each input"
+OWNERS_SAVE = "saving a valuation is the owner's"
+DATA_MOVED = "the data moved since the tab calculated"
+RESET = "reset by the owner"
+RUNNING = "a refresh is running: set the class when it ends"
+AGENTS_WRITE = "an override is an agent's write"
+OFF_STABLE = "the Mature Stable route does not read the input"
 # Each table a write could touch: an override's, a review's and the held review's, the log's, a
 # moat write's revalue (its refresh record, its snapshot, the moat table), the ledger, and the
 # tickers a held review's company is read through.
@@ -701,3 +722,551 @@ def test_the_held_review_and_what_ended_since(client: TestClient, db_path: Path)
     ]
     assert shown["held"]["value"] == made["review"]["value"] and shown["held"]["same"] is False
     assert shown["value"]["reviewed"] == shown["value"]["mechanical"]
+
+
+def _save(
+    client: TestClient, body: dict[str, Any], symbol: str = "AAPL", headers: Any = HEADER
+) -> Any:
+    return client.put(f"/api/companies/{symbol}/valuation", json=body, headers=headers)
+
+
+def _saved(client: TestClient, body: dict[str, Any], symbol: str = "AAPL") -> Any:
+    """Save's answer to the owner, which must be a 200."""
+    r = _save(client, body, symbol)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _overrides(client: TestClient, symbol: str = "AAPL") -> list[Any]:
+    return list(client.get(f"/api/companies/{symbol}/overrides").json()["overrides"])
+
+
+def _ledger(db_path: Path, symbol: str = "AAPL") -> list[LedgerRow]:
+    """The company's ledger rows, newest first."""
+    with closing(connect(db_path)) as conn:
+        return entries(conn, symbol)
+
+
+def _latest(db_path: Path, symbol: str = "AAPL") -> SnapshotRow:
+    with closing(connect(db_path)) as conn:
+        found = latest_snapshot(conn, symbol)
+    assert found is not None
+    return found
+
+
+@pytest.fixture
+def on_the_table_row(
+    stored_inputs: dict[str, CompanyInputs], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The routes and a moat write's revalue build each company's inputs on its row of the moat
+    table (``with_table_moat``), as ``test_moat_api`` builds them: a Save that changes the class
+    values the company again on the owner's row."""
+
+    def build(
+        conn: sqlite3.Connection,
+        symbol: str,
+        policy: Policy,
+        tax: TaxTable,
+        today: date,
+        deciles: Deciles | None = None,
+    ) -> CompanyInputs:
+        assert deciles is not None  # the stored deciles
+        return with_table_moat(conn, stored_inputs[symbol])
+
+    monkeypatch.setattr(reviews_api, "build_inputs", build)
+    monkeypatch.setattr(run, "build_inputs", build)
+
+
+def test_save_stores_the_changes_and_makes_the_review(client: TestClient, db_path: Path) -> None:
+    """Spec 5.7: the owner's two changes of a trial, saved on the snapshot the trial stood on,
+    are stored as the owner's applied overrides, lasting, with no actor and no evidence, and the
+    review over them is the trial's figure, a made review the company holds; the answer is the
+    tab as the store now stands, which the read gives from there."""
+    shown = _trial(client, {"set": TWO})
+    saved = _save(client, {"set": TWO, "snapshot": shown["snapshot"]["id"]})
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["value"]["reviewed"] == shown["value"]["reviewed"]
+    assert body["held"]["value"] == shown["value"]["reviewed"] and body["held"]["same"] is True
+    applied = [o for o in _overrides(client) if o["state"] == "applied"]
+    # the evidence a tuple, so the record is one a set holds
+    assert {
+        (o["tag"], o["principal"], o["actor"], o["lifetime"], tuple(o["evidence"])) for o in applied
+    } == {
+        ("rate.required_return", "owner", None, "lasting", ()),
+        ("growth.belief", "owner", None, "lasting", ()),
+    }
+    assert {o["reason"] for o in applied} == {"", "Capex guide"}
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert review["value"] == shown["value"]["reviewed"] and review["kind"] == "made"
+    assert sorted(review["overrideIds"]) == sorted(o["id"] for o in applied)
+    assert all(o["reviewId"] == review["id"] for o in applied)
+    assert _read(client) == {k: v for k, v in body.items() if k != "dropped"}
+    assert body["dropped"] == []
+
+
+def test_save_leaves_the_mechanical_value(client: TestClient, db_path: Path) -> None:
+    """The owner's changes are overrides: the latest snapshot, its id and its value, is the one
+    before the Save, and the answer's mechanical value is its value."""
+    before = _latest(db_path)
+    body = _saved(client, {"set": TWO, "snapshot": before.id})
+    after = _latest(db_path)
+    assert (after.id, after.value) == (before.id, before.value)
+    assert body["value"]["mechanical"] == before.value != body["value"]["reviewed"]
+
+
+def test_save_writes_a_ledger_row_for_each_change(client: TestClient, db_path: Path) -> None:
+    """One ``override`` row of the owner for each set, resting on the snapshot and naming the
+    override: "<tag> applied", and ": <the reason's gist>" after it where there is one (the plan's
+    ruling 9)."""
+    snapshot_id = _latest(db_path).id
+    _saved(client, {"set": TWO, "snapshot": snapshot_id})
+    by_tag = {o["tag"]: o["id"] for o in _overrides(client)}
+    rows = {
+        (e.kind, e.principal, e.actor, e.summary, e.snapshot_id, e.ref_table, e.ref_id)
+        for e in _ledger(db_path)
+    }
+    assert rows == {
+        (
+            "override",
+            "owner",
+            None,
+            "rate.required_return applied",
+            snapshot_id,
+            "overrides",
+            by_tag["rate.required_return"],
+        ),
+        (
+            "override",
+            "owner",
+            None,
+            "growth.belief applied: Capex guide",
+            snapshot_id,
+            "overrides",
+            by_tag["growth.belief"],
+        ),
+    }
+
+
+def test_a_period_tied_input_takes_the_snapshot_s_period(
+    client: TestClient, db_path: Path, policy: Policy
+) -> None:
+    """Spec 5.4 and the plan's ruling 8: the owner's diluted share count is period-tied, its
+    period the snapshot's trailing period end, and both its old value and the value it corrected
+    the engine's reading on the snapshot; a rate is lasting and its old value is the setting."""
+    snapshot = _latest(db_path)
+    reading = current_reading(snapshot.result, "shares.diluted")
+    end = trailing_end_of(snapshot.result)
+    assert isinstance(reading, float) and end is not None
+    sets = [
+        {"tag": "shares.diluted", "value": reading * 1.02},
+        {"tag": "rate.required_return", "value": 0.10},
+    ]
+    _saved(client, {"set": sets, "snapshot": snapshot.id})
+    by_tag = {o["tag"]: o for o in _overrides(client)}
+    shares, rate = by_tag["shares.diluted"], by_tag["rate.required_return"]
+    assert (shares["lifetime"], shares["period"], shares["correctedValue"], shares["old"]) == (
+        "period-tied",
+        end.isoformat(),
+        reading,
+        reading,
+    )
+    assert (shares["unit"], shares["new"], shares["snapshotId"]) == (
+        "shares",
+        reading * 1.02,
+        snapshot.id,
+    )
+    assert (rate["lifetime"], rate["period"], rate["correctedValue"], rate["old"]) == (
+        "lasting",
+        None,
+        None,
+        policy.required_return,
+    )
+    assert rate["unit"] == "ratio"
+
+
+def test_a_period_tied_input_with_no_trailing_period_takes_the_data_date(
+    client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """The plan's ruling 8: on a snapshot whose result holds no trailing period end, a result
+    stored before method 1.3 that cites no diluted share count, the period is its data date."""
+    aapl = results["AAPL"]
+    older = replace(
+        aapl,
+        intermediates={k: v for k, v in aapl.intermediates.items() if k != "trailing_end"},
+        inputs=tuple(i for i in aapl.inputs if i.name != "shares_diluted"),
+    )
+    assert trailing_end_of(older) is None
+    snapshot_id = _snapshot(db_path, older)
+    _saved(client, {"set": [{"tag": "shares.diluted", "value": 1.1e9}], "snapshot": snapshot_id})
+    [shares] = _overrides(client)
+    assert (shares["lifetime"], shares["period"]) == ("period-tied", aapl.data_date.isoformat())
+
+
+def test_save_replaces_an_agent_s_override(client: TestClient, db_path: Path) -> None:
+    """A Save of an input an agent set drops the agent's override, "replaced by override <n>",
+    with the owner's ``override-drop`` row, as an agent's write replaces another's; the system
+    dropped nothing."""
+    agent = _post(client, BELIEF_8)["override"]["id"]
+    snapshot_id = _latest(db_path).id
+    body = _saved(
+        client, {"set": [{"tag": "growth.belief", "value": 0.06}], "snapshot": snapshot_id}
+    )
+    by_id = {o["id"]: o for o in _overrides(client)}
+    [owner] = [o for o in by_id.values() if o["state"] == "applied"]
+    assert (owner["tag"], owner["principal"], owner["new"]) == ("growth.belief", "owner", 0.06)
+    replaced = f"replaced by override {owner['id']}"
+    assert (by_id[agent]["state"], by_id[agent]["dropReason"]) == ("dropped", replaced)
+    newest = _ledger(db_path)[0]
+    assert (newest.kind, newest.principal, newest.summary) == (
+        "override-drop",
+        "owner",
+        f"growth.belief {replaced}",
+    )
+    assert (newest.ref_table, newest.ref_id, newest.snapshot_id) == (
+        "overrides",
+        agent,
+        snapshot_id,
+    )
+    assert body["dropped"] == []
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert review["overrideIds"] == [owner["id"]]
+
+
+def test_a_reset_drops_the_override_and_the_review_is_the_mechanical_value(
+    client: TestClient, db_path: Path
+) -> None:
+    """A reset drops the applied override, "reset by the owner", with the owner's row; with none
+    left the review is of the mechanical value, with an empty bridge, a made review the company
+    holds (the founder's ruling of 2026-12-04)."""
+    agent = _post(client, BELIEF_8)["override"]["id"]
+    shown = _read(client)
+    body = _saved(client, {"reset": ["growth.belief"], "snapshot": shown["snapshot"]["id"]})
+    [row] = _overrides(client)
+    assert (row["id"], row["state"], row["dropReason"]) == (agent, "dropped", RESET)
+    newest = _ledger(db_path)[0]
+    assert (newest.kind, newest.principal, newest.summary, newest.ref_id) == (
+        "override-drop",
+        "owner",
+        f"growth.belief dropped: {RESET}",
+        agent,
+    )
+    assert newest.snapshot_id == shown["snapshot"]["id"]
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert (review["kind"], review["bridge"], review["overrideIds"]) == ("made", [], [])
+    assert review["value"] == review["mechanicalValue"] == shown["value"]["mechanical"]
+    assert client.get("/api/companies/AAPL/reviews").json()["held"]["reviewId"] == review["id"]
+    assert body["bridge"] == [] and body["value"]["reviewed"] == body["value"]["mechanical"]
+    assert body["held"]["value"] == shown["value"]["mechanical"] and body["held"]["same"] is True
+
+
+def test_save_with_no_change_is_review_again(client: TestClient, db_path: Path) -> None:
+    """Spec 5.7: Save with no change runs the recompute alone, with Review again's ledger row of
+    the owner, "review made again on snapshot <id>"; a reset of an input with no applied override
+    is no change (Review Focus 5). On a company with no value and no override it writes nothing
+    and answers the tab (the plan's ruling 7)."""
+    shown = _read(client)
+    snapshot_id = shown["snapshot"]["id"]
+    body = _saved(client, {"reset": ["return.runway"], "snapshot": snapshot_id})
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert (review["kind"], review["snapshotId"], review["bridge"]) == ("made", snapshot_id, [])
+    assert review["value"] == shown["value"]["mechanical"]
+    [entry] = _ledger(db_path)
+    assert (entry.kind, entry.principal, entry.actor, entry.summary) == (
+        "review",
+        "owner",
+        None,
+        f"review made again on snapshot {snapshot_id}",
+    )
+    assert (entry.snapshot_id, entry.ref_table, entry.ref_id) == (
+        snapshot_id,
+        "reviews",
+        review["id"],
+    )
+    assert body["held"]["value"] == review["value"] and body["dropped"] == []
+    _saved(client, {"snapshot": snapshot_id})
+    assert [e.summary for e in _ledger(db_path)] == [entry.summary, entry.summary]
+    before = _dump(db_path)
+    aal = _read(client, "AAL")
+    assert aal["value"]["reviewed"] is None and aal["held"] is None
+    nothing = _saved(client, {"snapshot": aal["snapshot"]["id"]}, "AAL")
+    assert _dump(db_path) == before
+    assert {k: v for k, v in nothing.items() if k != "dropped"} == aal
+
+
+def test_a_stage_change_drops_what_the_new_route_does_not_read(
+    client: TestClient, db_path: Path
+) -> None:
+    """AAPL with an agent's long-term growth, put in Mature Stable by a Save: the system drops
+    the growth, which the new route does not read, and the answer names it. A body that also
+    sets the growth answers 400 with the route rule's sentence in plain names and stores
+    nothing."""
+    belief = _post(client, BELIEF_8)["override"]["id"]
+    snapshot_id = _latest(db_path).id
+    stage = {"tag": "phase", "value": "Mature Stable"}
+    before = _dump(db_path)
+    off = "the Mature Stable route does not read Long-term growth"
+    both = _save(
+        client,
+        {"set": [stage, {"tag": "growth.belief", "value": 0.06}], "snapshot": snapshot_id},
+    )
+    assert (both.status_code, both.json()) == (
+        400,
+        {
+            "detail": off,
+            "refused": [{"tag": "growth.belief", "name": "Long-term growth", "sentence": off}],
+        },
+    )
+    assert _dump(db_path) == before
+    body = _saved(client, {"set": [stage], "snapshot": snapshot_id})
+    assert body["dropped"] == [
+        {"id": belief, "tag": "growth.belief", "name": "Long-term growth", "reason": OFF_STABLE}
+    ]
+    assert (body["stage"]["inForce"], body["stage"]["route"]) == ("Mature Stable", "mature-stable")
+    by_id = {o["id"]: o for o in _overrides(client)}
+    assert (by_id[belief]["state"], by_id[belief]["dropReason"]) == ("dropped", OFF_STABLE)
+    [phase] = [o for o in by_id.values() if o["state"] == "applied"]
+    assert (phase["tag"], phase["new"], phase["principal"]) == ("phase", "Mature Stable", "owner")
+    newest = _ledger(db_path)[0]
+    assert (newest.principal, newest.summary) == ("system", f"growth.belief dropped: {OFF_STABLE}")
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert review["overrideIds"] == [phase["id"]] and review["kind"] == "made"
+
+
+def test_a_moat_change_values_the_company_again_before_the_inputs(
+    client: TestClient, db_path: Path, policy: Policy, on_the_table_row: None
+) -> None:
+    """Spec 5.7, step 3: a Save of Narrow in place of AAPL's Wide with one input, on a company
+    that holds the review of its mechanical value. The owner's moat write comes first: the moat
+    table's row is the owner's, its ledger row rests on the snapshot the Save stood on, and the
+    company is valued again, a new snapshot whose class is Narrow and whose value moved. The new
+    override rests on that snapshot, its old value the reading on it, and exactly one made review
+    is on it, the one the company holds. While a refresh runs the call answers 409 with the moat
+    write's sentence and stores nothing."""
+    record_review(db_path, "AAPL")
+    before = _latest(db_path)
+    body = _saved(
+        client,
+        {
+            "moat": "Narrow",
+            "set": [{"tag": "growth.belief", "value": 0.06}],
+            "snapshot": before.id,
+        },
+    )
+    after = _latest(db_path)
+    assert after.id > before.id and after.value is not None and after.value != before.value
+    cited = next(i for i in after.result.inputs if i.name == "moat_class")
+    assert (cited.tag, cited.provenance.source, cited.note) == ("JUDGMENT", "owner", "Narrow")
+    with closing(connect(db_path)) as conn:
+        row = moat_row(conn, "AAPL")
+        made = [r for r in reviews_for(conn, "AAPL") if r.snapshot_id == after.id]
+        held = held_row(conn, "AAPL")
+    assert row is not None
+    assert (row.moat, row.source, row.principal, row.previous, row.snapshot_id) == (
+        "Narrow",
+        "owner",
+        "owner",
+        "Wide",
+        after.id,
+    )
+    [moat] = [e for e in _ledger(db_path) if e.kind == "moat"]
+    assert (moat.principal, moat.summary, moat.snapshot_id) == (
+        "owner",
+        "moat Wide → Narrow",
+        before.id,
+    )
+    [override] = [o for o in _overrides(client) if o["state"] == "applied"]
+    assert override["snapshotId"] == after.id
+    assert override["old"] == current_reading(after.result, "growth.belief")
+    [written] = [e for e in _ledger(db_path) if e.kind == "override"]
+    assert written.snapshot_id == after.id
+    [review] = [r for r in made if r.kind == "made"]
+    assert held is not None and held.review_id == review.id
+    assert review.override_ids == (override["id"],)
+    assert (body["snapshot"]["id"], body["value"]["mechanical"]) == (after.id, after.value)
+    assert body["value"]["reviewed"] == review.value
+    assert (body["moat"]["class"], body["moat"]["source"], body["moat"]["changed"]) == (
+        "Narrow",
+        "owner",
+        False,
+    )
+    assert body["held"]["same"] is True
+    with closing(connect(db_path)) as conn:
+        create_refresh(
+            conn, "scoped", ["HGCO"], policy.version, METHOD_VERSION, NOW, policy.settings_hash
+        )
+    running = _dump(db_path)
+    r = _save(client, {"moat": "Wide", "snapshot": after.id})
+    assert (r.status_code, r.json()) == (409, {"detail": RUNNING})
+    assert _dump(db_path) == running
+
+
+def test_save_is_one_transaction(
+    client: TestClient,
+    db_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    on_the_table_row: None,
+) -> None:
+    """A Save whose second set is refused answers 400 with every refusal named in plain names,
+    and the store's tables and the ledger are as before; so with a moat change, which a refusal
+    stops before its write; and a failure after the moat step, the override's write raising,
+    rolls the moat write, its revalue and its ledger row back: no new snapshot stands and no
+    refresh is left running."""
+    snapshot_id = _latest(db_path).id
+    before = _dump(db_path)
+    refused = {
+        "set": [
+            {"tag": "rate.required_return", "value": 0.10},
+            {"tag": "growth.belief", "value": 0.61},
+        ],
+        "snapshot": snapshot_id,
+    }
+    named = {"tag": "growth.belief", "name": "Long-term growth", "sentence": BELIEF_RANGE}
+    for body in (refused, {"moat": "Narrow"} | refused):
+        r = _save(client, body)
+        assert (r.status_code, r.json()) == (400, {"detail": BELIEF_RANGE, "refused": [named]})
+        assert _dump(db_path) == before
+    two = {
+        "set": [
+            {"tag": "growth.belief", "value": 0.61},
+            {"tag": "rate.required_return", "value": 0.25},
+        ],
+        "snapshot": snapshot_id,
+    }
+    r = _save(client, two)
+    rate = {
+        "tag": "rate.required_return",
+        "name": "Hurdle rate",
+        "sentence": "Hurdle rate takes 4% to 20%",
+    }
+    assert (r.status_code, r.json()) == (400, {"detail": BELIEF_RANGE, "refused": [named, rate]})
+    assert _dump(db_path) == before
+
+    written: list[int] = []
+    write_class = valuation_api.write_class
+
+    def writes_the_class(*args: Any, **kwargs: Any) -> int:
+        written.append(write_class(*args, **kwargs))
+        return written[-1]
+
+    def falls_over(*args: object, **kwargs: object) -> int:
+        raise RuntimeError("the store fell over")
+
+    monkeypatch.setattr(valuation_api, "write_class", writes_the_class)
+    monkeypatch.setattr(valuation_api, "insert_override", falls_over)
+    with pytest.raises(RuntimeError, match="the store fell over"):
+        _save(client, {"moat": "Narrow", "set": TWO, "snapshot": snapshot_id})
+    [moat_snapshot] = written  # the moat step wrote a snapshot before the failure
+    assert moat_snapshot > snapshot_id
+    assert _dump(db_path) == before
+    assert _latest(db_path).id == snapshot_id
+    with closing(connect(db_path)) as conn:
+        assert current_refresh(conn) is None
+
+
+def test_save_on_data_that_moved_is_refused(
+    client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """A Save whose ``snapshot`` is not the company's latest snapshot, a refresh having run
+    between the trial and the Save, answers 409 and stores nothing; a body with no ``snapshot``
+    is refused by its type, a 400 as the app answers every such body (ruling R2: the brief's
+    422), and the same input set twice a 400."""
+    shown = _read(client)
+    _snapshot(db_path, results["AAPL"])
+    before = _dump(db_path)
+    r = _save(client, {"set": TWO, "snapshot": shown["snapshot"]["id"]})
+    assert (r.status_code, r.json()) == (409, {"detail": DATA_MOVED})
+    r = _save(client, {"set": TWO})
+    assert (r.status_code, r.json()) == (400, {"detail": "snapshot: Field required"})
+    belief = {"tag": "growth.belief", "value": 0.06}
+    r = _save(client, {"set": [belief, belief], "snapshot": _latest(db_path).id})
+    assert (r.status_code, r.json()) == (400, {"detail": ONE_VALUE})
+    assert _dump(db_path) == before
+
+
+def test_saving_a_valuation_is_the_owner_s(client: TestClient, db_path: Path) -> None:
+    """Spec 5.7: an agent's Save answers 403 and stores nothing; the owner's write of an override
+    through the agents' route still answers 403."""
+    snapshot_id = _latest(db_path).id
+    before = _dump(db_path)
+    r = _save(client, {"set": TWO, "snapshot": snapshot_id}, headers=AGENT)
+    assert (r.status_code, r.json()) == (403, {"detail": OWNERS_SAVE})
+    r = client.post("/api/companies/AAPL/overrides", json=BELIEF_8, headers=HEADER)
+    assert (r.status_code, r.json()) == (403, {"detail": AGENTS_WRITE})
+    assert _dump(db_path) == before
+
+
+def test_a_linked_ticker_s_save_acts_on_its_company(
+    client: TestClient, db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-02 share classes, 5.10: saved under AAPL.B, the overrides, their ledger rows
+    and the review are AAPL's, on AAPL's snapshot; the answer is the company's, with the page's
+    own quote."""
+    with closing(connect(db_path)) as conn, transaction(conn):
+        conn.execute("DELETE FROM deciles")
+        add_linked_ticker(conn, policy, results)
+    linked = _read(client, "AAPL.B")
+    body = _saved(client, {"set": TWO, "snapshot": linked["snapshot"]["id"]}, "AAPL.B")
+    assert (body["symbol"], body["quote"]["price"]) == ("AAPL", PRICE_B)
+    main = _latest(db_path)
+    applied = _overrides(client)
+    assert {(o["symbol"], o["snapshotId"]) for o in applied} == {("AAPL", main.id)}
+    assert len(applied) == 2
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert (review["symbol"], review["snapshotId"], review["kind"]) == ("AAPL", main.id, "made")
+    assert {(e.symbol, e.snapshot_id) for e in _ledger(db_path)} == {("AAPL", main.id)}
+    assert {k: v for k, v in body.items() if k != "dropped"} == _read(client, "AAPL.B")
+
+
+def test_a_start_up_saves_an_input_and_holds_no_value(
+    client: TestClient, db_path: Path, stored_inputs: dict[str, CompanyInputs], policy: Policy
+) -> None:
+    """Spec 6.6: a Start-up's inputs are saved as any others. Its target margin is stored, and
+    the review the company holds has no value and the route's refusal. The Start-up route reads
+    no NTM revenue, so a Save of it is refused with the route rule's sentence (ruling R2: the
+    brief's input is one the route does not read today)."""
+    start_up = start_up_inputs()
+    snapshot_id = _snapshot(db_path, value_company(start_up, universe_deciles(), policy, TODAY))
+    stored_inputs["SUCO"] = start_up
+    before = _dump(db_path)
+    ntm = _save(
+        client, {"set": [{"tag": "revenue.ntm", "value": 100.0}], "snapshot": snapshot_id}, "SUCO"
+    )
+    off = "the Start-up route does not read NTM revenue"
+    assert (ntm.status_code, ntm.json()) == (
+        400,
+        {
+            "detail": off,
+            "refused": [{"tag": "revenue.ntm", "name": "NTM revenue", "sentence": off}],
+        },
+    )
+    assert _dump(db_path) == before
+    margin = {"tag": "margin.target", "value": 0.2}
+    body = _saved(client, {"set": [margin], "snapshot": snapshot_id}, "SUCO")
+    [stored] = _overrides(client, "SUCO")
+    assert (stored["tag"], stored["state"], stored["principal"]) == (
+        "margin.target",
+        "applied",
+        "owner",
+    )
+    review = client.get("/api/companies/SUCO/reviews/latest").json()
+    refusal = "Start-up: no value by design"
+    assert (review["kind"], review["value"], review["refusal"]) == ("made", None, refusal)
+    assert review["overrideIds"] == [stored["id"]]
+    assert (body["value"]["reviewed"], body["value"]["refusal"]) == (None, refusal)
+
+
+def test_a_value_of_the_wrong_kind_is_refused_and_stores_nothing(
+    client: TestClient, db_path: Path
+) -> None:
+    """Review Focus 5: a value the parser takes, of any kind, is judged by the input's rule: a
+    boolean, text, nothing or a list for a number is a 400 with the rule's sentence, never a 500,
+    and nothing is stored."""
+    snapshot_id = _latest(db_path).id
+    before = _dump(db_path)
+    named = {"tag": "growth.belief", "name": "Long-term growth", "sentence": BELIEF_RANGE}
+    for value in (True, "abc", None, [1]):
+        body = {"set": [{"tag": "growth.belief", "value": value}], "snapshot": snapshot_id}
+        r = _save(client, body)
+        assert (r.status_code, r.json()) == (400, {"detail": BELIEF_RANGE, "refused": [named]})
+    assert _dump(db_path) == before

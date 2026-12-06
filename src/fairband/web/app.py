@@ -3,8 +3,8 @@ read and the groups the Methodology page counts, the refresh routes (spec 6.10),
 watchlist routes (``settings_api``, ``watchlists_api``), the agent routes of the work inbox, the
 research records and the ledger (``agents_api``), the owner's read of the messages
 (``inbox_messages``), the guidance routes (``guidance_api``), the override and review routes
-(``reviews_api``), the moat class's write (``moat_api``), the Valuation tab's read and trial
-(``valuation_api``), the sensitivity reading's routes (``sensitivity_api``), the company reads,
+(``reviews_api``), the moat class's write (``moat_api``), the Valuation tab's read, trial and
+Save (``valuation_api``), the sensitivity reading's routes (``sensitivity_api``), the company reads,
 the Methodology section read and the report routes (``reports_api``), the company page's four
 reads (``company_api``),
 the research read (``research_api``), the multiples history read (``multiples_api``), the band's

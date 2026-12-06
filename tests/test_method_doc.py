@@ -1049,11 +1049,12 @@ def test_review_again_is_the_third_act() -> None:
     """Spec 2026-11-23 held reviewed value, 5.6: 14.6 names Review again as the third act that
     makes a review, an agent's (``review_again``) or the owner's, says it runs the recompute of an
     override's write with its refusals, and that with no override applied on a snapshot with no
-    value it clears the held review."""
+    value it clears the held review. Save on the Valuation tab is the fourth (spec 2026-12-05
+    valuation tab, 5.7)."""
     reviews = _section(14)
     held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
     for words in (
-        "Three acts make one",
+        "Four acts make one",
         "makes the review again with no change of an input",
         "the agents' `review_again` tool",
         '"review made again on snapshot <id>"',
@@ -1061,7 +1062,40 @@ def test_review_again_is_the_third_act() -> None:
         '"no review for <symbol>"',
     ):
         assert words in held, words
-    assert "Two acts make one" not in held
+    assert "Two acts make one" not in held and "Three acts make one" not in held
+
+
+def test_save_is_the_fourth_act() -> None:
+    """Spec 2026-12-05 valuation tab, 5.7 and 7: 14.6 names Save on the Valuation tab as the
+    fourth act that makes a review, which stores the owner's changes as overrides, drops each the
+    owner reset and runs the recompute, with a changed moat class written first as the owner's
+    moat write (4.9), whose revalue makes no made review; it is one transaction, and with no
+    change it is Review again. A Save that leaves no override applied is among the acts that
+    write the review of the mechanical value. The versions table's last row says it in short."""
+    reviews = _section(14)
+    held = " ".join(reviews[reviews.index("### 14.6") : reviews.index("### 14.7")].split())
+    for words in (
+        (
+            "Save on the Valuation tab is the fourth act that makes a review: it stores the owner's"
+            ' changes as overrides, drops each override the owner reset ("reset by the owner")'
+            " and runs the recompute. A change of the moat class in a Save is the owner's moat"
+            " write (4.9), and the company is valued again before the overrides are stored."
+        ),
+        "That revalue makes no made review",
+        "the Save's recompute writes the one made review the company then holds",
+        "A Save is one transaction: a refused value or a failure at any step stores nothing.",
+        "A Save with no change is Review again, with its ledger row",
+        "Four acts write it",
+        "a Save that leaves no override applied",
+    ):
+        assert words in held, words
+    assert "Three acts write it" not in held
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert (
+        "Save on the Valuation tab stores the owner's changes as overrides in one transaction, a"
+        " changed moat class written first, and is the fourth act that makes a review (14.6)."
+    ) in rows[-1]
+    assert rows[-1].endswith(" No mechanical value moves. |")
 
 
 def test_a_report_and_a_reading_need_a_review_no_refresh_read_again() -> None:
