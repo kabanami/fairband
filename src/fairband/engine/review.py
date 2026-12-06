@@ -10,7 +10,11 @@ deltas sum to the reviewed value less the mechanical one. Where no earlier step 
 mechanical refusal, a Start-up row say), the first valuing line's delta is its whole value: the
 bridge starts at no mechanical value. The review's result is the last line's, so a review whose
 last step refuses is that refusal; its levels read the reviewed moat. ``old`` is the engine's
-reading of the input on the mechanical result (``overrides.current_reading``).
+reading of the input on the mechanical result (``overrides.current_reading``); a rate's is the
+setting in US dollar terms (``rates.setting_of``, spec 2026-12-05 valuation tab, 5.5). A step
+whose rates in force fail the pair refuses ``rates.RATES_PAIR`` as any step that refuses: with
+an own hurdle rate of 4% and an own terminal growth of 1% under a terminal growth setting of 5%,
+the hurdle rate's line refuses and the terminal growth's carries the whole effect.
 
 An override the store scaled at a split (``Override.rescaled``, spec 2026-11-14 7) gives the
 review's result the note ``override-split-scaled``, "Override scaled at a split", naming each such
@@ -24,7 +28,14 @@ from dataclasses import dataclass, replace
 from datetime import date
 
 from fairband.engine.classifier import Deciles
-from fairband.engine.overrides import BRIDGE_ORDER, Override, OverrideTag, current_reading
+from fairband.engine.overrides import (
+    BRIDGE_ORDER,
+    RATE_RANGES,
+    Override,
+    OverrideTag,
+    current_reading,
+)
+from fairband.engine.rates import setting_of
 from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.types import Flag, ValuationResult
 from fairband.policy import Policy
@@ -78,7 +89,11 @@ def review_company(
     for o in ordered:
         applied[o.tag] = o
         result = value_company(inputs, deciles, policy, today, dict(applied))
-        old = current_reading(mechanical, o.tag)
+        old = (
+            setting_of(policy, o.tag)
+            if o.tag in RATE_RANGES
+            else current_reading(mechanical, o.tag)
+        )
         if result.value is None:
             lines.append(BridgeLine(o.tag, o.id, old, o.value, None, result.refusal))
             continue

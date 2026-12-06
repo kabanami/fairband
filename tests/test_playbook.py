@@ -27,6 +27,7 @@ from fairband.engine.overrides import (
     LABELS,
     MOAT_SET,
     NO_GUIDANCE,
+    OWNERS_ALONE,
     TAGS,
     anchor_misfit,
 )
@@ -819,10 +820,12 @@ def test_the_report_is_read_as_its_reader_before_it_is_submitted() -> None:
     assert twelve.index(sentence) < twelve.index("Submit with `report_submit`")
 
 
-def test_the_overrides_table_names_the_twenty_five_inputs() -> None:
-    """Spec 2026-11-09 8 and 12 (the engine round 2, plan 1), spec 2026-11-13 7.2 and 13 and spec
-    2026-11-14 4, 5 and 6.1: the skill's overrides table names the twenty-five inputs the engine
-    takes, each once, with the routes that read it; the two revenue steps are Mature Growth's,
+def test_the_overrides_table_names_the_twenty_seven_inputs() -> None:
+    """Spec 2026-11-09 8 and 12 (the engine round 2, plan 1), spec 2026-11-13 7.2 and 13, spec
+    2026-11-14 4, 5 and 6.1 and spec 2026-12-05 valuation tab 5.5: the skill's overrides table
+    names the twenty-seven inputs the engine takes, each once, with the routes that read it; the
+    two rates, every route's, are the owner's alone, an agent's override refused with the rule's
+    sentence; the two revenue steps are Mature Growth's,
     the revenue growth the charge pays for in place of the consensus's, period-tied only, and a
     guidance record gives one as the growth of its midpoint over the revenue consensus; the share
     count is period-tied only and moves the next twelve months' net income with it, so the agent
@@ -841,9 +844,9 @@ def test_the_overrides_table_names_the_twenty_five_inputs() -> None:
     engine's order, the revenue steps' after the consensus steps', the minority interest's after
     cash, the committed shares' after the count's and the one-time item's before the cycle gap's;
     the passage no longer says that a raised count barely moves a Mature Growth value; the tool
-    list counts the twenty-four an override takes, the moat class being `moat_set`'s since spec
-    2026-11-19 8.7, names the two revenue steps, and says that the write's refusal of a lasting nil
-    stores nothing."""
+    list counts the twenty-four an agent's override takes, the moat class being `moat_set`'s since
+    spec 2026-11-19 8.7 and the two rates the owner's, names the two revenue steps, and says that
+    the write's refusal of a lasting nil stores nothing."""
     skill = _read(SKILL)
     table = _table(skill, ("Tag", "Routes that read it", "The input", "Takes, the ends included"))
     tags: list[str] = []
@@ -853,7 +856,11 @@ def test_the_overrides_table_names_the_twenty_five_inputs() -> None:
         phases = set(PHASES) if routes == "every route" else {p for p in PHASES if p in routes}
         for tag in named:
             assert phases == {p for r in TAGS[tag].routes for p in ROUTE_PHASES[r]}, tag
-    assert len(tags) == len(set(tags)) == 25 and set(tags) == set(TAGS)
+    assert len(tags) == len(set(tags)) == 27 and set(tags) == set(TAGS)
+    for tag, sentence in OWNERS_ALONE.items():
+        row = _flat(" ".join(table[f"`{tag}`"]))
+        assert "the owner's alone: an agent's override is refused" in row, tag
+        assert f'"{sentence}"' in row, tag
     revenue = _flat(" ".join(table["`revenue.step_2`, `revenue.step_3`"]))
     for words in (
         "the revenue growth of year two or year three that the charge pays for",
@@ -945,10 +952,11 @@ def test_the_overrides_table_names_the_twenty_five_inputs() -> None:
     assert "twenty-five" not in entry
     for words in (
         (
-            "the twenty-four in `SKILL.md`'s table that take an override, every row but"
-            " `moat.class`, which `moat_set` sets"
+            "the twenty-four in `SKILL.md`'s table that take an agent's override, every row but"
+            " `moat.class`, which `moat_set` sets, and the two rates, which are the owner's alone"
         ),
         f'"{MOAT_SET}"',
+        *(f'"{sentence}"' for sentence in OWNERS_ALONE.values()),
         "`shares.diluted`",
         "`shares.committed`",
         "`earnings.ntm_nri`",
@@ -976,8 +984,9 @@ def test_the_moat_is_a_standing_step_before_the_overrides() -> None:
     records its own all the same and says so in the report (the controller's ruling on Task 9's
     review). "no moat class" is there with its remedy. The overrides table's `moat.class` row says
     the class is set through `moat_set`, quotes the override's refusal, and lets a sensitivity
-    reading vary it (spec 8.7), and the section says twenty-four of the twenty-five take an
-    override; `tools.md` describes the tool and `company`'s `moatClass`."""
+    reading vary it (spec 8.7), and the section says twenty-four of the twenty-seven take an
+    agent's override, the hurdle rate and the terminal growth being the owner's alone (spec
+    2026-12-05 valuation tab, 5.5); `tools.md` describes the tool and `company`'s `moatClass`."""
     step = _flat(_steps(_frontmatter(_read(SKILL))[1])[10])
     for words in (
         "First the moat, a standing step of every review, a valuation review too.",
@@ -1020,9 +1029,10 @@ def test_the_moat_is_a_standing_step_before_the_overrides() -> None:
     # a word input's example is no moat word: no override sets the class
     new = _flat(skill.split("## Overrides", 1)[1].split("- `reason`", 1)[0])
     assert (
-        "Twenty-four of the table's twenty-five inputs take an override; the moat class is set"
-        " through `moat_set` alone (step 10)."
+        "Twenty-four of the table's twenty-seven inputs take an agent's override; the moat class"
+        " is set by `moat_set`, and the hurdle rate and the terminal growth are the owner's alone"
     ) in new
+    assert "twenty-five" not in new
     assert '`"Wide"`' not in new and '`"None"`' not in new
     assert 'A word input takes its word, as a string: `"Mature Stable"`, `"excludes"`.' in new
     entry = _tool_entry("moat_set")

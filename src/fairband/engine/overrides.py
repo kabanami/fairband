@@ -1,19 +1,23 @@
 """Overrides: the inputs an agent or the owner may change, the rules an override must pass, and
 the engine's own reading of each input (spec 2026-11-06 Tier 2, 10.1 to 10.3; ``method.md`` 14).
 
-An override changes one tagged input. ``TAGS`` names the twenty-five inputs, the routes that read
-each, its unit and, for the three word inputs, its words; the numeric ranges are the policy's
-``override_ranges``, the ends included but the lower end, 0, of the two NTM anchors, the runway
-return, the diluted share count and the committed shares, which each must be above
-(``TagSpec.low_open``). One of them, ``moat.class``, is a sensitivity reading's axis alone: the
-class is the moat table's, which an agent sets with ``moat_set``, so no override changes it (spec
-2026-11-19 8.7), and an agent may change the other twenty-four.
+An override changes one tagged input. ``TAGS`` names the twenty-seven inputs, the routes that
+read each, its unit and, for the three word inputs, its words; the numeric ranges are the
+policy's ``override_ranges``, but the two rates' (``RATE_RANGES``, the settings' own ranges), the
+ends included but the lower end, 0, of the two NTM anchors, the runway return, the diluted share
+count and the committed shares, which each must be above (``TagSpec.low_open``). One of them,
+``moat.class``, is a sensitivity reading's axis alone: the class is the moat table's, which an
+agent sets with ``moat_set``, so no override changes it (spec 2026-11-19 8.7). Two of them,
+``rate.required_return`` and ``rate.terminal_growth``, a company's own hurdle rate and terminal
+growth, are the owner's alone (spec 2026-12-05 valuation tab, 5.5). So an agent may change
+twenty-four inputs, and the owner twenty-six, every input but the moat class.
 ``LABELS`` names each input's bridge line in a reader's words. ``check_override`` applies the
 rules in this order and answers with the first one broken: the moat class, refused
 ``refused-locked`` with ``MOAT_SET`` whatever else the override holds; a locked input
-(``LOCKED``); a tag that is not an input; a route that does not read the tag; a value outside its
-words or its range, or a lasting override of a period-tied input, but the stock pay at 0, the one
-figure that holds from period to period, for a company that pays no stock
+(``LOCKED``); a rate whose principal is not the owner, refused ``refused-locked`` with its
+``OWNERS_ALONE`` sentence; a tag that is not an input; a route that does not read the tag; a
+value outside its words or its range, or a lasting override of a period-tied input, but the
+stock pay at 0, the one figure that holds from period to period, for a company that pays no stock
 (``TagSpec.lasting_value``, spec 2026-11-13 7.3); no evidence, an NTM anchor (``earnings.ntm``, ``revenue.ntm``) without a
 guidance record among its evidence, or a belief or held rate above the sales class's 90th
 percentile without a filing or a transcript (when the policy's
@@ -22,14 +26,16 @@ alone: the records an NTM anchor cites must hold a gaap record of one of its met
 year, an EPS or a net income record for the NTM EPS and a revenue record for the NTM revenue
 (``ANCHOR_METRICS``, ``anchor_misfit``), which the override route checks on the records before
 the rules, since it reads them. A passing override is ``("applied", "")``; a refused one names
-its state and a sentence the agent can act on.
+its state and a sentence its writer can act on.
 The three evidence rules are an agent's (spec 2026-12-05 valuation tab, 5.2): an override whose
 principal is the owner passes them with no evidence, and every rule before them binds the owner
-as written. The owner chooses no lifetime: ``owner_lifetime`` reads it from the input, period-tied
-for an input that takes a period-tied override only, the stock pay included, else lasting.
-``check_input`` applies the four after the moat class's alone, the fourth without the lifetime:
-the rules on the input and its value, which a sensitivity reading's values meet and no others,
-since a reading changes no input (``method.md`` 14.8); so a reading may vary the moat class.
+as written, but the one that keeps the two rates for the owner. The owner chooses no lifetime:
+``owner_lifetime`` reads it from the input, period-tied for an input that takes a period-tied
+override only, the stock pay included, else lasting.
+``check_input`` applies the rules after the moat class's, the value's without the lifetime: the
+rules on the input and its value, which a sensitivity reading's values meet and no others,
+since a reading changes no input (``method.md`` 14.8); so a reading may vary the moat class, and,
+an agent's, neither rate.
 
 A company in another currency (spec 2026-11-10 7.3): an input in ``USD`` or ``USD a share`` is
 read in the reporting currency, so its range's ends are the policy's × the rate (units of the
@@ -77,11 +83,13 @@ The diluted share count reads the count the result cites: its intermediates' ``s
 the ``shares_committed`` a route writes beside it under ``shares.committed``, else the reported
 count's DATA entry or the JUDGMENT entry in its place; so the committed shares never pass for a
 corrected count. The engine finds no committed shares: their reading is nil on every result
-(spec 2026-11-14 4). An override at the engine's reading moves nothing.
+(spec 2026-11-14 4). An override at the engine's reading moves nothing. The two rates read none:
+the setting is the policy's, not the result's, and ``rates.setting_of`` gives it.
 
 ``INPUT_OF`` names the route's own entry each tag stands for in a result's inputs: a result
 valued under an override cites the JUDGMENT entry in its place, so no DATA or RULE entry carries
-the agent's figure under the vendor's or the policy's provenance. The outside value stands for
+the agent's figure under the vendor's or the policy's provenance. A rate stands for the RULE
+entry of its setting, ``required_return`` or ``terminal_growth``. The outside value stands for
 none: the engine reads no such figure.
 """
 
@@ -92,10 +100,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal, TypeIs, cast, get_args
 
 from fairband.engine.types import Phase, Route, ValuationResult
-from fairband.policy import Policy
+from fairband.policy import REQUIRED_RETURN_RANGE, TERMINAL_GROWTH_RANGE, Policy
 
 OverrideTag = Literal[
     "phase",
+    "rate.required_return",
+    "rate.terminal_growth",
     "earnings.ntm",
     "revenue.ntm",
     "growth.belief",
@@ -121,8 +131,9 @@ OverrideTag = Literal[
     "shares.committed",
     "value.outside",
 ]
-# The bridge's order, the method's step order (spec 10.4); the two revenue steps right after the
-# two consensus steps (spec 2026-11-14 6.1); the two stock-pay inputs right after
+# The bridge's order, the method's step order (spec 10.4); a company's own two rates right after
+# the phase, before every other input (spec 2026-12-05 valuation tab, 5.5); the two revenue steps
+# right after the two consensus steps (spec 2026-11-14 6.1); the two stock-pay inputs right after
 # the non-recurring gap, the figure first (spec 2026-11-13 7.2); the one-time item right before
 # the cycle gap, the order in which the two come off year 1 (spec 2026-11-14 5); the minority
 # interest right after cash (spec 2026-11-13 13); the count and the value outside the business
@@ -130,6 +141,8 @@ OverrideTag = Literal[
 # (spec 2026-11-14 4).
 BRIDGE_ORDER: tuple[OverrideTag, ...] = (
     "phase",
+    "rate.required_return",
+    "rate.terminal_growth",
     "earnings.ntm",
     "revenue.ntm",
     "path.step_2",
@@ -171,10 +184,11 @@ Principal = Literal["owner", "agent", "system"]
 
 @dataclass(frozen=True)
 class TagSpec:
-    """An input an agent may override: the routes that read it, the unit the engine reads it in,
-    its words (``None`` for a number, whose range is the policy's), whether only a period-tied
-    override may change it, and whether its range's lower end is excluded: an NTM anchor must be
-    above 0, as the route's own positive-anchor rule asks of the consensus, and so must a share
+    """An input an override may change: the routes that read it, the unit the engine reads it in,
+    its words (``None`` for a number, whose range is the policy's, a rate's the setting's
+    ``RATE_RANGES``), whether only a period-tied override may change it, and whether its range's
+    lower end is excluded: an NTM anchor must be above 0, as the route's own positive-anchor rule
+    asks of the consensus, and so must a share
     count, as the guard asks of the reported one, and the committed shares, and the runway
     return, which the charge divides by. ``lasting_value`` is the one value a lasting override of
     such a period-tied input may take, ``None`` for none: the stock pay may last at 0, for a
@@ -239,6 +253,9 @@ TAGS: dict[OverrideTag, TagSpec] = {
     s.tag: s
     for s in (
         _spec("phase", _ALL, "phase", PHASES),
+        # a company's own rates, the owner's alone, in US dollar terms as the settings are
+        _spec("rate.required_return", _ALL, "ratio"),
+        _spec("rate.terminal_growth", _ALL, "ratio"),
         _spec("earnings.ntm", frozenset({"mature-growth"}), "USD a share", low_open=True),
         _spec("revenue.ntm", _GROWTH | {"decline"}, "USD", low_open=True),
         _spec("growth.belief", frozenset({"mature-growth"}), "ratio"),
@@ -283,6 +300,8 @@ TAGS: dict[OverrideTag, TagSpec] = {
 # not as a one-time item, which has its own line.
 LABELS: dict[OverrideTag, str] = {
     "phase": "phase",
+    "rate.required_return": "hurdle rate",
+    "rate.terminal_growth": "terminal growth",
     "earnings.ntm": "NTM earnings",
     "revenue.ntm": "NTM revenue",
     "growth.belief": "belief",
@@ -316,8 +335,10 @@ LABELS: dict[OverrideTag, str] = {
 # under a ``shares.diluted`` too. The stock pay stands for the stored trailing figure's entry; the
 # stock-pay basis for none, since a route cites the basis as no input. The count stands for the
 # reported count every result cites; the committed shares and the outside value for none, since
-# the engine reads no such figure.
+# the engine reads no such figure. A rate stands for the RULE entry of its setting.
 INPUT_OF: dict[OverrideTag, str] = {
+    "rate.required_return": "required_return",
+    "rate.terminal_growth": "terminal_growth",
     "earnings.ntm": "ntm_eps",
     "revenue.ntm": "ntm_revenue",
     "growth.belief": "belief",
@@ -353,6 +374,19 @@ LOCKED: dict[str, str] = {
 # The refusal of an override of the moat class, which the moat table holds and an agent's verdict
 # sets (spec 2026-11-19 8.7).
 MOAT_SET = "moat.class is the moat table's: record the verdict with moat_set"
+
+# A company's own two rates (spec 2026-12-05 valuation tab, 5.5): their ranges are the settings'
+# own, never ``override_ranges``, and an override of either by any principal but the owner is
+# refused ``refused-locked`` with its sentence. The locked names ``required_return`` and
+# ``terminal_growth`` keep theirs.
+RATE_RANGES: dict[OverrideTag, tuple[float, float]] = {
+    "rate.required_return": REQUIRED_RETURN_RANGE,
+    "rate.terminal_growth": TERMINAL_GROWTH_RANGE,
+}
+OWNERS_ALONE: dict[str, str] = {
+    "rate.required_return": "the hurdle rate is the owner's alone",
+    "rate.terminal_growth": "the terminal growth is the owner's alone",
+}
 
 # Each route's name in a sentence: the route rule's refusal and the system's drop of an override the
 # row's route does not read (``refresh.reviews.OFF_ROUTE``).
@@ -427,10 +461,13 @@ def check_override(
     order of the module's docstring, with its sentence. ``cap`` is the sales class's 90th
     percentile, ``None`` when the row has none; ``fx_rate`` and ``currency`` are the row's, which
     ``check_input`` reads a money range in. The three evidence rules are an agent's: the
-    ``principal`` ``owner`` passes them with no evidence (spec 2026-12-05 valuation tab, 5.2)."""
+    ``principal`` ``owner`` passes them with no evidence (spec 2026-12-05 valuation tab, 5.2), and
+    the two rates are the owner's alone (5.5)."""
     if tag == "moat.class":
         return "refused-locked", MOAT_SET
-    state, message = check_input(tag, value, route, policy, fx_rate=fx_rate, currency=currency)
+    state, message = check_input(
+        tag, value, route, policy, fx_rate=fx_rate, currency=currency, principal=principal
+    )
     if state != "applied":
         return state, message
     lasting = _lasting_refusal(TAGS[cast(OverrideTag, tag)], value, lifetime)
@@ -483,13 +520,17 @@ def check_input(
     *,
     fx_rate: float = 1.0,
     currency: str = "USD",
+    principal: Principal = "agent",
 ) -> tuple[State, str]:
     """``("applied", "")``, or the first of the input's own rules ``value`` breaks for ``tag`` on
-    ``route``, with its sentence: a locked input, a tag that is not an input, a route that does
-    not read it, a value outside its words or its range. A money input's range is read in the
-    row's ``currency`` at ``fx_rate``, its units per USD (the module docstring)."""
+    ``route``, with its sentence: a locked input, a rate whose ``principal`` is not the owner
+    (``OWNERS_ALONE``), a tag that is not an input, a route that does not read it, a value outside
+    its words or its range. A money input's range is read in the row's ``currency`` at
+    ``fx_rate``, its units per USD (the module docstring)."""
     if tag in LOCKED:
         return "refused-locked", LOCKED[tag]
+    if tag in OWNERS_ALONE and principal != "owner":
+        return "refused-locked", OWNERS_ALONE[tag]
     if tag not in TAGS:
         return "refused-not-input", f"{tag} is not an input"
     spec = TAGS[tag]
@@ -505,13 +546,14 @@ def _unit_refusal(
     spec: TagSpec, value: float | str, policy: Policy, fx_rate: float, currency: str
 ) -> str | None:
     """Why ``value`` is not one the input takes, or ``None``: a word outside its words, a number
-    outside its range (the ends included), a money range's ends in another currency
-    ``_scaled`` by ``fx_rate``."""
+    outside its range (the ends included), a rate's the setting's own (``RATE_RANGES``), a money
+    range's ends in another currency ``_scaled`` by ``fx_rate``."""
     if spec.words is not None:
         if not isinstance(value, str) or value not in spec.words:
             return f"{spec.tag} takes {', '.join(spec.words[:-1])} or {spec.words[-1]}"
         return None
-    low, high = policy.override_ranges[spec.tag]
+    own = RATE_RANGES.get(spec.tag)
+    low, high = policy.override_ranges[spec.tag] if own is None else own
     if spec.unit in _MONEY and currency != "USD":
         low, high = _scaled(low, fx_rate), high if high >= NO_BOUND else _scaled(high, fx_rate)
     if not _number(value) or not _within(value, low, high, spec.low_open):
@@ -603,6 +645,9 @@ def _reading(result: ValuationResult, tag: OverrideTag) -> Any:
     match tag:
         case "phase":
             return result.phase.phase
+        case "rate.required_return" | "rate.terminal_growth":
+            # the setting is the policy's, not the result's: ``rates.setting_of`` gives it
+            return None
         case "earnings.ntm":
             # the anchor before the cycle gap came off it: the figure an override stands in for to
             # give this result; not before the one-time item, which a guided EPS leaves unread

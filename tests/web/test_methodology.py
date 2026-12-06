@@ -969,6 +969,19 @@ def test_the_page_says_the_owner_changes_an_input_on_the_valuation_tab() -> None
     assert "you read them" not in page
 
 
+def test_the_page_says_a_company_may_have_its_own_rates() -> None:
+    """Spec 2026-12-05 valuation tab, 5.5 and 7: the hurdle rate and the terminal growth take no
+    agent's override, and the owner may give one company its own on its Valuation tab; the page no
+    longer counts them among the locked inputs."""
+    agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
+    assert (
+        "The hurdle rate and the terminal growth take no override of an agent. You may give one"
+        " company its own on its Valuation tab."
+    ) in agents
+    assert "Locked inputs, such as the reported figures, take no override." in agents
+    assert "such as the hurdle rate, terminal growth and the reported figures" not in agents
+
+
 def test_the_page_says_a_reviewed_value_holds() -> None:
     """Spec 2026-11-23 held reviewed value, 5.11: the page says in plain words that a reviewed
     value holds until the next review and what "Expired early" means, and no longer says a

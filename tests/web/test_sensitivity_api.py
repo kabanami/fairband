@@ -289,6 +289,29 @@ def test_a_sensitivity_refuses_as_an_override_would(
     assert client.get("/api/sensitivities/1").status_code == 404
 
 
+@pytest.mark.parametrize(
+    "change,sentence",
+    [
+        (
+            {"rowTag": "rate.required_return", "rowValues": [0.08, 0.10]},
+            "the hurdle rate is the owner's alone",
+        ),
+        (
+            {"colTag": "rate.terminal_growth", "colValues": [0.02, 0.03]},
+            "the terminal growth is the owner's alone",
+        ),
+    ],
+)
+def test_a_reading_takes_no_rate_on_an_axis(
+    client: TestClient, change: dict[str, Any], sentence: str
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: a company's own rates are the owner's alone, so a
+    sensitivity reading, an agent's, takes neither on an axis."""
+    r = client.post("/api/companies/AAPL/sensitivities", json=GRID | change, headers=AGENT)
+    assert (r.status_code, r.json()) == (400, {"detail": sentence})
+    assert _sensitivities(client) == []
+
+
 def test_the_route_is_the_row_s_with_its_phase(
     client: TestClient, stored_inputs: dict[str, CompanyInputs], policy: Policy
 ) -> None:

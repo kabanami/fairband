@@ -43,6 +43,8 @@ from typing import Any, Literal
 
 from fairband.policy import (
     _MOATS,
+    REQUIRED_RETURN_RANGE,
+    TERMINAL_GROWTH_RANGE,
     Policy,
     _by_moat,
     _cap_bands,
@@ -612,7 +614,9 @@ def check(policy: Policy) -> None:
     raises ``ValueError("<name>: <rule>")``. Ranges are inclusive, and a NaN or an infinity is
     outside every one. A rule between two settings names both, in the order of 8.2 and joined by
     a comma, so r against g_T reads ``"required_return, terminal_growth: …"``; the Settings page
-    then stands the sentence beside the one the user changed (B-75). Then the ranges of the two
+    then stands the sentence beside the one the user changed (B-75). The ranges of r and g_T are
+    the package's ``REQUIRED_RETURN_RANGE`` and ``TERMINAL_GROWTH_RANGE``, which bound a company's
+    own rates too (spec 2026-12-05 valuation tab, 5.5). Then the ranges of the two
     values policy v10 adds, the three v11 adds, the four v13 adds and the one v15 adds, which
     are not settings and so are only ever the file's (spec 2026-11-09, section 11; spec
     2026-11-10, section 9; spec 2026-11-13, sections 7.1, 8 and 12.5). Then the range of the
@@ -625,11 +629,13 @@ def check(policy: Policy) -> None:
     ``one_time_items_share`` is checked where ``nri_flag_share``, the setting it replaces, was."""
     p, u, f = policy, policy.universe, policy.refresh
     # A. Valuation
-    if not 0.04 <= p.required_return <= 0.20:
+    r_low, r_high = REQUIRED_RETURN_RANGE
+    if not r_low <= p.required_return <= r_high:
         raise ValueError("required_return: must be from 4% to 20%")
     if not p.terminal_growth < p.required_return:
         raise ValueError("required_return, terminal_growth: g_T must be below r")
-    if not 0 <= p.terminal_growth <= 0.05:
+    g_low, g_high = TERMINAL_GROWTH_RANGE
+    if not g_low <= p.terminal_growth <= g_high:
         raise ValueError("terminal_growth: must be from 0% to 5%")
     runway = [p.runway_years[m] for m in _MOATS]
     if not all(4 <= n <= 30 for n in runway):

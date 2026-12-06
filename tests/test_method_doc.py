@@ -10,7 +10,14 @@ import pytest
 
 from fairband.engine import METHOD_VERSION
 from fairband.engine.mature_growth import _fade
-from fairband.engine.overrides import OverrideTag, anchor_misfit
+from fairband.engine.overrides import (
+    BRIDGE_ORDER,
+    LOCKED,
+    OWNERS_ALONE,
+    OverrideTag,
+    anchor_misfit,
+)
+from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import REVIEW_METHOD
 from fairband.engine.secondary import SECONDARY_METHOD
 from fairband.policy import load_policy
@@ -116,9 +123,55 @@ def test_section_14_names_every_override_tag() -> None:
         assert f"`{tag}`" in section, tag
     assert "`override_ranges`" in section
     assert "`override_primary_evidence_above_p90`" in section
-    # rule 2 counts the tags in words
-    assert len(get_args(OverrideTag)) == 25
-    assert "A tag that is not one of the twenty-five:" in section
+    # rule 2 counts the tags in words: the two rates make twenty-seven (spec 2026-12-05 valuation
+    # tab, 5.5)
+    assert len(get_args(OverrideTag)) == 27
+    assert "A tag that is not one of the twenty-seven:" in section
+    assert "twenty-five" not in section
+
+
+def test_a_company_may_have_its_own_rates() -> None:
+    """Spec 2026-12-05 valuation tab, 5.5 and 7: 4.1 says a company may have its own hurdle rate
+    or terminal growth, which its review reads in the setting's place; 14.2 has the two rows, every
+    route's, in the settings' ranges, and says the two are the owner's alone, with their sentences,
+    the locked names keeping theirs; 14.3's rules name the agent's refusal and the range's; 14.4
+    names the RULE entries they stand in place of; 14.5's order and labels name them right after
+    the phase, and a pair that fails refuses its step while the next line carries the effect
+    (the plan's ruling 1); the versions table's last row names the two tags."""
+    assert (
+        "A company may have its own hurdle rate or terminal growth, the owner's override of"
+        " `rate.required_return` or `rate.terminal_growth` (14.2). The review runs the company as"
+        " if the setting were that figure, restated into its reporting currency as the setting is"
+        " (7). The mechanical value reads the setting."
+    ) in _section(4)
+    reviews = _section(14)
+    inputs = reviews[reviews.index("### 14.2") : reviews.index("### 14.3")]
+    for tag, takes in (("rate.required_return", "4% to 20%"), ("rate.terminal_growth", "0% to 5%")):
+        [row] = [x for x in inputs.splitlines() if x.startswith(f"| `{tag}` |")]
+        assert row.startswith(f"| `{tag}` | every route |") and row.endswith(f"| {takes} |"), tag
+        assert "the owner's alone" in row, tag
+    assert (
+        "The two rates are the owner's alone: an agent's override of either is refused"
+        " `refused-locked`, and a sensitivity reading takes neither on an axis."
+    ) in inputs
+    locked = (LOCKED["required_return"], LOCKED["terminal_growth"])
+    for sentence in (*OWNERS_ALONE.values(), *locked):
+        assert f'"{sentence}"' in inputs, sentence
+    rules = reviews[reviews.index("### 14.3") : reviews.index("### 14.4")]
+    for words in (
+        *(f'"{s}"' for s in OWNERS_ALONE.values()),
+        '"rate.required_return takes 4% to 20%"',
+    ):
+        assert words in rules, words
+    read = reviews[reviews.index("### 14.4") : reviews.index("### 14.5")]
+    assert "`required_return`, `terminal_growth`" in read
+    bridge = reviews[reviews.index("### 14.5") : reviews.index("### 14.6")]
+    assert ", ".join(f"`{tag}`" for tag in BRIDGE_ORDER) in bridge
+    assert "phase, hurdle rate, terminal growth, NTM earnings," in bridge
+    assert f'"{RATES_PAIR}"' in bridge
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert "`rate.required_return` and `rate.terminal_growth`" in rows[-1]
+    assert "No mechanical value moves." in rows[-1]
 
 
 def test_an_agent_s_revenue_step_is_the_one_the_charge_pays_for() -> None:

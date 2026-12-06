@@ -26,6 +26,8 @@ from fairband.engine.overrides import (
     LABELS,
     LOCKED,
     MOAT_SET,
+    OWNERS_ALONE,
+    RATE_RANGES,
     TAGS,
     Lifetime,
     Override,
@@ -42,7 +44,7 @@ from fairband.engine.overrides import (
 from fairband.engine.route import value_company
 from fairband.engine.route_steps import Context, chosen, judgment_inputs
 from fairband.engine.types import Provenance, Route, money_of
-from fairband.policy import Policy
+from fairband.policy import REQUIRED_RETURN_RANGE, TERMINAL_GROWTH_RANGE, Policy
 
 TODAY = date(2026, 10, 31)
 NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
@@ -390,11 +392,89 @@ def test_the_owners_lifetime_follows_the_input() -> None:
     assert owner_lifetime("earnings.ntm") == "lasting"
 
 
+@pytest.mark.parametrize(
+    "tag,value,answer",
+    [
+        ("rate.required_return", 0.10, ("applied", "")),
+        ("rate.required_return", 0.04, ("applied", "")),
+        ("rate.required_return", 0.039, ("refused-unit", "rate.required_return takes 4% to 20%")),
+        ("rate.required_return", 0.201, ("refused-unit", "rate.required_return takes 4% to 20%")),
+        ("rate.terminal_growth", 0.0, ("applied", "")),
+        ("rate.terminal_growth", 0.051, ("refused-unit", "rate.terminal_growth takes 0% to 5%")),
+        ("rate.terminal_growth", "3%", ("refused-unit", "rate.terminal_growth takes 0% to 5%")),
+    ],
+)
+def test_the_two_rates_take_the_settings_limits_from_the_owner(
+    tag: str, value: float | str, answer: tuple[State, str], policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: the owner's rate passes on every route within the
+    setting's own range, the ends included, and is refused with the range's sentence outside it."""
+    for route in get_args(Route):
+        assert (
+            check_override(tag, value, route, policy, (), "lasting", None, principal="owner")
+            == answer
+        )
+
+
+def test_the_two_rates_are_the_owners_alone(policy: Policy) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: an agent's override of either rate is refused
+    ``refused-locked`` with its own sentence, and so is a sensitivity reading's value
+    (``check_input``, an agent's by default); the locked names ``required_return`` and
+    ``terminal_growth`` keep theirs."""
+    for tag, sentence in OWNERS_ALONE.items():
+        assert check_override(tag, 0.10, "mature-growth", policy, ["filing"], "lasting", None) == (
+            "refused-locked",
+            sentence,
+        )
+        assert check_input(tag, 0.10, "mature-growth", policy) == ("refused-locked", sentence)
+        # the owner's passes, within the setting's range
+        within = {"rate.required_return": 0.10, "rate.terminal_growth": 0.02}[tag]
+        assert check_input(tag, within, "mature-growth", policy, principal="owner") == (
+            "applied",
+            "",
+        )
+    assert OWNERS_ALONE == {
+        "rate.required_return": "the hurdle rate is the owner's alone",
+        "rate.terminal_growth": "the terminal growth is the owner's alone",
+    }
+    assert LOCKED["required_return"] == "r is a locked input: the hurdle rate"
+    assert LOCKED["terminal_growth"] == "g_T is a locked input: the terminal growth ceiling"
+
+
+def test_the_two_rates_are_inputs_of_every_route(policy: Policy, deciles: Deciles) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: each rate is a ratio of every route, lasting, its range
+    the setting's (``policy``'s two constants), its bridge line right after the phase's under its
+    plain label, its JUDGMENT entry in place of the RULE entry of its setting; the engine's reading
+    is none, since the setting is the policy's."""
+    assert BRIDGE_ORDER[:3] == ("phase", "rate.required_return", "rate.terminal_growth")
+    assert RATE_RANGES == {
+        "rate.required_return": REQUIRED_RETURN_RANGE,
+        "rate.terminal_growth": TERMINAL_GROWTH_RANGE,
+    }
+    assert (REQUIRED_RETURN_RANGE, TERMINAL_GROWTH_RANGE) == ((0.04, 0.20), (0.0, 0.05))
+    mechanical = value_company(mature_growth_inputs(), deciles, policy, TODAY)
+    assert mechanical.value is not None
+    for tag, input_of, label in (
+        ("rate.required_return", "required_return", "hurdle rate"),
+        ("rate.terminal_growth", "terminal_growth", "terminal growth"),
+    ):
+        spec = TAGS[tag]
+        assert spec.routes == set(get_args(Route)) and spec.unit == "ratio"
+        assert spec.words is None and not spec.period_tied_only and not spec.low_open
+        assert owner_lifetime(tag) == "lasting"
+        assert (LABELS[tag], INPUT_OF[tag]) == (label, input_of)
+        assert current_reading(mechanical, tag) is None
+
+
 def test_every_tag_has_a_place_in_the_bridge_and_a_range_or_words(policy: Policy) -> None:
+    """A numeric input's range is the policy's ``override_ranges``, a rate's the setting's own
+    (``RATE_RANGES``, spec 2026-12-05 valuation tab, 5.5); a word input has words and no range."""
     assert sorted(BRIDGE_ORDER) == sorted(get_args(OverrideTag)) == sorted(TAGS)
+    assert not RATE_RANGES.keys() & policy.override_ranges.keys()
     for tag, spec in TAGS.items():
         assert spec.tag == tag
-        assert (spec.words is None) == (tag in policy.override_ranges), tag
+        ranged = tag in policy.override_ranges or tag in RATE_RANGES
+        assert (spec.words is None) == ranged, tag
     assert TAGS["phase"].routes == {
         "mature-growth",
         "mature-stable",
@@ -421,6 +501,8 @@ def test_the_cycle_gap_is_a_mature_tag() -> None:
     )
     assert LABELS == {
         "phase": "phase",
+        "rate.required_return": "hurdle rate",
+        "rate.terminal_growth": "terminal growth",
         "growth.belief": "belief",
         "path.hold": "held rate",
         "path.step_2": "consensus step 2",
@@ -696,12 +778,19 @@ def test_the_two_stock_pay_readings(policy: Policy, deciles: Deciles) -> None:
 
 def test_the_two_ntm_anchors_are_tags(policy: Policy) -> None:
     """The NTM EPS on Mature Growth and the NTM revenue on the revenue-growth and Decline routes,
-    each in the unit the route reads it in, their bridge lines right after the phase's."""
+    each in the unit the route reads it in, their bridge lines right after the phase's and a
+    company's own two rates' (spec 2026-12-05 valuation tab, 5.5)."""
     eps, revenue = TAGS["earnings.ntm"], TAGS["revenue.ntm"]
     assert eps.routes == {"mature-growth"} and eps.unit == "USD a share" and eps.words is None
     assert revenue.routes == {"revenue-growth", "decline"} and revenue.unit == "USD"
     assert not eps.period_tied_only and not revenue.period_tied_only
-    assert BRIDGE_ORDER[:3] == ("phase", "earnings.ntm", "revenue.ntm")
+    assert BRIDGE_ORDER[:5] == (
+        "phase",
+        "rate.required_return",
+        "rate.terminal_growth",
+        "earnings.ntm",
+        "revenue.ntm",
+    )
     assert checked(policy, "earnings.ntm", 6.45, "mature-stable") == (
         "refused-route",
         "the Mature Stable route does not read earnings.ntm",

@@ -2,8 +2,8 @@
 phase the engine routes (Mature Growth, Mature Stable, High Growth, Young Growth, Decline,
 Start-up).
 
-The engine tests take them as fixtures (``tests/engine/conftest.py``); the web tests value them
-and store the results. Money is in USD and shares in units. Fiscal years are calendar years 2015
+The engine tests take them as fixtures (``tests/engine/conftest.py``) and by symbol
+(``FIXTURES``); the web tests value them and store the results. Money is in USD and shares in units. Fiscal years are calendar years 2015
 to 2025, the trailing twelve months end 2026-09-30, the data date is 2026-10-30 and the tests
 value on 2026-10-31.
 
@@ -17,6 +17,7 @@ Moat Scores gave before method 1.8 (8 and none); ``judged_moat`` puts any of the
 an agent's row.
 """
 
+from collections.abc import Callable
 from dataclasses import fields, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -598,6 +599,18 @@ def start_up_inputs() -> CompanyInputs:
         cash=300.0,
     )
     return on_sheet(starting, fiscal_sheet(series))
+
+
+# The six companies by symbol, one for each phase the engine routes: the engine's tests run each
+# rule over every one.
+FIXTURES: dict[str, Callable[[], CompanyInputs]] = {
+    "MGCO": mature_growth_inputs,
+    "MSCO": mature_stable_inputs,
+    "HGCO": high_growth_inputs,
+    "YGCO": young_growth_inputs,
+    "DCCO": decline_inputs,
+    "SUCO": start_up_inputs,
+}
 
 
 SEK_RATE = 8.0  # SEK per USD on the price date

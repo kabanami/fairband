@@ -1,18 +1,16 @@
 """The review: the engine under an agent's overrides, applied one at a time in the method's order to
 build the bridge from the mechanical value (spec 2026-11-06 Tier 2, 10.4 and 20.2)."""
 
-from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
 from support.engine_companies import (
+    FIXTURES,
     SHIFT_SENTENCE,
-    decline_inputs,
     fx_inputs,
     high_growth_inputs,
     mature_growth_inputs,
-    mature_stable_inputs,
     on_shifted_sheet,
     quarter,
     start_up_inputs,
@@ -37,14 +35,6 @@ from fairband.policy import Policy
 
 TODAY = date(2026, 10, 31)
 NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
-FIXTURES: dict[str, Callable[[], CompanyInputs]] = {
-    "MGCO": mature_growth_inputs,
-    "MSCO": mature_stable_inputs,
-    "HGCO": high_growth_inputs,
-    "YGCO": young_growth_inputs,
-    "DCCO": decline_inputs,
-    "SUCO": start_up_inputs,
-}
 
 
 def OVERRIDE(tag: OverrideTag, value: float | str, id: int = 1) -> Override:

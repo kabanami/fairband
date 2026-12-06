@@ -970,8 +970,9 @@ year" on `revenue.ntm`.
 ## Overrides
 
 `override_add(symbol, tag, new, reason, evidence, lifetime, period?)` changes one input. The engine,
-not you, computes the value it gives. Twenty-four of the table's twenty-five inputs take an
-override; the moat class is set through `moat_set` alone (step 10).
+not you, computes the value it gives. Twenty-four of the table's twenty-seven inputs take an
+agent's override; the moat class is set by `moat_set`, and the hurdle rate and the terminal
+growth are the owner's alone.
 
 - `tag`: the input, from the table below.
 - `new`: the new value in the unit the engine reads. A rate is a fraction: `0.12` is 12%. A word
@@ -985,6 +986,8 @@ override; the moat class is set through `moat_set` alone (step 10).
 | Tag | Routes that read it | The input | Takes, the ends included |
 |---|---|---|---|
 | `phase` | every route | the life-cycle phase; the route follows it | `Start-up`, `Young Growth`, `High Growth`, `Mature Growth`, `Mature Stable` or `Decline` |
+| `rate.required_return` | every route | the company's own hurdle rate, in place of the setting for this company alone; the owner's alone: an agent's override is refused, "the hurdle rate is the owner's alone" | 0.04 to 0.20 |
+| `rate.terminal_growth` | every route | the company's own terminal growth, in place of the setting for this company alone; the owner's alone: an agent's override is refused, "the terminal growth is the owner's alone" | 0 to 0.05 |
 | `earnings.ntm` | Mature Growth | the anchor's EPS for the next twelve months (NTM), from a clear full-year EPS guidance, or a net income one over the count the company's EPS is per (see "Guidance") | above 0 to 1,000 dollars a share; evidence of kind `guidance` required |
 | `revenue.ntm` | High Growth, Young Growth, Decline | the NTM revenue, year one of the revenue path or of the run-off, from a clear full-year revenue guidance | above 0 dollars; evidence of kind `guidance` required |
 | `growth.belief` | Mature Growth | the belief: the growth of each year from 4 to the runway's end, save where the year-3 growth is higher: then years 4 to 3 + `fade_years` (4 to 8 at the defaults) fade from it down to the belief in equal steps, and a runway that ends sooner ends the path mid-fade | −0.20 to 0.60 a year |
@@ -1182,11 +1185,12 @@ sentence with the `override` record beside it. Fix the one thing the sentence na
 An applied override answers `{override, review, bridge, dropped}`; `dropped` names the overrides the
 system dropped with it, empty when none (see below). The bridge starts at the mechanical value
 (the engine's value with no override), adds one line for each override, and ends at the reviewed
-value. The lines run in the method's order: phase, NTM earnings, NTM revenue, consensus step 2,
-consensus step 3, revenue step 2, revenue step 3, held rate, belief, non-recurring gap, stock pay,
-stock-pay basis, one-time item in the NTM consensus, mid-cycle earnings, target margin, sales to
-capital, runway return, decline rate, moat, debt, cash, minority interest, diluted shares,
-committed shares, outside the business. A line whose step refuses shows
+value. The lines run in the method's order: phase, hurdle rate, terminal growth, NTM earnings,
+NTM revenue, consensus step 2, consensus step 3, revenue step 2, revenue step 3, held rate,
+belief, non-recurring gap, stock pay, stock-pay basis, one-time item in the NTM consensus,
+mid-cycle earnings, target margin, sales to capital, runway return, decline rate, moat, debt,
+cash, minority interest, diluted shares, committed shares, outside the business. A line whose
+step refuses shows
 the refusal in place of a change. A review whose last line refuses has no value. On a refused row,
 where the mechanical value refuses too, the secondary valuation stands in for it. Where an
 override values a refused row, the reviewed value stands, and the server refuses a secondary

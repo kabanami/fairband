@@ -58,6 +58,11 @@ rule of a share class to the universe table, none a setting: ``link_statement_to
 them last (``settings.check``): the two tolerances and the floor 0 or more, the ratio 1 or more,
 each finite.
 
+``REQUIRED_RETURN_RANGE`` and ``TERMINAL_GROWTH_RANGE`` are the ranges of the two settings r
+and g_T, which ``settings.check`` reads, and which bound a company's own hurdle rate and terminal
+growth too, the owner's overrides (spec 2026-12-05 valuation tab, 5.5): no policy value, so the
+policy stays v20.
+
 ``in_currency`` restates the policy for a company in another currency (spec 2026-11-10 7.3): the
 five nominal USD rates, the required return, the terminal growth, the inflation addition, the cap
 on the return without goodwill and each Base Rate Book class's ``sales_p90_5y``, by the
@@ -80,6 +85,10 @@ Moat = Literal["Wide", "Narrow", "None"]
 
 _POLICY_FILE = "fairband-policy-v20.toml"
 _MOATS: tuple[Moat, ...] = ("None", "Narrow", "Wide")
+# The ranges of the settings r and g_T, the ends included: the settings' check reads them, and so
+# does the rule of a company's own rate (``engine.overrides.RATE_RANGES``), so the two never differ.
+REQUIRED_RETURN_RANGE: tuple[float, float] = (0.04, 0.20)
+TERMINAL_GROWTH_RANGE: tuple[float, float] = (0.0, 0.05)
 
 
 @dataclass(frozen=True)

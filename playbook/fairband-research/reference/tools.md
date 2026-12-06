@@ -382,13 +382,16 @@ and store nothing:
   again. A class that is not one of the three never reaches the web server: the tool's argument
   names them, so the MCP tool answers a tool error and calls nothing.
 - `override_add(symbol, tag, new, reason, evidence, lifetime, period?)`: override one input of
-  the twenty-four in `SKILL.md`'s table that take an override, every row but `moat.class`, which
-  `moat_set` sets: an override of it is refused, "moat.class is the moat table's: record the
-  verdict with moat_set". Among them are the diluted share count (`shares.diluted`), the
-  committed shares (`shares.committed`), the value outside the business (`value.outside`), the
-  one-time item in the NTM consensus (`earnings.ntm_nri`), the two revenue steps of the Mature
-  Growth charge (`revenue.step_2`, `revenue.step_3`), the trailing stock pay (`earnings.sbc`),
-  the stock-pay basis (`earnings.sbc_basis`) and the minority interest (`balance.minority`).
+  the twenty-four in `SKILL.md`'s table that take an agent's override, every row but
+  `moat.class`, which `moat_set` sets, and the two rates, which are the owner's alone. An override
+  of `moat.class` is refused, "moat.class is the moat table's: record the verdict with moat_set";
+  one of `rate.required_return` or `rate.terminal_growth` is refused, "the hurdle rate is the
+  owner's alone" or "the terminal growth is the owner's alone". Among the twenty-four are the
+  diluted share count (`shares.diluted`), the committed shares (`shares.committed`), the value
+  outside the business (`value.outside`), the one-time item in the NTM consensus
+  (`earnings.ntm_nri`), the two revenue steps of the Mature Growth charge (`revenue.step_2`,
+  `revenue.step_3`), the trailing stock pay (`earnings.sbc`), the stock-pay basis
+  (`earnings.sbc_basis`) and the minority interest (`balance.minority`).
   Applied, it answers `{override, review, bridge, dropped}`, `dropped` the overrides
   the system dropped with it because the row's route no longer reads them, each
   `{id, tag, reason}`, empty when none (a `phase` override, new or replacing another, can move the

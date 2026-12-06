@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from fairband.policy import load_policy
+from fairband.policy import REQUIRED_RETURN_RANGE, TERMINAL_GROWTH_RANGE, load_policy
 from fairband.policy.settings import (
     EMPTY_SETTINGS_HASH,
     SETTINGS,
@@ -625,6 +625,29 @@ def test_load_policy_checks_the_file_too(tmp_path: Path) -> None:
     copy.write_text(text.replace(old, "[values.required_return]\nvalue = 0.02\n"), encoding="utf-8")
     with pytest.raises(ValueError, match=re.escape("required_return: must be from 4% to 20%")):
         load_policy(copy)
+
+
+def test_the_two_rates_ranges_are_the_policys_constants() -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: the hurdle rate's range and the terminal growth's are
+    two constants of ``fairband.policy``, which ``check`` reads and the override rule of a
+    company's own rate reads too, so the two never differ: a policy at each end passes, and one
+    step past each end raises the sentence it always has."""
+    assert REQUIRED_RETURN_RANGE == (0.04, 0.20) and TERMINAL_GROWTH_RANGE == (0.0, 0.05)
+    step = 0.001
+    flat = replace(load_policy(), terminal_growth=0.0)
+    low, high = REQUIRED_RETURN_RANGE
+    for r in (low, high):
+        check(replace(flat, required_return=r))
+    for r in (low - step, high + step):
+        with pytest.raises(ValueError, match="^required_return: must be from 4% to 20%$"):
+            check(replace(flat, required_return=r))
+    steep = replace(load_policy(), required_return=0.20)
+    low, high = TERMINAL_GROWTH_RANGE
+    for g in (low, high):
+        check(replace(steep, terminal_growth=g))
+    for g in (low - step, high + step):
+        with pytest.raises(ValueError, match="^terminal_growth: must be from 0% to 5%$"):
+            check(replace(steep, terminal_growth=g))
 
 
 @pytest.mark.parametrize("multiple", [1.0, 0.5, math.nan, math.inf])

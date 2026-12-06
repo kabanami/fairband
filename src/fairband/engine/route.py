@@ -1,10 +1,12 @@
 """Route dispatch: one ``CompanyInputs`` record in, one ``ValuationResult`` out (spec 6.6).
 
 ``value_company`` refuses before any arithmetic, in this order: no universe deciles yet (whatever
-else assembly found, which the next run with deciles judges); the refusal assembly set, which
-holds, in order, no financial statements, a missing statutory tax rate, the currency's refusals
-and the listed-share basis's (spec 2026-11-10 7.5); an unclassified company (the classifier's
-reason); no positive price; no positive diluted share count. The ADR flag refuses nothing.
+else assembly found, which the next run with deciles judges); under a company's own rates, a
+terminal growth in force not below the hurdle rate in force (``rates.RATES_PAIR``, below); the
+refusal assembly set, which holds, in order, no financial statements, a missing statutory tax
+rate, the currency's refusals and the listed-share basis's (spec 2026-11-10 7.5); an
+unclassified company (the classifier's reason); no positive price; no positive diluted share
+count. The ADR flag refuses nothing.
 The last guard is the moat class (spec 2026-11-19 8.5): a company with no row in the moat table
 (``CompanyInputs.moat_class`` ``None``) is refused ``NO_MOAT_CLASS``. A Start-up row meets it
 right before its route (``route_start_up``, on a ``StartUpContext`` whose trailing figures may be
@@ -40,7 +42,11 @@ price less it, the business's share of the price (spec 2026-11-09 8). Every resu
 too, cites the JUDGMENT entries of the overrides last (``route_steps.judged_inputs``), in place of
 the route's own entries for the inputs they set. A route reads the moat class through ``chosen``
 too, for a sensitivity reading alone (spec 2026-11-19 8.7), whose ``moat.class`` stands in place
-of the table's ``moat_class`` entry.
+of the table's ``moat_class`` entry. A ``rate.required_return`` or ``rate.terminal_growth``
+override, the owner's alone, puts a company's own rate in the setting's place before the policy
+is restated into the reporting currency (``rates.under_rates``), so everything that reads r or
+g_T follows, and its JUDGMENT entry stands in place of the RULE entry of the setting; the result
+keeps the policy's version and settings hash (spec 2026-12-05 valuation tab, 5.5).
 
 Every result of ``value_company`` cites the policy's version and its settings hash, and is valid
 until the next earnings date when that is after the data date, else for the policy's fallback days.
@@ -202,6 +208,7 @@ from fairband.engine.designation import designation_for
 from fairband.engine.flags import margin_history, share_count_flag
 from fairband.engine.levels import levels_for
 from fairband.engine.overrides import Overrides
+from fairband.engine.rates import RATES_PAIR, pair_holds, under_rates
 from fairband.engine.revenue_growth import PeerFigures, PeerSource
 from fairband.engine.roic import CapitalYear
 from fairband.engine.route_decline import decline_at_price, value_decline
@@ -358,6 +365,10 @@ def value_company(
         found = Refused(outcome) if isinstance(outcome, str) else outcome
         return _refuse(inputs, policy, today, found, phase, refresh_id, judged, moat)
 
+    # a company's own rates stand in the settings' place; the result keeps the policy in force
+    rated = under_rates(policy, judged)
+    if not pair_holds(policy, judged):
+        return refuse(RATES_PAIR)
     if inputs.refusal is not None:
         return refuse(inputs.refusal)
     if phase.phase is None:
@@ -368,8 +379,8 @@ def value_company(
         return refuse("no price")
     if consensus is None or shares is None or not _positive(consensus):
         return refuse("no diluted share count")
-    # the route runs in the reporting currency, on the policy's rates restated into it
-    local, rate = in_currency(policy, inputs.inflation_differential), inputs.fx_rate
+    # the route runs in the reporting currency, on the rates in force restated into it
+    local, rate = in_currency(rated, inputs.inflation_differential), inputs.fx_rate
     in_local = replace(inputs, price=price * rate, market_cap=_times(inputs.market_cap, rate))
     if phase.phase == "Start-up":
         if inputs.moat_class is None:
