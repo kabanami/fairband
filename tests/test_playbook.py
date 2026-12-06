@@ -1061,20 +1061,30 @@ def test_an_owner_s_override_is_kept_unless_the_research_supports_another() -> N
     reason; that each is the owner's judgment, kept unless the research supports another figure;
     that a replaced or dropped one is named in a sentence of the report's Valuation section; and
     that a company's own rate is stated as the rate in force set by the owner and cited by the
-    review's bridge line, never by the two policy refs, which the number check refuses.
-    `tools.md` says the same of `overrides`, `override_add` and `override_drop` in a sentence
-    each, the drop of a rate refused with its sentence, and `citations.md` names the two refused
-    cites with the check's sentences."""
+    review's bridge line. The number check's refusal is stated exactly (the controller's ruling
+    R8 and the review's Minor 3): for a rate the company holds as its own, the setting's figure,
+    by the policy's ref or the snapshot's input, cited or as an operand of a derivation, the
+    setting itself cited as the line's old value, and a rate the company does not hold as its own
+    cited as before. `tools.md` says the same of `overrides`, `override_add` and `override_drop`
+    in a sentence each, the drop of a rate refused with its sentence, and `citations.md` names
+    the refused refs with the check's sentences: the policy's two, the snapshot's two inputs and
+    a derivation of one of them."""
     overrides = _flat(_read(SKILL).split("## Overrides", 1)[1].split("\n## ", 1)[0])
     owners = (
         "The owner may hold overrides too, with or without a reason. Each is the owner's judgment:"
         " keep it unless the research supports another figure. Where you replace or drop one, say"
         " so in a sentence of the report's Valuation section. The hurdle rate and the terminal"
         " growth are the owner's alone. On a company with its own rate, state the rate in force and"
-        " that the owner set it, and cite the review's bridge line, never `policy:required_return`"
-        " or `policy:terminal_growth`: the number check refuses those."
+        " that the owner set it, and cite the review's bridge line, `review:<id>/bridge/<n>/new`."
+        " For a rate the company holds as its own, the number check refuses the setting's figure,"
+        " cited or as an operand of a derivation: `policy:required_return` or"
+        " `policy:terminal_growth`, and the snapshot's input `required_return` or"
+        " `terminal_growth`. To state the setting beside it, cite the line's old value,"
+        " `review:<id>/bridge/<n>/old`. A rate the company does not hold as its own is cited as"
+        " before."
     )
     assert owners in overrides
+    assert "the number check refuses those" not in overrides
     replaced = "One input holds one applied override. A new override on the same tag replaces"
     assert overrides.index(replaced) < overrides.index(owners)
     assert (
@@ -1092,21 +1102,72 @@ def test_an_owner_s_override_is_kept_unless_the_research_supports_another() -> N
         "An owner's override of an input drops as any other, and the report's Valuation section"
         f" says so in a sentence; the drop of either rate is refused, 403, {rates}."
     ) in _tool_entry("override_drop")
-    policy = _table(_read(CITATIONS), ("Ref", "The stored value", "Unit"))["`policy:<name>`"]
+    refs = _table(_read(CITATIONS), ("Ref", "The stored value", "Unit"))
     assert (
         "`policy:required_return` and `policy:terminal_growth` are the settings: on a company with"
         " its own rate of that name, cite the review's bridge line instead"
-    ) in _flat(policy[0])
+    ) in _flat(refs["`policy:<name>`"][0])
+    assert (
+        "`required_return` and `terminal_growth` are the settings, as the value before any change"
+        " to the inputs reads them: on a company with its own rate of that name, cite the review's"
+        " bridge line instead"
+    ) in _flat(refs["`snapshot:<id>/inputs/<name>`"][0])
     failures = _table(_read(CITATIONS), ("`what`", "It means", "What to do"))
     unresolved = [_flat(cell) for cell in failures["`unresolved reference`"]]
     assert (
-        "or `policy:required_return` or `policy:terminal_growth` on a company whose review holds"
-        " its own rate of that name"
+        "or the setting's figure of a rate the company's review holds as its own:"
+        " `policy:required_return` or `policy:terminal_growth`, the snapshot's input"
+        " `required_return` or `terminal_growth`, or a derivation with one of them as an operand,"
+        " through nested derivations"
     ) in unresolved[0]
     assert (
         f'A company\'s own rate, "{OWN_HURDLE}" or "{OWN_GROWTH}": cite its line,'
-        " `review:<id>/bridge/<n>/new`, and say that the owner set the rate."
+        " `review:<id>/bridge/<n>/new`, and say that the owner set the rate; to state the setting"
+        " beside it, cite the line's old value, `review:<id>/bridge/<n>/old`. Derive again on the"
+        " line in place of the setting."
     ) in unresolved[1]
+
+
+def test_the_playbook_reads_and_cites_the_hurdle_rate_in_force() -> None:
+    """Spec 2026-12-05 valuation tab, 5.5 and 5.9, and the controller's ruling R8 (the review's
+    finding and Minors 5 and 6): where the playbook sends the agent to the hurdle rate, it names
+    the rate in force. On a company with its own hurdle rate that is the `new` of the
+    `rate.required_return` line of `company`'s `review.bridge`, in US dollar terms, restated on a
+    company in another currency as the `returns` table's `hurdle_rate` row gives it; otherwise the
+    `required_return` input of `company`. The two passages that cite the hurdle rate by the policy
+    name the bridge line for a company with its own; the register's two overrides say an owner's
+    needs no reason or evidence (its hurdle rate is pinned in
+    ``test_the_playbook_s_phrases_state_the_method_as_it_runs``)."""
+    eight = _flat(_steps(_frontmatter(_read(SKILL))[1])[8])
+    assert (
+        "set `return.runway` at the row's hurdle rate in force: the `required_return` input of"
+        " `company`, which is restated on a company in another currency (`policy()` answers the US"
+        " dollar rate); on a company with its own hurdle rate, the `new` of the"
+        " `rate.required_return` line in `company`'s `review.bridge`, in US dollar terms, which on"
+        " a company in another currency the `hurdle_rate` row of `financial_tables`' `returns`"
+        " table gives restated."
+    ) in eight
+    assert (
+        "citing `policy:required_return`, or on a company with its own hurdle rate the review's"
+        " bridge line"
+    ) in _flat(_read(TEMPLATE))
+    assert (
+        '"The ROIC falls below the yearly return of 9.0% that investors require" cites'
+        " `policy:required_return` (on a company with its own hurdle rate, the review's bridge"
+        " line, `review:<id>/bridge/<n>/new`), or the returns table's `hurdle_rate` cell."
+    ) in _flat(_read(CITATIONS))
+    register = _read(REGISTER)
+    rows = _table_rows(register, ("Term", "Write instead"))
+    assert rows["override"] == (
+        "a change to one of the inputs: an agent's with its reason and its evidence, the owner's"
+        " with or without a reason"
+    )
+    used = _table(register, ("Use", "Not", "Means"))["override"]
+    assert used[0] == "adjustment, tweak"
+    assert used[1] == (
+        "a change to one tagged input: an agent's with its reason and evidence, the owner's with or"
+        " without a reason and with no evidence; lasting, or period-tied"
+    )
 
 
 def test_the_valuation_is_read_on_the_class_the_verdict_set() -> None:
@@ -1663,10 +1724,11 @@ def test_the_agent_judges_the_return_without_goodwill() -> None:
         "(`policy()`, `return_without_goodwill_cap`)",
         "That reading is right only where the growth ahead is built, not bought.",
         # the hurdle rate is the row's own: restated on a company in another currency, where
-        # `policy()` answers the US dollar rate (the review of 2026-11-12)
+        # `policy()` answers the US dollar rate (the review of 2026-11-12); on a company with its
+        # own hurdle rate, the bridge line's (spec 2026-12-05 valuation tab, 5.5)
         (
-            "set `return.runway` at the row's hurdle rate, the `required_return` input of "
-            "`company`, which is restated on a company in another currency"
+            "set `return.runway` at the row's hurdle rate in force: the `required_return` input of"
+            " `company`, which is restated on a company in another currency"
         ),
         "That takes the terminal return's part back too.",
         "Decide it in the `roic` judgment.",
@@ -2460,8 +2522,9 @@ def test_the_playbook_says_what_the_tables_the_charts_and_the_export_show() -> N
 
 
 def test_the_playbook_s_phrases_state_the_method_as_it_runs() -> None:
-    """Spec 2026-11-15 10 (B-138): the register's hurdle rate is one rate for every company,
-    restated for a company in another currency (method 4.1, 7.5); the belief is the rate growth
+    """Spec 2026-11-15 10 (B-138): the register's hurdle rate is one rate for every company
+    unless the owner sets a company its own (spec 2026-12-05 valuation tab, 5.5; the review's
+    Minor 6), restated for a company in another currency (method 4.1, 7.5); the belief is the rate growth
     eases down to over five years and holds to the runway's end, as the overrides table says
     (5.4, 5.5); the validity window says what stays valid and that the value ages after two-thirds
     of it (4.10); an override's reason may use the record words, which Appendix A shows; "stage"
@@ -2469,9 +2532,9 @@ def test_the_playbook_s_phrases_state_the_method_as_it_runs() -> None:
     register = _read(REGISTER)
     rows = _table_rows(register, ("Term", "Write instead"))
     assert rows["hurdle rate"] == (
-        "the yearly return investors require of any company's shares: one rate for every company,"
-        " restated in the currency of a company that does not report in US dollars; future cash is"
-        " discounted to today at this rate"
+        "the yearly return investors require of any company's shares: one rate for every company"
+        " unless the owner sets a company its own, restated in the currency of a company that does"
+        " not report in US dollars; future cash is discounted to today at this rate"
     )
     # the fade's length is a setting and the runway cuts the path (method 4.1, 4.8, 5.5)
     assert rows["belief"] == (

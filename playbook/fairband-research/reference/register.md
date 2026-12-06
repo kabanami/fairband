@@ -50,7 +50,7 @@ included, writes the phrases of "The words a report writes" below instead.
 
 | Use | Not | Means |
 |---|---|---|
-| override | adjustment, tweak | a change to one tagged input, with its reason and evidence; lasting, or period-tied |
+| override | adjustment, tweak | a change to one tagged input: an agent's with its reason and evidence, the owner's with or without a reason and with no evidence; lasting, or period-tied |
 | review | analysis | the overrides on one snapshot and the reviewed result they produce |
 | snapshot | baseline | a company's frozen inputs with the rules version, data date and price date |
 | locked input | | an input no override may change |
@@ -110,9 +110,9 @@ Mature Growth stage", "the data on file as of 4 Nov 2026".
 | liquidation floor | the company's current assets less all its liabilities and less the share of its subsidiaries that outside owners hold, a share; when it is above zero, the value of the business as a going concern is not taken below it |
 | distress-weighted value | the value a share of the business as a going concern and the value a share in a forced sale, weighted by the chance the company fails within ten years; that chance is read from how many times its operating profit covers its interest, and is nil when its cash covers its debt |
 | price-implied requirement | the revenue the company must reach in its tenth year, at the typical operating margin of mature companies like it, for the business to be worth its price today |
-| hurdle rate | the yearly return investors require of any company's shares: one rate for every company, restated in the currency of a company that does not report in US dollars; future cash is discounted to today at this rate |
+| hurdle rate | the yearly return investors require of any company's shares: one rate for every company unless the owner sets a company its own, restated in the currency of a company that does not report in US dollars; future cash is discounted to today at this rate |
 | consensus | the analysts' average estimate |
-| override | a change to one of the inputs, with its reason and its evidence |
+| override | a change to one of the inputs: an agent's with its reason and its evidence, the owner's with or without a reason |
 | review | the valuation under the changes to the inputs that stand: the value after them, and the steps to it from the value before them |
 | bridge | the steps from the value before the changes to the inputs to the value after them, one for each change |
 | snapshot | the data on file as of a date, the date written out |

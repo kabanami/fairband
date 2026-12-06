@@ -1099,25 +1099,30 @@ def test_save_is_the_fourth_act() -> None:
 
 
 def test_a_report_cites_a_company_s_own_rate_by_its_bridge_line() -> None:
-    """Spec 2026-12-05 valuation tab, 5.9: 16.3's `unresolved reference` refuses a cite of the
-    policy's hurdle rate or terminal growth on a company whose current review holds its own rate
-    of that name, before its ref is read, with the check's two sentences; the versions table's
-    last row says it right before "No mechanical value moves."."""
+    """Spec 2026-12-05 valuation tab, 5.9, and the controller's ruling R8: 16.3's `unresolved
+    reference` refuses the setting's figure of a rate the company's current review holds as its
+    own, by any ref that resolves to it: the policy's, the snapshot's input, and a derivation
+    with one of them among its operands, through nested derivations; before its ref is read,
+    with the check's two sentences; the setting is cited as the bridge line's old value. The
+    versions table's last row says it right before "No mechanical value moves."."""
     sixteen = _section(16)
     check = sixteen[sixteen.index("### 16.3") : sixteen.index("### 16.4")]
     unresolved = next(x for x in check.splitlines() if x.startswith("- `unresolved reference`:"))
     assert unresolved.endswith(
-        " A `policy:required_return` or `policy:terminal_growth` cite is `unresolved reference` on"
-        " a company that has its own rate of that name, a line of `rate.required_return` or"
-        " `rate.terminal_growth` in its current review's bridge (14.2), before its ref is read,"
-        f' "{OWN_HURDLE}" or "{OWN_GROWTH}", since the setting is not the rate the company is'
-        " valued at (spec 2026-12-05 valuation tab, 5.9)."
+        " On a company that has its own hurdle rate or terminal growth, a line of"
+        " `rate.required_return` or `rate.terminal_growth` in its current review's bridge (14.2),"
+        " a cite of that rate's setting is `unresolved reference` before its ref is read:"
+        " `policy:required_return` or `policy:terminal_growth`, the snapshot's input"
+        " `required_return` or `terminal_growth`, or a `derived:` ref with one of them among its"
+        f' operands, through nested derivations, "{OWN_HURDLE}" or "{OWN_GROWTH}", since the'
+        " setting is not the rate the company is valued at (spec 2026-12-05 valuation tab, 5.9)."
+        " The setting itself is cited as the line's old value, `review:<id>/bridge/<n>/old`."
     )
     rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
     assert rows[-1].endswith(
-        " A report's cite of the policy's hurdle rate or terminal growth is refused on a company"
-        " that has its own, and the report cites the review's bridge line (16.3). No mechanical"
-        " value moves. |"
+        " A report's cite of the setting's hurdle rate or terminal growth, by the policy, the"
+        " snapshot's input or a derivation of either, is refused on a company that has its own,"
+        " and the report cites the review's bridge line (16.3). No mechanical value moves. |"
     )
 
 

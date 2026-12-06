@@ -653,16 +653,24 @@ def snapshots_of(conn: sqlite3.Connection, ref: str) -> frozenset[int]:
     """Every snapshot ``ref`` rests on: ``rests_on``'s for a record of the other forms, and for a
     ``derived:`` ref those of every operand, through nested derivations (spec 2026-11-15 7.4);
     empty where it rests on none, a fixed number among them."""
-    found: set[int] = set()
-    read: set[int] = set()  # the derivations read, each once however often it is an operand
+    rested = (rests_on(conn, operand) for operand in operands_of(conn, ref))
+    return frozenset(found for found in rested if found is not None)
+
+
+def operands_of(conn: sqlite3.Connection, ref: str) -> tuple[str, ...]:
+    """The refs ``ref``'s figure is read from: ``ref`` itself for any form but ``derived:``, and
+    for a ``derived:`` ref the operands of its derivation, through nested derivations (spec
+    2026-11-15 7.4), in the order they are written, a derivation's first operand and all it reads
+    before its second; each derivation is read once however often it is an operand, and one that
+    does not exist reads none."""
+    found: list[str] = []
+    read: set[int] = set()
     pending = [ref]
     while pending:
         current = pending.pop()
         form, path = _split(current)
         if form != "derived":
-            rested = rests_on(conn, current)
-            if rested is not None:
-                found.add(rested)
+            found.append(current)
             continue
         record_id = record_id_of(path.partition("/")[0])
         if record_id is None or record_id in read:
@@ -670,8 +678,8 @@ def snapshots_of(conn: sqlite3.Connection, ref: str) -> frozenset[int]:
         read.add(record_id)
         derivation = derivation_row(conn, record_id)
         if derivation is not None:
-            pending += [derivation.a, derivation.b]
-    return frozenset(found)
+            pending += [derivation.b, derivation.a]  # the last pushed is read first
+    return tuple(found)
 
 
 def fixed_number(ref: str) -> int | None:

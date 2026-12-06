@@ -414,9 +414,12 @@ Twelve flags ask for a decision of yours. Read each sentence whole: it names its
   earns more on what it reinvests. That reading is right only where the growth ahead is built,
   not bought. Read how the company grew: its purchases against its own capital spending over
   the stored years, and what the call says of deals ahead. Where it grows by purchases, the
-  price of the purchases is the cost of its growth: set `return.runway` at the row's hurdle rate,
-  the `required_return` input of `company`, which is restated on a company in another currency
-  (`policy()` answers the US dollar rate). That takes the terminal return's part back too. Where
+  price of the purchases is the cost of its growth: set `return.runway` at the row's hurdle rate
+  in force: the `required_return` input of `company`, which is restated on a company in another
+  currency (`policy()` answers the US dollar rate); on a company with its own hurdle rate, the
+  `new` of the `rate.required_return` line in `company`'s `review.bridge`, in US dollar terms,
+  which on a company in another currency the `hurdle_rate` row of `financial_tables`' `returns`
+  table gives restated. That takes the terminal return's part back too. Where
   the purchase was one event and the growth ahead is the business's own, the start stands.
   Intangibles the business needs to operate (licences, spectrum, a franchise, product rights
   bought one by one) are capital of its own, and the balance sheet's line does not split them
@@ -1217,8 +1220,11 @@ The owner may hold overrides too, with or without a reason. Each is the owner's 
 unless the research supports another figure. Where you replace or drop one, say so in a sentence
 of the report's Valuation section. The hurdle rate and the terminal growth are the owner's alone.
 On a company with its own rate, state the rate in force and that the owner set it, and cite the
-review's bridge line, never `policy:required_return` or `policy:terminal_growth`: the number check
-refuses those.
+review's bridge line, `review:<id>/bridge/<n>/new`. For a rate the company holds as its own, the
+number check refuses the setting's figure, cited or as an operand of a derivation:
+`policy:required_return` or `policy:terminal_growth`, and the snapshot's input `required_return`
+or `terminal_growth`. To state the setting beside it, cite the line's old value,
+`review:<id>/bridge/<n>/old`. A rate the company does not hold as its own is cited as before.
 
 An override, a drop, a secondary valuation and a sensitivity reading are refused with "settings
 changed: run a revalue" (or "policy changed", or "method changed") when the latest snapshot was

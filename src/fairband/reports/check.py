@@ -28,11 +28,13 @@ each failure, ``where`` the section and the part counted from 1 and the text at 
   2026-11-15 7.3), "<ref> is an operand of derive: cite the derivation"; and a ``kill:`` cite, a
   threshold the author chose, outside the section headed "Risks and kill criteria" (spec
   2026-11-15 8.2), "<ref> is the author's own threshold: cite it in Risks and kill criteria",
-  where it is checked as a ``finding:`` cite is; and, before its ref is read, a
-  ``policy:required_return`` or ``policy:terminal_growth`` cite of a company that has its own rate
-  of that name, a line of ``rate.required_return`` or ``rate.terminal_growth`` in its current
-  review's bridge (spec 2026-12-05 valuation tab, 5.9), ``OWN_HURDLE`` or ``OWN_GROWTH``, "the
-  company has its own hurdle rate: cite the review's bridge line";
+  where it is checked as a ``finding:`` cite is; and, before its ref is read, a cite of the
+  setting of a rate the company has as its own, a line of ``rate.required_return`` or
+  ``rate.terminal_growth`` in its current review's bridge (spec 2026-12-05 valuation tab, 5.9):
+  ``policy:required_return`` or ``policy:terminal_growth``, a snapshot's input
+  ``required_return`` or ``terminal_growth``, or a ``derived:`` ref with one of them among its
+  operands, through nested derivations, ``OWN_HURDLE`` or ``OWN_GROWTH``, "the company has its
+  own hurdle rate: cite the review's bridge line";
 - ``wrong unit``: a cite whose suffix does not fit the ref's unit, or whose number is not the
   ref's value at the report's rounding (``rounded_equal``), the value in the detail as the cite
   should read; a word cited against a number, or a word that is not the ref's; and a ``$`` on a
@@ -118,6 +120,7 @@ from fairband.reports.refs import (
     NUMBER_FORM,
     Resolved,
     Resolver,
+    operands_of,
     record_id_of,
     same_snapshot,
     snapshots_of,
@@ -133,15 +136,15 @@ WRONG_SNAPSHOT = "wrong snapshot"
 NO_REFERENCE = "a number with no reference"
 NOT_EMITTED = "a derived figure the engine has not emitted"
 FAILURES = (UNRESOLVED, WRONG_UNIT, WRONG_PERIOD, WRONG_SNAPSHOT, NO_REFERENCE, NOT_EMITTED)
-# Why a cite of the policy's rate is refused on a company with its own (spec 2026-12-05 valuation
+# Why a cite of a rate's setting is refused on a company with its own (spec 2026-12-05 valuation
 # tab, 5.9): it would state the setting for a company valued at another rate.
 OWN_HURDLE = "the company has its own hurdle rate: cite the review's bridge line"
 OWN_GROWTH = "the company has its own terminal growth: cite the review's bridge line"
-# Each policy ref of a rate, with the bridge line's tag that makes the rate the company's own and
-# the sentence that refuses the ref there.
-_OWN_RATES = {
-    "policy:required_return": ("rate.required_return", OWN_HURDLE),
-    "policy:terminal_growth": ("rate.terminal_growth", OWN_GROWTH),
+# Each rate's setting by the name the policy and a snapshot's input give it, with the bridge
+# line's tag that makes the rate the company's own and the sentence that refuses the setting there.
+_SETTINGS = {
+    "required_return": ("rate.required_return", OWN_HURDLE),
+    "terminal_growth": ("rate.terminal_growth", OWN_GROWTH),
 }
 
 # Spec 13.1's twelve sections: the call, the debate and the thesis chain after the financials,
@@ -377,7 +380,7 @@ def check_sections(
     """Every failure of the sections' parts, in order, against the company's latest snapshot
     ``snapshot_id``; ``policy`` is the effective one and ``tax`` the statements' table."""
     resolver = Resolver(conn, symbol, policy, tax)
-    own = _own_rates(conn, symbol)
+    own = _own_rate_tags(conn, symbol)
     found = []
     for where, heading, part in _headed_parts(sections):
         if isinstance(part, str):
@@ -535,9 +538,10 @@ def _cite_failure(
     own_rates: frozenset[str],
 ) -> tuple[str, str] | None:
     """The first failure of the cite, its word and its detail; ``None`` when it passes. A
-    ``kill:`` cite passes only ``in_kill_section``, "Risks and kill criteria"; a ``policy:`` cite
-    of a rate whose tag is among ``own_rates``, the company's own (``_own_rates``), is refused
-    before its ref is read."""
+    ``kill:`` cite passes only ``in_kill_section``, "Risks and kill criteria"; a cite that reads
+    the setting of a rate whose tag is among ``own_rates``, the company's own
+    (``_own_rate_tags``), itself or as an operand of a derivation (``_own_rate_refusal``), is
+    refused before its ref is read."""
     cite, ref = str(part.get("cite", "")), str(part.get("ref", ""))
     period = part.get("period")
     for rested in sorted(snapshots_of(conn, ref)):  # a derivation's: every operand's
@@ -549,9 +553,9 @@ def _cite_failure(
         return WRONG_SNAPSHOT, stale
     if ref.strip().startswith(f"{KILL_FORM}:") and not in_kill_section:
         return UNRESOLVED, f"{ref} is the author's own threshold: cite it in {_KILL_SECTION}"
-    rate = _OWN_RATES.get(ref.strip())
-    if rate is not None and rate[0] in own_rates:
-        return UNRESOLVED, rate[1]
+    refused = _own_rate_refusal(conn, ref, own_rates)
+    if refused is not None:
+        return UNRESOLVED, refused
     resolved = resolver.resolve(ref)
     if ref.strip().startswith("derived:") and (resolved is None or resolved.value is None):
         why = "has no value" if resolved else f"is no derivation of {resolver.symbol}"
@@ -635,14 +639,48 @@ def _stale_reading(conn: sqlite3.Connection, symbol: str, ref: str) -> str | Non
     return f"{ref} was taken under {under}: the review moved, so take the reading again"
 
 
-def _own_rates(conn: sqlite3.Connection, symbol: str) -> frozenset[str]:
+def _own_rate_tags(conn: sqlite3.Connection, symbol: str) -> frozenset[str]:
     """The rate tags the company holds as its own (spec 2026-12-05 valuation tab, 5.9): each of
     ``rate.required_return`` and ``rate.terminal_growth`` its current review's bridge holds a line
     of; none without a review, as after the rate's drop the review made again holds no line."""
     review = latest_review(conn, symbol)
     tags = () if review is None else (line["tag"] for line in review.bridge)
-    rates = {tag for tag, _ in _OWN_RATES.values()}
+    rates = {tag for tag, _ in _SETTINGS.values()}
     return frozenset(tag for tag in tags if tag in rates)
+
+
+def _own_rate_refusal(conn: sqlite3.Connection, ref: str, own: frozenset[str]) -> str | None:
+    """The sentence that refuses ``ref`` on a company that holds the rate tags ``own`` as its own:
+    the first of its operands, ``ref`` itself or, for a ``derived:`` ref, each operand through
+    nested derivations (``refs.operands_of``), that ``_setting_refusal`` refuses; ``None`` where
+    none is, and at once where the company holds no rate of its own."""
+    if not own:
+        return None
+    refusals = (_setting_refusal(operand, own) for operand in operands_of(conn, ref))
+    return next((found for found in refusals if found is not None), None)
+
+
+def _setting_refusal(ref: str, own: frozenset[str]) -> str | None:
+    """The sentence that refuses ``ref`` where it states the setting of a rate the company holds
+    as its own, a tag of ``own`` (spec 2026-12-05 valuation tab, 5.9; the controller's ruling
+    R8): ``OWN_HURDLE`` for ``policy:required_return`` or a snapshot's input
+    ``required_return``, ``snapshot:<id>/inputs/required_return``, where the company holds
+    ``rate.required_return``, and ``OWN_GROWTH`` for the two of ``terminal_growth`` where it
+    holds ``rate.terminal_growth``; ``None`` for any other ref. A snapshot is the mechanical
+    result, valued at the settings, so its input is the setting whichever snapshot it is. The
+    one rule of the refusal: the check calls it on a cite's ref and on each operand of a
+    derivation cited."""
+    form, _, path = ref.strip().partition(":")
+    if form == "policy":
+        name = path
+    elif form == "snapshot":
+        kind, _, name = path.partition("/")[2].partition("/")
+        if kind != "inputs":
+            return None
+    else:
+        return None
+    setting = _SETTINGS.get(name)
+    return setting[1] if setting is not None and setting[0] in own else None
 
 
 def _unit_failure(cite: str, ref: str, resolved: Resolved) -> tuple[str, str] | None:

@@ -1607,6 +1607,73 @@ def test_a_company_s_own_rate_is_cited_by_its_bridge_line(
     ]
 
 
+def test_the_setting_of_a_company_s_own_rate_is_refused_by_any_ref(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.9, and the controller's ruling R8: a report states the
+    setting's figure of no rate the company holds as its own, by any ref. The snapshot's input
+    ``required_return`` or ``terminal_growth``, the mechanical result's, at the setting, is
+    refused as the policy's is, and so is a derivation with either of them as an operand, through
+    nested derivations, each with the sentence of its rate; the bridge line's old value states
+    the setting. Each rate's refs pass on a company that holds only the other, and every one
+    passes on a company with no rate of its own."""
+    sid = snapshots["AAPL"]
+    inputs = f"snapshot:{sid}/inputs"
+    roic = f"{inputs}/aggregate_roic"
+
+    def derived(operation: Any, a: str, b: str, value: float) -> str:
+        made = insert_derivation(conn, "AAPL", operation, a, b, None, value, "percent", AGENT, NOW)
+        return f"derived:{made}"
+
+    hurdle_input = _cite("9.0%", f"{inputs}/required_return")
+    growth_input = _cite("3.0%", f"{inputs}/terminal_growth")
+    over_policy = derived("difference", roic, "policy:required_return", 0.137)
+    over_input = derived("difference", roic, f"{inputs}/required_return", 0.137)
+    half = derived("ratio", over_policy, "number:2", 0.0685)  # nested: the policy two steps down
+    over_growth = derived("difference", roic, "policy:terminal_growth", 0.197)
+    hurdle_derived = [
+        _cite("13.7%", over_policy),
+        _cite("13.7%", over_input),
+        _cite("6.9%", half),
+    ]
+    growth_derived = _cite("19.7%", over_growth)
+
+    def check(*cited: dict[str, Any]) -> list[Finding]:
+        return check_sections(conn, "AAPL", sid, _report(list(cited)), policy)
+
+    def refused(found: list[Finding]) -> list[tuple[str, str]]:
+        return [(f.where.partition(": ")[0], f.detail) for f in found]
+
+    every = [hurdle_input, growth_input, *hurdle_derived, growth_derived]
+    assert check(*every) == []  # no rate of its own
+    made = _own_rate_review(conn, policy, sid, [("rate.required_return", 0.10)])
+    setting = _cite("9.0%", f"review:{made}/bridge/1/old")  # the setting, by the bridge line
+    assert refused(check(*every, setting)) == [
+        ("section 1, part 1", OWN_HURDLE),
+        ("section 1, part 3", OWN_HURDLE),
+        ("section 1, part 4", OWN_HURDLE),
+        ("section 1, part 5", OWN_HURDLE),
+    ]
+    assert {f.what for f in check(*every)} == {UNRESOLVED}
+    _own_rate_review(conn, policy, sid, [("rate.terminal_growth", 0.025)])
+    assert refused(check(*every)) == [
+        ("section 1, part 2", OWN_GROWTH),
+        ("section 1, part 6", OWN_GROWTH),
+    ]
+    # both its own: a derivation of the two settings is refused by its first operand's sentence
+    gap = derived("difference", "policy:required_return", "policy:terminal_growth", 0.06)
+    flipped = derived("difference", "policy:terminal_growth", "policy:required_return", -0.06)
+    both: list[tuple[OverrideTag, float]] = [
+        ("rate.required_return", 0.10),
+        ("rate.terminal_growth", 0.025),
+    ]
+    _own_rate_review(conn, policy, sid, both)
+    assert refused(check(_cite("6.0%", gap), _cite("−6.0%", flipped))) == [
+        ("section 1, part 1", OWN_HURDLE),
+        ("section 1, part 2", OWN_GROWTH),
+    ]
+
+
 def test_a_filing_report_s_cell_is_cited_with_its_scale_word_outside(
     conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
 ) -> None:

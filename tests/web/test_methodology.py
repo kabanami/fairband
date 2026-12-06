@@ -1027,12 +1027,14 @@ def test_the_page_says_an_agent_keeps_to_the_owner_s_rates_and_when_one_drops() 
 def test_the_page_says_a_report_states_a_company_s_own_rate() -> None:
     """Spec 2026-12-05 valuation tab, 5.9: the report's paragraph says, after the check of every
     cite, that a report on a company with its own rate states it as the owner's and that the
-    server refuses the setting's figure in its place."""
+    server refuses the setting's figure in its place, cited or used in a calculation (the
+    controller's ruling R8)."""
     agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
     assert (
         "The server checks every cite before it publishes, and rejects a report with any failure"
         " whole. A report on a company with its own hurdle rate or terminal growth states that"
-        " rate and that you set it. The server refuses a cite of the setting in its place."
+        " rate and that you set it. The server refuses the setting's figure in its place, cited or"
+        " used in a calculation."
     ) in agents
 
 
