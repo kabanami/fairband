@@ -64,7 +64,7 @@ RUNWAY_20 = BELIEF_8 | {"tag": "return.runway", "new": 0.2, "reason": "the growt
 MOAT_SET = "moat.class is the moat table's: record the verdict with moat_set"
 LOCKED_G = BELIEF_8 | {"tag": "terminal_growth", "new": 0.03}
 G_T_LOCKED = "g_T is a locked input: the terminal growth ceiling"
-OWNERS_REFUSAL = "an override is an agent's write"
+OWNERS_REFUSAL = "an override here is an agent's write: the owner saves on the Valuation tab"
 NO_PERIOD = "a period-tied override names its period"
 NIL_ON_FILE = (
     "a lasting earnings.sbc of 0 is refused: the snapshot's trailing stock pay is above zero"

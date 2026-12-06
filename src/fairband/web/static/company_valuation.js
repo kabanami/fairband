@@ -9,9 +9,9 @@
    trial route for the figures with the owner's changes, which writes nothing: as the field loses
    focus, on Enter, on a choice in a select and 300 ms after the last key. Each request takes a
    number and only the newest answer is drawn; while one is out the old figures stay, faint.
-   Save sends the changes with the snapshot the figures stood on, after the trial out lands; its
-   answer is the tab as the store then stands, and the page reads the company again, so the head,
-   the Overview and the Screen's row show the new review.
+   Save sends the changes with the snapshot and the overrides the figures stood on, after the
+   trial out lands; its answer is the tab as the store then stands, and the page reads the
+   company again, so the head, the Overview and the Screen's row show the new review.
    The script holds no name of an input and no formula: the names, the lines, the groups, the
    units, the limits and the words are the answer's, and every figure is the server's. Its state
    lives in a closure keyed by the ticker the page read the tab under, the detail's, read with the
@@ -336,16 +336,18 @@
   }
 
   /* Save (5.7): pressed while a trial is out or due, it waits for that trial's answer; then it
-     sends the changes without the inputs the stage change leaves out, and the snapshot of the
-     answer shown. A second press while either is out sends nothing. Its 200 clears the draft,
-     draws the store's answer, says what the Screen's Reviewed column shows, at today's exchange
-     rate where a moat change of a company in another currency moved the figure from the one
-     shown, and has the page read the company again, and the Screen its rows and the drawer the
-     page's ticker where it shows it, as the moat box's write does (6.6): a Save of overrides alone
-     records no run for the page to follow. A refusal shows the server's sentence, in
-     the caution colour, and keeps the draft; a 409 has the page read the tab again, whose new
-     read runs a trial of the draft (drawValuation). A write that lands after the page left the
-     company (era) lands on nothing: no sentence and no read of the page, which shows another. */
+     sends the changes without the inputs the stage change leaves out, with the snapshot of the
+     answer shown and the overrides it stood on, which the server holds against the store's (the
+     final review's I-1). A second press while either is out sends nothing. Its 200 clears the
+     draft, draws the store's answer, says what the Screen's Reviewed column shows, at today's
+     exchange rate where a moat change of a company in another currency moved the figure from the
+     one shown, and has the page read the company again, and the Screen its rows and the drawer
+     the page's ticker where it shows it, as the moat box's write does (6.6): a Save of overrides
+     alone records no run for the page to follow. A refusal shows the server's sentence, in the
+     caution colour, and keeps the draft; a 409, a new snapshot or an override written or dropped
+     since the answer shown, has the page read the tab again, whose new read runs a trial of the
+     draft (drawValuation). A write that lands after the page left the company (era) lands on
+     nothing: no sentence and no read of the page, which shows another. */
   function save() {
     var v = valuation;
     if (v.saving || (v.waiting && v.out !== null)) return;
@@ -362,6 +364,7 @@
     body.set = body.set.filter(function (s) { return gone.indexOf(s.tag) === -1; });
     body.reset = body.reset.filter(function (tag) { return gone.indexOf(tag) === -1; });
     body.snapshot = before.snapshot.id;
+    body.overrides = before.snapshot.overrides;
     var turn = era;
     v.saving = true;
     v.status = null;

@@ -317,7 +317,7 @@ def _follow(
         """Whether ``override`` holds on ``result``; one that does not is dropped."""
         reason = _drop_reason(conn, override, result, base, trailing_end, stored_sbc)
         if reason is not None:
-            _system_drop(conn, override, reason, snapshot_id, clock())
+            system_drop(conn, override, reason, snapshot_id, clock())
         return reason is None
 
     applied = applied_overrides(conn, symbol)
@@ -381,7 +381,7 @@ def drop_off_route(
     reason = OFF_ROUTE.format(route=ROUTE_NAMES[route])
     stale = off_route(route, rows)
     for override in stale:
-        _system_drop(conn, override, reason, snapshot_id, clock())
+        system_drop(conn, override, reason, snapshot_id, clock())
     return [(o, reason) for o in stale]
 
 
@@ -399,15 +399,16 @@ def drop_failed_rates(
     if pair_holds(policy, in_force):
         return []
     for override in rates:
-        _system_drop(conn, override, RATES_PAIR, snapshot_id, clock())
+        system_drop(conn, override, RATES_PAIR, snapshot_id, clock())
     return [(o, RATES_PAIR) for o in rates]
 
 
-def _system_drop(
+def system_drop(
     conn: sqlite3.Connection, override: OverrideRow, reason: str, snapshot_id: int, at: datetime
 ) -> None:
     """Drop ``override`` by the system for ``reason`` at ``at``, with its ledger row resting on
-    snapshot ``snapshot_id``."""
+    snapshot ``snapshot_id``. The Valuation tab's Save drops an override a stage change ends
+    with it too (``web.valuation_api``)."""
     drop_override(conn, override.id, reason, at)
     record(
         conn,

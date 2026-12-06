@@ -18,8 +18,16 @@ pass the rules. It writes nothing; the read is the calculation with no change.
    force does not read is not judged and is left out. Then the pair: where the terminal growth
    in force is not below the hurdle rate in force, each rate this call set leaves, the store's
    own back in its place, refused with ``PAIR``. Then the store's overrides the route in force
-   does not read leave too, named as left out: a recompute would drop them (method 14.6).
+   does not read leave too, named as left out: a recompute would drop them (method 14.6). Then,
+   where this call's stage, set or reset, moves the row to another route, the store's overrides
+   the new route reads in another meaning than the route before did leave too, named as left out
+   (``in_another_meaning``; the final review's I-2): Save drops them the same way.
 4. ``review_company`` on the inputs, from the mechanical result, under the overrides left.
+
+The calculation holds ``overrides``, the ids, sorted, of the company's overrides the store held
+applied when it read them, those the route in force leaves out and those the changes reset among
+them (``stood_on``): the answer carries them, and Save stands on them as it stands on the snapshot
+(the final review's I-1).
 
 The calculation also holds ``staged``, the engine's result under the stage in force alone where
 its route is not the mechanical one: the answer reads on it Fairband's figure of an input the
@@ -29,21 +37,22 @@ revenue route; 5.8 and ruling R5).
 
 ``answer_json`` gives the design's answer (5.8) in the shape the routes send
 (``valuation_api``), every key camelCase, a date or a time as ISO text: the company and its
-snapshot, the stage, the moat class in force, the inputs of the route in force in the page's order
-(``valuation_words.ROWS``), the value and its levels on the class in force at the snapshot's price,
-the bridge, the steps of a mature route that values (``engine.steps.mature_steps``), the result's
-flags, the held review, the overrides the system dropped since it was made, and the refused and
-left-out changes. The route adds ``quote``, the page's own ticker's. Asked under another ticker of
-the company, a linked share class, the price, its date, and price ÷ value with its word are that
-ticker's: at its latest snapshot's price, as the Screen's row of that ticker reads them (ruling
-R10); the snapshot's id, the symbol, the values and the levels stay the company's. One input
-follows a rate, the runway return under an owner's rate (5.5, 5.8 and ruling R6): its row reads
-``follows`` where no override is in force on it, a rate override is, and its figure in force is a
-number, the review reading it, other than Fairband's figure. No other row follows.
+snapshot, with the overrides the calculation stood on, the stage, the moat class in force, the
+inputs of the route in force in the page's order (``valuation_words.ROWS``), the value and its
+levels on the class in force at the snapshot's price, the bridge, the steps of a mature route that
+values (``engine.steps.mature_steps``), the result's flags, the held review, the overrides the
+system dropped since it was made, and the refused and left-out changes. The route adds ``quote``,
+the page's own ticker's. Asked under another ticker of the company, a linked share class, the
+price, its date, and price ÷ value with its word are that ticker's: at its latest snapshot's
+price, as the Screen's row of that ticker reads them (ruling R10); the snapshot's id, the symbol,
+the values and the levels stay the company's. One input follows a rate, the runway return under
+an owner's rate (5.5, 5.8 and ruling R6): its row reads ``follows`` where no override is in force
+on it, a rate override is, and its figure in force is a number, the review reading it, other than
+Fairband's figure. No other row follows.
 """
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from typing import Any, cast
@@ -96,6 +105,9 @@ from fairband.web.valuation_words import (
 _MOATS: tuple[Moat, ...] = ("None", "Narrow", "Wide")
 _LEVELS = ("buy", "fairLow", "fairHigh", "trim")
 _FOLLOWS = "return.runway"  # the one input that follows a rate (module docstring)
+# The system's drop reason of an override a stage change on the tab ends (``in_another_meaning``),
+# the route named as the route drop names it (``refresh.reviews.OFF_ROUTE``).
+ANOTHER_MEANING = "the {route} route reads the input in another meaning"
 
 
 @dataclass(frozen=True)
@@ -126,6 +138,36 @@ class Calculation:
     moat: Moat | None  # the class in force
     moat_changed: bool
     staged: ValuationResult  # under the stage in force alone (module docstring)
+    overrides: tuple[int, ...]  # the store's applied overrides it stood on (``stood_on``)
+
+
+def stood_on(applied: Sequence[OverrideRow]) -> tuple[int, ...]:
+    """The ids, sorted, of ``applied``, a company's overrides the store holds applied: the set a
+    calculation stands on beside its snapshot, which Save checks (the final review's I-1).
+    Sorted, so two equal sets compare equal."""
+    return tuple(sorted(o.id for o in applied))
+
+
+def in_another_meaning(
+    rows: Sequence[OverrideRow], before: Route | None, after: Route | None
+) -> list[OverrideRow]:
+    """The ``rows``, stored overrides, that a stage change on the tab ends (the final review's
+    I-2): where ``before``, the route in force on the store as it stands, and ``after``, the route
+    in force under the tab's changes, are two routes, each row ``after`` reads under another plain
+    name than ``before`` reads it by (``name_of``), a consensus step, the earnings growth on Mature
+    Growth and the revenue growth on a revenue route. The trial leaves them out and Save drops
+    them, with ``ANOTHER_MEANING``, so the two agree. None where either route is ``None``, an
+    unclassified row's, whose meaning is not known; and none that ``after`` does not read, which
+    the route drop ends. A row the changes set is not among ``rows``: the owner's figure is in the
+    new meaning and replaces it."""
+    if before is None or after is None or before == after:
+        return []
+    return [
+        o
+        for o in rows
+        if after in TAGS[cast(OverrideTag, o.tag)].routes
+        and name_of(o.tag, before) != name_of(o.tag, after)
+    ]
 
 
 def calculate(
@@ -218,6 +260,10 @@ def calculate(
         del in_force[row.tag], stored[row.tag]
         if row.tag not in left_out:
             left_out.append(row.tag)
+    store_route = row_route(applied, classified)
+    for row in in_another_meaning(list(stored.values()), store_route, route):
+        del in_force[row.tag], stored[row.tag]
+        left_out.append(row.tag)
 
     review = review_company(inputs, deciles, policy, today, list(in_force.values()), mechanical)
     staged = mechanical
@@ -237,6 +283,7 @@ def calculate(
         moat=changes.moat if moat_changed else inputs.moat_class,
         moat_changed=moat_changed,
         staged=staged,
+        overrides=stood_on(applied),
     )
 
 
@@ -261,6 +308,7 @@ def answer_json(
             "priceDate": None if at.price_date is None else at.price_date.isoformat(),
             "currency": currency,
             "fxRate": fx_rate,
+            "overrides": list(found.overrides),
         },
         "stage": _stage(found),
         "moat": _moat(conn, found, today),

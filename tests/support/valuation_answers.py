@@ -10,7 +10,8 @@ $281.75, a wide moat an agent set, the owner's own hurdle rate of 10.0%, under w
 on new capital follows the rate, and three overrides of an agent: the one-time item in the
 estimates, the earnings growth of year 3 and the long-term growth. Its reviewed value, $307.24,
 is not the held review's, $337.38, made on 26 Nov 2026; an override of the revenue growth of
-year 2 (15.0%) ended since, on 12 Dec 2026. Its steps are a full record of the route's.
+year 2 (15.0%) ended since, on 12 Dec 2026. Its steps are a full record of the route's. Its
+snapshot names the four overrides it stood on, 31 to 34, which Save sends back.
 
 ``REFUSED``: Ashgrove Freight (``AGFR``), Young Growth on the revenue-growth route, refused for
 want of a target margin: no value, no levels and no steps.
@@ -322,6 +323,7 @@ MATURE: dict[str, Any] = {
         "priceDate": "2026-12-14",
         "currency": "USD",
         "fxRate": 1.0,
+        "overrides": [31, 32, 33, 34],
     },
     "stage": {
         "classified": "Mature Growth",
@@ -474,6 +476,7 @@ REFUSED: dict[str, Any] = {
         "priceDate": "2026-12-14",
         "currency": "USD",
         "fxRate": 1.0,
+        "overrides": [],
     },
     "stage": {
         "classified": "Young Growth",
@@ -550,6 +553,7 @@ EUROS: dict[str, Any] = {
         "priceDate": "2026-12-14",
         "currency": "EUR",
         "fxRate": EUR_RATE,
+        "overrides": [],
     },
     "stage": {
         "classified": "Mature Growth",
@@ -752,7 +756,7 @@ def _stable(**given: Any) -> dict[str, Any]:
     shown = copy.deepcopy(MATURE)
     shown.update(
         symbol="HLWT",
-        snapshot=MATURE["snapshot"] | {"id": 65, "price": STABLE_PRICE},
+        snapshot=MATURE["snapshot"] | {"id": 65, "price": STABLE_PRICE, "overrides": []},
         quote=MATURE["quote"] | {"price": STABLE_PRICE},
         stage={
             "classified": "Mature Stable",

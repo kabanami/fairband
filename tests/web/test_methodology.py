@@ -1047,6 +1047,21 @@ def test_the_page_says_an_agent_keeps_to_the_owner_s_rates_and_when_one_drops() 
         assert f"{before} {words}" in agents, words
 
 
+def test_the_page_says_a_stage_change_on_the_tab_ends_an_input_read_in_another_meaning() -> None:
+    """The final review of the Valuation tab, I-2 (the build's ruling R19; method 14.6): a stage
+    change on the Valuation tab ends an override the new route reads in another meaning, the
+    growth of years 2 and 3, earnings growth on Mature Growth and revenue growth on High Growth,
+    Young Growth and Decline; said after the sentence on a company's own rate."""
+    agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
+    assert (
+        "A company's own rate drops when the settings change and leave the terminal growth at or"
+        " above the hurdle rate. When you change the stage on the Valuation tab, an override that"
+        " the new route reads in another meaning ends too. Mature Growth reads the growth of years"
+        " 2 and 3 as earnings growth, and High Growth, Young Growth and Decline read it as revenue"
+        " growth."
+    ) in agents
+
+
 def test_the_page_says_a_report_states_a_company_s_own_rate() -> None:
     """Spec 2026-12-05 valuation tab, 5.9: the report's paragraph says, after the check of every
     cite, that a report on a company with its own rate states it as the owner's and that the

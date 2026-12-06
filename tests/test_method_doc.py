@@ -1209,7 +1209,8 @@ def test_the_method_states_the_valuation_tab_and_its_steps() -> None:
 def test_the_method_states_how_an_override_ends() -> None:
     """The whole-branch review of the Valuation tab, Finding 2: 14.6 states once the ways an
     override ends, an agent's or the owner's: replaced by an agent's write or the owner's Save,
-    dropped by an agent or by the owner's reset, or dropped by the system by 14.6's tests; 14.1
+    dropped by an agent or by the owner's reset, or dropped by the system by 14.6's tests, a Save's
+    stage change's among them (the final review's I-2); 14.1
     points to it, and dates the owner's period-tied override at the snapshot's trailing period
     end, else its data date (``web.valuation_api._store``); an owner's NTM anchor ends by
     every way but the guided year's."""
@@ -1226,9 +1227,9 @@ def test_the_method_states_how_an_override_ends() -> None:
             " override on its input replaces it, an agent's write or the owner's Save, \"replaced"
             ' by override <n>" (14.1); a person drops it, an agent with its reason or the owner by'
             ' a reset in a Save, "reset by the owner"; or the system drops it, by the tests below:'
-            " its route's, the two rates', a period-tied override's newer period and changed"
-            " reading, a lasting NTM anchor's guided year and a lasting `earnings.sbc`'s stock pay"
-            " above zero."
+            " its route's and, in a Valuation tab's Save, its stage change's, the two rates', a"
+            " period-tied override's newer period and changed reading, a lasting NTM anchor's"
+            " guided year and a lasting `earnings.sbc`'s stock pay above zero."
         ),
         (
             "An owner's NTM anchor cites no guidance record, so the guided year's test never drops"
@@ -1405,18 +1406,66 @@ def test_the_overview_says_a_reviewed_value_holds() -> None:
     assert "(method 4.9, 14, 14.1 to 14.6, 15)" in overview
 
 
+def test_the_method_states_what_a_save_stands_on_and_what_its_stage_change_ends() -> None:
+    """The final review of the Valuation tab, I-1 and I-2 (the build's ruling R19): 14.6 says a
+    Save stands on the snapshot and the applied overrides the tab calculated on and is refused,
+    "the data moved since the tab calculated", where either moved; and that a stage change in a
+    Save ends an override the new route reads in another meaning, dropped by the system with its
+    reason before the recompute, the trial leaving it out the same way, while a refresh, an
+    agent's ``phase`` override and an unclassified row read no such test
+    (``web.valuation.in_another_meaning``, ``web.valuation_api``)."""
+    reviews = " ".join(_section(14).split())
+    held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
+    for words in (
+        (
+            "A Save stands on what the tab calculated on, the company's latest snapshot and its"
+            " applied overrides, whose ids every answer of the tab carries and Save's body sends"
+            " back: where the latest snapshot is another, a refresh having run since, or the"
+            " applied overrides are others, an agent's write or drop or a Save from another tab"
+            ' having landed since with no new snapshot, the Save is refused, "the data moved since'
+            ' the tab calculated", before any write,'
+        ),
+        (
+            "A stage change in a Valuation tab's Save, a `phase` the owner sets or resets that"
+            " moves the row to another route, also ends each override left whose input the new"
+            " route reads in another meaning than the route before did, its plain name on the two"
+            " routes not the same"
+        ),
+        (
+            "The system drops it before the Save's recompute, with its ledger row and the reason"
+            ' "the <route> route reads the input in another meaning"'
+        ),
+        "the tab's trial leaves it out the same way",
+        "An override the Save itself sets on that input is in the new meaning and stays.",
+        (
+            "A refresh, an agent's `phase` override and an unclassified row read no such test:"
+            " there a step override stays across the change"
+        ),
+    ):
+        assert words in held, words
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert (
+        "is the fourth act that makes a review (14.6). A Save is refused where the snapshot or the"
+        " applied overrides the tab calculated on have moved, and a stage change in a Save ends an"
+        " override the new route reads in another meaning (14.6). The company page's Valuation tab"
+    ) in rows[-1]
+
+
 def test_the_overview_says_the_owner_changes_the_inputs_on_the_valuation_tab() -> None:
-    """The whole-branch review of the Valuation tab, ruling (d): the overview's part on what an
-    agent can change says the owner changes the same inputs on the Valuation tab, with no
-    evidence, and sets a company's own hurdle rate and terminal growth there, while for an agent
-    the two rates and the reported figures stay locked (method 14.1, 14.2)."""
+    """The whole-branch review of the Valuation tab, ruling (d), as the final review's M-1 words
+    it: the overview's part on what an agent can change says the two rates are locked for an
+    agent and the reported figures for both, and that the owner changes the same inputs and the
+    moat class on the Valuation tab, with no reason or evidence, and sets a company's own hurdle
+    rate and terminal growth there (method 4.9, 14.1, 14.2)."""
     overview = " ".join((METHOD.parent / "method-overview.md").read_text(encoding="utf-8").split())
     assert (
-        "For an agent, the hurdle rate, terminal growth and reported figures stay locked. The owner"
-        " can change the same inputs on the company page's Valuation tab, with no evidence needed,"
-        " and can also set a company's own hurdle rate and terminal growth there."
+        "The hurdle rate and terminal growth are locked for an agent, and the reported figures are"
+        " locked for both. On the company page's Valuation tab the owner can change the same inputs"
+        " and the moat class, with no reason or evidence needed, and can also set a company's own"
+        " hurdle rate and terminal growth there."
     ) in overview
     assert "The hurdle rate, terminal growth and reported figures are locked." not in overview
+    assert "reported figures stay locked" not in overview
 
 
 def test_the_rules_the_whole_branch_review_added() -> None:

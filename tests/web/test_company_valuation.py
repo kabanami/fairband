@@ -76,6 +76,7 @@ ENDED = (
 LEFT_OUT = "Ends with the stage change: Long-term growth, Return on new capital."
 SAVED = "Saved. The Screen's Reviewed column shows $266.16."
 DATA_MOVED = "the data moved since the tab calculated"
+STOOD_ON = answers.MATURE["snapshot"]["overrides"]  # the overrides MATURE's figures stood on
 EMPTY: dict[str, Any] = {"moat": None, "sets": {}, "resets": []}
 
 
@@ -813,7 +814,8 @@ def test_a_reason_goes_in_the_set() -> None:
     assert opened["rows"]["rate.terminal_growth"]["setBy"] == "◆Ownernot saved"
     assert typed["fetched"] == []
     item = {"tag": "rate.terminal_growth", "value": 0.025, "reason": "The new plant runs late."}
-    assert saved["fetched"] == [["PUT", SAVE, {"set": [item], "reset": [], "snapshot": 61}]]
+    body = {"set": [item], "reset": [], "snapshot": 61, "overrides": STOOD_ON}
+    assert saved["fetched"] == [["PUT", SAVE, body]]
 
 
 def test_only_the_newest_trial_is_drawn_and_leaving_drops_the_draft() -> None:
@@ -943,7 +945,12 @@ def test_save_waits_for_the_trial_out_and_goes_once() -> None:
     assert pressed["fetched"] == [] and again["fetched"] == []
     assert pressed["save"] is True and pressed["discard"] is True
     assert all(row["off"] for row in pressed["rows"].values())
-    body = {"set": [{"tag": "rate.terminal_growth", "value": 0.025}], "reset": [], "snapshot": 64}
+    body = {
+        "set": [{"tag": "rate.terminal_growth", "value": 0.025}],
+        "reset": [],
+        "snapshot": 64,
+        "overrides": STOOD_ON,
+    }
     assert landed["fetched"] == [["PUT", SAVE, body]]
     assert landed["rows"]["rate.terminal_growth"]["off"] is True
     assert third["fetched"] == []
@@ -1016,7 +1023,7 @@ def test_save_leaves_out_what_the_stage_change_ends() -> None:
     assert chose["fetched"] == _trial(("phase", "Young Growth"), ("growth.belief", 0.065))
     assert landed["leftOut"] == LEFT_OUT
     body = {"set": [{"tag": "phase", "value": "Young Growth"}], "reset": ["path.step_3"]}
-    assert saved["fetched"] == [["PUT", SAVE, body | {"snapshot": 61}]]
+    assert saved["fetched"] == [["PUT", SAVE, body | {"snapshot": 61, "overrides": STOOD_ON}]]
     assert reset["fetched"][0][2]["reset"] == ["path.step_3"]
 
 
@@ -1045,7 +1052,13 @@ def test_a_save_at_today_s_rate_says_so() -> None:
         ["POST", "/api/companies/ALDM/valuation/trial", {"moat": "Narrow", "set": [], "reset": []}]
     ]
     assert landed["rows"]["moat"]["setBy"] == "◆Ownernot saved"
-    assert pressed["fetched"][0][2] == {"moat": "Narrow", "set": [], "reset": [], "snapshot": 63}
+    assert pressed["fetched"][0][2] == {
+        "moat": "Narrow",
+        "set": [],
+        "reset": [],
+        "snapshot": 63,
+        "overrides": [],
+    }
     assert done["status"] == (
         "Saved at today's exchange rate. The Screen's Reviewed column shows $1507.85."
     )
@@ -1092,8 +1105,48 @@ def test_a_refused_save_keeps_the_draft_and_a_moved_store_reads_again() -> None:
     steps = [*start, _answer({"detail": DATA_MOVED}, 409), _open(moved), _answer(moved_tried)]
     *_, landed, pressed = _drive([*steps, _press("save")])
     assert landed["fetched"] == [] and landed["save"] is False
-    body = {"set": [{"tag": "rate.terminal_growth", "value": 0.025}], "reset": [], "snapshot": 70}
+    body = {
+        "set": [{"tag": "rate.terminal_growth", "value": 0.025}],
+        "reset": [],
+        "snapshot": 70,
+        "overrides": STOOD_ON,
+    }
     assert pressed["fetched"] == [["PUT", SAVE, body]]
+
+
+def test_save_sends_the_overrides_it_stood_on_and_a_moved_set_reads_again() -> None:
+    """The final review's I-1: Save sends, beside the snapshot's id, the ids of the overrides the
+    answer shown stood on, its ``snapshot.overrides``. A 409 for an override an agent wrote since
+    the trial, on the same snapshot, takes the path of a refresh's (6.6): the page reads the tab
+    again, keeps the draft, shows the sentence above the buttons and runs a trial of the draft on
+    the new read; Save pressed after its answer sends the new answer's list."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    start = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+        _press("save"),
+    ]
+    sets = [{"tag": "rate.terminal_growth", "value": 0.025}]
+    *_, pressed = _drive(start)
+    body = {"set": sets, "reset": [], "snapshot": 61, "overrides": [31, 32, 33, 34]}
+    assert pressed["fetched"] == [["PUT", SAVE, body]]
+    # an agent's long-term growth, override 35, replaced 34: the snapshot is the same
+    moved = _mature()
+    moved["snapshot"]["overrides"] = [31, 32, 33, 35]
+    _row(moved, "growth.belief")["override"] = answers.BELIEF | {"id": 35}
+    *_, conflict, again = _drive([*start, _answer({"detail": DATA_MOVED}, 409), _open(moved)])
+    assert (conflict["status"], conflict["caution"], conflict["reloads"]) == (DATA_MOVED, True, 1)
+    assert conflict["valuation"]["draft"]["sets"]["rate.terminal_growth"]["value"] == 0.025
+    assert again["fetched"] == _trial(("rate.terminal_growth", 0.025))
+    assert again["status"] == DATA_MOVED and again["waiting"] is True
+    assert again["rows"]["rate.terminal_growth"]["field"] == "2.5"
+    moved_tried = _tried(moved, "rate.terminal_growth", 0.025, 301.2)
+    steps = [*start, _answer({"detail": DATA_MOVED}, 409), _open(moved), _answer(moved_tried)]
+    *_, landed, second = _drive([*steps, _press("save")])
+    assert landed["headline"] == "$301.20" and landed["status"] == DATA_MOVED
+    assert second["fetched"] == [["PUT", SAVE, body | {"overrides": [31, 32, 33, 35]}]]
 
 
 def test_a_linked_ticker_s_page_asks_and_saves_under_its_own_ticker() -> None:
@@ -1115,7 +1168,12 @@ def test_a_linked_ticker_s_page_asks_and_saves_under_its_own_ticker() -> None:
     sets = [{"tag": "rate.terminal_growth", "value": 0.025}]
     *_, asked, _, pressed, done = _drive([*start, _answer(saved)])
     assert asked["fetched"] == [["POST", LINKED_TRIAL, {"set": sets, "reset": []}]]
-    body = {"set": sets, "reset": [], "snapshot": answers.MATURE["snapshot"]["id"]}
+    body = {
+        "set": sets,
+        "reset": [],
+        "snapshot": answers.MATURE["snapshot"]["id"],
+        "overrides": STOOD_ON,
+    }
     assert pressed["fetched"] == [["PUT", LINKED_SAVE, body]]
     assert (done["screens"], done["details"], done["reloads"]) == (1, ["CRVNB"], 1)
     assert done["valuation"]["symbol"] == "CRVNB" and done["valuation"]["draft"] == EMPTY
@@ -1126,7 +1184,7 @@ def test_a_linked_ticker_s_page_asks_and_saves_under_its_own_ticker() -> None:
     steps = [*start, _answer({"detail": DATA_MOVED}, 409), _open(moved), _answer(moved_tried)]
     *_, again, _, second = _drive([*steps, _press("save")])
     assert again["fetched"] == [["POST", LINKED_TRIAL, {"set": sets, "reset": []}]]
-    assert second["fetched"] == [["PUT", LINKED_SAVE, {"set": sets, "reset": [], "snapshot": 70}]]
+    assert second["fetched"] == [["PUT", LINKED_SAVE, body | {"snapshot": 70}]]
 
 
 def test_a_linked_ticker_s_page_and_its_main_ticker_s_are_two_pages() -> None:

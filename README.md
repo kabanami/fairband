@@ -36,8 +36,8 @@ Fairband is made up of four parts:
 - **Web interface:** A screener across all companies, a page for each company (overview,
   financials, estimates, investor relations, research, and valuation), plus pages for watchlists,
   methodology, settings, and the inbox. The valuation tab shows how a company's value is
-  calculated and lets you change its inputs, such as the growth rate or your hurdle rate, and
-  save the result as the reviewed valuation.
+  calculated and lets you change its inputs, such as the growth rate or a hurdle rate for that
+  company, and save the result as the reviewed valuation.
 - **MCP server:** Exposes 56 tools so your agent can query stored data, request additional data
   from FMP through the server, and save notes, findings, moat classes, updated valuations, and
   full reports.

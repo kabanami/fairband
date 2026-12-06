@@ -62,6 +62,12 @@ BELIEF_8 = {
     "evidence": [{"kind": "transcript", "ref": "Q3 call", "note": ""}],
     "lifetime": "lasting",
 }
+STEP_2 = BELIEF_8 | {"tag": "path.step_2", "new": 0.07}
+# An agent's year 3 step on Mature Growth, an earnings growth (the final review's probe P30).
+STEP_3_EPS = BELIEF_8 | {"tag": "path.step_3", "new": 0.02, "reason": "EPS growth slows"}
+HIGH = {"tag": "phase", "value": "High Growth"}
+TO_REVENUE = "the revenue-growth route reads the input in another meaning"
+TO_MATURE = "the Mature Growth route reads the input in another meaning"
 BELIEF_RANGE = "Long-term growth takes −20% to 60%"
 PAIR = "The hurdle rate stays above the terminal growth"
 ONE_VALUE = "one value for each input"
@@ -69,7 +75,7 @@ OWNERS_SAVE = "saving a valuation is the owner's"
 DATA_MOVED = "the data moved since the tab calculated"
 RESET = "reset by the owner"
 RUNNING = "a refresh is running: set the class when it ends"
-AGENTS_WRITE = "an override is an agent's write"
+AGENTS_WRITE = "an override here is an agent's write: the owner saves on the Valuation tab"
 OFF_STABLE = "the Mature Stable route does not read the input"
 # Each table a write could touch: an override's, a review's and the held review's, the log's, a
 # moat write's revalue (its refresh record, its snapshot, the moat table), the ledger, and the
@@ -217,6 +223,7 @@ def test_the_read_lists_the_route_s_inputs_with_who_set_each(
         "priceDate": mechanical.price_date.isoformat(),
         "currency": "USD",
         "fxRate": 1.0,
+        "overrides": [made["id"]],
     }
     belief_low, belief_high = policy.override_ranges["growth.belief"]
     ntm_low, ntm_high = policy.override_ranges["earnings.ntm"]
@@ -876,10 +883,20 @@ def test_the_formulas_panel_draws_the_server_s_answers(
             assert text(result) == f"${answer['value']['reviewed']:.2f}"
 
 
+def _stood_on(client: TestClient, symbol: str = "AAPL") -> list[int]:
+    """The ids, sorted, of the company's overrides the store holds applied: the list a read made
+    now carries in ``snapshot.overrides``."""
+    return sorted(o["id"] for o in _overrides(client, symbol) if o["state"] == "applied")
+
+
 def _save(
     client: TestClient, body: dict[str, Any], symbol: str = "AAPL", headers: Any = HEADER
 ) -> Any:
-    return client.put(f"/api/companies/{symbol}/valuation", json=body, headers=headers)
+    """Save's call with ``body``; where the body names no ``overrides``, the list a read made just
+    before would carry (``_stood_on``), so a test of another rule saves on the store as it
+    stands."""
+    sent = body if "overrides" in body else body | {"overrides": _stood_on(client, symbol)}
+    return client.put(f"/api/companies/{symbol}/valuation", json=sent, headers=headers)
 
 
 def _saved(client: TestClient, body: dict[str, Any], symbol: str = "AAPL") -> Any:
@@ -1231,6 +1248,152 @@ def test_a_stage_change_drops_what_the_new_route_does_not_read(
     assert review["overrideIds"] == [phase["id"]] and review["kind"] == "made"
 
 
+def _sent(shown: Any, **changes: Any) -> dict[str, Any]:
+    """Save's body of ``changes`` on the answer ``shown``: its snapshot and its overrides."""
+    snapshot = shown["snapshot"]
+    return changes | {"snapshot": snapshot["id"], "overrides": snapshot["overrides"]}
+
+
+def test_a_stage_change_ends_a_step_the_new_route_reads_in_another_meaning(
+    client: TestClient, db_path: Path
+) -> None:
+    """The final review's I-2 (its probe P30): AAPL on Mature Growth holds an agent's year 3 step
+    of 2.0%, an earnings growth. A trial of High Growth, whose revenue route reads the step as a
+    revenue growth, ends it: it is not applied, the answer names it under the stage change by its
+    name on the route before, and its row, named in the new meaning, reads Fairband's figure
+    with no override and no line in the bridge. The trial writes nothing."""
+    step = _post(client, STEP_3_EPS)["override"]["id"]
+    before = _dump(db_path)
+    shown = _trial(client, {"set": [HIGH]})
+    assert _dump(db_path) == before
+    assert shown["stage"]["route"] == "revenue-growth"
+    assert shown["leftOut"] == [{"tag": "path.step_3", "name": "Earnings growth, year 3"}]
+    row = _by_tag(shown)["path.step_3"]
+    assert (row["name"], row["override"], row["unsaved"]) == ("Revenue growth, year 3", None, False)
+    assert row["inForce"] == row["fairband"] != 0.02
+    assert [line["tag"] for line in shown["bridge"]] == ["phase"]
+    assert shown["snapshot"]["overrides"] == [step]
+
+
+def test_save_of_a_stage_change_drops_a_step_read_in_another_meaning(
+    client: TestClient, db_path: Path
+) -> None:
+    """I-2's Save: the stage change of the trial above drops the step by the system before the
+    recompute, "the revenue-growth route reads the input in another meaning", with its ledger
+    row resting on the snapshot, and names it in ``dropped`` by its name on the route before, as
+    the trial's ``leftOut`` did. The review the company then holds stands on the stage alone:
+    the drop came before it was made, so it holds no record of an override dropped since."""
+    step = _post(client, STEP_3_EPS)["override"]["id"]
+    shown = _trial(client, {"set": [HIGH]})
+    body = _saved(client, _sent(shown, set=[HIGH]))
+    assert body["dropped"] == [
+        {"id": step, "tag": "path.step_3", "name": "Earnings growth, year 3", "reason": TO_REVENUE}
+    ]
+    assert [d["tag"] for d in body["dropped"]] == [line["tag"] for line in shown["leftOut"]]
+    by_id = {o["id"]: o for o in _overrides(client)}
+    assert (by_id[step]["state"], by_id[step]["dropReason"]) == ("dropped", TO_REVENUE)
+    [phase] = [o for o in by_id.values() if o["state"] == "applied"]
+    assert (phase["tag"], phase["new"], phase["principal"]) == ("phase", "High Growth", "owner")
+    system = [e for e in _ledger(db_path) if e.principal == "system"]
+    assert [(e.kind, e.summary, e.ref_id, e.snapshot_id) for e in system] == [
+        ("override-drop", f"path.step_3 dropped: {TO_REVENUE}", step, shown["snapshot"]["id"])
+    ]
+    review = client.get("/api/companies/AAPL/reviews/latest").json()
+    assert (review["kind"], review["overrideIds"]) == ("made", [phase["id"]])
+    assert [line["tag"] for line in review["bridge"]] == ["phase"]
+    with closing(connect(db_path)) as conn:
+        held = held_row(conn, "AAPL")
+    assert held is not None and held.review_id == review["id"] and held.dropped == ()
+    assert (body["ended"], body["leftOut"]) == ([], [])
+    assert body["snapshot"]["overrides"] == [phase["id"]]
+    row = _by_tag(body)["path.step_3"]
+    assert row["override"] is None and row["inForce"] == _by_tag(shown)["path.step_3"]["inForce"]
+
+
+def test_a_stage_change_to_mature_growth_ends_a_revenue_step(
+    client: TestClient, db_path: Path
+) -> None:
+    """The reverse change: HGCO on the revenue route holds an agent's year 3 step of 12.0%, a
+    revenue growth. A trial of Mature Growth ends it, named "Revenue growth, year 3", and its row,
+    the earnings growth, reads Fairband's figure; Save drops it, "the Mature Growth route reads
+    the input in another meaning"."""
+    step = _post(client, BELIEF_8 | {"tag": "path.step_3", "new": 0.12}, "HGCO")["override"]["id"]
+    mature = {"tag": "phase", "value": "Mature Growth"}
+    shown = _trial(client, {"set": [mature]}, "HGCO")
+    assert shown["leftOut"] == [{"tag": "path.step_3", "name": "Revenue growth, year 3"}]
+    row = _by_tag(shown)["path.step_3"]
+    assert (row["name"], row["override"]) == ("Earnings growth, year 3", None)
+    assert row["inForce"] == row["fairband"]
+    body = _saved(client, _sent(shown, set=[mature]), "HGCO")
+    assert body["dropped"] == [
+        {"id": step, "tag": "path.step_3", "name": "Revenue growth, year 3", "reason": TO_MATURE}
+    ]
+    by_id = {o["id"]: o for o in _overrides(client, "HGCO")}
+    assert (by_id[step]["state"], by_id[step]["dropReason"]) == ("dropped", TO_MATURE)
+
+
+def test_a_reset_of_the_stage_ends_a_step_the_route_reads_in_another_meaning(
+    client: TestClient, db_path: Path
+) -> None:
+    """A reset is a stage change too: AAPL put in High Growth by an agent, who then set its year 3
+    step as a revenue growth. The owner's reset of the stage takes the row back to Mature Growth,
+    where the step would read as an earnings growth, so the trial ends it and Save drops it,
+    beside the stage the owner reset."""
+    stage = _post(client, BELIEF_8 | {"tag": "phase", "new": "High Growth"})["override"]["id"]
+    step = _post(client, STEP_3_EPS | {"new": 0.15})["override"]["id"]
+    shown = _trial(client, {"reset": ["phase"]})
+    assert shown["stage"]["route"] == "mature-growth"
+    assert shown["leftOut"] == [{"tag": "path.step_3", "name": "Revenue growth, year 3"}]
+    assert _by_tag(shown)["path.step_3"]["override"] is None
+    body = _saved(client, _sent(shown, reset=["phase"]))
+    assert body["dropped"] == [
+        {"id": step, "tag": "path.step_3", "name": "Revenue growth, year 3", "reason": TO_MATURE}
+    ]
+    by_id = {o["id"]: o for o in _overrides(client)}
+    assert (by_id[stage]["state"], by_id[stage]["dropReason"]) == ("dropped", RESET)
+    assert (by_id[step]["state"], by_id[step]["dropReason"]) == ("dropped", TO_MATURE)
+    assert body["bridge"] == [] and _stood_on(client) == []
+
+
+def test_a_stage_change_that_sets_the_step_keeps_the_owner_s_figure(
+    client: TestClient, db_path: Path
+) -> None:
+    """A body that changes the stage and sets the step itself: the owner's figure is in the new
+    meaning and replaces the agent's as any set does, so nothing ends; Save stores it and drops
+    the agent's, "replaced by override <n>"."""
+    agent = _post(client, STEP_3_EPS)["override"]["id"]
+    sets = [HIGH, {"tag": "path.step_3", "value": 0.15}]
+    shown = _trial(client, {"set": sets})
+    assert shown["leftOut"] == []
+    row = _by_tag(shown)["path.step_3"]
+    assert (row["inForce"], row["unsaved"], row["override"]) == (0.15, True, None)
+    body = _saved(client, _sent(shown, set=sets))
+    assert body["dropped"] == []
+    by_id = {o["id"]: o for o in _overrides(client)}
+    [owner] = [o for o in by_id.values() if o["state"] == "applied" and o["tag"] == "path.step_3"]
+    assert (owner["principal"], owner["new"]) == ("owner", 0.15)
+    replaced = f"replaced by override {owner['id']}"
+    assert (by_id[agent]["state"], by_id[agent]["dropReason"]) == ("dropped", replaced)
+
+
+@pytest.mark.parametrize("phase", ["Young Growth", "Decline"])
+def test_a_stage_change_that_reads_the_step_in_one_meaning_ends_nothing(
+    client: TestClient, db_path: Path, phase: str
+) -> None:
+    """HGCO's year 3 step, a revenue growth on its revenue route, put in Young Growth, the same
+    route, or Decline, another route that reads the step as a revenue growth too: nothing ends,
+    the row keeps the agent's override, and Save drops nothing."""
+    step = _post(client, BELIEF_8 | {"tag": "path.step_3", "new": 0.12}, "HGCO")["override"]["id"]
+    stage = {"tag": "phase", "value": phase}
+    shown = _trial(client, {"set": [stage]}, "HGCO")
+    assert shown["leftOut"] == []
+    row = _by_tag(shown)["path.step_3"]
+    assert (row["override"]["id"], row["inForce"]) == (step, 0.12)
+    body = _saved(client, _sent(shown, set=[stage]), "HGCO")
+    assert body["dropped"] == []
+    assert step in _stood_on(client, "HGCO")
+
+
 def test_a_moat_change_values_the_company_again_before_the_inputs(
     client: TestClient, db_path: Path, policy: Policy, on_the_table_row: None
 ) -> None:
@@ -1421,6 +1584,111 @@ def test_save_on_data_that_moved_is_refused(
     r = _save(client, {"set": [belief, belief], "snapshot": _latest(db_path).id})
     assert (r.status_code, r.json()) == (400, {"detail": ONE_VALUE})
     assert _dump(db_path) == before
+
+
+def test_each_answer_names_the_overrides_it_stood_on(client: TestClient) -> None:
+    """The final review's I-1: the read, a trial and Save's answer carry in ``snapshot.overrides``
+    the ids, sorted, of the company's overrides the store held applied when the calculation read
+    it, those the route in force leaves out and those a trial resets among them; Save's are the
+    store's after its writes."""
+    assert _read(client)["snapshot"]["overrides"] == []
+    step = _post(client, STEP_2)["override"]["id"]
+    belief = _post(client, BELIEF_8)["override"]["id"]
+    both = sorted([step, belief])
+    shown = _read(client)
+    assert shown["snapshot"]["overrides"] == both
+    stable = _trial(client, {"set": [{"tag": "phase", "value": "Mature Stable"}]})
+    assert {line["tag"] for line in stable["leftOut"]} == {"path.step_2", "growth.belief"}
+    assert stable["snapshot"]["overrides"] == both
+    assert _trial(client, {"reset": ["growth.belief"]})["snapshot"]["overrides"] == both
+    rate = {"tag": "rate.required_return", "value": 0.10}
+    body = _saved(client, {"set": [rate], "snapshot": shown["snapshot"]["id"], "overrides": both})
+    assert body["snapshot"]["overrides"] == _stood_on(client)
+    assert len(body["snapshot"]["overrides"]) == 3
+
+
+def test_save_without_the_overrides_it_stood_on_is_refused(
+    client: TestClient, db_path: Path
+) -> None:
+    """Save's body holds the list as it holds ``snapshot``: a body without it is refused by its
+    type, a 400 as the app answers every such body, and stores nothing."""
+    shown = _read(client)
+    before = _dump(db_path)
+    body = {"set": TWO, "snapshot": shown["snapshot"]["id"]}
+    r = client.put("/api/companies/AAPL/valuation", json=body, headers=HEADER)
+    assert (r.status_code, r.json()) == (400, {"detail": "overrides: Field required"})
+    assert _dump(db_path) == before
+
+
+def _an_agent_writes(client: TestClient) -> None:
+    _post(client, BELIEF_8)
+
+
+def _an_agent_drops(client: TestClient) -> None:
+    [step] = [o["id"] for o in _overrides(client) if o["tag"] == "path.step_2"]
+    body = {"reason": "guidance withdrawn"}
+    r = client.request("DELETE", f"/api/overrides/{step}", json=body, headers=AGENT)
+    assert r.status_code == 200, r.text
+
+
+def _another_tab_saves(client: TestClient) -> None:
+    other = _trial(client, {"set": [{"tag": "growth.belief", "value": 0.06}]})
+    snapshot = other["snapshot"]
+    body = {
+        "set": [{"tag": "growth.belief", "value": 0.06}],
+        "snapshot": snapshot["id"],
+        "overrides": snapshot["overrides"],
+    }
+    _saved(client, body)
+
+
+@pytest.mark.parametrize("moves", [_an_agent_writes, _an_agent_drops, _another_tab_saves])
+def test_save_after_the_overrides_moved_is_refused(
+    client: TestClient, db_path: Path, moves: Any
+) -> None:
+    """The final review's I-1 (its probe P20): AAPL holds an agent's year 2 step. The owner's
+    trial sets a hurdle rate of 10%; before Save, with no new snapshot, an agent writes a long-term
+    growth, an agent drops the step, or a Save from a second tab stores the owner's long-term
+    growth. Save on the trial's snapshot and overrides would enter a figure the tab did not show:
+    it answers 409, "the data moved since the tab calculated", and the store is as it was. The
+    tab then reads again and runs its trial; Save on that answer, nothing having moved since,
+    enters the trial's figure."""
+    _post(client, STEP_2)
+    rate = [{"tag": "rate.required_return", "value": 0.10}]
+    shown = _trial(client, {"set": rate})
+    moves(client)
+    before = _dump(db_path)
+    snapshot = shown["snapshot"]
+    body = {"set": rate, "snapshot": snapshot["id"], "overrides": snapshot["overrides"]}
+    r = _save(client, body)
+    assert (r.status_code, r.json()) == (409, {"detail": DATA_MOVED})
+    assert _dump(db_path) == before
+    again = _trial(client, {"set": rate})
+    assert again["snapshot"]["id"] == snapshot["id"]
+    assert again["snapshot"]["overrides"] != snapshot["overrides"]
+    moved = again["snapshot"]
+    saved = _saved(client, {"set": rate, "snapshot": moved["id"], "overrides": moved["overrides"]})
+    assert saved["held"]["value"] == again["value"]["reviewed"] != shown["value"]["reviewed"]
+
+
+def test_a_reset_never_drops_an_override_the_tab_did_not_show(
+    client: TestClient, db_path: Path
+) -> None:
+    """The final review's I-1 (its probe P21): the owner's trial resets an agent's long-term
+    growth; the agent then writes another, which replaces it. Save of the reset names a tag, so
+    on the store as it now stands it would drop the new override, which the owner never saw, as
+    "reset by the owner": it answers 409 and drops nothing."""
+    first = _post(client, BELIEF_8)["override"]["id"]
+    shown = _trial(client, {"reset": ["growth.belief"]})
+    assert shown["snapshot"]["overrides"] == [first]
+    second = _post(client, BELIEF_8 | {"new": 0.09})["override"]["id"]
+    before = _dump(db_path)
+    snapshot = shown["snapshot"]
+    body = {"reset": ["growth.belief"], "snapshot": snapshot["id"], "overrides": [first]}
+    r = _save(client, body)
+    assert (r.status_code, r.json()) == (409, {"detail": DATA_MOVED})
+    assert _dump(db_path) == before
+    assert _stood_on(client) == [second]
 
 
 def test_saving_a_valuation_is_the_owner_s(client: TestClient, db_path: Path) -> None:

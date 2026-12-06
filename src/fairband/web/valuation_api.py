@@ -11,9 +11,11 @@ ticker's price (ruling R10).
   does not fail the call. A tag set twice, or set and reset, is a 400, "one value for each
   input". A ``set`` item's ``value`` is any JSON value, so the input's rule, not the parser,
   refuses a wrong one.
-- ``PUT /api/companies/{symbol}/valuation`` is Save: the changes and ``snapshot``, the id of the
-  snapshot the calculation it saves stood on (without it a 400, "snapshot: Field required", as
-  the app answers every body its types refuse). It is the owner's: an agent's
+- ``PUT /api/companies/{symbol}/valuation`` is Save: the changes, ``snapshot``, the id of the
+  snapshot the calculation it saves stood on, and ``overrides``, the ids of the overrides it
+  stood on, the answer's ``snapshot.overrides`` (without either a 400 that names it, "snapshot:
+  Field required" or "overrides: Field required", as the app answers every body its types
+  refuse). It is the owner's: an agent's
   call answers 403, "saving a valuation is the owner's" (``OWNERS_SAVE``), as an override's
   write through ``reviews_api`` stays an agent's.
 
@@ -28,7 +30,11 @@ they were:
 
 1. The 403; the body's 400, "one value for each input"; the company's latest snapshot, 404
    without one, and 409, "the data moved since the tab calculated" (``DATA_MOVED``), where it is
-   not the body's ``snapshot``: a refresh ran between the trial and Save. Then the calculation's
+   not the body's ``snapshot``, a refresh having run between the trial and Save, or where the
+   company's applied overrides are not the body's ``overrides`` (``valuation.stood_on``), an
+   agent's write or drop or a Save from another tab having landed between them with no new
+   snapshot (the final review's I-1): Save would enter a figure the tab did not show, and a
+   reset, which names a tag, could drop an override the owner never saw. Then the calculation's
    409s (``require_current``, ``built_inputs``), and with a changed class, 409 while a refresh
    runs, the moat write's own sentence (``moat_api.REFRESH_RUNNING``).
 2. The calculation with the changes (``valuation.calculate``). Any set it refuses, or leaves out
@@ -52,18 +58,23 @@ they were:
    one. An applied override on the same tag, the owner's or an agent's, is then dropped,
    "replaced by override <n>", with its ``override-drop`` row, by the rule an agent's write
    follows (``reviews_api.replace_on_tag``).
-6. One recompute (``reviews_api.recompute_review``): the system's drops, then the review written
-   as a made review, which the company holds, and each override of step 5 cites it. With no
-   change at all this step alone runs, with Review again's ledger row
-   (``reviews_api.record_review_again``); on a company with no value, no override applied and
-   no review it writes nothing (the plan's ruling 7).
+6. Where the Save's stage, set or reset, moves the row to another route, each override left that
+   the new route reads in another meaning than the route before did, a year 3 step stored as an
+   earnings growth on Mature Growth put on a revenue route, is dropped by the system, "the
+   <route> route reads the input in another meaning" (``valuation.ANOTHER_MEANING``), with its
+   ledger row: ``valuation.in_another_meaning`` decides, the rule the trial's ``leftOut`` reads
+   (the final review's I-2). Then one recompute (``reviews_api.recompute_review``): the system's
+   drops, then the review written as a made review, which the company holds, and each override
+   of step 5 cites it. With no change at all this step alone runs, with Review again's ledger
+   row (``reviews_api.record_review_again``); on a company with no value, no override applied
+   and no review it writes nothing (the plan's ruling 7).
 7. The answer is the tab as the store now stands, the calculation with no change, with
-   ``dropped``: each override the system dropped in the Save, in the moat step's revalue and then
-   in the recompute, ``{id, tag, name, reason}``, named on the route before the Save, the route
-   that read it, as the trial's ``leftOut`` names one.
+   ``dropped``: each override the system dropped in the Save, in the moat step's revalue, then by
+   the stage change and then in the recompute, ``{id, tag, name, reason}``, named on the route
+   before the Save, the route that read it, as the trial's ``leftOut`` names one.
 
-Every ledger row of Save is the owner's and rests on the latest snapshot, but the moat write's,
-which rests on the snapshot before it.
+Every ledger row of Save is the owner's, but the system's drops, and rests on the latest
+snapshot, but the moat write's, which rests on the snapshot before it.
 """
 
 import sqlite3
@@ -80,6 +91,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fairband.engine.held import trailing_end_of
 from fairband.engine.overrides import (
     RATE_RANGES,
+    ROUTE_NAMES,
     TAGS,
     OverrideTag,
     check_input,
@@ -88,11 +100,11 @@ from fairband.engine.overrides import (
     unit_in,
 )
 from fairband.engine.rates import setting_of
-from fairband.engine.types import money_of
+from fairband.engine.types import Route, money_of
 from fairband.policy import Moat, Policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.tax import TaxTable
-from fairband.refresh.reviews import row_route
+from fairband.refresh.reviews import row_route, system_drop
 from fairband.store.db import transaction
 from fairband.store.ledger import Writer
 from fairband.store.overrides import (
@@ -119,7 +131,16 @@ from fairband.web.reviews_api import (
     snapshot_of,
 )
 from fairband.web.settings_api import effective
-from fairband.web.valuation import Calculation, Changes, SetItem, answer_json, calculate
+from fairband.web.valuation import (
+    ANOTHER_MEANING,
+    Calculation,
+    Changes,
+    SetItem,
+    answer_json,
+    calculate,
+    in_another_meaning,
+    stood_on,
+)
 from fairband.web.valuation_words import in_plain_names, name_of
 
 ONE_VALUE = "one value for each input"
@@ -150,9 +171,12 @@ class ChangesBody(BaseModel):
 
 
 class SaveBody(ChangesBody):
-    """Save's body: the changes and the id of the snapshot the calculation it saves stood on."""
+    """Save's body: the changes, the id of the snapshot the calculation it saves stood on and the
+    ids of the overrides it stood on, the answer's ``snapshot.overrides`` (the final review's
+    I-1)."""
 
     snapshot: int
+    overrides: list[int]
 
 
 def changes_of(body: ChangesBody) -> Changes:
@@ -227,6 +251,8 @@ def add_valuation_routes(
             snapshot = snapshot_of(conn, company)
             if snapshot.id != body.snapshot:
                 raise HTTPException(409, DATA_MOVED)
+            if stood_on(applied_overrides(conn, company)) != tuple(sorted(body.overrides)):
+                raise HTTPException(409, DATA_MOVED)
             current = effective(conn, policy)
             found = calculate(conn, company, changes, current, tax, at)
             if found.moat_changed and current_refresh(conn) is not None:
@@ -268,6 +294,7 @@ def add_valuation_routes(
                 _store(conn, writer, at, company, snapshot, current, item, applied)
                 for item in changes.sets
             ]
+            dropped += _drop_in_another_meaning(conn, company, route_before, stored, snapshot, at)
             holds = held_row(conn, company) is not None
             review_id, recomputed = recompute_review(conn, company, snapshot, current, tax, clock)
             dropped += recomputed
@@ -302,6 +329,32 @@ def _dropped_since(
             assert row is not None and row.drop_reason is not None  # dropped, never deleted
             gone.append((row, row.drop_reason))
     return gone
+
+
+def _drop_in_another_meaning(
+    conn: sqlite3.Connection,
+    company: str,
+    route_before: Route | None,
+    stored: Sequence[int],
+    snapshot: SnapshotRow,
+    at: datetime,
+) -> list[tuple[OverrideRow, str]]:
+    """Drop, by the system, each applied override of ``company`` the Save's stage change ends
+    (``valuation.in_another_meaning``, which the trial reads too): one the route the row now takes
+    reads in another meaning than ``route_before``, the route in force before the Save, did, the
+    overrides ``stored`` by the Save's sets aside, each with its ledger row resting on
+    ``snapshot`` and the reason ``ANOTHER_MEANING`` naming the new route (module docstring, step
+    6); the overrides so dropped, each with the reason."""
+    applied = applied_overrides(conn, company)
+    route = row_route(applied, snapshot.result.phase.phase)
+    others = [o for o in applied if o.id not in stored]
+    ended = in_another_meaning(others, route_before, route)
+    if route is None or not ended:
+        return []
+    reason = ANOTHER_MEANING.format(route=ROUTE_NAMES[route])
+    for override in ended:
+        system_drop(conn, override, reason, snapshot.id, at)
+    return [(o, reason) for o in ended]
 
 
 def _refusals(found: Calculation, changes: Changes) -> list[dict[str, Any]]:

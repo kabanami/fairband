@@ -682,8 +682,27 @@ The founder then judges the tab in his browser before the merge.
   on, step 2's opening follows the record's labels of years 2 and 3, and the steps record
   gains two figures a Wide moat's line needs, `wide_spread`, the spread above the hurdle
   rate, and `wide_basis`, the return the moat's rule read, so the page computes none (5.10,
-  section 10). The leftovers are B-374 to B-383 in the backlog, with B-369 to B-373, the
-  rows of section 11.
+  section 10). R19, the whole-branch review's two findings, in a last wave of fixes: Save
+  stands on the overrides as it stands on the snapshot, an addition to 5.7's refusals. Every
+  answer carries the ids of the company's overrides the store held applied when it was
+  calculated, those the route in force leaves out and those a trial resets among them,
+  sorted (`snapshot.overrides`); Save's body sends them back, a field as required as
+  `snapshot`, and Save answers the same 409, "the data moved since the tab calculated",
+  before any write, where the store's set is not the body's: an agent's write or drop, or a
+  Save from another tab, having landed between the trial and Save with no new snapshot, Save
+  would enter a figure the tab did not show, and a reset, which names a tag, could drop an
+  override the owner never saw. The tab's path for a 409 stands as built (6.6). And a stage
+  change on the tab ends a stored override the new route reads in another meaning, an
+  addition to 5.6: where the stage set or reset in the changes moves the row to another
+  route, a stored override whose plain name on the route before differs from its name on the
+  route in force (`path.step_2` and `path.step_3`, an earnings growth on Mature Growth and a
+  revenue growth on a revenue route) is left out of the trial and named under "Ends with the
+  stage change" by its name on the route before, its row reading Fairband's figure of the new
+  meaning (R5), and Save drops it by the system before its recompute, "the <route> route reads
+  the input in another meaning", with its ledger row, and names it in `dropped`; one function
+  decides for both, and an override the changes set on that input stays. A refresh and an
+  agent's `phase` override keep the rule that stands (B-374). The leftovers are B-374 to
+  B-383 in the backlog, with B-369 to B-373, the rows of section 11.
 - **The acceptance**, 6 December 2026, on a copy of the founder's store (12.8 GB, 92,267
   snapshots, made that morning with SQLite's backup through a read-only connection), with
   an empty configuration folder, so no key and no vendor call. Two revalues of the one

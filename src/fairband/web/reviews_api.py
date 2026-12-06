@@ -73,7 +73,9 @@ route's and the rates' drops and the store-moved 409 included, or clears it when
 answers ``{override, review, bridge, dropped}``, the review ``null`` when cleared. An agent's
 override replaces the owner's on its tag as it replaces another agent's.
 Both writes are an agent's: the owner's answer 403 (spec 10.3, the founder's ruling of
-2026-11-06). Each write is a ledger row in its transaction, the agent's (``override``, and
+2026-11-06), "an override here is an agent's write: the owner saves on the Valuation tab"
+(``AGENTS_WRITE``), since the owner writes his overrides through the Valuation tab's Save
+(``valuation_api``). Each write is a ledger row in its transaction, the agent's (``override``, and
 ``override-drop`` for a drop or a replacement), resting on the company's latest snapshot; a drop
 the recompute makes is the system's ``override-drop``, after them in the same transaction.
 
@@ -294,7 +296,7 @@ from fairband.web.agents_api import WriterOf, company_of, gist, record_json
 from fairband.web.rows import held_block
 from fairband.web.settings_api import effective
 
-AGENTS_WRITE = "an override is an agent's write"
+AGENTS_WRITE = "an override here is an agent's write: the owner saves on the Valuation tab"
 SET_THE_MOAT = "set the moat class first: moat_set"
 EvidenceKind = Literal["filing", "transcript", "url", "vendor", "base-rate", "finding", "guidance"]
 GUIDANCE_REF = "a guidance item cites its record as guidance:<id>"
