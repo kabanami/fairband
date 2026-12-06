@@ -11,6 +11,7 @@ from support.engine_companies import (
     FIXTURES,
     SEK_DIFFERENTIAL,
     fx_inputs,
+    in_sek,
     mature_growth_inputs,
     mature_stable_inputs,
 )
@@ -27,6 +28,13 @@ from fairband.policy import Policy, in_currency
 
 TODAY = date(2026, 10, 31)  # the day the engine's test companies are valued
 BOTH = [mature_growth_inputs, mature_stable_inputs]
+
+
+def stable_in_sek() -> CompanyInputs:
+    """MSCO reporting in SEK, at 8.0 SEK per USD and an inflation differential of 2%: a foreign
+    filer on Mature Stable, whose path grows at the terminal growth restated into SEK."""
+    return in_sek(mature_stable_inputs())
+
 
 CASES: list[tuple[str, Callable[[], CompanyInputs], list[Override]]] = [
     ("mechanical", mature_growth_inputs, []),
@@ -56,7 +64,11 @@ CASES: list[tuple[str, Callable[[], CompanyInputs], list[Override]]] = [
     ("guided", mature_growth_inputs, [OWNER("earnings.ntm", 12.0)]),
     ("foreign", fx_inputs, []),
     ("foreign, own rate", fx_inputs, [OWNER("rate.required_return", 0.10)]),
+    ("foreign", stable_in_sek, []),
+    ("foreign, own rate", stable_in_sek, [OWNER("rate.required_return", 0.10)]),
 ]
+# the overrides of the cases on a foreign filer on Mature Stable
+FOREIGN_STABLE = [overrides for _, build, overrides in CASES if build is stable_in_sek]
 
 
 def _review(
@@ -142,6 +154,26 @@ def test_the_rates_are_the_results_own_in_its_currency(policy: Policy, deciles: 
     )
     assert (foreign.currency, foreign.fx_rate) == ("SEK", 8.0)
     assert foreign.value == foreign.value_in_currency / 8.0
+
+
+@pytest.mark.parametrize("overrides", FOREIGN_STABLE)
+def test_a_foreign_filer_on_mature_stable_grows_at_its_restated_terminal_growth(
+    overrides: list[Override], policy: Policy, deciles: Deciles
+) -> None:
+    """The foreign cases on Mature Stable are a valued Mature Stable result in SEK, whose path
+    grows at the terminal growth restated into SEK, the hurdle rate the result's own restated."""
+    result, steps = _review(stable_in_sek(), policy, deciles, *overrides)
+    assert (result.route, steps.route) == ("mature-stable", "mature-stable")
+    assert (steps.currency, steps.fx_rate) == ("SEK", 8.0)
+    own = {o.tag: o.value for o in overrides}
+    hurdle = own.get("rate.required_return", policy.required_return)
+    restated = in_currency(replace(policy, required_return=hurdle), SEK_DIFFERENTIAL)
+    assert (steps.hurdle_rate, steps.terminal_growth) == (
+        restated.required_return,
+        restated.terminal_growth,
+    )
+    assert {y.growth for y in steps.years[1:]} == {restated.terminal_growth}
+    assert steps.years[-1].paid_growth == restated.terminal_growth
 
 
 @pytest.mark.parametrize("build", BOTH)
