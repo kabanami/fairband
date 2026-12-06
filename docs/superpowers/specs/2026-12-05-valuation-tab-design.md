@@ -256,7 +256,8 @@ Two new inputs, on every route, the owner's alone:
 
 - **The stage** is the `phase` override, an owner's. The rules that stand apply: the route
   follows it, and an applied override the new route does not read is dropped by the system with
-  the reason "the <route> route does not read the input" (method 14.6).
+  the reason "the <route> route does not read the input" (method 14.6). A stage change made on
+  the tab also ends an override the new route reads in another meaning (section 8, R19).
 - **The moat class** is no override. It is the moat table's, and the owner's write is the one
   the Overview's control makes today: no reason, the company valued again, a new snapshot, the
   mechanical value moved (method 4.9). The tab offers the three classes and no return to
@@ -286,7 +287,8 @@ The changes, the body of the trial and of Save:
 `set` holds the stage, a rate or an input of the route in force; `reason` is optional and Save
 alone reads it. `reset` names inputs whose applied override ends, the owner's or an agent's.
 Save's body also holds `snapshot`, the id of the snapshot the calculation it saves stood on,
-which every answer gives.
+and `overrides`, the ids of the applied overrides it stood on, both of which every answer gives
+(section 8, R19).
 
 **The calculation**, the same for the read, the trial and Save's answer:
 
@@ -310,7 +312,9 @@ value fails the whole call, 400, with every refusal named and nothing stored.
 
 1. The checks of the calculation's step 1. Where the company's latest snapshot is not the
    body's `snapshot`, 409, "the data moved since the tab calculated": a refresh ran between the
-   trial and Save. The tab then reads again, keeps the unsaved changes, runs a trial and shows
+   trial and Save. The same 409 where its applied overrides are not the body's `overrides`: an
+   agent's write or drop, or another tab's Save, landed between them (section 8, R19). The tab
+   then reads again, keeps the unsaved changes, runs a trial and shows
    the sentence above the buttons; the owner saves again. With a changed moat class, 409 while a
    refresh runs, the moat write's own sentence.
 2. Every `set` is judged. A refusal ends the call.
@@ -341,7 +345,8 @@ review is kept from standing beside it is the builder's.
 One shape for the three routes. The builder names the fields; it holds:
 
 - The company: the main ticker, the snapshot's id and data date, the price and its date, the
-  reporting currency and the rate.
+  reporting currency and the rate, and the ids of the applied overrides the calculation stood on
+  (section 8, R19).
 - The stage: the classifier's and the one in force. The route in force. The moat class in
   force with its source, its author and its date.
 - **The inputs** of the route in force, the stage and the two rates among them, in the page's
@@ -748,6 +753,27 @@ The founder then judges the tab in his browser before the merge.
   answered 503 for want of a key, and step 6's refused Save 400. One company first picked
   for step 7, AMBA, is outside the universe, its newest snapshot from before the revalues:
   its tab says "The company's data did not load: policy changed: run a revalue." (B-382).
+- **The acceptance's rerun**, 6 December 2026, on the built code after the last wave of fixes
+  (c3defa1, R19), on a fresh copy of the same store, with an empty configuration folder.
+  Two revalues of the one copy, by main (4287401) and by c3defa1, each valued 1,599
+  tickers with none failed: 1,580 companies, 1,332 with a value, in 297 and 228 seconds;
+  the 1,599 snapshots of the second equal the first's in every column, so no mechanical
+  value, level, route or refusal moved, and the 181 reviews each wrote differ in the review
+  method they cite alone. The ten steps passed again with the figures above, the script's
+  Save through the API in step 6 sending the new field. Two checks were added and passed.
+  (11) On GOOG the tab stood on snapshot 94494 and the agent's overrides 4, 120 and 121; a
+  trial of a 10% hurdle rate gave $257.25; an agent's long-term growth of 5% then landed
+  through the agents' route, override 267, with no new snapshot; Save from the page answered
+  409, the page showed "the data moved since the tab calculated" and kept "10" in the
+  field, and the overrides and the reviews stayed as the agent left them. (12) ADBE, on
+  Mature Growth, holds an agent's earnings growth of years 2 and 3 (7.333% and 6.1%); its
+  stage set to High Growth moves it to the revenue route at $132.08, the page says "Ends
+  with the stage change: Revenue growth, year 3, Earnings growth, year 2, Earnings growth,
+  year 3." (the first, an agent's `revenue.step_3`, is one the new route does not read), and
+  the two rows read Fairband's revenue growth, 7.3% and −1.7%, set by no one; Save answered
+  200 at $132.08 with both steps dropped by the system, "the revenue-growth route reads the
+  input in another meaning", and one made review, which the company holds. The browser logged
+  three errors, all expected: the news call's 503, step 6's 400 and check 11's 409.
 
 ## 9. Part 2
 
