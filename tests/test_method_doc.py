@@ -1,6 +1,7 @@
 """``docs/method.md`` against the engine: the sections that name the engine's terms name all of
 them."""
 
+import ast
 import re
 from importlib import resources
 from pathlib import Path
@@ -19,6 +20,7 @@ from fairband.engine.overrides import (
 )
 from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import REVIEW_METHOD
+from fairband.engine.route_mature_growth import RevenueSource
 from fairband.engine.secondary import SECONDARY_METHOD
 from fairband.policy import load_policy
 from fairband.policy.moat_rule import CYCLICAL
@@ -1173,11 +1175,11 @@ def test_the_method_names_the_owner_s_override_where_it_reads_one() -> None:
 def test_the_method_states_the_valuation_tab_and_its_steps() -> None:
     """Spec 2026-12-05 valuation tab, 5.7, 5.8 and 5.10: 14.6 says what the Valuation tab reads,
     that a trial writes nothing, that Save writes under the main ticker as an override's write
-    does, and that the steps are the engine's own figures, rebuilt from the
-    result's intermediates at its own rates, whose last step is the value a share, a Wide moat's
-    spread and the return its rule read among them. The versions table's last row says so, and
-    that two revalues of one copy of the store, the code before and after, moved no mechanical
-    value."""
+    does, and that the steps are the engine's own figures, rebuilt from the result's
+    intermediates at its own rates, whose last step is the value a share, a Wide moat's spread
+    and the return its rule read among them. The versions table's last row says so, and that two
+    revalues of one copy of the store, the code before and after, over 1,599 tickers of 1,580
+    companies, moved no snapshot's figure."""
     reviews = _section(14)
     held = " ".join(reviews[reviews.index("### 14.6") : reviews.index("### 14.7")].split())
     for words in (
@@ -1196,9 +1198,112 @@ def test_the_method_states_the_valuation_tab_and_its_steps() -> None:
             " without storing them and saves them"
         ),
         "whose last step is the value a share (14.6)",
-        "two revalues of one copy of the store, the code before and after,",
+        (
+            "two revalues of one copy of the store, the code before and after, 1,599 tickers"
+            " (1,580 companies) each: no snapshot's figure moved,"
+        ),
     ):
         assert words in rows[-1], words
+
+
+def test_the_method_states_how_an_override_ends() -> None:
+    """The whole-branch review of the Valuation tab, Finding 2: 14.6 states once the ways an
+    override ends, an agent's or the owner's: replaced by an agent's write or the owner's Save,
+    dropped by an agent or by the owner's reset, or dropped by the system by 14.6's tests; 14.1
+    points to it, and dates the owner's period-tied override at the snapshot's trailing period
+    end, else its data date (``web.valuation_api._store``); an owner's NTM anchor ends by
+    every way but the guided year's."""
+    reviews = " ".join(_section(14).split())
+    for words in (
+        (
+            "the stock pay among them, so the owner's stock pay is never lasting, and its period is"
+            " the trailing period end of the snapshot it is made on, else that snapshot's data"
+            " date; the owner's override of every other input is lasting, the two NTM anchors"
+            " included. Either ends as every override ends (14.6)."
+        ),
+        (
+            "An applied override, an agent's or the owner's, ends in one of three ways: a new"
+            " override on its input replaces it, an agent's write or the owner's Save, \"replaced"
+            ' by override <n>" (14.1); a person drops it, an agent with its reason or the owner by'
+            ' a reset in a Save, "reset by the owner"; or the system drops it, by the tests below:'
+            " its route's, the two rates', a period-tied override's newer period and changed"
+            " reading, a lasting NTM anchor's guided year and a lasting `earnings.sbc`'s stock pay"
+            " above zero."
+        ),
+        (
+            "An owner's NTM anchor cites no guidance record, so the guided year's test never drops"
+            " it: it stays until an agent's override or the owner's Save replaces it, an agent"
+            " drops it or the owner resets it, or the route no longer reads it."
+        ),
+    ):
+        assert words in reviews, words
+    for gone in (
+        "on the trailing period end of the snapshot it is made on, the stock pay among them",
+        "until the owner resets it or an agent replaces it",
+    ):
+        assert gone not in reviews, gone
+
+
+def test_the_valuation_tab_reads_fairband_s_figure_in_the_route_s_own_meaning() -> None:
+    """The whole-branch review of the Valuation tab, Finding 3, and the build's ruling R5: 14.6
+    says which figure the tab gives as Fairband's: a rate's the setting; an input the mechanical
+    route reads in the meaning the route in force does, the reading on the mechanical result; one
+    it does not read or reads in another meaning, the reading under the stage in force alone
+    (``web.valuation._fairband``)."""
+    reviews = _section(14)
+    held = " ".join(reviews[reviews.index("### 14.6") : reviews.index("### 14.7")].split())
+    assert (
+        "Each answer names the inputs of the route in force, the stage and the two rates among"
+        " them, each with Fairband's figure and the figure in force. Fairband's figure of a rate"
+        " is the setting; of an input the mechanical route reads in the meaning the route in"
+        " force does, the engine's reading on the mechanical result (14.4); and of one the"
+        " mechanical route does not read, or reads in another meaning (a consensus step, the"
+        " earnings growth on Mature Growth and the revenue growth on a revenue route), the"
+        " engine's reading on the result under the stage in force alone, so a reset returns the"
+        " row to a figure of the same quantity (spec 2026-12-05 valuation tab, 5.8 and the"
+        " build's ruling R5)."
+    ) in held
+    assert "each with the engine's reading on the mechanical result (14.4), a rate's" not in held
+
+
+def _strings_of(module: str) -> set[str]:
+    """Every string constant the engine's module ``module`` computes with, an f-string's literal
+    parts and adjacent literals joined as Python joins them; a docstring, or any other string
+    that stands alone as a statement, is no phrase of the engine's and is left out."""
+    source = resources.files("fairband.engine").joinpath(f"{module}.py").read_text("utf-8")
+    tree = ast.parse(source)
+    bare = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    return {
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in bare
+    }
+
+
+def test_the_engine_s_phrases_14_1_quotes_are_the_engine_s_own() -> None:
+    """The whole-branch review of the Valuation tab, Finding 7: 14.1 quotes three of the engine's
+    phrases that still name the agent under the owner's override, and each is the engine's own,
+    read from the module that writes it: `heavy-capex`'s sentence under a `return.runway`
+    override (``engine.route_steps``), `held_growth_cap`'s note (``engine.route_revenue_growth``)
+    and a revenue step's source, a value of ``RevenueSource`` (``engine.route_mature_growth``)."""
+    what = " ".join(_section(14).split())
+    what = what[what.index("### 14.1") : what.index("### 14.2")]
+    for quoted in (
+        (
+            "`heavy-capex`'s sentence under a `return.runway` override, \"the agent's override\""
+            " (section 8)"
+        ),
+        "`held_growth_cap`'s note, \"the held rate is an agent's override\" (14.4)",
+        "a revenue step's source in the `charge` entry, `agent` (4.8)",
+    ):
+        assert quoted in what, quoted
+    for phrase, module in (
+        ("the agent's override", "route_steps"),
+        ("the held rate is an agent's override", "route_revenue_growth"),
+    ):
+        assert any(phrase in s for s in _strings_of(module)), (phrase, module)
+    assert "agent" in _strings_of("route_mature_growth")
+    assert "agent" in get_args(RevenueSource)
 
 
 def test_a_report_cites_a_company_s_own_rate_by_its_bridge_line() -> None:
@@ -1298,6 +1403,20 @@ def test_the_overview_says_a_reviewed_value_holds() -> None:
     ) in overview
     assert "reads Expired early, with its reasons" in overview
     assert "(method 4.9, 14, 14.1 to 14.6, 15)" in overview
+
+
+def test_the_overview_says_the_owner_changes_the_inputs_on_the_valuation_tab() -> None:
+    """The whole-branch review of the Valuation tab, ruling (d): the overview's part on what an
+    agent can change says the owner changes the same inputs on the Valuation tab, with no
+    evidence, and sets a company's own hurdle rate and terminal growth there, while for an agent
+    the two rates and the reported figures stay locked (method 14.1, 14.2)."""
+    overview = " ".join((METHOD.parent / "method-overview.md").read_text(encoding="utf-8").split())
+    assert (
+        "For an agent, the hurdle rate, terminal growth and reported figures stay locked. The owner"
+        " can change the same inputs on the company page's Valuation tab, with no evidence needed,"
+        " and can also set a company's own hurdle rate and terminal growth there."
+    ) in overview
+    assert "The hurdle rate, terminal growth and reported figures are locked." not in overview
 
 
 def test_the_rules_the_whole_branch_review_added() -> None:

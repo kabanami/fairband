@@ -692,9 +692,9 @@ The founder then judges the tab in his browser before the merge.
   The 1,599 snapshots of the second equal the first's in every column, every figure and
   every intermediate, so no mechanical value, level, route or refusal moved. Each wrote 181
   reviews (93 held copies, 88 readings) with the same values, which differ in the review
-  method they cite alone. The ten steps then ran in order on a scratch server of the copy
-  started with `--no-schedule`, each read through the API and in a headless browser of a
-  1,440 px window, all ten passed, and two scripts run them again on a new copy. (1) GOOG
+  method they cite alone. The ten steps then ran in order, by script, on a scratch server of
+  the copy started with `--no-schedule`, each read through the API and in a headless browser
+  of a 1,440 px window, and all ten passed; the scripts are not in the repository. (1) GOOG
   opens on GOOGL's snapshot at the reading $307.24 on today's data, beside the mechanical
   value $346.11 and the held review of 26 Nov, $337.38; the last of the eight steps is
   $307.24, the Value panel's figure. (2) A hurdle rate of 10% and a long-term growth of 6%
@@ -705,14 +705,15 @@ The founder then judges the tab in his browser before the merge.
   mechanical value stays $346.11. (3) Reset of both and Save give $307.24 again, the two
   overrides dropped "reset by the owner". (4) MSFT's moat class Narrow with a long-term
   growth of 6% saves in one act: a new snapshot, the mechanical value from $500.15 to
-  $400.63, one made review, $426.53, the trial's figure; no refresh ran. (5) MSFT's stage
-  set to Mature Stable lists that route's inputs, no long-term growth and no NTM earnings among them, says "Ends with the stage change:
-  Long-term growth." and saves at $249.45, the long-term growth dropped by the system.
-  (6) A long-term growth of 70% on GOOG keeps "70" in its field with "Long-term growth
-  takes −20% to 60%"; Save is refused 400 with that sentence, from the page and through the
-  API, and the overrides and reviews are as they were. (7) AAOI (High Growth, $20.57), ARWR
-  (Young Growth, $18.54), ADM (Decline, $30.65), ABVX (Start-up, no value by design), ALK
-  (Mature Growth, refused: no positive forward anchor), FRVO (unclassified, an agent's stage
+  $400.63, one made review, $426.53, the trial's figure; no refresh ran. (5) MSFT's
+  stage set to Mature Stable lists that route's inputs, no long-term growth and no NTM
+  earnings among them, says "Ends with the stage change: Long-term growth." and saves at
+  $249.45, the long-term growth dropped by the system. (6) A long-term growth of 70% on
+  GOOG keeps "70" in its field with "Long-term growth takes −20% to 60%"; Save is
+  refused 400 with that sentence, from the page and through the API, and the overrides
+  and reviews are as they were. (7) AAOI (High Growth, $20.57), ARWR (Young Growth,
+  $18.54), ADM (Decline, $30.65), ABVX (Start-up, no value by design), ALK (Mature
+  Growth, refused: no positive forward anchor), FRVO (unclassified, an agent's stage
   of Young Growth, refused) and ALM (unclassified: the Stage row alone and "Set the stage
   first.") open with their inputs and their value or refusal, no formulas panel and no
   console error. (8) ASML's money inputs read in EUR (NTM earnings a share EUR 39.35, an
