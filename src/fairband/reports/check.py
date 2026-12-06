@@ -28,7 +28,11 @@ each failure, ``where`` the section and the part counted from 1 and the text at 
   2026-11-15 7.3), "<ref> is an operand of derive: cite the derivation"; and a ``kill:`` cite, a
   threshold the author chose, outside the section headed "Risks and kill criteria" (spec
   2026-11-15 8.2), "<ref> is the author's own threshold: cite it in Risks and kill criteria",
-  where it is checked as a ``finding:`` cite is;
+  where it is checked as a ``finding:`` cite is; and, before its ref is read, a
+  ``policy:required_return`` or ``policy:terminal_growth`` cite of a company that has its own rate
+  of that name, a line of ``rate.required_return`` or ``rate.terminal_growth`` in its current
+  review's bridge (spec 2026-12-05 valuation tab, 5.9), ``OWN_HURDLE`` or ``OWN_GROWTH``, "the
+  company has its own hurdle rate: cite the review's bridge line";
 - ``wrong unit``: a cite whose suffix does not fit the ref's unit, or whose number is not the
   ref's value at the report's rounding (``rounded_equal``), the value in the detail as the cite
   should read; a word cited against a number, or a word that is not the ref's; and a ``$`` on a
@@ -129,6 +133,16 @@ WRONG_SNAPSHOT = "wrong snapshot"
 NO_REFERENCE = "a number with no reference"
 NOT_EMITTED = "a derived figure the engine has not emitted"
 FAILURES = (UNRESOLVED, WRONG_UNIT, WRONG_PERIOD, WRONG_SNAPSHOT, NO_REFERENCE, NOT_EMITTED)
+# Why a cite of the policy's rate is refused on a company with its own (spec 2026-12-05 valuation
+# tab, 5.9): it would state the setting for a company valued at another rate.
+OWN_HURDLE = "the company has its own hurdle rate: cite the review's bridge line"
+OWN_GROWTH = "the company has its own terminal growth: cite the review's bridge line"
+# Each policy ref of a rate, with the bridge line's tag that makes the rate the company's own and
+# the sentence that refuses the ref there.
+_OWN_RATES = {
+    "policy:required_return": ("rate.required_return", OWN_HURDLE),
+    "policy:terminal_growth": ("rate.terminal_growth", OWN_GROWTH),
+}
 
 # Spec 13.1's twelve sections: the call, the debate and the thesis chain after the financials,
 # the valuation's detail is section 8's alone, and the judgments, the audit trail, come last.
@@ -363,6 +377,7 @@ def check_sections(
     """Every failure of the sections' parts, in order, against the company's latest snapshot
     ``snapshot_id``; ``policy`` is the effective one and ``tax`` the statements' table."""
     resolver = Resolver(conn, symbol, policy, tax)
+    own = _own_rates(conn, symbol)
     found = []
     for where, heading, part in _headed_parts(sections):
         if isinstance(part, str):
@@ -371,7 +386,7 @@ def check_sections(
                 found.append(Finding(f"{where}: {q}", what, _plain_detail(what)))
         elif isinstance(part, Mapping):
             in_kill_section = heading == _KILL_SECTION
-            failure = _cite_failure(conn, resolver, snapshot_id, part, in_kill_section)
+            failure = _cite_failure(conn, resolver, snapshot_id, part, in_kill_section, own)
             if failure is not None:
                 found.append(Finding(f"{where}: {part.get('cite', '')}", *failure))
     return found
@@ -517,9 +532,12 @@ def _cite_failure(
     latest: int,
     part: Mapping[str, object],
     in_kill_section: bool,
+    own_rates: frozenset[str],
 ) -> tuple[str, str] | None:
     """The first failure of the cite, its word and its detail; ``None`` when it passes. A
-    ``kill:`` cite passes only ``in_kill_section``, "Risks and kill criteria"."""
+    ``kill:`` cite passes only ``in_kill_section``, "Risks and kill criteria"; a ``policy:`` cite
+    of a rate whose tag is among ``own_rates``, the company's own (``_own_rates``), is refused
+    before its ref is read."""
     cite, ref = str(part.get("cite", "")), str(part.get("ref", ""))
     period = part.get("period")
     for rested in sorted(snapshots_of(conn, ref)):  # a derivation's: every operand's
@@ -531,6 +549,9 @@ def _cite_failure(
         return WRONG_SNAPSHOT, stale
     if ref.strip().startswith(f"{KILL_FORM}:") and not in_kill_section:
         return UNRESOLVED, f"{ref} is the author's own threshold: cite it in {_KILL_SECTION}"
+    rate = _OWN_RATES.get(ref.strip())
+    if rate is not None and rate[0] in own_rates:
+        return UNRESOLVED, rate[1]
     resolved = resolver.resolve(ref)
     if ref.strip().startswith("derived:") and (resolved is None or resolved.value is None):
         why = "has no value" if resolved else f"is no derivation of {resolver.symbol}"
@@ -612,6 +633,16 @@ def _stale_reading(conn: sqlite3.Connection, symbol: str, ref: str) -> str | Non
         return None
     under = "no review" if reading.review_id is None else f"review {reading.review_id}"
     return f"{ref} was taken under {under}: the review moved, so take the reading again"
+
+
+def _own_rates(conn: sqlite3.Connection, symbol: str) -> frozenset[str]:
+    """The rate tags the company holds as its own (spec 2026-12-05 valuation tab, 5.9): each of
+    ``rate.required_return`` and ``rate.terminal_growth`` its current review's bridge holds a line
+    of; none without a review, as after the rate's drop the review made again holds no line."""
+    review = latest_review(conn, symbol)
+    tags = () if review is None else (line["tag"] for line in review.bridge)
+    rates = {tag for tag, _ in _OWN_RATES.values()}
+    return frozenset(tag for tag in tags if tag in rates)
 
 
 def _unit_failure(cite: str, ref: str, resolved: Resolved) -> tuple[str, str] | None:

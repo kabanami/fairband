@@ -1213,6 +1213,13 @@ add, replace or drop a `phase` override, read `dropped` in the answer: each over
 dropped with it, `{id, tag, reason}`. Decide each again on the route the row now takes.
 Add a note with `note_add(symbol, text, override_id)` when the reason needs more words.
 
+The owner may hold overrides too, with or without a reason. Each is the owner's judgment: keep it
+unless the research supports another figure. Where you replace or drop one, say so in a sentence
+of the report's Valuation section. The hurdle rate and the terminal growth are the owner's alone.
+On a company with its own rate, state the rate in force and that the owner set it, and cite the
+review's bridge line, never `policy:required_return` or `policy:terminal_growth`: the number check
+refuses those.
+
 An override, a drop, a secondary valuation and a sensitivity reading are refused with "settings
 changed: run a revalue" (or "policy changed", or "method changed") when the latest snapshot was
 valued under other settings. Call `refresh_start("revalue")`. Wait until `refresh_status()` shows no

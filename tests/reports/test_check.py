@@ -22,7 +22,8 @@ from support.engine_companies import (
 from support.payloads import store_payloads
 from support.web import TODAY
 
-from fairband.engine.overrides import Override
+from fairband.engine.overrides import Override, OverrideTag
+from fairband.engine.rates import setting_of
 from fairband.engine.review import Review, review_company
 from fairband.engine.route import reprice, value_company
 from fairband.engine.sensitivity import SensitivityGrid
@@ -37,6 +38,8 @@ from fairband.reports.check import (
     HEADINGS,
     NO_REFERENCE,
     NOT_EMITTED,
+    OWN_GROWTH,
+    OWN_HURDLE,
     STRUCTURE,
     UNRESOLVED,
     WRONG_PERIOD,
@@ -56,7 +59,7 @@ from fairband.reports.check import (
 )
 from fairband.reports.filing_report import row_ref
 from fairband.store.guidance import insert_guidance
-from fairband.store.ledger import Writer
+from fairband.store.ledger import OWNER, Writer
 from fairband.store.overrides import applied_overrides, drop_override, insert_override
 from fairband.store.research import add_finding, add_kill_criterion
 from fairband.store.reviews import (
@@ -1528,6 +1531,80 @@ def test_a_bridge_line_and_a_change_in_points_are_cited(
     capex = "fact:AAPL/capex/2025"
     found = _one(_check(conn, policy, sid, _cite("+$126,000,000", capex)), sid, "+$126,000,000")
     assert found.what == WRONG_UNIT
+
+
+def _own_rate_review(
+    conn: sqlite3.Connection,
+    policy: Policy,
+    sid: int,
+    rates: Sequence[tuple[OverrideTag, float]],
+) -> int:
+    """AAPL's own ``rates``, each the owner's applied override on ``sid`` with no reason and no
+    evidence, in place of every override applied before, and the review under them there, which
+    the company holds; with none, the review of the mechanical value, as Review again makes it."""
+    for row in applied_overrides(conn, "AAPL"):
+        drop_override(conn, row.id, "reset by the owner", NOW)
+    own = []
+    for tag, value in rates:
+        old = setting_of(policy, tag)
+        override_id = insert_override(
+            conn, "AAPL", tag, old, value, "ratio", "", [], "lasting", None, None, sid, OWNER,
+            NOW, "applied", "",
+        )  # fmt: skip
+        own.append(Override(override_id, tag, value, "owner", None, NOW, ""))
+    inputs = replace(mature_growth_inputs(), symbol="AAPL")
+    deciles = universe_deciles()
+    mechanical = value_company(inputs, deciles, policy, TODAY)
+    review = review_company(inputs, deciles, policy, TODAY, own, mechanical)
+    return insert_review(conn, review, "AAPL", sid, None, clock=lambda: NOW)
+
+
+def test_a_company_s_own_rate_is_cited_by_its_bridge_line(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.9: on a company whose current review's bridge holds a
+    line of its own hurdle rate, a cite of the policy's, ``policy:required_return``, states the
+    setting for a company valued at another rate, so it is an unresolved reference that says what
+    to cite, refused before the ref is read, so a figure that is not the setting's is refused the
+    same way; the bridge line passes, and so does the policy's terminal growth, which the company
+    does not hold as its own. On a company whose review holds its own terminal growth the same holds of
+    ``policy:terminal_growth``. With no review, and once the rate is dropped and the review made
+    again, both policy cites pass."""
+    sid = snapshots["AAPL"]
+    hurdle = _cite("9%", "policy:required_return")
+    growth = _cite("3.0%", "policy:terminal_growth")
+
+    def check(*cited: dict[str, Any]) -> list[Finding]:
+        return check_sections(conn, "AAPL", sid, _report(list(cited)), policy)
+
+    assert check(hurdle, growth) == []  # no review
+    made = _own_rate_review(conn, policy, sid, [("rate.required_return", 0.10)])
+    line = _cite("10%", f"review:{made}/bridge/1/new")
+    found = check(hurdle, line, growth)
+    assert found == [Finding("section 1, part 1: 9%", UNRESOLVED, OWN_HURDLE)]
+    # refused before its ref is read: a figure that is not the setting's, a ref with spaces
+    for cited in (
+        _cite("10.0%", "policy:required_return"),
+        _cite("9.0%", " policy:required_return "),
+    ):
+        where = f"section 1, part 1: {cited['cite']}"
+        assert check(cited) == [Finding(where, UNRESOLVED, OWN_HURDLE)]
+    _own_rate_review(conn, policy, sid, [])  # the rate dropped and the review made again
+    assert check(hurdle, growth) == []
+    made = _own_rate_review(conn, policy, sid, [("rate.terminal_growth", 0.025)])
+    line = _cite("2.5%", f"review:{made}/bridge/1/new")
+    found = check(hurdle, growth, line)
+    assert found == [Finding("section 1, part 2: 3.0%", UNRESOLVED, OWN_GROWTH)]
+    # both rates its own: each policy cite is refused with its own sentence
+    both: list[tuple[OverrideTag, float]] = [
+        ("rate.required_return", 0.10),
+        ("rate.terminal_growth", 0.025),
+    ]
+    _own_rate_review(conn, policy, sid, both)
+    assert check(hurdle, growth) == [
+        Finding("section 1, part 1: 9%", UNRESOLVED, OWN_HURDLE),
+        Finding("section 1, part 2: 3.0%", UNRESOLVED, OWN_GROWTH),
+    ]
 
 
 def test_a_filing_report_s_cell_is_cited_with_its_scale_word_outside(

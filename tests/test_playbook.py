@@ -46,6 +46,8 @@ from fairband.reports.check import (
     FAILURES,
     HEADINGS,
     NO_REVIEW,
+    OWN_GROWTH,
+    OWN_HURDLE,
     STRUCTURE,
     parse_cite,
     quantities,
@@ -1051,6 +1053,60 @@ def test_the_moat_is_a_standing_step_before_the_overrides() -> None:
         "- An evidence item (`override_add`, `secondary_valuation`, `moat_set`): `{kind, ref, note}`."
         in _flat(_read(TOOLS))
     )
+
+
+def test_an_owner_s_override_is_kept_unless_the_research_supports_another() -> None:
+    """Spec 2026-12-05 valuation tab, 5.9: the overrides section says, after the rule that a new
+    override on a tag replaces the old one, that the owner may hold overrides, with or without a
+    reason; that each is the owner's judgment, kept unless the research supports another figure;
+    that a replaced or dropped one is named in a sentence of the report's Valuation section; and
+    that a company's own rate is stated as the rate in force set by the owner and cited by the
+    review's bridge line, never by the two policy refs, which the number check refuses.
+    `tools.md` says the same of `overrides`, `override_add` and `override_drop` in a sentence
+    each, the drop of a rate refused with its sentence, and `citations.md` names the two refused
+    cites with the check's sentences."""
+    overrides = _flat(_read(SKILL).split("## Overrides", 1)[1].split("\n## ", 1)[0])
+    owners = (
+        "The owner may hold overrides too, with or without a reason. Each is the owner's judgment:"
+        " keep it unless the research supports another figure. Where you replace or drop one, say"
+        " so in a sentence of the report's Valuation section. The hurdle rate and the terminal"
+        " growth are the owner's alone. On a company with its own rate, state the rate in force and"
+        " that the owner set it, and cite the review's bridge line, never `policy:required_return`"
+        " or `policy:terminal_growth`: the number check refuses those."
+    )
+    assert owners in overrides
+    replaced = "One input holds one applied override. A new override on the same tag replaces"
+    assert overrides.index(replaced) < overrides.index(owners)
+    assert (
+        "Its `principal` says whose it is: an agent's (`agent`, with its `actor`) or the user's"
+        " (`owner`), with or without a reason and with no evidence. An owner's override is the"
+        " owner's judgment: keep it unless the research supports another figure."
+    ) in _tool_entry("overrides")
+    assert (
+        "On a tag the owner holds, yours replaces the owner's as it replaces any other: write it"
+        " only where the research supports another figure, and say so in a sentence of the"
+        " report's Valuation section."
+    ) in _tool_entry("override_add")
+    rates = " or ".join(f'"{sentence}"' for sentence in OWNERS_ALONE.values())
+    assert (
+        "An owner's override of an input drops as any other, and the report's Valuation section"
+        f" says so in a sentence; the drop of either rate is refused, 403, {rates}."
+    ) in _tool_entry("override_drop")
+    policy = _table(_read(CITATIONS), ("Ref", "The stored value", "Unit"))["`policy:<name>`"]
+    assert (
+        "`policy:required_return` and `policy:terminal_growth` are the settings: on a company with"
+        " its own rate of that name, cite the review's bridge line instead"
+    ) in _flat(policy[0])
+    failures = _table(_read(CITATIONS), ("`what`", "It means", "What to do"))
+    unresolved = [_flat(cell) for cell in failures["`unresolved reference`"]]
+    assert (
+        "or `policy:required_return` or `policy:terminal_growth` on a company whose review holds"
+        " its own rate of that name"
+    ) in unresolved[0]
+    assert (
+        f'A company\'s own rate, "{OWN_HURDLE}" or "{OWN_GROWTH}": cite its line,'
+        " `review:<id>/bridge/<n>/new`, and say that the owner set the rate."
+    ) in unresolved[1]
 
 
 def test_the_valuation_is_read_on_the_class_the_verdict_set() -> None:

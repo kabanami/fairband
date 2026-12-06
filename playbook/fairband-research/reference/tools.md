@@ -148,7 +148,10 @@ be left out.
   step, `currency` as a finding's, and `supersededBy`, the newer record that superseded it, if
   any; cite one's figures as `guidance:<id>/midpoint` and its siblings. A record that names a
   currency other than that of the year before's statement has no step.
-- `overrides(symbol)`: the company's overrides, newest first, each with its state.
+- `overrides(symbol)`: the company's overrides, newest first, each with its state. Its
+  `principal` says whose it is: an agent's (`agent`, with its `actor`) or the user's (`owner`),
+  with or without a reason and with no evidence. An owner's override is the owner's judgment:
+  keep it unless the research supports another figure.
 - `reviews(symbol)`: `held`, the state of the review the company holds (as `company` gives it,
   with `reviewId`, `madeAt` and `readAgainAt`, the time a refresh first read it again; `null`
   for a company that holds none), and `reviews`, the company's reviews, newest first, each with
@@ -397,11 +400,16 @@ and store nothing:
   `{id, tag, reason}`, empty when none (a `phase` override, new or replacing another, can move the
   route); refused, the sentence and the `override`. A lasting `earnings.sbc` of 0 on a row whose
   trailing stock pay is above zero is refused with the sentence alone, and nothing is stored.
+  On a tag the owner holds, yours replaces the owner's as it replaces any other: write it only
+  where the research supports another figure, and say so in a sentence of the report's Valuation
+  section.
 - `override_drop(override_id, reason)`: drop an applied override; the review is recomputed over
   the rest: with none left it is the review of the mechanical value, or cleared on a row the route
   refuses. It answers `{override, review, bridge, dropped}`,
   `dropped` as `override_add`'s: dropping a `phase` override drops the overrides only its route
-  read.
+  read. An owner's override of an input drops as any other, and the report's Valuation section
+  says so in a sentence; the drop of either rate is refused, 403, "the hurdle rate is the owner's
+  alone" or "the terminal growth is the owner's alone".
 - `review_again(symbol)`: make the company's review on its latest snapshot, over the
   overrides still applied and with no change of an input. The review it writes is the one the
   company holds from there, so what the review gives today takes the held value's place. It

@@ -1024,6 +1024,18 @@ def test_the_page_says_an_agent_keeps_to_the_owner_s_rates_and_when_one_drops() 
         assert f"{before} {words}" in agents, words
 
 
+def test_the_page_says_a_report_states_a_company_s_own_rate() -> None:
+    """Spec 2026-12-05 valuation tab, 5.9: the report's paragraph says, after the check of every
+    cite, that a report on a company with its own rate states it as the owner's and that the
+    server refuses the setting's figure in its place."""
+    agents = _section(" ".join(_static_file("methodology.html").split()), "agents")
+    assert (
+        "The server checks every cite before it publishes, and rejects a report with any failure"
+        " whole. A report on a company with its own hurdle rate or terminal growth states that"
+        " rate and that you set it. The server refuses a cite of the setting in its place."
+    ) in agents
+
+
 def test_the_page_says_a_reviewed_value_holds() -> None:
     """Spec 2026-11-23 held reviewed value, 5.11: the page says in plain words that a reviewed
     value holds until the next review and what "Expired early" means, and no longer says a

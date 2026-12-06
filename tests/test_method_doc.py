@@ -23,7 +23,7 @@ from fairband.engine.secondary import SECONDARY_METHOD
 from fairband.policy import load_policy
 from fairband.policy.moat_rule import CYCLICAL
 from fairband.refresh.fetch import PAGE_ENDPOINTS
-from fairband.reports.check import FAILURES, NO_REVIEW
+from fairband.reports.check import FAILURES, NO_REVIEW, OWN_GROWTH, OWN_HURDLE
 from fairband.store.guidance import METRICS
 from fairband.web.reviews_api import DEPENDS_ON_A_FIGURE, FIXED_NUMBERS, NEEDS_A_FIGURE, REDERIVE
 
@@ -1096,6 +1096,29 @@ def test_save_is_the_fourth_act() -> None:
         " changed moat class written first, and is the fourth act that makes a review (14.6)."
     ) in rows[-1]
     assert rows[-1].endswith(" No mechanical value moves. |")
+
+
+def test_a_report_cites_a_company_s_own_rate_by_its_bridge_line() -> None:
+    """Spec 2026-12-05 valuation tab, 5.9: 16.3's `unresolved reference` refuses a cite of the
+    policy's hurdle rate or terminal growth on a company whose current review holds its own rate
+    of that name, before its ref is read, with the check's two sentences; the versions table's
+    last row says it right before "No mechanical value moves."."""
+    sixteen = _section(16)
+    check = sixteen[sixteen.index("### 16.3") : sixteen.index("### 16.4")]
+    unresolved = next(x for x in check.splitlines() if x.startswith("- `unresolved reference`:"))
+    assert unresolved.endswith(
+        " A `policy:required_return` or `policy:terminal_growth` cite is `unresolved reference` on"
+        " a company that has its own rate of that name, a line of `rate.required_return` or"
+        " `rate.terminal_growth` in its current review's bridge (14.2), before its ref is read,"
+        f' "{OWN_HURDLE}" or "{OWN_GROWTH}", since the setting is not the rate the company is'
+        " valued at (spec 2026-12-05 valuation tab, 5.9)."
+    )
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert rows[-1].endswith(
+        " A report's cite of the policy's hurdle rate or terminal growth is refused on a company"
+        " that has its own, and the report cites the review's bridge line (16.3). No mechanical"
+        " value moves. |"
+    )
 
 
 def test_a_report_and_a_reading_need_a_review_no_refresh_read_again() -> None:
