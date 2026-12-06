@@ -394,7 +394,7 @@ def cross_check_at_price(
     route's solve on the path and charge rebuilt from ``gr``; a refused one as it is."""
     if gr.get("value_per_share") is None:
         return gr
-    growth, charge = _rebuilt(gr, policy)
+    growth, charge = rebuilt(gr, policy)
     target = price * shares
     return gr | {"implied_growth": implied_growth(target, growth, charge, hi=_IMPLIED_HI)}
 
@@ -559,7 +559,7 @@ def growth_at_price(
     """The intermediates that move with the price, from the value-side intermediates ``im``, at
     ``price`` and the result's ``value`` a share: the implied growth solves to the business's
     share of the price (``route_steps.business_price``)."""
-    growth, charge = _rebuilt(im, policy)
+    growth, charge = rebuilt(im, policy)
     target = business_price(im, price) * im["shares"]
     aggregate = im["roic"]["aggregate"]
     usable = aggregate if aggregate is not None and aggregate > 0 else None
@@ -591,7 +591,7 @@ def long_runway(im: dict[str, Any], policy: Policy) -> Flag | None:
     return long_runway_flag(im["runway"], im["belief"]["rate"], im["implied_growth"], policy)
 
 
-def _rebuilt(im: dict[str, Any], policy: Policy) -> tuple[GrowthPath, Charge]:
+def rebuilt(im: dict[str, Any], policy: Policy) -> tuple[GrowthPath, Charge]:
     """The growth path and the charge from intermediates: the route's own or a cross-check's,
     which carry the same keys, the ``charge`` entry's hold and its revenue steps among them, the
     ones the charge read, an agent's included (spec 2026-11-14 6.3), not the ones found."""

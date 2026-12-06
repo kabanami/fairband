@@ -126,7 +126,7 @@ def terminal_multiple(roic: float, r: float, g_t: float) -> float:
     return (1 + g_t) * (1 - g_t / roic) / (r - g_t)
 
 
-class _Year(NamedTuple):
+class Year(NamedTuple):
     """One year of the runway: its earnings, the growth it pays for, the return it pays at, and
     whether its charge is off."""
 
@@ -137,19 +137,19 @@ class _Year(NamedTuple):
     charge_off: bool
 
 
-def _years(path: GrowthPath, charge: Charge) -> Iterator[_Year]:
+def year_by_year(path: GrowthPath, charge: Charge) -> Iterator[Year]:
     """Years 1 to the runway; ``charge_off`` reaches years 1 to N−1 only."""
     n = path.runway
     paid_for = (*charge_growth(path), charge.g_t)
     years = zip(earnings_by_year(path), paid_for, return_by_year(charge, n), strict=True)
     for t, (ni, h_next, roic) in enumerate(years, start=1):
-        yield _Year(t, ni, h_next, roic, charge.charge_off and t < n)
+        yield Year(t, ni, h_next, roic, charge.charge_off and t < n)
 
 
 def value_at_belief(path: GrowthPath, charge: Charge) -> float:
     """The total equity value: the discounted cash to equity for each year and the terminal."""
     n, r = path.runway, charge.r
-    years = tuple(_years(path, charge))
+    years = tuple(year_by_year(path, charge))
     value = 0.0
     for y in years:
         value += cash_to_equity(y.ni, y.h_next, y.roic, y.charge_off) / (1 + r) ** y.t
@@ -157,9 +157,9 @@ def value_at_belief(path: GrowthPath, charge: Charge) -> float:
     return value + final * terminal_multiple(charge.terminal_roic, r, charge.g_t) / (1 + r) ** n
 
 
-def _negative(path: GrowthPath, charge: Charge) -> Iterator[_Year]:
+def _negative(path: GrowthPath, charge: Charge) -> Iterator[Year]:
     """The years that pay out less than nothing: the growth they pay for above their return."""
-    return (y for y in _years(path, charge) if not y.charge_off and 1 - y.h_next / y.roic < 0)
+    return (y for y in year_by_year(path, charge) if not y.charge_off and 1 - y.h_next / y.roic < 0)
 
 
 def negative_years(path: GrowthPath, charge: Charge) -> tuple[int, ...]:

@@ -4,10 +4,11 @@ engine puts in the setting's place for that company's review (spec 2026-12-05 va
 
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date
 
 import pytest
 from support.engine_companies import FIXTURES, SEK_DIFFERENTIAL, fx_inputs, mature_growth_inputs
+from support.owner import OWNER
 
 from fairband.engine.classifier import Deciles
 from fairband.engine.overrides import Override, OverrideTag
@@ -26,16 +27,10 @@ from fairband.policy import Policy, in_currency
 
 TODAY = date(2026, 10, 31)
 DAY = date(2026, 11, 2)  # the day of the price a stored result is repriced at
-NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 RATES = [
     ("rate.required_return", "required_return", 0.10),
     ("rate.terminal_growth", "terminal_growth", 0.02),
 ]
-
-
-def OWNER(tag: OverrideTag, value: float | str, id: int = 1) -> Override:
-    """The owner's applied override: no actor, and no reason given."""
-    return Override(id, tag, value, "owner", None, NOW, "")
 
 
 @pytest.mark.parametrize("build", [*FIXTURES.values(), fx_inputs])

@@ -840,7 +840,7 @@ def test_the_mature_growth_charge_intermediates(policy: Policy, deciles: Deciles
     inputs = with_revenue(engine_companies.mature_growth_inputs(), (24_000e6, 25_920e6, 27_734.4e6))
     r = value_company(inputs, deciles, policy, TODAY)
     im = r.intermediates
-    path, charge = route_mature_growth._rebuilt(im, policy)
+    path, charge = route_mature_growth.rebuilt(im, policy)
     ch = im["charge"]
     assert ch["hold_years"] == hold_years(path) == charge.hold == 6
     assert len(ch["return_by_year"]) == im["runway"] == 20
@@ -961,7 +961,7 @@ def test_a_reprice_rebuilds_the_same_charge(policy: Policy, deciles: Deciles) ->
     # path at its belief, so the value at the implied growth on that charge is the price
     implied = moved.intermediates["implied_growth"]
     assert implied is not None and implied > 0.10  # above year 3's 10%, so no fade from it
-    path, charge = route_mature_growth._rebuilt(moved.intermediates, policy)
+    path, charge = route_mature_growth.rebuilt(moved.intermediates, policy)
     assert charge.hold == 6 and path.revenue_steps == pytest.approx((0.08, 0.07))
     assert hold_years(replace(path, belief=implied)) != charge.hold
     at_price = value_at_belief(replace(path, belief=implied), charge) / 1_000e6
@@ -2518,7 +2518,7 @@ def test_value_outside_adds_to_the_value_and_targets_the_business_price(
     assert "outside_value_per_share" not in plain.intermediates
     # the intermediates' value a share stays the business's, so the route's arithmetic reproduces
     assert im["value_per_share"] == plain.intermediates["value_per_share"]
-    path, charge = route_mature_growth._rebuilt(im, policy)
+    path, charge = route_mature_growth.rebuilt(im, policy)
     target = (plain.price - 12.0) * plain.intermediates["shares"]
     assert im["implied_growth"] == pytest.approx(implied_growth(target, path, charge, hi=2.0))
     for key in ("value_by_runway", "value_by_roic"):
