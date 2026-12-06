@@ -4,7 +4,8 @@
    #company/<symbol>/investor-relations, its Investor relations tab, with a call (/2026Q4) or its
    Filings view (/filings) after it (the Investor relations tab's design, 7.1), and
    #company/<symbol>/research, its Research tab on the company's latest report, or
-   #company/<symbol>/research/<id> on the report with that id (the Research tab's design, 7.1).
+   #company/<symbol>/research/<id> on the report with that id (the Research tab's design, 7.1),
+   and #company/<symbol>/valuation, its Valuation tab (the Valuation tab's design, 6.1).
    No link leads back to the screen: the header's Screen view does (the decision log of
    2026-11-17). The head stands on every tab: at its left the logo, the name, the ticker, the
    phase badge, the moat stamp, the chip of the owner's or an agent's class and the control of
@@ -14,8 +15,8 @@
    quote is that price's and the day of the close, or, while live prices run, the row's day's
    change and the time the prices were read (4.6 point 13), then Notes, the watchlists control
    and Request research.
-   Under it the tabs' row: Overview, Financials, Estimates, Investor relations and Research, the
-   data date of the open tab at the row's right end.
+   Under it the tabs' row: Overview, Financials, Estimates, Investor relations, Research and
+   Valuation, the data date of the open tab at the row's right end.
    Under the row the open tab's blocks, which the later scripts hang on companyPage.draw by tab;
    nothing is drawn there while a tab's function is missing. The head reads the company's
    detail, as the drawer does; each tab its own read of the store, which carries the head's
@@ -32,9 +33,10 @@
   var h = React.createElement;
   var F = Fairband;
   var P = FairbandPage;
-  /* The five tabs the page reads, each its read's path and its name. */
+  /* The six tabs the page reads, each its read's path and its name. */
   var TABS = [['overview', 'Overview'], ['financials', 'Financials'], ['estimates', 'Estimates'],
-    ['investor-relations', 'Investor relations'], ['research', 'Research']];
+    ['investor-relations', 'Investor relations'], ['research', 'Research'],
+    ['valuation', 'Valuation']];
   /* The tab whose id is a word the page draws and never reads: the Investor relations tab's call
      or view (the Investor relations tab's design, 7.1). */
   var WORDED = 'investor-relations';
@@ -468,10 +470,11 @@
   /* ------------------------------------------------------------------ the tabs */
 
   /* The tabs' row (7.3, 7.4; the Research tab's design, 7.1; the Investor relations tab's design,
-     7.1): Overview, Financials, Estimates, Investor relations and Research, the open one
-     selected, each opening through FairbandPage.show, which replaces the hash, Investor relations
-     on its Earnings calls view and Research on the company's latest report; and at the row's
-     right end the data date of the open tab (asOf), none without one. */
+     7.1; the Valuation tab's design, 6.1): Overview, Financials, Estimates, Investor relations,
+     Research and Valuation, the open one selected, each opening through FairbandPage.show, which
+     replaces the hash, Investor relations on its Earnings calls view and Research on the
+     company's latest report; and at the row's right end the data date of the open tab (asOf),
+     none without one. */
   function tabs(symbol, tab, dataDate) {
     return h('nav', { className: 'app-company__tabs' },
       h('div', { className: 'app-company__tablist', role: 'tablist' },

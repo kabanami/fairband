@@ -94,9 +94,10 @@ def _sentences(tree: Any) -> list[str]:
 # ------------------------------------------------------------------------------------ the row
 
 
-def test_investor_relations_is_the_fourth_of_five_tabs() -> None:
-    """The tabs' row reads Overview, Financials, Estimates, Investor relations, Research (7.1),
-    the open one selected, each a button, the data date at the row's right end."""
+def test_investor_relations_is_the_fourth_of_six_tabs() -> None:
+    """The tabs' row reads Overview, Financials, Estimates, Investor relations, Research (7.1) and
+    Valuation (the Valuation tab's design, 6.1), the open one selected, each a button, the data
+    date at the row's right end."""
     tree = node("companyPage.tabs", ["LFOX", TAB, "2026-11-14"], *SCRIPTS)
     tabs = classed(tree, "app-company__tab")
     assert [text(t) for t in tabs] == [
@@ -105,8 +106,9 @@ def test_investor_relations_is_the_fourth_of_five_tabs() -> None:
         "Estimates",
         "Investor relations",
         "Research",
+        "Valuation",
     ]
-    assert [t["props"]["aria-selected"] for t in tabs] == ["false"] * 3 + ["true", "false"]
+    assert [t["props"]["aria-selected"] for t in tabs] == ["false"] * 3 + ["true", "false", "false"]
     assert {t["type"] for t in tabs} == {"button"}
     [asof] = classed(tree, "app-company__asof")
     assert text(asof) == "data 14 Nov 2026"
@@ -116,8 +118,8 @@ def test_investor_relations_is_the_fourth_of_five_tabs() -> None:
     assert "['investor-relations', 'Investor relations']" in found.group(1)
     js = _static_file("controls.js")
     assert (
-        "\n  var COMPANY_TABS = "
-        "['overview', 'financials', 'estimates', 'investor-relations', 'research'];\n"
+        "\n  var COMPANY_TABS =\n    "
+        "['overview', 'financials', 'estimates', 'investor-relations', 'research', 'valuation'];\n"
     ) in js
 
 

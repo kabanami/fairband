@@ -774,7 +774,7 @@
     display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1);
     margin-top: var(--space-4); border-bottom: 1px solid var(--hairline);
   }
-  /* The tabs wrap onto a second line where the window cannot hold the five on one (the
+  /* The tabs wrap onto a second line where the window cannot hold the six on one (the
      Investor relations tab's design, 7.8: nothing is wider than a 400px window), and the data
      date stands on a line of its own, at the row's right end, where it does not fit beside them. */
   .app-company__tablist { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -1703,6 +1703,101 @@
     .app-research__summary { padding: var(--space-3) var(--space-4); }
     .app-research__fold { padding: var(--space-1) var(--space-4) var(--space-4); }
   }
+  /* The company page's Valuation tab (spec 2026-12-05 valuation tab, 6.1 to 6.3), as the
+     mockup's version 5 lays it out: two columns, the inputs at the left and the value at the
+     right, which stays in view while the left column scrolls and scrolls inside itself where the
+     window under the header and the controls' 8px is lower than it, so Save is always in reach;
+     one column under 1,100px, the value first. Each input a row on a hairline: its name over its
+     line in ink-faint, Fairband's figure in ink-muted, the field on the sunken surface, ringed in
+     the accent where an override stands on it, who set it, Reset: the mockup's columns, the
+     name's and the author's narrower at their least, so a row holds Reset in a 1,440px window,
+     the author's chip wrapping where its column is narrower than it; a row wider than its panel
+     scrolls sideways inside the panel. A group's title in caption, upper case, in ink-faint, as
+     the column heads are. The links in the accent, since they act; a sentence under a row and a
+     refusal of Save in the caution colour. While a trial is out the figures stay, in ink-faint;
+     nothing moves. */
+  .app-valuation {
+    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr);
+    gap: var(--space-4); align-items: start; margin-top: var(--space-4);
+  }
+  .app-valuation__main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  .app-valuation__side {
+    position: sticky; top: var(--space-3); min-width: 0; overflow-y: auto;
+    max-height: calc(100vh - var(--header-height) - var(--space-2) - 2 * var(--space-3));
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .app-valuation__rows { display: flex; flex-direction: column; min-width: 0; overflow-x: auto; }
+  .app-valuation__group, .app-valuation__more {
+    margin: var(--space-4) 0 var(--space-1); color: var(--ink-faint); text-transform: uppercase;
+  }
+  .app-valuation__headrow, .app-valuation__row {
+    display: grid; align-items: center; gap: var(--space-3);
+    grid-template-columns: minmax(160px, 1.3fr) 128px 132px minmax(168px, 1fr) 48px;
+  }
+  .app-valuation__headrow {
+    padding: 0 0 var(--space-1); color: var(--ink-faint); text-transform: uppercase;
+  }
+  .app-valuation__headrow > :nth-child(2) { text-align: right; }
+  .app-valuation__row { padding: 4px 0; border-top: 1px solid var(--hairline); min-height: 34px; }
+  .app-valuation__label { color: var(--ink); min-width: 0; }
+  .app-valuation__label .caption { display: block; color: var(--ink-faint); }
+  .app-valuation__base { text-align: right; color: var(--ink-muted); white-space: nowrap; }
+  .app-valuation__who {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0;
+  }
+  .app-valuation__who .caption { color: var(--ink-faint); }
+  .app-valuation__who .fb-chip { flex-wrap: wrap; }
+  .app-valuation__field {
+    width: 100%; box-sizing: border-box; padding: 5px var(--space-2); text-align: right;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--surface-sunken); color: var(--ink); box-shadow: var(--shadow-well);
+  }
+  select.app-valuation__field { text-align: left; font-family: var(--font-sans); }
+  .app-valuation__field:hover { border-color: var(--border-strong); }
+  .app-valuation__field:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .app-valuation__field[disabled] { color: var(--ink-faint); cursor: not-allowed; }
+  .app-valuation__row.is-changed > .app-valuation__in .app-valuation__field {
+    border-color: var(--accent);
+  }
+  .app-valuation__link {
+    appearance: none; background: none; border: 0; padding: 0; color: var(--accent);
+    cursor: pointer; text-transform: none;
+  }
+  .app-valuation__link:hover { text-decoration: underline; }
+  .app-valuation__link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .app-valuation__sub {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-2);
+    padding: 0 0 var(--space-1);
+  }
+  .app-valuation__sub .app-valuation__field { text-align: left; font-family: var(--font-sans); }
+  .app-valuation__refusal {
+    grid-column: 1 / -1; margin: 0 0 var(--space-1); color: var(--caution);
+  }
+  .app-valuation__ended, .app-valuation__leftout {
+    margin: 0 0 var(--space-3); color: var(--ink-muted);
+  }
+  .app-valuation__note { margin: var(--space-3) 0 0; color: var(--ink-muted); }
+  .app-valuation__hero {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
+  }
+  .app-valuation__hero p { margin: 0; }
+  .app-valuation__state { color: var(--ink-muted); }
+  .app-valuation__state.is-unsaved { color: var(--caution); }
+  .app-valuation__figures.is-waiting, .app-valuation__figures.is-waiting .fb-value,
+  .app-valuation__figures.is-waiting .figure, .app-valuation__figures.is-waiting .figure-lg {
+    color: var(--ink-faint);
+  }
+  .app-valuation__block { margin-top: var(--space-4); }
+  .app-valuation__held { margin: var(--space-3) 0 0; color: var(--ink-faint); }
+  .app-valuation__status { margin: var(--space-3) 0 0; color: var(--ink-muted); }
+  .app-valuation__status.is-refused { color: var(--caution); }
+  .app-valuation__actions {
+    display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4);
+  }
+  @media (width < 1100px) {
+    .app-valuation { grid-template-columns: minmax(0, 1fr); }
+    .app-valuation__side { position: static; order: -1; max-height: none; overflow: visible; }
+  }
   /* Printed, as save-as-PDF serves (spec 13.6): no header chrome, no status line, no button or
      menu, no Request research or its lines (plan 4); a panel another view would show is hidden
      already. The page runs its full length, not its window's. */
@@ -1714,6 +1809,7 @@
     /* the company page runs to its end: a browser does not break a scroll container across
        pages, so its panel is no scroll container in print, with no side padding */
     section#company { overflow: visible; padding: 0; }
+    .app-valuation__side { position: static; max-height: none; overflow: visible; }
     /* The Research tab (the Research tab's design, 7.11) prints the Report view alone: the
        company's name and ticker, the bar's line, every section and the three closed parts, which
        the tab's script opens before the page prints (company_research.js, openForPrint). Not the
@@ -1820,5 +1916,6 @@
 <script src="/static/company_research_text.js"></script>
 <script src="/static/company_research.js"></script>
 <script src="/static/company_research_records.js"></script>
+<script src="/static/company_valuation.js"></script>
 </body>
 </html>

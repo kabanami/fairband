@@ -204,8 +204,8 @@ def _view(view: dict[str, Any] | None) -> tuple[Any, Any, Any] | None:
 
 
 def test_the_tab_stands_second_and_its_hash_reads_both_ways() -> None:
-    """The tabs' row reads Overview, Financials, Estimates, Investor relations and Research;
-    Financials is a tab, selected where it is open. controls.js knows its name, so
+    """The tabs' row reads Overview, Financials, Estimates, Investor relations, Research and
+    Valuation; Financials is a tab, selected where it is open. controls.js knows its name, so
     #company/ACME/financials opens it (tests/web/test_company_load.py drives the loader there);
     the tab's function hangs on the page's draw, keyed on the company of its answer, so another
     company's tab is a new one."""
@@ -217,12 +217,15 @@ def test_the_tab_stands_second_and_its_hash_reads_both_ways() -> None:
         "Estimates",
         "Investor relations",
         "Research",
+        "Valuation",
     ]
-    assert [t["props"].get("aria-selected") for t in tabs] == ["false", "true"] + ["false"] * 3
+    assert [t["props"].get("aria-selected") for t in tabs] == ["false", "true"] + ["false"] * 4
     assert tabs[1]["props"]["role"] == "tab"
     js = _static_file("controls.js")
-    companies = "['overview', 'financials', 'estimates', 'investor-relations', 'research']"
-    assert f"\n  var COMPANY_TABS = {companies};\n" in js
+    companies = (
+        "['overview', 'financials', 'estimates', 'investor-relations', 'research', 'valuation']"
+    )
+    assert f"\n  var COMPANY_TABS =\n    {companies};\n" in js
     drawn = node("companyPage.draw.financials", [ANSWER, answers.DETAIL], *SCRIPTS)
     assert drawn["props"]["key"] == "ACME"
     assert drawn["props"]["symbol"] == "ACME"

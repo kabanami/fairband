@@ -85,7 +85,8 @@
   var VIEWS = ['screen', 'watchlists', 'statistics', 'methodology', 'settings', 'inbox', 'company'];
   /* The company page's tabs in the row's order, the Overview first: the tab of a hash that names
      none, or one the page does not know. */
-  var COMPANY_TABS = ['overview', 'financials', 'estimates', 'investor-relations', 'research'];
+  var COMPANY_TABS =
+    ['overview', 'financials', 'estimates', 'investor-relations', 'research', 'valuation'];
   var panels = {};
   VIEWS.forEach(function (id) { panels[id] = document.getElementById(id); });
   var header = ReactDOM.createRoot(document.getElementById('header'));
@@ -545,7 +546,8 @@
      its Investor relations tab, #company/<symbol>/investor-relations/2026Q4 on that call and
      #company/<symbol>/investor-relations/filings on its Filings view, a word the tab cannot read
      put right to the tab alone, #company/<symbol>/research, its Research tab on the latest report,
-     or #company/<symbol>/research/<id>, on that report. The report page's addresses, which a link
+     or #company/<symbol>/research/<id>, on that report, and #company/<symbol>/valuation, its
+     Valuation tab (the Valuation tab's design, 6.1). The report page's addresses, which a link
      or a bookmark may still name, #report/<symbol> and #report/<symbol>/<id>, open the Research
      tab on the same report, the company's latest where no id is given, the hash replaced by the
      tab's; #report with no symbol is the Screen, as show has it (the Research tab's design,

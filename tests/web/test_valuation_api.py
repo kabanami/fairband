@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from support import valuation_answers as answers
 from support.engine_companies import fx_inputs, judged_moat, start_up_inputs, universe_deciles
 from support.owner import OWNER
 from support.share_classes import PRICE_B, add_linked_ticker
@@ -722,6 +723,65 @@ def test_the_held_review_and_what_ended_since(client: TestClient, db_path: Path)
     ]
     assert shown["held"]["value"] == made["review"]["value"] and shown["held"]["same"] is False
     assert shown["value"]["reviewed"] == shown["value"]["mechanical"]
+
+
+def _shapes(found: Any, at: str, into: dict[str, set[frozenset[str]]]) -> Any:
+    """Each place of ``found`` that holds an object, by its path (``inputs[].override``), with the
+    key sets the objects there have."""
+    if isinstance(found, dict):
+        into.setdefault(at, set()).add(frozenset(found))
+        for key, value in found.items():
+            _shapes(value, f"{at}.{key}" if at else key, into)
+    elif isinstance(found, list):
+        for item in found:
+            _shapes(item, at + "[]", into)
+    return into
+
+
+def test_the_page_s_answers_have_the_server_s_keys(
+    client: TestClient,
+    db_path: Path,
+    stored_inputs: dict[str, CompanyInputs],
+    policy: Policy,
+) -> None:
+    """The page's tests draw the tab on ``support.valuation_answers``' three answers: each object
+    in them has exactly the keys the server's answer gives at its place, so the two cannot drift.
+    The server's answers hold each part: an agent's override and its bridge line, a held review, a
+    refused value and the inputs a stage change leaves out, what ended since the review was made,
+    a refusal with no steps, the Mature Stable route's steps and a company in another currency."""
+    server: dict[str, set[frozenset[str]]] = {}
+    made = _post(client, BELIEF_8)
+    _shapes(_read(client), "", server)
+    stable = {"tag": "phase", "value": "Mature Stable"}
+    _shapes(_trial(client, {"set": [stable, {"tag": "path.hold", "value": 0.1}]}), "", server)
+    young = {"tag": "phase", "value": "Young Growth"}
+    _shapes(_trial(client, {"set": [young, {"tag": "margin.target", "value": 9}]}), "", server)
+    with closing(connect(db_path)) as conn:
+        override_id = made["override"]["id"]
+        drop_override(conn, override_id, CHANGED, NOW)
+        held = held_row(conn, "AAPL")
+        assert held is not None
+        dropped = {
+            "id": override_id,
+            "tag": "growth.belief",
+            "reason": CHANGED,
+            "at": NOW.isoformat(),
+        }
+        set_held_state(conn, replace(held, dropped=(dropped,)))
+    _shapes(_read(client), "", server)
+    _shapes(_read(client, "AAL"), "", server)
+    inputs = fx_inputs()
+    _snapshot(db_path, value_company(inputs, universe_deciles(), policy, TODAY))
+    stored_inputs["FXCO"] = inputs
+    _shapes(_read(client, "FXCO"), "", server)
+    for place in ("inputs[].override", "bridge[]", "held", "ended[]", "refused[]", "leftOut[]"):
+        assert place in server, place
+    assert server["steps"] and server[""] and len(server["steps.year1"]) == 2
+    for answer in (answers.MATURE, answers.REFUSED, answers.EUROS):
+        mine = _shapes(answer, "", {})
+        assert set(mine) <= set(server), set(mine) - set(server)
+        for place, keys in mine.items():
+            assert keys <= server[place], place
 
 
 def _save(

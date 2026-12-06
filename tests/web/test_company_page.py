@@ -340,14 +340,16 @@ def test_the_menus_of_the_head_open_inside_the_page() -> None:
 
 
 def test_the_tabs_and_the_data_date() -> None:
-    """Overview, Financials, Estimates, Investor relations and Research are the five tabs, each a
-    button, the open one selected (the Research tab's design, 7.1; the Investor relations tab's
-    design, 7.1); the data date stands at the row's right end."""
+    """Overview, Financials, Estimates, Investor relations, Research and Valuation are the six
+    tabs, each a button, the open one selected (the Research tab's design, 7.1; the Investor
+    relations tab's design, 7.1; the Valuation tab's design, 6.1); the data date stands at the
+    row's right end."""
     tree = _page("tabs", "BRK.B", "estimates", "2026-11-14")
     tabs = classed(tree, "app-company__tab")
-    names = ["Overview", "Financials", "Estimates", "Investor relations", "Research"]
+    names = ["Overview", "Financials", "Estimates", "Investor relations", "Research", "Valuation"]
     assert [text(t) for t in tabs] == names
-    for tab, selected in zip(tabs, ("false", "false", "true", "false", "false"), strict=True):
+    selected_ones = ("false", "false", "true", "false", "false", "false")
+    for tab, selected in zip(tabs, selected_ones, strict=True):
         assert tab["type"] == "button"
         assert tab["props"]["role"] == "tab"
         assert tab["props"]["aria-selected"] == selected
@@ -363,12 +365,18 @@ def test_the_tabs_and_the_data_date() -> None:
         "false",
         "false",
         "true",
+        "false",
     ]
     assert classed(other, "app-company__asof") == []
+    valuation = _page("tabs", "BRK.B", "valuation", None)
+    selected_tabs = [
+        t["props"].get("aria-selected") for t in classed(valuation, "app-company__tab")
+    ]
+    assert selected_tabs == ["false"] * 5 + ["true"]
 
 
 def test_the_tabs_row_wraps_where_the_window_cannot_hold_it() -> None:
-    """Five tabs and the data date are wider than a 400px window (the Investor relations tab's
+    """Six tabs and the data date are wider than a 400px window (the Investor relations tab's
     design, 7.8: nothing is wider): the row wraps, its tabs onto a second line where they do not
     fit on one, and the date onto a line of its own where it does not fit beside them, at the
     row's right end, so the page never scrolls sideways."""
@@ -392,6 +400,7 @@ def test_a_tab_replaces_the_hash() -> None:
         ["estimates", "Estimates"],
         ["investor-relations", "Investor relations"],
         ["research", "Research"],
+        ["valuation", "Valuation"],
     ]
 
 
@@ -750,13 +759,14 @@ def test_the_hash_both_ways() -> None:
     decoded and upper-cased, an unknown tab the Overview, a report's id a whole number on the
     Research tab alone, the Investor relations tab's word a call (2026Q4) or filings on that tab
     alone, and the hash written back with the symbol encoded, no tab for the Overview and the id
-    after Research or Investor relations. True when the company, the tab or the id moved."""
+    after Research or Investor relations; the Valuation tab is known, with no id. True when the
+    company, the tab or the id moved."""
     js = _static_file("controls.js")
-    tabs = re.search(r"\n  (var COMPANY_TABS = .*?;)\n", js)
+    tabs = re.search(r"\n  (var COMPANY_TABS =\n    .*?;)\n", js)
     assert tabs is not None
     assert tabs.group(1) == (
-        "var COMPANY_TABS = "
-        "['overview', 'financials', 'estimates', 'investor-relations', 'research'];"
+        "var COMPANY_TABS =\n    "
+        "['overview', 'financials', 'estimates', 'investor-relations', 'research', 'valuation'];"
     )
     source = "\n".join(
         [
@@ -795,6 +805,7 @@ def test_the_hash_both_ways() -> None:
         ["AAPL", "investor-relations", None],
         ["AAPL", "research", "2026Q4"],
         ["AAPL", "estimates", "filings"],
+        ["AAPL", "valuation", "12"],
     ]
     assert NODE is not None
     done = subprocess.run(
@@ -834,4 +845,5 @@ def test_the_hash_both_ways() -> None:
         [False, investor | {"id": None}, "/AAPL/investor-relations"],
         [True, research | {"id": None}, "/AAPL/research"],
         [True, {"symbol": "AAPL", "tab": "estimates", "id": None}, "/AAPL/estimates"],
+        [True, {"symbol": "AAPL", "tab": "valuation", "id": None}, "/AAPL/valuation"],
     ]

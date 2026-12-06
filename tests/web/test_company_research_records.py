@@ -547,6 +547,26 @@ def test_a_held_copy_s_bridge_says_the_day_the_review_was_made() -> None:
     assert "Mechanical value196.5" not in text(plain) and "Mechanical value of" not in text(plain)
 
 
+def test_an_owner_s_override_with_no_reason_reads_as_none_given() -> None:
+    """What stands (spec 2026-12-05 valuation tab, 5.2): an owner's override holds no reason. A
+    review's bridge line of the owner with an empty reason reaches ValueBridge with the principal
+    ``owner`` and the reason ``""``, for which the component prints "No reason given", and the
+    Overrides panel's row draws the dash in its reason cell, as for every empty cell."""
+    line = answers.REVIEWS[1]["bridge"][0] | {"principal": "owner", "actor": None, "reason": ""}
+    owners = answers.OVERRIDE | {"principal": "owner", "actor": None, "client": None, "reason": ""}
+    records = _records() | {
+        "reviews": [answers.REVIEWS[1] | {"bridge": [line]}],
+        "overrides": [owners],
+    }
+    panels = {p["name"]: p for p in _panels(records)}
+    [row] = panels["Reviews"]["rows"]
+    [bridged] = row["bridge"]["overrides"]
+    assert (bridged["principal"], bridged["actor"], bridged["reason"]) == ("owner", None, "")
+    drawn = text(node("Fairband.ValueBridge", [row["bridge"]]))
+    assert "No reason given" in drawn
+    assert _texts(panels["Overrides"]) == [["moat.class", "—", "Narrow", "applied", "—"]]
+
+
 def test_the_view_writes_nothing() -> None:
     """Records is read-only: opening it and a review's bridge fetches nothing and offers no
     control to write."""

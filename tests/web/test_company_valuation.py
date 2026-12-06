@@ -1,0 +1,889 @@
+"""The company page's Valuation tab (spec 2026-12-05 valuation tab, 6.1 to 6.3 and 6.6): the
+Inputs panel and the Value panel, read as the trees their builders return
+(``companyPage.valuationInputs``, ``companyPage.valuationValue`` and ``companyPage.valuationField``,
+company.js and company_valuation.js run in node after the bundle and app.js, ``support.page``),
+and the tab driven through ``valuation.mjs``: a trial after each change, only the newest answer
+drawn, Save after the trial out, Save's answers and Discard.
+
+The answers are ``support.valuation_answers``' made-up companies, in the server's shape. Every
+company, figure and sentence is invented."""
+
+import copy
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from support import valuation_answers as answers
+from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
+
+pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+SCRIPTS = (STATIC / "company.js", STATIC / "company_valuation.js")
+DRIVER = Path(__file__).parent / "valuation.mjs"
+TRIAL = "/api/companies/CRVN/valuation/trial"
+SAVE = "/api/companies/CRVN/valuation"
+GROUPS = [
+    "Company",
+    "Rates",
+    "Earnings, next twelve months",
+    "Growth",
+    "Return",
+    "Shares and value outside the business",
+]
+# Each row the Inputs panel draws of MATURE, the rare three behind their line: its tag, its
+# name, Fairband's figure and the figure in force in its field.
+ROWS = [
+    ("phase", "Stage", "Mature Growth", "Mature Growth"),
+    ("moat", "Moat class", "—", "Wide"),
+    ("rate.required_return", "Hurdle rate", "9.0%", "10.0%"),
+    ("rate.terminal_growth", "Terminal growth", "3.0%", "3.0%"),
+    ("earnings.ntm", "NTM earnings a share", "$13.82", "$13.82"),
+    ("earnings.ntm_nri", "One-time item in the estimates", "$0.00", "$0.42"),
+    ("earnings.cycle_gap", "Mid-cycle correction", "$0.00", "$0.00"),
+    ("path.step_2", "Earnings growth, year 2", "13.4%", "13.4%"),
+    ("path.step_3", "Earnings growth, year 3", "12.0%", "10.0%"),
+    ("revenue.step_2", "Revenue growth, year 2", "11.8%", "11.8%"),
+    ("revenue.step_3", "Revenue growth, year 3", "10.5%", "10.5%"),
+    ("growth.belief", "Long-term growth", "5.3%", "6.0%"),
+    ("return.runway", "Return on new capital", "47.2%", "14.0%"),
+    ("shares.diluted", "Diluted shares", "12,368M", "12,368M"),
+    ("shares.committed", "Committed shares", "0M", "0M"),
+    ("value.outside", "Value outside the business", "$0.00", "$0.00"),
+]
+OVERRIDDEN = {
+    "rate.required_return": answers.OWNERS_RATE,
+    "earnings.ntm_nri": answers.ONE_TIME,
+    "path.step_3": answers.STEP_3,
+    "growth.belief": answers.BELIEF,
+}
+ENDED = (
+    "Ended since the review was made: Revenue growth, year 2 (15.0%), 12 Dec 2026: the input the "
+    "override corrected changed."
+)
+LEFT_OUT = "Ends with the stage change: Long-term growth, Return on new capital."
+SAVED = "Saved. The Screen's Reviewed column shows $266.16."
+DATA_MOVED = "the data moved since the tab calculated"
+EMPTY: dict[str, Any] = {"moat": None, "sets": {}, "resets": []}
+
+
+def _page(helper: str, *args: Any) -> Any:
+    """What ``companyPage.<helper>`` returns on ``args``."""
+    return node("companyPage." + helper, list(args), *SCRIPTS)
+
+
+def _mature(**changes: Any) -> dict[str, Any]:
+    shown = copy.deepcopy(answers.MATURE)
+    shown.update(changes)
+    return shown
+
+
+def _row(shown: dict[str, Any], tag: str) -> dict[str, Any]:
+    [row] = [r for r in shown["inputs"] if r["tag"] == tag]
+    return row
+
+
+def _tried(base: dict[str, Any], tag: str, value: Any, reviewed: float) -> dict[str, Any]:
+    """A trial's answer on ``base`` with the owner's ``value`` on ``tag``: the row unsaved, the
+    bridge's line of the owner with no reason, and the reviewed value ``reviewed``."""
+    shown = copy.deepcopy(base)
+    row = _row(shown, tag)
+    old = row["inForce"]
+    row.update(inForce=value, override=None, unsaved=True)
+    shown["value"]["reviewed"] = reviewed
+    shown["bridge"].append(
+        {
+            "tag": tag,
+            "name": row["name"],
+            "old": old,
+            "new": value,
+            "unit": row["unit"],
+            "delta": -2.0,
+            "refusal": None,
+            "principal": "owner",
+            "actor": None,
+            "reason": "",
+            "overrideId": None,
+        }
+    )
+    return shown
+
+
+def _drive(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The trace of ``steps`` (``valuation.mjs``)."""
+    assert NODE is not None
+    scripts = (BUNDLE, STATIC / "app.js", *SCRIPTS)
+    done = subprocess.run(
+        [NODE, str(DRIVER), *(str(script) for script in scripts)],
+        input=json.dumps(steps),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=60,
+    )
+    trace: list[dict[str, Any]] = json.loads(done.stdout)
+    return trace
+
+
+def _open(shown: dict[str, Any]) -> dict[str, Any]:
+    return {"do": "open", "answer": shown}
+
+
+def _type(tag: str, words: str) -> dict[str, Any]:
+    return {"do": "type", "tag": tag, "text": words}
+
+
+def _blur(tag: str) -> dict[str, Any]:
+    return {"do": "blur", "tag": tag}
+
+
+def _press(what: str) -> dict[str, Any]:
+    return {"do": "press", "what": what}
+
+
+def _answer(body: Any, status: int = 200, last: bool = False) -> dict[str, Any]:
+    return {"do": "answer", "status": status, "body": body, "last": last}
+
+
+def _wait(ms: int) -> dict[str, Any]:
+    return {"do": "wait", "ms": ms}
+
+
+def _trial(*sets: tuple[str, Any], reset: list[str] | None = None) -> list[Any]:
+    body = {"set": [{"tag": tag, "value": value} for tag, value in sets], "reset": reset or []}
+    return [["POST", TRIAL, body]]
+
+
+def _local_day(at: str) -> str:
+    """The day of a stored time in the reader's local time, as the page reads it."""
+    found: str = node("localIso", [at])
+    return found[:10]
+
+
+# ------------------------------------------------------------------------------- the Inputs panel
+
+
+def test_the_inputs_panel_draws_each_row_of_the_route() -> None:
+    """The panel's head names the route; the groups stand in the answer's order, their titles in
+    caption; each row its name, its line, Fairband's figure and a field with the figure in force,
+    labelled by the name, the row's hover its tag. A ratio reads in percent to one decimal, a
+    share count in millions, money a share to cents; a word is a select of the input's words."""
+    tree = _page("valuationInputs", answers.MATURE, EMPTY)
+    [head] = [e for e in elements(tree) if e.get("type") == "h2"]
+    assert text(head) == "Inputs"
+    assert text(classed(tree, "app-company__panelhead")[0]).endswith("Mature Growth route")
+    groups = classed(tree, "app-valuation__group")
+    assert [text(g) for g in groups] == GROUPS
+    assert all("caption" in g["props"]["className"].split() for g in groups)
+    [headrow] = classed(tree, "app-valuation__headrow")
+    assert [text(c) for c in headrow["props"]["children"]] == [
+        "Input",
+        "Fairband",
+        "In force",
+        "Set by",
+        "",
+    ]
+    rows = classed(tree, "app-valuation__row")
+    assert [r["props"]["title"] for r in rows] == [tag for tag, *_ in ROWS]
+    for row, (tag, name, fairband, in_force) in zip(rows, ROWS, strict=True):
+        shown = _row(answers.MATURE, tag)
+        [label] = [e for e in elements(row) if e.get("type") == "label"]
+        assert text(label) == name + shown["line"], tag
+        [field] = [e for e in elements(row) if e.get("type") in ("input", "select")]
+        assert label["props"]["htmlFor"] == field["props"]["id"]
+        assert text(classed(row, "app-valuation__base")[0]) == fairband, tag
+        assert field["props"]["value"] == in_force, tag
+        if shown["words"] is not None:
+            assert field["type"] == "select"
+            options = [e for e in elements(field) if e.get("type") == "option"]
+            assert [o["props"]["value"] for o in options] == shown["words"]
+    [ratio] = [e for e in elements(rows[2]) if e.get("type") == "input"]
+    assert ratio["props"]["title"] == "Takes 4.0% to 20.0%"
+
+
+def test_an_override_s_row_has_the_accent_its_author_s_chip_and_reset() -> None:
+    """A row with an override has the accent on its field, the chip of its author with the
+    author, the day and the reason on its hover, and Reset. The moat row shows its class's author
+    and has no Reset; the row that follows the hurdle rate says so and has neither the accent nor
+    Reset; a row with no override has none of them."""
+    tree = _page("valuationInputs", answers.MATURE, EMPTY)
+    rows = {r["props"]["title"]: r for r in classed(tree, "app-valuation__row")}
+
+    def chip(tag: str) -> dict[str, Any]:
+        [who] = classed(rows[tag], "app-valuation__who")
+        [found] = [e for e in elements(who) if "principal" in e["props"]]
+        return found["props"]
+
+    def reset(tag: str) -> bool:
+        return any(text(e) == "Reset" for e in elements(rows[tag]) if e.get("type") == "button")
+
+    for tag, override in OVERRIDDEN.items():
+        assert "is-changed" in rows[tag]["props"]["className"].split(), tag
+        props = chip(tag)
+        assert (props["principal"], props["actor"], props["reason"]) == (
+            override["principal"],
+            override["actor"],
+            override["reason"],
+        )
+        assert props["at"] == _local_day(override["at"])
+        assert reset(tag), tag
+    moat = chip("moat")
+    assert (moat["principal"], moat["actor"], moat["at"], moat["reason"]) == (
+        "agent",
+        answers.AGENT,
+        "2026-11-20",
+        answers.MOAT_REASON,
+    )
+    assert not reset("moat") and "is-changed" not in rows["moat"]["props"]["className"]
+    runway = rows["return.runway"]
+    assert text(classed(runway, "app-valuation__who")[0]) == "follows the hurdle rate"
+    assert not reset("return.runway") and "is-changed" not in runway["props"]["className"]
+    plain = rows["earnings.ntm"]
+    assert text(classed(plain, "app-valuation__who")[0]) == "" and not reset("earnings.ntm")
+    assert "is-changed" not in plain["props"]["className"]
+
+
+def test_the_rare_rows_stand_behind_one_line_open_where_one_is_changed() -> None:
+    """The three rare corrections stand behind the closed line "Three more corrections of the
+    earnings", a button, last in their group; where one of them holds an override or a draft the
+    rows are drawn and the line is plain. The line counts the rare rows the route has."""
+    rare = ["earnings.nri_gap", "earnings.sbc", "earnings.sbc_basis"]
+    tree = _page("valuationInputs", answers.MATURE, EMPTY)
+    titles = [r["props"]["title"] for r in classed(tree, "app-valuation__row")]
+    assert not set(rare) & set(titles)
+    [line] = classed(tree, "app-valuation__more")
+    [toggle] = [e for e in elements(line) if e.get("type") == "button"]
+    assert text(toggle) == "▸ Three more corrections of the earnings"
+    assert toggle["props"]["aria-expanded"] == "false"
+    order = [e for e in elements(tree) if e in classed(tree, "app-valuation__row") or e is line]
+    assert order.index(line) == titles.index("earnings.cycle_gap") + 1
+
+    held = _mature()
+    _row(held, "earnings.sbc")["override"] = answers.ONE_TIME
+    drafted = {**EMPTY, "sets": {"earnings.nri_gap": {"text": "1", "value": 1, "reason": ""}}}
+    for shown, draft in ((held, EMPTY), (answers.MATURE, drafted)):
+        tree = _page("valuationInputs", shown, draft)
+        titles = [r["props"]["title"] for r in classed(tree, "app-valuation__row")]
+        assert titles[titles.index("earnings.cycle_gap") + 1 :][:3] == rare
+        [line] = classed(tree, "app-valuation__more")
+        assert text(line) == "Three more corrections of the earnings"
+        assert [e for e in elements(line) if e.get("type") == "button"] == []
+
+    one = _mature()
+    one["inputs"] = [r for r in one["inputs"] if r["tag"] not in rare[1:]]
+    [line] = classed(_page("valuationInputs", one, EMPTY), "app-valuation__more")
+    assert text(line) == "▸ One more correction of the earnings"
+
+
+def test_a_money_input_of_another_currency_carries_its_code() -> None:
+    """A money input is in the reporting currency with its code: a figure a share to cents, a
+    total in millions; a share count reads in millions."""
+    drafted = {**EMPTY, "sets": {"earnings.nri_gap": {"text": "0", "value": 0, "reason": ""}}}
+    tree = _page("valuationInputs", answers.EUROS, drafted)
+    rows = {r["props"]["title"]: r for r in classed(tree, "app-valuation__row")}
+
+    def shown(tag: str) -> tuple[str, Any]:
+        [field] = [e for e in elements(rows[tag]) if e.get("type") in ("input", "select")]
+        return text(classed(rows[tag], "app-valuation__base")[0]), field["props"]["value"]
+
+    assert shown("earnings.ntm") == ("EUR 31.40", "EUR 31.40")
+    assert shown("earnings.cycle_gap") == ("EUR 2.15", "EUR 2.15")
+    assert shown("earnings.sbc") == ("EUR 412.5M", "EUR 412.5M")
+    assert shown("shares.diluted") == ("389M", "389M")
+    assert shown("value.outside") == ("EUR 0.00", "EUR 0.00")
+
+
+def test_the_lines_above_the_rows() -> None:
+    """Above the rows, what ended since the review was made, each with its value, its day and
+    its reason; after a stage change, the inputs it leaves out."""
+    tree = _page("valuationInputs", answers.MATURE, EMPTY)
+    [ended] = classed(tree, "app-valuation__ended")
+    assert text(ended) == ENDED
+    assert classed(tree, "app-valuation__leftout") == []
+    order = list(elements(tree))
+    assert order.index(ended) < order.index(classed(tree, "app-valuation__headrow")[0])
+    moved = _mature(
+        ended=[],
+        leftOut=[
+            {"tag": "growth.belief", "name": "Long-term growth"},
+            {"tag": "return.runway", "name": "Return on new capital"},
+        ],
+    )
+    tree = _page("valuationInputs", moved, EMPTY)
+    assert [text(e) for e in classed(tree, "app-valuation__leftout")] == [LEFT_OUT]
+    assert classed(tree, "app-valuation__ended") == []
+
+
+def test_an_unclassified_company_draws_the_stage_row_alone() -> None:
+    unclassified = _mature(
+        stage={"classified": None, "inForce": None, "route": None, "routeName": None},
+        inputs=[_row(answers.MATURE, "phase") | {"fairband": None, "inForce": None}],
+    )
+    tree = _page("valuationInputs", unclassified, EMPTY)
+    assert [r["props"]["title"] for r in classed(tree, "app-valuation__row")] == ["phase"]
+    assert "Set the stage first." in [text(e) for e in classed(tree, "app-valuation__note")]
+    assert text(classed(tree, "app-company__panelhead")[0]) == "Inputs"
+
+
+# -------------------------------------------------------------------------------- the Value panel
+
+
+def _value(shown: dict[str, Any], draft: dict[str, Any] = EMPTY, status: Any = None) -> Any:
+    return _page("valuationValue", shown, draft, status)
+
+
+def _bridge(tree: Any) -> dict[str, Any]:
+    [found] = [e for e in elements(tree) if "overrides" in e["props"]]
+    return found["props"]
+
+
+def test_the_value_panel_on_today_s_data() -> None:
+    """The headline figure with its state, the four levels and Price ÷ value with its word, the
+    bridge with the inputs' plain names, each reason cut to its first sentence and 150 characters,
+    and the line of the Screen's Reviewed column, whose figure differs."""
+    tree = _value(answers.MATURE)
+    [head] = [e for e in elements(tree) if e.get("type") == "h2"]
+    assert text(head) == "Value a share"
+    assert text(classed(tree, "app-company__panelhead")[0]).endswith(
+        "price $281.75, close 14 Dec 2026"
+    )
+    [hero] = classed(tree, "app-valuation__hero")
+    [cell] = [e for e in elements(hero) if "basis" in e["props"]]
+    assert {k: cell["props"][k] for k in ("value", "basis", "emphasis", "align")} == {
+        "value": answers.REVIEWED,
+        "basis": "reviewed",
+        "emphasis": "strong",
+        "align": "left",
+    }
+    [state] = classed(tree, "app-valuation__state")
+    assert text(state) == "on today's data, not saved"
+    assert "is-unsaved" not in state["props"]["className"]
+    pairs = [[text(c) for c in row["props"]["children"]] for row in classed(tree, "app-kv__row")]
+    assert pairs == [
+        ["Buy below", "$245.79"],
+        ["Fair band", "$276.52 to $337.96"],
+        ["Trim above", "$414.77"],
+        ["Price ÷ value", "0.92, Near"],
+    ]
+    assert _bridge(tree) == {
+        "mechanical": answers.MECHANICAL,
+        "reviewed": answers.REVIEWED,
+        "hero": False,
+        "overrides": [
+            {
+                "tag": "Hurdle rate",
+                "from": "9.0%",
+                "to": "10.0%",
+                "delta": -40.0,
+                "principal": "owner",
+                "actor": None,
+                "reason": "",
+            },
+            {
+                "tag": "One-time item in the estimates",
+                "from": "$0.00",
+                "to": "$0.42",
+                "delta": -5.1,
+                "principal": "agent",
+                "actor": answers.AGENT,
+                "reason": "The estimates hold the gain on the sale of the mapping unit.",
+            },
+            {
+                "tag": "Earnings growth, year 3",
+                "from": "12.0%",
+                "to": "10.0%",
+                "delta": -3.27,
+                "principal": "agent",
+                "actor": answers.AGENT,
+                "reason": (
+                    "The guidance for the year calls for slower growth in the second half, as the "
+                    "largest customer moves its orders to the new plant and the analysts…"
+                ),
+            },
+            {
+                "tag": "Long-term growth",
+                "from": "5.3%",
+                "to": "6.0%",
+                "delta": 9.5,
+                "principal": "agent",
+                "actor": answers.AGENT,
+                "reason": "The new licences renew at a higher price for five years.",
+            },
+        ],
+        "children": [],
+    }
+    drawn = text(node("Fairband.ValueBridge", [_bridge(tree)]))
+    assert drawn.count("No reason given") == 1 and "Override — Hurdle rate 9.0% → 10.0%" in drawn
+    [held] = classed(tree, "app-valuation__held")
+    assert text(held) == "The Screen's Reviewed column: $337.38, made 26 Nov 2026."
+    buttons = [(text(e), e["props"]["disabled"]) for e in elements(tree) if "variant" in e["props"]]
+    assert buttons == [("Save as the reviewed value", False), ("Discard changes", True)]
+
+
+def test_the_headline_s_three_states_and_the_held_line() -> None:
+    """6.3: "saved" with nothing unsaved and the held review's figure, with no line under the
+    bridge and Save off; "with your changes, not saved" with a change unsaved, in the caution
+    colour; a company that holds no review says the column is empty."""
+    same = _mature(held=answers.MATURE["held"] | {"same": True})
+    tree = _value(same)
+    assert text(classed(tree, "app-valuation__state")[0]) == "saved"
+    assert classed(tree, "app-valuation__held") == []
+    [save] = [e for e in elements(tree) if e["props"].get("variant") == "primary"]
+    assert save["props"]["disabled"] is True
+
+    draft = {
+        **EMPTY,
+        "sets": {"rate.terminal_growth": {"text": "2.5", "value": 0.025, "reason": ""}},
+    }
+    tree = _value(same, draft)
+    [state] = classed(tree, "app-valuation__state")
+    assert text(state) == "with your changes, not saved"
+    assert "is-unsaved" in state["props"]["className"].split()
+    assert text(classed(tree, "app-valuation__held")[0]) == (
+        "The Screen's Reviewed column: $337.38, made 26 Nov 2026."
+    )
+    [save] = [e for e in elements(tree) if e["props"].get("variant") == "primary"]
+    assert save["props"]["disabled"] is False
+
+    tree = _value(_mature(held=None))
+    assert text(classed(tree, "app-valuation__held")[0]) == "The Screen's Reviewed column is empty."
+    assert text(classed(tree, "app-valuation__state")[0]) == "on today's data, not saved"
+
+
+def test_a_refusal_stands_in_place_of_the_figure_and_the_levels() -> None:
+    """6.3: the refusal's sentence in place of the figure, the levels and the bridge. With no
+    review held and nothing unsaved, the Screen's Reviewed column is empty and stays so: the
+    figure is the held review's, none, and Save is off; a change turns it on."""
+    tree = _value(answers.REFUSED)
+    [hero] = classed(tree, "app-valuation__hero")
+    assert [text(e) for e in classed(hero, "app-refusal")] == [answers.REFUSAL]
+    assert [e for e in elements(tree) if "basis" in e["props"]] == []
+    assert classed(tree, "app-kv__row") == []
+    assert [e for e in elements(tree) if "overrides" in e["props"]] == []
+    [save] = [e for e in elements(tree) if e["props"].get("variant") == "primary"]
+    assert save["props"]["disabled"] is True
+    draft = {**EMPTY, "sets": {"margin.target": {"text": "20", "value": 0.2, "reason": ""}}}
+    [save] = [
+        e
+        for e in elements(_value(answers.REFUSED, draft))
+        if e["props"].get("variant") == "primary"
+    ]
+    assert save["props"]["disabled"] is False
+
+
+def test_the_status_stands_above_the_buttons() -> None:
+    tree = _value(answers.MATURE, EMPTY, {"text": DATA_MOVED, "caution": True})
+    [status] = classed(tree, "app-valuation__status")
+    assert text(status) == DATA_MOVED and "is-refused" in status["props"]["className"].split()
+    order = list(elements(tree))
+    [actions] = classed(tree, "app-valuation__actions")
+    assert order.index(status) < order.index(actions)
+    tree = _value(answers.MATURE, EMPTY, {"text": SAVED, "caution": False})
+    [status] = classed(tree, "app-valuation__status")
+    assert "is-refused" not in status["props"]["className"].split()
+
+
+# -------------------------------------------------------------------------------- the field's text
+
+
+@pytest.mark.parametrize(
+    ("typed", "unit", "found"),
+    [
+        ("10", "ratio", {"value": 0.10}),
+        ("10%", "ratio", {"value": 0.10}),
+        (" 2.5 % ", "ratio", {"value": 0.025}),
+        ("−2.5%", "ratio", {"value": -0.025}),
+        ("12,368", "shares", {"value": 12_368_000_000}),
+        ("12,368M", "shares", {"value": 12_368_000_000}),
+        ("$13.82", "USD a share", {"value": 13.82}),
+        ("13.82", "USD a share", {"value": 13.82}),
+        ("EUR 31.40", "EUR a share", {"value": 31.4}),
+        ("$22,786M", "USD", {"value": 22_786_000_000}),
+        ("1.38x", "multiple", {"value": 1.38}),
+        ("", "ratio", {"empty": True}),
+        ("   ", "shares", {"empty": True}),
+        ("abc", "ratio", {"error": "Enter a number."}),
+        ("1,5", "ratio", {"error": "Enter a number."}),
+        ("--3", "ratio", {"error": "Enter a number."}),
+        ("$5", "ratio", {"error": "Enter a number."}),
+        ("5%", "shares", {"error": "Enter a number."}),
+        ("EUR 5", "USD a share", {"error": "Enter a number."}),
+        ("1.2.3", "multiple", {"error": "Enter a number."}),
+    ],
+)
+def test_a_field_s_text_reads_as_its_unit(typed: str, unit: str, found: dict[str, Any]) -> None:
+    """Review Focus 1: a ratio in percent, the sign optional; a share count and a total in
+    millions, the M optional; money with its mark or its code, or none; a multiple with its x or
+    none. An empty field is empty; any other text asks for a number."""
+    assert _page("valuationField", typed, unit) == found
+
+
+def test_a_failed_read_draws_the_page_s_sentence_in_the_tab_s_place() -> None:
+    """6.6: the read's 404 and 409 draw in the tab's place the sentence the page's ``failure``
+    draws for every tab but Research, which holds the server's sentence (ruling R2)."""
+    for message, status in (
+        ("no snapshot for CRVN", 404),
+        ("the store moved since snapshot 61: run a revalue", 409),
+        ("settings changed: run a revalue", 409),
+    ):
+        err = {"message": message, "status": status}
+        assert _page("failure", err, False) == (
+            f"The company's data did not load: {message}. Open the page again to retry."
+        )
+
+
+# ------------------------------------------------------------------------------- the tab, driven
+
+
+def test_a_change_starts_a_trial_on_blur_on_enter_on_a_choice_and_after_300_ms() -> None:
+    """6.6: a key starts no trial; 300 ms after the last one a trial goes, with the whole draft;
+    while it is out the figures wait, faint, and nothing else changes. A blur, Enter and a
+    choice in a select each start one at once, the set in the rows' order, the moat class apart."""
+    steps = [
+        _open(answers.MATURE),
+        _type("growth.belief", "6"),
+        _type("growth.belief", "6.5"),
+        _wait(299),
+        _wait(1),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _type("path.step_2", "14"),
+        {"do": "enter", "tag": "path.step_2"},
+        {"do": "choose", "tag": "moat", "value": "Narrow"},
+    ]
+    opened, first, typed, early, timed, keyed, blurred, typed_step, entered, chosen = _drive(steps)
+    assert opened["fetched"] == [] and opened["waiting"] is False
+    for step in (first, typed, early, keyed, typed_step):
+        assert step["fetched"] == []
+    assert timed["fetched"] == _trial(("growth.belief", 0.065))
+    assert timed["waiting"] is True
+    assert timed["rows"]["growth.belief"]["field"] == "6.5"
+    assert timed["rows"]["growth.belief"]["setBy"] == opened["rows"]["growth.belief"]["setBy"]
+    assert timed["headline"] == opened["headline"] == "$307.24"
+    assert timed["state"] == "with your changes, not saved"
+    assert blurred["fetched"] == _trial(("rate.terminal_growth", 0.025), ("growth.belief", 0.065))
+    assert entered["fetched"] == _trial(
+        ("rate.terminal_growth", 0.025), ("path.step_2", 0.14), ("growth.belief", 0.065)
+    )
+    [[method, path, body]] = chosen["fetched"]
+    assert (method, path) == ("POST", TRIAL)
+    assert body == {
+        "moat": "Narrow",
+        "set": entered["fetched"][0][2]["set"],
+        "reset": [],
+    }
+    assert chosen["rows"]["moat"]["field"] == "Narrow"
+
+
+def test_a_changed_row_reads_the_owner_not_saved() -> None:
+    """The trial's answer lands: the changed row reads Owner and "not saved", with "Add a
+    reason" and Reset, its field in the accent; the figures are the trial's and wait no more."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+    ]
+    *_, landed = _drive(steps)
+    row = landed["rows"]["rate.terminal_growth"]
+    assert row["setBy"] == "◆Ownernot savedAdd a reason"
+    assert (row["accent"], row["reset"], row["field"]) == (True, True, "2.5")
+    assert (landed["headline"], landed["waiting"]) == ("$296.10", False)
+    assert landed["state"] == "with your changes, not saved"
+    assert landed["out"] == []
+
+
+def test_a_refused_value_keeps_its_text_and_shows_the_rule_s_sentence() -> None:
+    refused = _mature(
+        refused=[
+            {
+                "tag": "growth.belief",
+                "name": "Long-term growth",
+                "sentence": "Long-term growth takes −20% to 60%",
+            }
+        ]
+    )
+    steps = [_open(answers.MATURE), _type("growth.belief", "70"), _blur("growth.belief")]
+    steps += [_answer(refused)]
+    *_, typed, landed = _drive(steps)
+    assert typed["rows"]["growth.belief"]["sentence"] is None
+    row = landed["rows"]["growth.belief"]
+    assert (row["field"], row["sentence"]) == ("70", "Long-term growth takes −20% to 60%")
+    bad = _drive([_open(answers.MATURE), _type("growth.belief", "abc"), _blur("growth.belief")])
+    assert bad[-1]["rows"]["growth.belief"]["sentence"] == "Enter a number."
+    assert bad[-1]["fetched"] == [] and bad[-1]["save"] is True
+
+
+def test_an_empty_field_or_reset_sends_the_override_s_tag_in_reset() -> None:
+    """An empty field on a row with an override sends its tag in ``reset`` and the field shows
+    Fairband's figure; Reset does the same. Reset on an unsaved row drops the draft's entry and
+    sends nothing for it, and with nothing left the tab shows the read again and asks nothing."""
+    emptied = _drive([_open(answers.MATURE), _type("path.step_3", ""), _blur("path.step_3")])
+    assert emptied[-1]["fetched"] == _trial(reset=["path.step_3"])
+    assert emptied[-1]["rows"]["path.step_3"]["field"] == "12.0%"
+    assert emptied[-1]["valuation"]["draft"] == {**EMPTY, "resets": ["path.step_3"]}
+    pressed = _drive([_open(answers.MATURE), _press("reset:path.step_3")])
+    assert pressed[-1]["fetched"] == _trial(reset=["path.step_3"])
+
+    one = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    two = _tried(one, "path.step_2", 0.14, 290.0)
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(one),
+        _type("path.step_2", "14"),
+        _blur("path.step_2"),
+        _answer(two),
+        _press("reset:rate.terminal_growth"),
+        _press("reset:path.step_2"),
+    ]
+    *_, both, dropped, none = _drive(steps)
+    assert both["rows"]["path.step_2"]["reset"] is True
+    assert dropped["fetched"] == _trial(("path.step_2", 0.14))
+    assert "rate.terminal_growth" not in dropped["valuation"]["draft"]["sets"]
+    assert none["fetched"] == [] and none["valuation"]["draft"] == EMPTY
+    assert none["headline"] == "$307.24" and none["state"] == "on today's data, not saved"
+    assert none["rows"]["path.step_2"]["field"] == "13.4%"
+
+
+def test_a_field_back_at_the_store_s_figure_is_no_change() -> None:
+    """A field that returns to the store's figure in force, as typed or as the field showed it,
+    is no change: it is not sent, and where it was the draft's one change the tab shows the read
+    again and drops the trial out."""
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "3"),
+        _blur("rate.terminal_growth"),
+        _type("growth.belief", "6.0%"),
+        _blur("growth.belief"),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _type("rate.terminal_growth", "3.0%"),
+        _blur("rate.terminal_growth"),
+        _answer(_tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)),
+    ]
+    _, _, same, _, belief, _, sent, _, back, late = _drive(steps)
+    assert same["fetched"] == [] and belief["fetched"] == []
+    assert same["valuation"]["draft"] == EMPTY and belief["valuation"]["draft"] == EMPTY
+    assert sent["fetched"] == _trial(("rate.terminal_growth", 0.025))
+    assert back["fetched"] == [] and back["valuation"]["draft"] == EMPTY
+    assert back["waiting"] is False and back["rows"]["rate.terminal_growth"]["field"] == "3.0%"
+    assert late["headline"] == "$307.24" and late["rows"]["rate.terminal_growth"]["accent"] is False
+
+
+def test_a_reason_goes_in_the_set() -> None:
+    """ "Add a reason" opens one field under the row, "Reason or source, optional"; its text goes
+    in the row's set, in the trial and in Save."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+        _press("reason:rate.terminal_growth"),
+        _type("reason:rate.terminal_growth", "The new plant runs late."),
+        _press("save"),
+    ]
+    *_, landed, opened, typed, saved = _drive(steps)
+    assert landed["rows"]["rate.terminal_growth"]["reason"] is None
+    assert opened["rows"]["rate.terminal_growth"]["reason"] == ["Reason or source, optional", ""]
+    assert opened["rows"]["rate.terminal_growth"]["setBy"] == "◆Ownernot saved"
+    assert typed["fetched"] == []
+    item = {"tag": "rate.terminal_growth", "value": 0.025, "reason": "The new plant runs late."}
+    assert saved["fetched"] == [["PUT", SAVE, {"set": [item], "reset": [], "snapshot": 61}]]
+
+
+def test_only_the_newest_trial_is_drawn_and_leaving_drops_the_draft() -> None:
+    """Review Focus 2: of two trials out, the first's answer, landing last, is not drawn. After
+    the page opens another company, an answer for the first lands and is dropped, and its draft
+    is gone."""
+    first = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    second = _tried(answers.MATURE, "rate.terminal_growth", 0.02, 288.8)
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _type("rate.terminal_growth", "2"),
+        _blur("rate.terminal_growth"),
+        _answer(second, last=True),
+        _answer(first),
+    ]
+    *_, newest, oldest = _drive(steps)
+    assert newest["headline"] == oldest["headline"] == "$288.80"
+    assert oldest["rows"]["rate.terminal_growth"]["field"] == "2"
+
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        {"do": "leave", "symbol": "OTHR"},
+        _answer(first),
+    ]
+    *_, left, late = _drive(steps)
+    assert left["valuation"]["symbol"] == "OTHR" and left["valuation"]["draft"] == EMPTY
+    assert left["valuation"]["out"] is None
+    assert late["headline"] == "$307.24" and late["valuation"]["draft"] == EMPTY
+    assert late["rows"]["rate.terminal_growth"]["field"] == "3.0%"
+
+
+def test_save_waits_for_the_trial_out_and_goes_once() -> None:
+    """Review Focus 3: Save pressed while a trial is out, or due, sends its PUT after the trial
+    lands, with that answer's snapshot id; a second press while either is out sends nothing. A
+    200 clears the draft, shows the Screen's new figure and has the page read again, once."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    tried["snapshot"]["id"] = 64
+    saved = _mature(held={"value": 266.16, "madeAt": "2026-12-15T10:00:00+00:00", "same": True})
+    saved["dropped"] = []
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _press("save"),
+        _press("save"),
+        _answer(tried),
+        _press("save"),
+        _answer(saved),
+    ]
+    *_, pressed, again, landed, third, done = _drive(steps)
+    assert pressed["fetched"] == [] and again["fetched"] == []
+    assert pressed["save"] is True and pressed["discard"] is True
+    body = {"set": [{"tag": "rate.terminal_growth", "value": 0.025}], "reset": [], "snapshot": 64}
+    assert landed["fetched"] == [["PUT", SAVE, body]]
+    assert landed["rows"]["rate.terminal_growth"]["off"] is True
+    assert third["fetched"] == []
+    assert done["status"] == SAVED and done["caution"] is False
+    assert done["reloads"] == 1 and done["valuation"]["draft"] == EMPTY
+    assert done["state"] == "saved" and done["held"] is None
+
+    due = _drive(
+        [
+            _open(answers.MATURE),
+            _type("rate.terminal_growth", "2.5"),
+            _press("save"),
+            _answer(tried),
+        ]
+    )
+    assert due[2]["fetched"] == _trial(("rate.terminal_growth", 0.025))
+    assert due[3]["fetched"] == [["PUT", SAVE, body]]
+
+
+def test_save_leaves_out_what_the_stage_change_ends() -> None:
+    """Save sends ``{ moat?, set, reset, snapshot }`` without the tags the answer names as left
+    out by the stage change, and the line above the rows names them."""
+    young = copy.deepcopy(answers.REFUSED)
+    young.update(symbol="CRVN", snapshot=answers.MATURE["snapshot"])
+    young["stage"] |= {"classified": "Mature Growth", "inForce": "Young Growth"}
+    _row(young, "phase").update(fairband="Mature Growth", inForce="Young Growth", unsaved=True)
+    young["leftOut"] = [
+        {"tag": "growth.belief", "name": "Long-term growth"},
+        {"tag": "return.runway", "name": "Return on new capital"},
+    ]
+    steps = [
+        _open(answers.MATURE),
+        _type("growth.belief", "6.5"),
+        _blur("growth.belief"),
+        {"do": "choose", "tag": "phase", "value": "Young Growth"},
+        _press("reset:path.step_3"),
+        _answer(young, last=True),
+        _press("save"),
+    ]
+    *_, chose, reset, landed, saved = _drive(steps)
+    assert chose["fetched"] == _trial(("phase", "Young Growth"), ("growth.belief", 0.065))
+    assert landed["leftOut"] == LEFT_OUT
+    body = {"set": [{"tag": "phase", "value": "Young Growth"}], "reset": ["path.step_3"]}
+    assert saved["fetched"] == [["PUT", SAVE, body | {"snapshot": 61}]]
+    assert reset["fetched"][0][2]["reset"] == ["path.step_3"]
+
+
+def test_a_save_at_today_s_rate_says_so() -> None:
+    """A company in another currency whose Save changed the moat class: where the saved figure
+    is not the one shown, the sentence says the rate is today's (the standing money's form, ruling
+    R2); the same in US dollars says Saved alone."""
+    narrow = copy.deepcopy(answers.EUROS)
+    narrow["moat"] |= {"class": "Narrow", "source": "owner", "changed": True}
+    _row(narrow, "moat").update(inForce="Narrow", unsaved=True)
+    saved = copy.deepcopy(narrow)
+    saved["moat"]["changed"] = False
+    _row(saved, "moat")["unsaved"] = False
+    saved["value"]["reviewed"] = 1507.85
+    saved["held"] = {"value": 1507.85, "madeAt": "2026-12-15T10:00:00+00:00", "same": True}
+    saved["dropped"] = []
+    steps = [
+        _open(answers.EUROS),
+        {"do": "choose", "tag": "moat", "value": "Narrow"},
+        _answer(narrow),
+        _press("save"),
+        _answer(saved),
+    ]
+    *_, chose, landed, pressed, done = _drive(steps)
+    assert chose["fetched"] == [
+        ["POST", "/api/companies/ALDM/valuation/trial", {"moat": "Narrow", "set": [], "reset": []}]
+    ]
+    assert landed["rows"]["moat"]["setBy"] == "◆Ownernot saved"
+    assert pressed["fetched"][0][2] == {"moat": "Narrow", "set": [], "reset": [], "snapshot": 63}
+    assert done["status"] == (
+        "Saved at today's exchange rate. The Screen's Reviewed column shows $1507.85."
+    )
+    dollars = _mature()
+    dollars["moat"] |= {"class": "Narrow", "source": "owner", "changed": True}
+    _row(dollars, "moat").update(inForce="Narrow", unsaved=True)
+    kept = _mature(held={"value": 301.5, "madeAt": "2026-12-15T10:00:00+00:00", "same": True})
+    steps = [
+        _open(answers.MATURE),
+        {"do": "choose", "tag": "moat", "value": "Narrow"},
+        _answer(dollars),
+        _press("save"),
+        _answer(kept | {"dropped": []}),
+    ]
+    assert _drive(steps)[-1]["status"] == "Saved. The Screen's Reviewed column shows $301.50."
+
+
+def test_a_refused_save_keeps_the_draft_and_a_moved_store_reads_again() -> None:
+    """A 400 shows the server's sentence above the buttons in the caution colour and keeps the
+    draft. A 409 reads the tab again, keeps the draft, shows its sentence, and the new read runs a
+    trial of the draft on the new data."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    start = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+        _press("save"),
+    ]
+    refusal = {"detail": "Terminal growth takes 0% to 5%", "refused": []}
+    *_, refused = _drive([*start, _answer(refusal, 400)])
+    assert (refused["status"], refused["caution"]) == ("Terminal growth takes 0% to 5%", True)
+    assert refused["reloads"] == 0 and refused["save"] is False
+    assert refused["valuation"]["draft"]["sets"]["rate.terminal_growth"]["value"] == 0.025
+
+    moved = _mature()
+    moved["snapshot"]["id"] = 70
+    *_, conflict, again = _drive([*start, _answer({"detail": DATA_MOVED}, 409), _open(moved)])
+    assert (conflict["status"], conflict["caution"], conflict["reloads"]) == (DATA_MOVED, True, 1)
+    assert again["fetched"] == _trial(("rate.terminal_growth", 0.025))
+    assert again["status"] == DATA_MOVED and again["waiting"] is True
+    assert again["rows"]["rate.terminal_growth"]["field"] == "2.5"
+
+
+def test_discard_draws_the_read_and_the_buttons_are_off_with_nothing_unsaved() -> None:
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    steps = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+        _press("discard"),
+    ]
+    opened, *_, landed, discarded = _drive(steps)
+    assert (opened["save"], opened["discard"]) == (False, True)
+    assert (landed["save"], landed["discard"]) == (False, False)
+    assert discarded["fetched"] == [] and discarded["valuation"]["draft"] == EMPTY
+    assert discarded["headline"] == "$307.24" and discarded["discard"] is True
+    assert discarded["rows"]["rate.terminal_growth"] == opened["rows"]["rate.terminal_growth"]
+    same = _mature(held=answers.MATURE["held"] | {"same": True})
+    [shown] = _drive([_open(same)])
+    assert (shown["save"], shown["discard"], shown["state"]) == (True, True, "saved")

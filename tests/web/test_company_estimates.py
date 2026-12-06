@@ -336,6 +336,7 @@ def test_the_estimates_classes_are_the_company_page_s_alone() -> None:
         "company_financials.js",
         "company_financials_chart.js",
         "company_investor.js",
+        "company_valuation.js",
     }
     scripts = {
         p.name: p.read_text(encoding="utf-8") for p in STATIC.rglob("*.js") if p.name not in page
