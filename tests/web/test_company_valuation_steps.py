@@ -82,15 +82,18 @@ def pct(x: float) -> str:
     return _sign(f"{abs(x) * 100:,.1f}%", x)
 
 
+NBSP = " "  # between a currency's code and its digits, which never break apart
+
+
 def money(x: float, code: str = "USD") -> str:
-    mark = "$" if code == "USD" else code + " "
+    mark = "$" if code == "USD" else code + NBSP
     return _sign(f"{mark}{abs(x):.2f}", x)
 
 
 def total(x: float, code: str = "USD") -> str:
     """A total in millions as the tab writes one (company_valuation.js, figure)."""
     m = x / 1e6
-    mark = "$" if code == "USD" else code + " "
+    mark = "$" if code == "USD" else code + NBSP
     places = 0 if m.is_integer() else 1
     return ("−" if m < 0 else "") + mark + f"{abs(m):,.{places}f}M"
 
@@ -436,13 +439,17 @@ def test_step_1_on_a_guided_figure() -> None:
 
 
 def test_step_2_with_the_long_term_growth_standing_in_for_year_2() -> None:
+    """The analysts give no growth for year 2 and do for year 3: the opening names each year by
+    its label in the record, then the fade from year 3's growth."""
     shown = answers.STAND_IN
+    assert [y["growthSource"] for y in _years(shown)[1:4]] == ["stand-in", "analysts", "fade"]
     lines = _step(shown, 2, year=2)
     assert lines[0] == (
         "",
         (
-            "Years 2 and 3 take the analysts’ growth. Years 4 to 8 fall in equal steps from the "
-            "growth of year 3 to the long-term growth. The later years grow at the long-term growth."
+            "The analysts give no growth for year 2, which grows at the long-term growth. Year 3 "
+            "takes the analysts’ growth. Years 4 to 8 fall in equal steps from the growth of year "
+            "3 to the long-term growth. The later years grow at the long-term growth."
         ),
     )
     assert lines[-1] == (
@@ -454,6 +461,45 @@ def test_step_2_with_the_long_term_growth_standing_in_for_year_2() -> None:
         "10.0%, the earnings growth of year 3 in the inputs",
     )
     assert _step(shown, 2, year=12)[-1] == ("Year 12", "5.3%, the long-term growth")
+
+
+def test_step_2_with_the_long_term_growth_standing_in_for_year_3() -> None:
+    """The analysts give growth for year 2 and none for year 3: year 3 grows at the long-term
+    growth, so no year fades, and the later years grow at it too; no fade's formula."""
+    shown = answers.STAND_IN_3
+    y = _years(shown)
+    assert [x["growthSource"] for x in y[1:4]] == ["analysts", "stand-in", "long-term"]
+    assert not any(x["growthSource"] == "fade" for x in y)
+    assert _step(shown, 2, year=3) == [
+        (
+            "",
+            (
+                "Year 2 takes the analysts’ growth. The analysts give no growth for year 3, which "
+                "grows at the long-term growth. The later years grow at the long-term growth."
+            ),
+        ),
+        ("Year 3", "6.0%, the long-term growth: the analysts give no growth for year 3"),
+    ]
+    assert _step(shown, 2, year=2)[-1] == (
+        "Year 2",
+        "12.0%, the earnings growth of year 2 in the inputs",
+    )
+
+
+def test_step_2_with_the_long_term_growth_standing_in_for_years_2_and_3() -> None:
+    shown = answers.STAND_IN_BOTH
+    y = _years(shown)
+    assert [x["growthSource"] for x in y[1:4]] == ["stand-in", "stand-in", "long-term"]
+    assert _step(shown, 2) == [
+        (
+            "",
+            (
+                "The analysts give no growth for years 2 and 3, which grow at the long-term growth. "
+                "The later years grow at the long-term growth."
+            ),
+        ),
+        ("Year 4", "6.0%, the long-term growth"),
+    ]
 
 
 def test_step_2_with_no_year_that_fades() -> None:
@@ -536,6 +582,32 @@ def test_step_4_with_a_hold_of_0() -> None:
             f"15.0% + (9.0% − 15.0%) × (4 − 0) ÷ (10 − 0) = {pct(y[3]['returnOnCapital'])}",
         ),
     ]
+
+
+def test_step_4_rising_to_a_terminal_return_above_the_runway_return() -> None:
+    """A runway return of 7.0% under the terminal return of 9.0%: after the hold the line rises
+    to the terminal return, and on Mature Stable it rises from year 1."""
+    shown = answers.RISING
+    y = _years(shown)
+    assert y[0]["returnOnCapital"] < y[-1]["returnOnCapital"]
+    lines = _step(shown, 4, year=8)
+    assert lines[0] == (
+        "",
+        (
+            "The return holds at the input’s 7.0% while the next year’s growth is above the "
+            "long-term growth: through year 6. Then it rises in a straight line to the terminal "
+            "return in year 10."
+        ),
+    )
+    assert lines[-1] == (
+        "Year 8",
+        f"7.0% + (9.0% − 7.0%) × (8 − 6) ÷ (10 − 6) = {pct(y[7]['returnOnCapital'])}",
+    )
+    stable = answers.STABLE_RISING
+    assert _step(stable, 4)[0] == (
+        "",
+        "The return rises in a straight line from year 1 to the terminal return in year 10.",
+    )
 
 
 def test_step_4_with_one_return_in_every_year() -> None:
@@ -677,6 +749,26 @@ def test_step_5_where_a_year_pays_out_less_than_nothing() -> None:
     assert _step(shown, 5, year=6)[-1][0] == "Year 6"
 
 
+# ------------------------------------------------------------------------------------ step 7
+
+
+def test_step_7_reads_the_terminal_return_not_the_runway_return() -> None:
+    """WIDE, whose runway return of 21.4% is not its terminal return of 13.0%: the multiple
+    divides by the terminal return."""
+    shown = answers.WIDE
+    s = shown["steps"]
+    last = _years(shown)[-1]
+    assert (s["runwayReturn"], s["terminalReturn"]) == (0.214, 0.13)
+    assert dec2(s["terminalMultiple"]) == "13.21"
+    assert _step(shown, 7)[1:4:2] == [
+        ("Numbers", "(1 + 3.0%) × (1 − 3.0% ÷ 13.0%) ÷ (9.0% − 3.0%) = 13.21"),
+        (
+            "Numbers",
+            f"{total(last['earnings'])} × 13.21 ÷ (1 + 9.0%) ^ 20 = {total(s['terminalToday'])}",
+        ),
+    ]
+
+
 # ------------------------------------------------------------------ step 8, another currency
 
 
@@ -689,8 +781,8 @@ def test_step_8_of_a_company_in_another_currency() -> None:
     assert s["currency"] == "EUR" and s["fxRate"] == 0.9254
     assert _step(shown, 1)[1] == (
         "Numbers",
-        f"({money(one['ntmEps'], 'EUR')} − EUR 0.00 − EUR 2.15) × {shares(s['dilutedShares'])} = "
-        + total(one["earnings"], "EUR"),
+        f"({money(one['ntmEps'], 'EUR')} − EUR{NBSP}0.00 − EUR{NBSP}2.15) × "
+        f"{shares(s['dilutedShares'])} = " + total(one["earnings"], "EUR"),
     )
     eight = _step(shown, 8)
     assert eight[1][1].endswith(" = " + money(s["valueInCurrency"], "EUR"))
@@ -699,6 +791,21 @@ def test_step_8_of_a_company_in_another_currency() -> None:
         ("Numbers", f"{money(s['valueInCurrency'], 'EUR')} ÷ 0.9254 = $1495.16"),
     ]
     assert money(s["value"]) == "$1495.16" == money(shown["value"]["reviewed"])
+
+
+def test_a_currency_s_code_and_its_digits_never_break_apart() -> None:
+    """In the formulas panel and in the table, a currency's code holds to its digits by a space
+    that does not break: "EUR 1383.62" stays on one line in a narrow column."""
+    panel = _panel(answers.EUROS)
+    lines = [text(e) for e in classed(panel, "app-valuation__numbers")]
+    [table] = classed(panel, "app-valuation__years")
+    cells = [text(e) for e in elements(table) if e.get("type") == "td"]
+    # steps 1, 3, 5, 6 and 7 a line each, step 8 two; each year's earnings, cash and value today,
+    # the two figures after the runway and the total
+    assert sum(f"EUR{NBSP}" in words for words in lines) == 7
+    assert sum(f"EUR{NBSP}" in words for words in cells) == 3 * 20 + 2 + 1
+    for words in lines + cells:
+        assert "EUR " not in words, words
 
 
 # ------------------------------------------------------------------------------ Mature Stable

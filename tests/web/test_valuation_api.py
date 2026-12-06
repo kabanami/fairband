@@ -8,6 +8,7 @@ that changes the moat class values the company again inside the request: there t
 revalue build the inputs on the company's row of the moat table (``on_the_table_row``), as
 ``test_moat_api`` builds them."""
 
+import re
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
@@ -20,6 +21,7 @@ from fastapi.testclient import TestClient
 from support import valuation_answers as answers
 from support.engine_companies import fx_inputs, judged_moat, start_up_inputs, universe_deciles
 from support.owner import OWNER
+from support.page import NODE, STATIC, classed, elements, node, text
 from support.share_classes import PRICE_B, add_linked_ticker
 from support.web import CREATED, HEADER, NOW, TODAY
 from support.web_app import owners_override, record_review
@@ -809,6 +811,69 @@ def test_the_page_s_answers_have_the_server_s_keys(
         assert set(mine) <= set(server), set(mine) - set(server)
         for place, keys in mine.items():
             assert keys <= server[place], place
+
+
+STEPS_SCRIPTS = (
+    STATIC / "company.js",
+    STATIC / "company_valuation.js",
+    STATIC / "company_valuation_steps.js",
+)
+
+
+def _bare(words: str) -> list[str]:
+    """The signs of ``words`` with nothing on one side, as an empty figure leaves them: "( − ",
+    " × )", " = " at the end."""
+    found = []
+    for sign in re.finditer(r" [×÷+−=] ", words + " "):
+        before, after = words[: sign.start()], words[sign.end() :]
+        if not before or before[-1] in " (" or not after or after[0] in " )":
+            found.append(sign.group())
+    return found
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_the_formulas_panel_draws_the_server_s_answers(
+    client: TestClient,
+    db_path: Path,
+    stored_inputs: dict[str, CompanyInputs],
+    policy: Policy,
+) -> None:
+    """The formulas panel (company_valuation_steps.js) on the server's own answers, not the page
+    tests' made-up ones: AAPL on a Wide moat, again under an agent's override, the Mature Stable
+    trial and a company in another currency. At year 1, 4 and the last year, each formula and
+    numbers line holds a figure on each side of each sign and no word of a missing figure, and
+    step 8's value a share in US dollars is the answer's reviewed value as the page writes it."""
+    shown = [_read(client)]
+    _post(client, BELIEF_8)
+    shown.append(_read(client))
+    stable = {"tag": "phase", "value": "Mature Stable"}
+    shown.append(_trial(client, {"set": [stable, {"tag": "path.hold", "value": 0.1}]}))
+    inputs = fx_inputs()
+    _snapshot(db_path, value_company(inputs, universe_deciles(), policy, TODAY))
+    stored_inputs["FXCO"] = inputs
+    shown.append(_read(client, "FXCO"))
+    routes = ["mature-growth", "mature-growth", "mature-stable", "mature-growth"]
+    assert [a["steps"]["route"] for a in shown] == routes
+    assert shown[-1]["steps"]["currency"] != "USD"
+    for answer in shown:
+        s = answer["steps"]
+        for year in (1, 4, s["runway"]):
+            panel = node(
+                "companyPage.valuationSteps",
+                [s, year, True, None, answer["inputs"]],
+                *STEPS_SCRIPTS,
+            )
+            kinds = ("app-valuation__formula", "app-valuation__numbers")
+            lines = [text(e) for kind in kinds for e in classed(panel, kind)]
+            assert len(lines) > 20
+            for words in lines:
+                assert _bare(words) == [], words
+                for missing in ("—", "NaN", "undefined", "null", "Infinity"):
+                    assert missing not in words, words
+            eight = classed(classed(panel, "app-valuation__step")[7], "app-valuation__numbers")
+            in_usd = eight[0 if s["currency"] == "USD" else 1]
+            [result] = [e for e in elements(in_usd) if e.get("type") == "b"]
+            assert text(result) == f"${answer['value']['reviewed']:.2f}"
 
 
 def _save(

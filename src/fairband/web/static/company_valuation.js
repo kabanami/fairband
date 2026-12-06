@@ -141,7 +141,7 @@
   }
 
   /* A figure that never breaks between a currency's code and its digits, in the bridge's narrow
-     column: EUR 14.68 on one line. */
+     column and the formulas panel's lines: EUR 14.68 on one line. */
   function unbroken(text) { return text.replace(/ /g, '\u00a0'); }
 
   /* An amount in US dollars to cents, as the page writes money: $1507.85. */
@@ -872,5 +872,6 @@
   C.valuationValue = valuationValue;
   C.valuationField = valuationField;
   C.valuationFigure = figure;
+  C.valuationUnbroken = unbroken;
   C.valuation = valuation;
 })();

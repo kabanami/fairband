@@ -21,6 +21,7 @@ from fairband.engine.classifier import Deciles
 from fairband.engine.mature_growth import terminal_multiple
 from fairband.engine.overrides import Override
 from fairband.engine.review import review_company
+from fairband.engine.roic import CapitalYear
 from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.steps import Steps, mature_steps
 from fairband.engine.types import ValuationResult
@@ -453,6 +454,35 @@ def test_the_return_the_wide_moat_s_rule_reads(
     _, narrow = _review(replace(build(), moat_class="Narrow"), policy, deciles)
     assert (narrow.moat, narrow.wide_spread, narrow.wide_basis) == ("Narrow", None, None)
     assert narrow.terminal_return == r
+
+
+def _bought_capital(i: CompanyInputs) -> CompanyInputs:
+    """``i`` earning 7% of revenue, as ``_low_returns``, with 0.20 × revenue of its plant
+    booked as goodwill: invested capital stays 0.83 × revenue, a return near 6.3%, but capital
+    without goodwill and intangibles falls to 0.48 × revenue, a return near 10.9%, above the 9%
+    hurdle rate."""
+
+    def bought(y: CapitalYear) -> CapitalYear:
+        revenue = (y.total_current_assets or 0) / 0.40
+        return replace(y, net_ppe=0.30 * revenue, goodwill=0.30 * revenue)
+
+    return replace(i, capital_years=tuple(bought(y) for y in _low_returns(i).capital_years))
+
+
+@pytest.mark.parametrize("build", BOTH)
+def test_the_wide_moat_s_rule_reads_the_return_without_goodwill(
+    build: Callable[[], CompanyInputs], policy: Policy, deciles: Deciles
+) -> None:
+    """Method 4.7: a measure below the hurdle rate whose return without goodwill and intangibles
+    is above it starts the charge at that return, and the moat's rule reads the same return, not
+    the measure below the hurdle rate."""
+    result, steps = _review(_bought_capital(build()), policy, deciles)
+    measure = result.intermediates["runway_return"]
+    assert measure["used"] == "without-goodwill"
+    chosen = measure["marginal"] if measure["marginal_usable"] else measure["three_year"]
+    assert chosen < policy.required_return < measure["value"]
+    assert steps.wide_basis == steps.runway_return == measure["value"]
+    assert steps.terminal_return == pytest.approx(_wide_rule(steps), rel=1e-12)
 
 
 def test_no_steps_for_a_refusal_or_another_route(policy: Policy, deciles: Deciles) -> None:

@@ -427,7 +427,8 @@ MATURE: dict[str, Any] = {
         },
     ],
     # a return of 14.0% in every year: the runway return follows the owner's 10.0% hurdle rate
-    # up to the Wide moat's cap; the NTM EPS is the one that gives the reviewed value
+    # up to the Wide moat's cap. The record's NTM EPS, $22.75, is the one that gives the reviewed
+    # $307.24, not the Inputs row's $13.82: each panel reads its own fields, and no test the two.
     "steps": steps_record(
         year1=growth_year1(one_time=0.42),
         hurdle=0.10,
@@ -654,9 +655,12 @@ def _growth(**given: Any) -> dict[str, Any]:
 # Step 1: a stock-pay adjustment above 0; a guided NTM EPS, which leaves the stock pay unread.
 STOCK_PAY = _growth(year1=growth_year1(ntm_eps=13.82, stock_pay=2.33))
 GUIDED = _growth(year1=growth_year1(stock_pay=0.5, guided=12.0, cycle_gap=0.40))
-# Step 2: no consensus for year 2, the long-term growth standing in; no year that fades, year 3's
-# growth below the long-term growth; a runway of 5 on a None moat, cut in the fade.
+# Step 2: no consensus for year 2, the long-term growth standing in; none for year 3, so no year
+# fades; none for either; no year that fades, year 3's growth below the long-term growth; a runway
+# of 5 on a None moat, cut in the fade.
 STAND_IN = _growth(growth=(None, 0.10), belief=0.053)
+STAND_IN_3 = _growth(growth=(0.12, None))
+STAND_IN_BOTH = _growth(growth=(None, None))
 NO_FADE = _growth(
     growth=(0.08, 0.05),
     revenue=(0.07, 0.05),
@@ -699,6 +703,9 @@ NULL_RETURN = _growth(
 WIDE_OFF = _growth(runway_return=None, terminal_return=0.13)
 FLOORED = _growth(runway_return=0.09, terminal_return=0.09, wide=(0.04, 0.072))
 WIDE_FEW = _growth(runway_return=0.09, terminal_return=0.09, wide=(0.04, None))
+# Step 4 with a runway return below the terminal return, an override of 7.0% under the 9.0% hurdle
+# rate on a Narrow moat: the line rises after the hold.
+RISING = _growth(moat="Narrow", runway=10, runway_return=0.07, terminal_return=0.09)
 # Step 5: the charge off on a Narrow moat; no usable revenue step for year 3, its earnings step
 # standing in; a year whose growth costs more than it earns.
 CHARGE_OFF = _growth(moat="Narrow", runway=10, runway_return=None, terminal_return=0.09)
@@ -759,23 +766,24 @@ def _stable(**given: Any) -> dict[str, Any]:
         ended=[],
     )
     shown["moat"] |= {"class": "Narrow"}
-    given.setdefault("year1", stable_year1())
-    record = steps_record(
-        route=MS,
-        moat="Narrow",
-        runway=10,
-        runway_return=0.16,
-        terminal_return=0.09,
-        diluted=STABLE_SHARES,
-        **given,
-    )
-    return _on(record, shown)
+    base: dict[str, Any] = {
+        "year1": stable_year1(),
+        "route": MS,
+        "moat": "Narrow",
+        "runway": 10,
+        "runway_return": 0.16,
+        "terminal_return": 0.09,
+        "diluted": STABLE_SHARES,
+    }
+    return _on(steps_record(**(base | given)), shown)
 
 
 # ``STABLE``: the margin scaled and a mid-cycle correction, the return falling from 16.0% to the
-# hurdle rate; ``STABLE_PLAIN``: neither stage.
+# hurdle rate; ``STABLE_PLAIN``: neither stage; ``STABLE_RISING``: an override of 7.0% under the
+# hurdle rate, the return rising from year 1.
 STABLE = _stable()
 STABLE_PLAIN = _stable(year1=stable_year1(scaled=False, cycle_gap=0.0))
+STABLE_RISING = _stable(runway_return=0.07)
 
 # Every answer of this module, for the test that holds their keys to the server's.
 ALL = (
@@ -784,9 +792,12 @@ ALL = (
     EUROS,
     STABLE,
     STABLE_PLAIN,
+    STABLE_RISING,
     STOCK_PAY,
     GUIDED,
     STAND_IN,
+    STAND_IN_3,
+    STAND_IN_BOTH,
     NO_FADE,
     SHORT,
     HOLD_0,
@@ -796,6 +807,7 @@ ALL = (
     WIDE_OFF,
     FLOORED,
     WIDE_FEW,
+    RISING,
     CHARGE_OFF,
     PAID_STAND_IN,
     PAYS_OUT_LESS,

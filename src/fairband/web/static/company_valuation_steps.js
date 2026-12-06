@@ -14,10 +14,11 @@
    the words' alone: a year's neighbour ("revenue growth of year 5", "years 1 to 9"), the year the
    fade reaches the long-term growth (3 + the fade years) and the spread in points. It holds no
    name of an input: a formula names an input by the answer's row (`inputs`), and no flag's
-   words. The words of each case are true of the record they are drawn on: the fade's years are
-   the record's labels; a step with no fade, a hold of 0, one return in every year, a return that
-   is null, the charge off and the Wide moat's rule each have their own (the controller's rulings
-   on Task 10). No symbol of the method stands in a line. */
+   words. The words of each case are true of the record they are drawn on: the analysts' years
+   and the fade's are the record's labels; a step with no fade, a hold of 0, one return in every
+   year, a line of returns that rises, a return that is null, the charge off and the Wide moat's
+   rule each have their own (the controller's rulings on Task 10). A currency's code never
+   breaks from its digits. No symbol of the method stands in a line. */
 (function () {
   'use strict';
 
@@ -49,15 +50,16 @@
 
   /* The record's formats: a percent, money a share in the reporting currency, a total and a
      share count in millions, as the Inputs panel writes them, US dollars a share, the exchange
-     rate and the multiple. */
+     rate and the multiple. A currency's code holds to its digits (the tab's unbroken). */
   function formatsOf(steps) {
     var code = steps.currency;
+    var unbroken = C.valuationUnbroken;
     return {
       pct: function (x) { return C.percent(x); },
-      each: function (x) { return C.money({ value: x, currency: code }); },
-      total: function (x) { return C.valuationFigure(x, code); },
+      each: function (x) { return unbroken(C.money({ value: x, currency: code })); },
+      total: function (x) { return unbroken(C.valuationFigure(x, code)); },
       shares: function (x) { return C.valuationFigure(x, 'shares'); },
-      usd: function (x) { return C.money({ value: x, currency: 'USD' }); },
+      usd: function (x) { return unbroken(C.money({ value: x, currency: 'USD' })); },
       rate: function (x) { return P.inputFigure(x, code + ' per USD'); },
       times: function (x) { return C.decimal(x, 2); }
     };
@@ -176,16 +178,34 @@
     return [f.pct(y.growth) + ', the ' + belief];
   }
 
-  /* Mature Growth's earnings growth (5.10, 2): the analysts' two years, the fade's years as the
-     record labels them, the later years where the runway holds any. With no year that fades, no
-     fade's formula; on a runway the fade outlasts, the year it would reach the long-term growth. */
+  /* The sentence that opens Mature Growth's step 2, on the record's labels of years 2 and 3, the
+     only years the analysts give: each takes their growth, or the long-term growth stands in
+     where they give none (the engine labels these two years "analysts" or "stand-in" alone). */
+  function opening(c) {
+    var belief = c.name('growth.belief');
+    var two = c.s.years[1].growthSource === 'analysts';
+    var three = c.s.years[2].growthSource === 'analysts';
+    if (two && three) return 'Years 2 and 3 take the analysts’ growth.';
+    if (!two && !three) {
+      return 'The analysts give no growth for years 2 and 3, which grow at the ' + belief + '.';
+    }
+    var none = 'The analysts give no growth for year ' + (two ? 3 : 2) + ', which grows at the ' +
+      belief + '.';
+    var takes = 'Year ' + (two ? 2 : 3) + ' takes the analysts’ growth.';
+    return two ? takes + ' ' + none : none + ' ' + takes;
+  }
+
+  /* Mature Growth's earnings growth (5.10, 2): the analysts' two years or the long-term growth
+     standing in, the fade's years as the record labels them, the later years where the runway
+     holds any. With no year that fades, no fade's formula; on a runway the fade outlasts, the
+     year it would reach the long-term growth. */
   function growthPath(c) {
     var s = c.s;
     var belief = c.name('growth.belief');
     var fades = s.years.filter(function (y) { return y.growthSource === 'fade'; });
     var later = s.years.some(function (y) { return y.growthSource === 'long-term'; });
     var reach = 3 + s.fadeYears;
-    var words = ['Years 2 and 3 take the analysts’ growth.'];
+    var words = [opening(c)];
     if (fades.length) {
       var first = fades[0].year;
       var last = fades[fades.length - 1].year;
@@ -269,9 +289,18 @@
       hold + ')', f.pct(y.returnOnCapital)];
   }
 
+  /* The way the line of the returns runs, from year 1's return to the last year's, the terminal
+     return: "rises" where the last is above the first, as under a runway return below the hurdle
+     rate; "falls" otherwise. A null return is an infinite one. */
+  function way(all) {
+    var first = all[0] === null ? Infinity : all[0];
+    var last = all[all.length - 1] === null ? Infinity : all[all.length - 1];
+    return last > first ? 'rises' : 'falls';
+  }
+
   /* Each year's return on new capital (5.10, 4): one figure in every year, or held through the
-     hold and falling in a straight line to the terminal return, from year 1 with no hold; the
-     terminal return by the moat's rule; the line of the fall and the picked year's figure. */
+     hold and falling or rising in a straight line to the terminal return, from year 1 with no
+     hold; the terminal return by the moat's rule; the line and the picked year's figure. */
   function returns(c) {
     var s = c.s;
     var f = c.f;
@@ -283,11 +312,11 @@
     } else if (s.holdYears > 0) {
       first = 'The return holds at the input’s ' + f.pct(s.runwayReturn) + ' while the next ' +
         'year’s growth is above the ' + c.name('growth.belief') + ': through year ' +
-        s.holdYears + '. Then it falls in a straight line to the terminal return in year ' +
-        s.runway + '.';
+        s.holdYears + '. Then it ' + way(all) + ' in a straight line to the terminal return in ' +
+        'year ' + s.runway + '.';
     } else {
-      first = 'The return falls in a straight line from year 1 to the terminal return in year ' +
-        s.runway + '.';
+      first = 'The return ' + way(all) + ' in a straight line from year 1 to the terminal ' +
+        'return in year ' + s.runway + '.';
     }
     var lines = [said(first)].concat(terminal(c));
     if (!one) {
