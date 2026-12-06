@@ -313,14 +313,17 @@ def test_a_typed_pair_that_fails_is_refused_and_left_out(client: TestClient) -> 
 
 
 def test_a_stage_change_lists_the_new_route_s_inputs(
-    client: TestClient, stored_inputs: dict[str, CompanyInputs], policy: Policy
+    client: TestClient, db_path: Path, stored_inputs: dict[str, CompanyInputs], policy: Policy
 ) -> None:
     """AAPL with an agent's long-term growth, put in Mature Stable by a trial: the list is Mature
     Stable's, the growth the new route does not read is left out and named, and the value is the
-    engine's under the stage change alone. The store still holds the growth applied. A change of
-    an input the route in force does not read is left out unjudged."""
+    engine's under the stage change alone. The trial writes nothing: the store still holds the
+    growth applied. A change of an input the route in force does not read is left out
+    unjudged."""
     belief = _post(client, BELIEF_8)["override"]["id"]
+    before = _dump(db_path)
     shown = _trial(client, {"set": [{"tag": "phase", "value": "Mature Stable"}]})
+    assert _dump(db_path) == before
     assert shown["stage"] == {
         "classified": "Mature Growth",
         "inForce": "Mature Stable",
@@ -354,14 +357,18 @@ def test_a_stage_change_lists_the_new_route_s_inputs(
     assert unread["value"] == _read(client)["value"]
 
 
-def test_a_reset_takes_an_override_out_of_the_calculation(client: TestClient) -> None:
+def test_a_reset_takes_an_override_out_of_the_calculation(
+    client: TestClient, db_path: Path
+) -> None:
     """An agent's override named in ``reset`` is out of the calculation and its row reads no
-    override, while the store still holds it applied; a reset of an input with no override
-    changes nothing."""
+    override, while the trial writes nothing and the store still holds it applied; a reset of an
+    input with no override changes nothing."""
     belief = _post(client, BELIEF_8)["override"]["id"]
     read = _read(client)
     assert read["value"]["reviewed"] != read["value"]["mechanical"]
+    before = _dump(db_path)
     shown = _trial(client, {"reset": ["growth.belief"]})
+    assert _dump(db_path) == before
     row = _by_tag(shown)["growth.belief"]
     assert (row["override"], row["unsaved"], row["inForce"]) == (None, False, row["fairband"])
     assert shown["bridge"] == [] and shown["value"]["reviewed"] == shown["value"]["mechanical"]
@@ -370,13 +377,15 @@ def test_a_reset_takes_an_override_out_of_the_calculation(client: TestClient) ->
 
 
 def test_a_changed_moat_class_moves_the_mechanical_value(
-    client: TestClient, stored_inputs: dict[str, CompanyInputs], policy: Policy
+    client: TestClient, db_path: Path, stored_inputs: dict[str, CompanyInputs], policy: Policy
 ) -> None:
     """Narrow in place of AAPL's Wide: the mechanical value is the engine's on the inputs with the
     class Narrow, the owner's as of the day, and the levels are on Narrow's margin of safety. The
-    class in force is no change."""
+    trial writes nothing, no moat write and no revalue. The class in force is no change."""
     read = _read(client)
+    before = _dump(db_path)
     shown = _trial(client, {"moat": "Narrow"})
+    assert _dump(db_path) == before
     narrow = value_company(
         judged_moat(stored_inputs["AAPL"], "Narrow", "owner", NOW),
         universe_deciles(),
@@ -445,6 +454,68 @@ def test_the_runway_return_follows_an_own_hurdle_rate(
     assert isinstance(in_force, float) and in_force >= 0.15
     assert (row["fairband"], row["inForce"]) == (found, in_force)
     assert [r["tag"] for r in shown["inputs"] if r["follows"]] == ["return.runway"]
+
+
+def test_no_other_row_follows_a_rate(
+    client: TestClient, db_path: Path, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 5.8 marks one input as following the rate, the runway return (ruling R6): a row whose
+    figure in force moves with another override, or that a refused review does not read, does not
+    follow it. On HGCO's revenue route the growth held after year 3 reads the year 3 step where no
+    cap holds it, so it moves with a step below the cap; and HGCO held in the owner's stage Mature
+    Growth, which refuses, with the owner's hurdle rate reads no figure in force on its rows."""
+    step = current_reading(results["HGCO"], "path.step_3")
+    hold = current_reading(results["HGCO"], "path.hold")
+    assert isinstance(step, float) and isinstance(hold, float)
+    sets = [
+        {"tag": "rate.required_return", "value": 0.10},
+        {"tag": "path.step_3", "value": hold - 0.05},  # below the cap, so the hold reads it
+    ]
+    shown = _trial(client, {"set": sets}, "HGCO")
+    row = _by_tag(shown)["path.hold"]
+    assert row["override"] is None and row["inForce"] != row["fairband"]  # it moved with the step
+    assert row["follows"] is False
+    owners_override(db_path, "HGCO", "phase", "Mature Growth")
+    owners_override(db_path, "HGCO", "rate.required_return", 0.10)
+    held = _read(client, "HGCO")
+    assert held["value"]["reviewed"] is None
+    assert [r["tag"] for r in held["inputs"] if r["follows"]] == []
+
+
+@pytest.mark.parametrize(
+    ("symbol", "phase", "names"),
+    [
+        ("HGCO", "Mature Growth", ["Earnings growth, year 2", "Earnings growth, year 3"]),
+        ("AAPL", "High Growth", ["Revenue growth, year 2", "Revenue growth, year 3"]),
+    ],
+)
+def test_a_step_read_in_another_meaning_is_read_under_the_stage(
+    client: TestClient,
+    stored_inputs: dict[str, CompanyInputs],
+    results: dict[str, ValuationResult],
+    policy: Policy,
+    symbol: str,
+    phase: str,
+    names: list[str],
+) -> None:
+    """Ruling R5: a consensus step is the earnings growth on Mature Growth and the revenue growth on
+    a revenue route, so after a stage change between them the mechanical route does not read it
+    in its new meaning: Fairband's figure is the engine's reading under the stage change alone,
+    which the row also reads in force, so Reset gives back the figure shown."""
+    shown = _trial(client, {"set": [{"tag": "phase", "value": phase}]}, symbol)
+    staged = value_company(
+        stored_inputs[symbol],
+        universe_deciles(),
+        policy,
+        NOW.date(),
+        {"phase": OWNER("phase", phase)},
+    )
+    rows = [_by_tag(shown)[tag] for tag in ("path.step_2", "path.step_3")]
+    assert [row["name"] for row in rows] == names
+    for row in rows:
+        assert row["fairband"] == current_reading(staged, row["tag"])
+        assert row["fairband"] != current_reading(results[symbol], row["tag"])
+        assert row["inForce"] == row["fairband"]
 
 
 def test_a_refusal_reads_with_its_sentence_and_no_steps(

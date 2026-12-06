@@ -22,8 +22,10 @@ pass the rules. It writes nothing; the read is the calculation with no change.
 4. ``review_company`` on the inputs, from the mechanical result, under the overrides left.
 
 The calculation also holds ``staged``, the engine's result under the stage in force alone where
-its route is not the mechanical one: the answer reads Fairband's figure of an input the mechanical
-route does not read on it (5.8).
+its route is not the mechanical one: the answer reads on it Fairband's figure of an input the
+mechanical route does not read, or reads in another meaning, its plain name on the two routes not
+the same (a consensus step, the earnings growth on Mature Growth and the revenue growth on a
+revenue route; 5.8 and ruling R5).
 
 ``answer_json`` gives the design's answer (5.8) in the shape the routes send
 (``valuation_api``), every key camelCase, a date or a time as ISO text: the company and its
@@ -31,7 +33,10 @@ snapshot, the stage, the moat class in force, the inputs of the route in force i
 (``valuation_words.ROWS``), the value and its levels on the class in force at the snapshot's price,
 the bridge, the steps of a mature route that values (``engine.steps.mature_steps``), the result's
 flags, the held review, the overrides the system dropped since it was made, and the refused and
-left-out changes. The route adds ``quote``, the page's own ticker's.
+left-out changes. The route adds ``quote``, the page's own ticker's. One input follows a rate, the
+runway return under an owner's rate (5.5, 5.8 and ruling R6): its row reads ``follows`` where no
+override is in force on it, a rate override is, and its figure in force is a number, the review
+reading it, other than Fairband's figure. No other row follows.
 """
 
 import sqlite3
@@ -87,6 +92,7 @@ from fairband.web.valuation_words import (
 
 _MOATS: tuple[Moat, ...] = ("None", "Narrow", "Wide")
 _LEVELS = ("buy", "fairLow", "fairHigh", "trim")
+_FOLLOWS = "return.runway"  # the one input that follows a rate (module docstring)
 
 
 @dataclass(frozen=True)
@@ -354,7 +360,7 @@ def _input(
     found: Calculation, tag: OverrideTag, group: str, currency: str, fx_rate: float
 ) -> dict[str, Any]:
     """One input's row: Fairband's figure, the figure in force, the store's override on it and
-    whether it follows a rate (5.8)."""
+    whether it follows a rate, the runway return alone (module docstring; 5.8)."""
     spec = TAGS[tag]
     policy = found.policy
     override = found.in_force.get(tag)
@@ -366,7 +372,13 @@ def _input(
         in_force = setting_of(policy, tag)
     else:
         in_force = current_reading(found.review.result, tag)
-    rated = any(t in RATE_RANGES for t in found.in_force)
+    follows = (
+        tag == _FOLLOWS
+        and override is None
+        and any(t in RATE_RANGES for t in found.in_force)
+        and isinstance(in_force, int | float)
+        and in_force != fairband
+    )
     limits: dict[str, Any] | None = None
     if spec.words is None:
         low, high = range_in(tag, policy, fx_rate=fx_rate, currency=currency)
@@ -384,18 +396,23 @@ def _input(
         "inForce": in_force,
         "override": None if row is None else _override(row),
         "unsaved": override is not None and override.id is None,
-        "follows": override is None and in_force != fairband and rated,
+        "follows": follows,
     }
 
 
 def _fairband(found: Calculation, tag: OverrideTag) -> float | str | None:
     """Fairband's figure of the input: the setting for a rate; the engine's reading on the
-    mechanical result, or for an input the mechanical route does not read, on the result under
-    the stage in force alone."""
+    mechanical result where the mechanical route reads the input in the meaning the route in force
+    does, its plain name on the two the same; else, an input the mechanical route does not read
+    or reads in another meaning (ruling R5), on the result under the stage in force alone."""
     if tag in RATE_RANGES:
         return setting_of(found.policy, tag)
     mechanical_route = row_route([], found.snapshot.result.phase.phase)
-    if mechanical_route is not None and mechanical_route in TAGS[tag].routes:
+    if (
+        mechanical_route is not None
+        and mechanical_route in TAGS[tag].routes
+        and name_of(tag, mechanical_route) == name_of(tag, found.route)
+    ):
         return current_reading(found.mechanical, tag)
     return current_reading(found.staged, tag)
 
