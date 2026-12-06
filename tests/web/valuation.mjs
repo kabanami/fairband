@@ -5,7 +5,10 @@
 // ReactDOM, a fetch of the driver's own, answered only when a step answers it, and timers the
 // driver holds until a step advances its clock. The page's own reads are not made here: a step
 // hands the tab its answer as the page does once its read lands (draw.valuation), and the
-// page's reload, FairbandPage.onShow.company, is a counter. The page's redraw draws the tab
+// page's reload, FairbandPage.onShow.company, is a counter, and so are the Screen's reload of
+// its rows, FairbandPage.reload, and the drawer's of its company, FairbandPage.reloadDetail, which
+// keeps the tickers it was handed; FairbandPage.company names the page's company, the answers'
+// CRVN, on the Valuation tab. The page's redraw draws the tab
 // again on the answer last handed to it, as the page does on every render. The page's hook of
 // leaving the company, FairbandPage.onLeave.company, is company.js's own.
 //
@@ -34,7 +37,8 @@
 //                                         on coming back from another of the company's tabs
 // After each step and the work it sets off, the trace on stdout gains: the requests the step
 // made (each its method, path and JSON body), the requests still out, the times the page's
-// reload ran; each row drawn, by tag: its reason field's placeholder and text (null where none
+// reload ran, the times the Screen's reload ran and the tickers the drawer's reload was handed;
+// each row drawn, by tag: its reason field's placeholder and text (null where none
 // is open), its field's text, its "Set by" text, the sentence under it (null for none), whether
 // its field has the accent (is-changed), whether it has Reset and whether its field is off; the
 // lines above the rows, the rare rows' line (null for none);
@@ -118,6 +122,11 @@ inFlight = []; fetched = []; // the screen's and the lists' own reads, unanswere
 
 let reloads = 0;
 P.onShow.company = () => { reloads += 1; };
+let screens = 0;
+P.reload = () => { screens += 1; };
+const details = [];
+P.reloadDetail = (symbol) => { details.push(symbol); };
+P.company = { symbol: 'CRVN', tab: 'valuation', id: null };
 let answer = null; // the answer the page last handed the tab
 let detail = { result: {} };
 const C = P.companyPage;
@@ -199,6 +208,8 @@ function seen() {
     fetched,
     out: inFlight.map((f) => [f.method, f.url]),
     reloads,
+    screens,
+    details: details.slice(),
     rows,
     ended: one('app-valuation__ended'),
     leftOut: one('app-valuation__leftout'),

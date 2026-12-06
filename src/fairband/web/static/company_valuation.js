@@ -3,8 +3,8 @@
    input of the route in force with Fairband's figure, a field holding the figure in force, who
    set it and Reset; at the right the Value panel, which stays in view while the left column
    scrolls: the reviewed figure of the calculation with its state in words, the levels, the
-   bridge from the mechanical value, and Save and Discard. One column under 1,265px, the Value
-   panel first, and neither panel scrolls sideways (index.html's rules; ruling R12).
+   bridge from the mechanical value, and Save and Discard. One column under 1,248px, the Value
+   panel first; the columns' widths hang on the window alone (index.html's rules; ruling R13).
    The tab draws the page's read of /page/valuation as it lands. A change of a field asks the
    trial route for the figures with the owner's changes, which writes nothing: as the field loses
    focus, on Enter, on a choice in a select and 300 ms after the last key. Each request takes a
@@ -37,6 +37,8 @@
   var NUMBER = /^([+-]?)(\$|[A-Z]{3} ?)?([+-]?)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?\s*(%|[mMxX])?$/;
   var CODE = /^[A-Z]{3}$/;
   var CODE_A_SHARE = /^([A-Z]{3}) a share$/;
+  /* The longest run of a reason the bridge draws with no place to break (breakable). */
+  var RUN = 24;
 
   /* The tab's state, for the page and the tests: the company it is of (the answer's symbol); the
      owner's changes not saved, `draft`; the newest answer drawn, `shown`, the read's before any
@@ -147,6 +149,20 @@
     var end = text.search(/[.!?](\s|$)/);
     var first = end < 0 ? text : text.slice(0, end + 1);
     return first.length > 150 ? first.slice(0, 147).replace(/\s+\S*$/, '') + '…' : first;
+  }
+
+  /* A text with places to break in each run of it with no space longer than RUN, a source's
+     address or a token: a zero-width space after each / . - _ ? & =, and every RUN characters of
+     a stretch with none of them, so the bridge's narrow column wraps it and never widens (ruling
+     R13). The words read as they were; a run of RUN or fewer is left as it is. */
+  function breakable(text) {
+    return text.replace(new RegExp('\\S{' + (RUN + 1) + ',}', 'g'), function (run) {
+      return run.replace(/[\/.\-_?&=]/g, '$&\u200b').split('\u200b').map(function (part) {
+        var pieces = [];
+        for (var at = 0; at < part.length; at += RUN) pieces.push(part.slice(at, at + RUN));
+        return pieces.join('\u200b');
+      }).join('\u200b');
+    });
   }
 
   /* --------------------------------------------------------------------------- the changes */
@@ -314,7 +330,9 @@
      answer shown. A second press while either is out sends nothing. Its 200 clears the draft,
      draws the store's answer, says what the Screen's Reviewed column shows, at today's exchange
      rate where a moat change of a company in another currency moved the figure from the one
-     shown, and has the page read the company again. A refusal shows the server's sentence, in
+     shown, and has the page read the company again, and the Screen its rows and the drawer its
+     company where it shows it, as the moat box's write does (6.6): a Save of overrides alone
+     records no run for the page to follow. A refusal shows the server's sentence, in
      the caution colour, and keeps the draft; a 409 has the page read the tab again, whose new
      read runs a trial of the draft (drawValuation). A write that lands after the page left the
      company (era) lands on nothing: no sentence and no read of the page, which shows another. */
@@ -345,6 +363,8 @@
         saved(r.body, before, moat);
         C.redraw();
         P.onShow.company();
+        P.reload();
+        P.reloadDetail(P.company ? P.company.symbol : v.symbol);
         return;
       }
       v.status = { text: P.refusalDetail(r), caution: true };
@@ -682,9 +702,10 @@
      your changes, not saved" where the draft holds a change, or the refusal's sentence in the
      figure's place; the four levels and price ÷ value with its word, their names in caption as
      the mockup has them; the bridge from the mechanical value, each line by the input's plain
-     name, its reason's first sentence, a line whose step refused with no change, which the
-     bridge draws as a dash, as the Research tab's records hand it one; the line of the Screen's Reviewed column where the figure
-     is not the one it shows; then Save, off where nothing is unsaved and the figure is the held
+     name, its reason's first sentence with places to break in a long run, a line whose step
+     refused with no change, which the bridge draws as a dash, as the Research tab's records hand
+     it one; the line of the Screen's Reviewed column where the figure is not the one it shows;
+     then Save, off where nothing is unsaved and the figure is the held
      review's, or is refused with no review held, and Discard, off with nothing in the draft.
      While a trial or Save's write is out the figures wait, faint. */
   function valuationValue(shown, draft, status) {
@@ -731,7 +752,7 @@
               to: unbroken(figure(line.new, line.unit)) || '—',
               delta: line.delta == null ? undefined : line.delta,
               principal: line.principal, actor: line.actor,
-              reason: brief(entry ? entry.reason : line.reason)
+              reason: breakable(brief(entry ? entry.reason : line.reason))
             };
           })
         })));

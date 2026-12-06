@@ -1703,31 +1703,32 @@
     .app-research__summary { padding: var(--space-3) var(--space-4); }
     .app-research__fold { padding: var(--space-1) var(--space-4) var(--space-4); }
   }
-  /* The company page's Valuation tab (spec 2026-12-05 valuation tab, 6.1 to 6.3), as the
-     mockup's version 5 lays it out: two columns, the inputs at the left and the value at the
-     right, which stays in view while the left column scrolls and scrolls inside itself where the
-     window under the header and the controls' 8px is lower than it, so Save is always in reach.
-     Neither panel scrolls sideways (ruling R12): the value's column is at least its own content's
-     width, its scrollbar with it, so the bridge stands whole (its panel is no size container, so
-     its content gives the width), and the two columns stand from a 1,265px window, the least at
-     which the widest value panel the store's names can make, the longest input's name on a line
-     with four-digit figures, 648px, stands beside the inputs at their narrowest, 538px; one
-     column under 1,265px, the value first. Each input a row on a hairline: its name over its
-     line in ink-faint, Fairband's figure in ink-muted, the field on the sunken surface, ringed in
-     the accent where an override stands on it, who set it, Reset: the mockup's columns, the
-     name's and the author's narrower at their least, so a row holds Reset in a 1,440px window,
-     the author's chip wrapping where its column is narrower than it. In a panel narrower than
-     the five columns at their least, 684px, from a 1,265px window to about 1,340px, who set it
-     and Reset go on a second line under Fairband's figure and the field, the head's Set by left
-     out, and a row with neither has no second line. A group's title in caption, upper case, in ink-faint, as
-     the column heads are. The links in the accent, since they act; a sentence under a row and a
-     refusal of Save in the caution colour. While a trial is out the figures stay, in ink-faint;
-     nothing moves. */
+  /* The company page's Valuation tab (spec 2026-12-05 valuation tab, 6.1 to 6.3), as the mockup's
+     version 5 lays it out: two columns, the inputs at the left and the value at the right, which
+     stays in view while the left column scrolls and scrolls inside itself where the window under
+     the header and the controls' 8px is lower than it, so Save is always in reach. The columns'
+     widths hang on the window alone, never on the company, the owner's typing or a trial's answer
+     (rulings R12 and R13): the value's column is at least 631px, which holds the widest standing
+     bridge line whole with the panel's scrollbar (the longest input's name, the agent's chip,
+     four-digit figures), and above it takes its share; its panel is a size container, so content
+     wider than the column scrolls inside it and never widens it (a reason's long run has places
+     to break, company_valuation.js). The two columns stand from a 1,248px window, the least at
+     which that column stands beside the inputs at their narrowest, 538px; one column under
+     1,248px, the value first. Each input a row on a hairline: its name over its line in
+     ink-faint, Fairband's figure in ink-muted, the field on the sunken surface, ringed in the
+     accent where an override stands on it, who set it, Reset: the mockup's columns, the name's
+     and the author's narrower at their least, so a row holds Reset in a 1,440px window, the
+     author's chip wrapping where its column is narrower than it. In a panel narrower than the
+     five columns at their least, 684px, from a 1,248px window to about 1,430px for every company,
+     who set it and Reset go on a second line under Fairband's figure and the field, the head's
+     Set by left out, and a row with neither has no second line. A group's title in caption, upper
+     case, in ink-faint, as the column heads are. The links in the accent, since they act; a
+     sentence under a row and a refusal of Save in the caution colour. While a trial is out the
+     figures stay, in ink-faint; nothing moves. */
   .app-valuation {
-    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(min-content, 1fr);
+    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(631px, 1fr);
     gap: var(--space-4); align-items: start; margin-top: var(--space-4);
   }
-  .app-valuation__side > .app-company__panel { container-type: normal; }
   .app-valuation__main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   .app-valuation__side {
     position: sticky; top: var(--space-3); min-width: 0; overflow-y: auto;
@@ -1810,7 +1811,7 @@
     .app-valuation__headrow > :nth-child(4), .app-valuation__who:empty,
     .app-valuation__end:empty { display: none; }
   }
-  @media (width < 1265px) {
+  @media (width < 1248px) {
     .app-valuation { grid-template-columns: minmax(0, 1fr); }
     .app-valuation__side { position: static; order: -1; max-height: none; overflow: visible; }
   }

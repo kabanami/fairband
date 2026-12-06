@@ -11,6 +11,7 @@ company, figure and sentence is invented."""
 
 import copy
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -480,6 +481,43 @@ def test_a_refused_line_of_the_bridge_draws_as_the_records_draw_one() -> None:
     assert deltas == ["−$40.00", "—", "−$3.27", "+$9.50"]
 
 
+def _pieces(said: str) -> list[str]:
+    """The runs of ``said`` between its places to break: a space or a zero-width space."""
+    return [piece for piece in re.split("[\u200b\\s]", said) if piece]
+
+
+def test_a_long_run_of_a_reason_reaches_the_bridge_with_places_to_break() -> None:
+    """Ruling R13: a reason's run with no space, a source's address or a token, reaches the bridge
+    with a zero-width space after each / . - _ ? & = and every 24 characters of a run with none of
+    them, so the bridge's narrow column wraps it: no run between two places to break is longer
+    than 25 characters, and the words are the reason's first sentence as they were. A reason of
+    words is drawn as it is; the chip of the Inputs panel keeps the whole reason, unchanged."""
+    token = "x" * 147
+    address = (
+        "https://investors.example.com/static-files/annual_report_2026/"
+        "ExhibitNinetyNineOneSegmentsAndGuidance.pdf?view=full&page=12"
+    )
+    assert len(address) == 123
+    for reason in (token, address, "Source: " + address):
+        shown = _mature()
+        shown["bridge"][1]["reason"] = reason
+        _row(shown, "earnings.ntm_nri")["override"]["reason"] = reason
+        said = _bridge(_value(shown))["overrides"][1]["reason"]
+        assert "\u200b" in said
+        assert said.replace("\u200b", "") == reason
+        assert max(len(piece) for piece in _pieces(said)) <= 25
+        tree = _page("valuationInputs", shown, EMPTY)
+        [row] = [
+            r
+            for r in classed(tree, "app-valuation__row")
+            if r["props"]["title"] == "earnings.ntm_nri"
+        ]
+        [chip] = [e for e in elements(row) if "principal" in e["props"]]
+        assert chip["props"]["reason"] == reason
+    words = _bridge(_value(answers.MATURE))["overrides"][1]["reason"]
+    assert words == "The estimates hold the gain on the sale of the mapping unit."
+
+
 def test_the_headline_s_three_states_and_the_held_line() -> None:
     """6.3: "saved" with nothing unsaved and the held review's figure, with no line under the
     bridge and Save off; "with your changes, not saved" with a change unsaved, in the caution
@@ -898,6 +936,33 @@ def test_save_waits_for_the_trial_out_and_goes_once() -> None:
     assert due[3]["fetched"] == [["PUT", SAVE, body]]
 
 
+def test_save_s_200_reads_the_screen_s_rows_and_the_drawer_again_once() -> None:
+    """Spec 6.6: after Save the head, the Overview and the Screen's row show the new review. A
+    Save of overrides alone records no run for the page to follow, so its 200 has the Screen read
+    its rows again (FairbandPage.reload) and the drawer its company where it shows it
+    (reloadDetail, the page's ticker), once each, as the moat box's write does; a refusal, a 409
+    and a write that lands after the page left the company read neither."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    saved = _mature(held={"value": 296.1, "madeAt": "2026-12-15T10:00:00+00:00", "same": True})
+    saved["dropped"] = []
+    start = [
+        _open(answers.MATURE),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+        _press("save"),
+    ]
+    *_, pressed, done = _drive([*start, _answer(saved)])
+    assert (pressed["screens"], pressed["details"]) == (0, [])
+    assert (done["screens"], done["details"], done["reloads"]) == (1, ["CRVN"], 1)
+    *_, refused = _drive([*start, _answer({"detail": "Terminal growth takes 0% to 5%"}, 400)])
+    assert (refused["screens"], refused["details"]) == (0, [])
+    *_, moved = _drive([*start, _answer({"detail": DATA_MOVED}, 409)])
+    assert (moved["screens"], moved["details"], moved["reloads"]) == (0, [], 1)
+    *_, late = _drive([*start, AWAY, _answer(saved)])
+    assert (late["screens"], late["details"], late["reloads"]) == (0, [], 0)
+
+
 def test_save_leaves_out_what_the_stage_change_ends() -> None:
     """Save sends ``{ moat?, set, reset, snapshot }`` without the tags the answer names as left
     out by the stage change, and the line above the rows names them."""
@@ -1025,32 +1090,32 @@ def test_discard_draws_the_read_and_the_buttons_are_off_with_nothing_unsaved() -
 # ------------------------------------------------------------------------------------ the columns
 
 
-def test_neither_panel_scrolls_sideways_and_one_column_stands_under_1265_px() -> None:
-    """Ruling R12: the Value panel's column is at least its own content's width, so the bridge
-    stands whole with the panel's scrollbar; the panel is no size container, which would give it
-    no width of its content. The two columns stand from a 1,265px window, the least at which the
-    widest value panel measured, 648px (the longest input's name on a bridge line, the agent's
-    chip and four-digit figures), stands beside the inputs in their narrow rows, 538px; under it
-    one column, the Value panel first and in the page's flow. The rows take their narrow form in
-    an Inputs panel under the five columns at their least, 684px."""
+def test_the_columns_hang_on_the_window_alone_and_one_column_stands_under_1248_px() -> None:
+    """Ruling R13: the two columns' widths hang on the window alone, never on the company, the
+    owner's typing or a trial's answer. The Value panel's column is at least 631px, the width that
+    holds the widest standing bridge line whole with the panel's scrollbar (the longest input's
+    name, the agent's chip and four-digit figures), and above it takes its share of the window;
+    the panel is a size container again, so content wider than the column scrolls inside it and
+    never widens it. The two columns stand from a 1,248px window, the least at which that column
+    stands beside the inputs in their narrow rows, 538px; under it one column, the Value panel
+    first and in the page's flow. The rows take their narrow form in an Inputs panel under the
+    five columns at their least, 684px."""
     css = (STATIC / "index.html").read_text(encoding="utf-8")
     assert (
         "  .app-valuation {\n"
-        "    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(min-content, 1fr);\n"
+        "    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(631px, 1fr);\n"
         "    gap: var(--space-4); align-items: start; margin-top: var(--space-4);\n"
         "  }\n"
-        "  .app-valuation__side > .app-company__panel { container-type: normal; }\n"
     ) in css
+    assert "container-type: normal" not in css and "min-content, 1fr" not in css
     assert (
-        "  @media (width < 1265px) {\n"
+        "  @media (width < 1248px) {\n"
         "    .app-valuation { grid-template-columns: minmax(0, 1fr); }\n"
         "    .app-valuation__side { position: static; order: -1; max-height: none; overflow: visible; }\n"
         "  }\n"
     ) in css
-    assert (
-        css.count("@media (width < 1265px)") == 1
-        and "@media (width < 1100px) {\n    .app-valuation" not in css
-    )
+    assert css.count("@media (width < 1248px)") == 1
+    assert "@media (width < 1265px)" not in css
     assert (
         "  @container (width < 684px) {\n    .app-valuation__headrow, .app-valuation__row {" in css
     )
