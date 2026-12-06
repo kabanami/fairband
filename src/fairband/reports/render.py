@@ -257,16 +257,17 @@ GLOSSARY: dict[str, str] = {
         'flow plus capital spending when below zero; "not burning" otherwise (6b.4)'
     ),
     "Override": (
-        "A change an agent makes to one tagged input, with its reason, its evidence and its "
-        "lifetime (lasting, or tied to a period); applied, or refused with the rule it breaks, "
-        "and stored either way. The engine, not the agent, computes the value it gives"
+        "A change an agent or the owner makes to one tagged input, with its reason, its evidence "
+        "and its lifetime (lasting, or tied to a period), the owner's with no evidence and its "
+        "reason optional; applied, or refused with the rule it breaks, and stored either way. The "
+        "engine, not the agent or the owner, computes the value it gives"
     ),
     "Review": (
         "The engine's valuation of a company under its applied overrides: the reviewed value, its"
         " levels and designation on the same edges, and the bridge from the mechanical value, one"
         " line per override; with no override applied it is the mechanical value, entered as the"
         " reviewed value. A deliberate act makes it, the company holds it until the next one, and"
-        " a refresh reads it again beside it; it cites `fairband-review/3`"
+        " a refresh reads it again beside it; it cites `fairband-review/4`"
     ),
     "Finding": (
         "A dated fact an agent records with its source (a filing, a transcript, a URL, a vendor "
@@ -276,7 +277,8 @@ GLOSSARY: dict[str, str] = {
     "Judgment": (
         "One of a report's key judgments (the phase, the moat, the belief, the ROIC, the target "
         "margin): the record of the decision, in words, and the override it produced, if one. An"
-        " input an override sets is tagged JUDGMENT, beside DATA and RULE"
+        " input an override sets, an agent's or the owner's, is tagged JUDGMENT, beside DATA and"
+        " RULE"
     ),
     "Secondary valuation": (
         "A second valuation the engine computes from an agent's inputs, in one of two forms: the "
@@ -536,15 +538,16 @@ def _in_force(review: ReviewRow, row: OverrideRow) -> tuple[dict[str, Any] | Non
     because a split fell between (method 14.6, spec 2026-11-15 8): the pair in force, the old and
     new of the override's bridge line, both on the new share basis, and the words of the scaling,
     the clause "entered as $30.00 a share before the 2-for-1 split of 27 Jan 2027" that follows
-    the reason in the note of the review's JUDGMENT entry for the input. A step that refused was
-    applied at the figure in force and met its refusal there, so it has both too. Both are read
+    the reason in the note of the review's JUDGMENT entry for the input, or stands alone there
+    after an empty reason, the owner's (spec 2026-12-05 valuation tab, 5.2). A step that refused
+    was applied at the figure in force and met its refusal there, so it has both too. Both are read
     from the stored review, never from the splits on file. ``(None, None)`` where the review
     applied it as entered, a review written before the scaling included, and where the override
     has no bridge line (the empty bridge of a failed fetch, valuation or review)."""
     line = next((x for x in review.bridge if x["override_id"] == row.id), None)
     judged = (i for i in review.result.inputs if i.tag == "JUDGMENT" and i.name == row.tag)
     note = next((i.note for i in judged), None) or ""
-    lead = f"{row.reason}; "
+    lead = f"{row.reason}; " if row.reason else ""
     words = note[len(lead) :] if note.startswith(lead) else ""
     if line is None or not words.startswith(_ENTERED):
         return None, None

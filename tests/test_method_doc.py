@@ -868,8 +868,8 @@ def test_a_made_act_with_no_override_reviews_the_mechanical_value() -> None:
     valuation, it should enter it under reviewed": 14.6 says a made act that leaves no override
     applied makes the review of the mechanical value, names the three acts that write it and the
     cases that write none; section 16 refuses a report on a valued company that has no review,
-    in the server's own sentence; the review method is ``fairband-review/3``, which 14's
-    opening, 14.5 and the register name, and the versions table has its row, last."""
+    in the server's own sentence; the review method it brought, ``fairband-review/3``, keeps its
+    row in the versions table, the one place that names it now."""
     reviews = _section(14)
     held = reviews[reviews.index("### 14.6") : reviews.index("### 14.7")]
     for words in (
@@ -889,11 +889,9 @@ def test_a_made_act_with_no_override_reviews_the_mechanical_value() -> None:
     cite = next(x for x in text.splitlines() if x.startswith("- `wrong snapshot`:"))
     assert f'is refused whole too, 409, "{NO_REVIEW}"' in cite
     assert NO_REVIEW == "review the value first: review_again"
-    assert REVIEW_METHOD == "fairband-review/3"
-    assert text.count("`fairband-review/3`") == 4  # 14's opening, 14.5, the register and the row
-    assert "A review cites `fairband-review/3` (section 11)" in reviews
-    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
-    assert rows[-1].startswith(
+    assert text.count("`fairband-review/3`") == 1  # its row alone
+    [row] = [x for x in _section(11).splitlines() if x.startswith("| 1.11, `fairband-review/3`")]
+    assert row.startswith(
         "| 1.11, `fairband-review/3`, policy v20 | 2026-12-04 | The mechanical value as the"
         " reviewed value (the founder's decision of 2026-12-04:"
     )
@@ -903,7 +901,31 @@ def test_a_made_act_with_no_override_reviews_the_mechanical_value() -> None:
         "The mechanical method and the policy are unchanged at 1.11 and v20",
         "No mechanical value moves and no review on file changes",
     ):
-        assert words in rows[-1], words
+        assert words in row, words
+
+
+def test_an_owners_override_needs_no_evidence() -> None:
+    """Spec 2026-12-05 valuation tab, 5.1, 5.2 and 7: 14.1 says an override is an agent's write
+    or the owner's, and no longer that only an agent writes one; 14.3 says rule 5 does not bind
+    the owner; the review method is ``fairband-review/4``, which 14's opening, 14.5 and the
+    register name, and the versions table has its row, last."""
+    reviews = _section(14)
+    what = reviews[reviews.index("### 14.1") : reviews.index("### 14.2")]
+    assert "An override is an agent's write or the owner's." in what
+    assert "Only an agent adds or drops an override this round." not in reviews
+    rules = reviews[reviews.index("### 14.3") : reviews.index("### 14.4")]
+    assert "Rule 5 does not bind the owner" in rules
+    text = METHOD.read_text(encoding="utf-8")
+    assert REVIEW_METHOD == "fairband-review/4"
+    # 14's opening, 14.5, the register and the row
+    assert text.count("`fairband-review/4`") == 4
+    assert "A review cites `fairband-review/4` (section 11)" in reviews
+    rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
+    assert rows[-1].startswith(
+        "| 1.11, `fairband-review/4`, policy v20 | 2026-12-06 | The owner's override (the"
+        " Valuation tab's design, 2026-12-05): an owner's override needs no evidence."
+    )
+    assert "No mechanical value moves." in rows[-1]
 
 
 def test_review_again_is_the_third_act() -> None:
@@ -2467,7 +2489,7 @@ def test_method_1_11_adds_the_warrant_pattern_and_the_four_link_values() -> None
     assert "the notes, debentures, preferreds and warrants whose symbols carry no suffix" in rule
     rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
     row = next(x for x in rows if x.startswith("| 1.11, policy v20 |"))
-    assert row == rows[-2]  # the last of the mechanical method's; the review method's follows
+    assert row == rows[-3]  # the last of the mechanical method's; the review method's two follow
     assert row.startswith("| 1.11, policy v20 | 2026-12-02 | Share classes (spec 2026-12-02 share")
     for words in (
         r"The name rule gains `\bwarrants?\b`",

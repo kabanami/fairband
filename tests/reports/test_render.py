@@ -353,7 +353,7 @@ def test_appendix_a_is_generated_from_the_records(
         "method": "fairband-mechanical/1.11",
         "policy": policy.version,
         "settingsHash": policy.settings_hash,
-        "review": "fairband-review/3",
+        "review": "fairband-review/4",
         "secondary": "fairband-secondary/2",
     }
     assert a["classifier"]["phase"] == "Mature Growth" and a["classifier"]["checks"] == []
@@ -1259,6 +1259,31 @@ def test_appendix_a_shows_an_override_scaled_at_a_split_with_both_figures(
     row = next(r for r in block.splitlines() if r.startswith(f"| {ntm} |"))
     assert repr(scaled["old"]) not in row and "| 30.0 |" not in row
     assert f"| {belief} | growth.belief | 0.063 | 0.08 | a stake |" in block
+
+
+def test_an_override_with_no_reason_scaled_at_a_split_shows_both_figures(
+    conn: sqlite3.Connection, policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.2: the owner's override may give no reason, and the list
+    reads an empty one well. MGCO's NTM EPS set by the owner to $30.00 before its 2-for-1 split,
+    with no reason and no evidence, reviewed after it: Appendix A's entry holds the empty reason,
+    the pair in force and the words of the scaling, which its JUDGMENT entry's note holds alone,
+    and the export's row prints the pair in force with the words and an empty reason."""
+    made_on = _made_before_the_split(conn, policy)
+    ntm = made_on_mgco(conn, made_on, "earnings.ntm", 30.0, "USD a share", owner=True)
+    store_splits(conn, (SPLIT_DAY, 2, 1))
+    review = follow_mgco(conn, policy, AFTER, AFTER)
+    assert review.value is not None and review.override_ids == (ntm,)
+    [entry] = [i for i in review.result.inputs if i.tag == "JUDGMENT"]
+    assert entry.note == SCALED_WORDS
+    report = _stored(conn, review.snapshot_id, review.id, symbol="MGCO")
+    a = appendix_a(conn, report, policy)
+    [o] = a["overrides"]
+    assert (o["reason"], o["evidence"], o["principal"]) == ("", [], "owner")
+    assert (o["inForce"], o["rescaled"]) == ({"old": 5.9, "new": 15.0}, SCALED_WORDS)
+    assert (o["old"], o["new"]) == (pytest.approx(11.8), 30.0)  # the stored pair
+    text = markdown(report, a, [], [], {})
+    assert f"| {ntm} | earnings.ntm | 5.9 | 15.0 ({SCALED_WORDS}) |  |  | lasting | owner |" in text
 
 
 def test_an_override_whose_step_refused_at_a_split_shows_the_figures_in_force(

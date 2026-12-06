@@ -1,5 +1,5 @@
-"""The review: the engine's value under an agent's applied overrides, and the bridge to it from the
-mechanical value (spec 2026-11-06 Tier 2, 10.4; ``method.md`` 14).
+"""The review: the engine's value under the applied overrides, an agent's or the owner's, and the
+bridge to it from the mechanical value (spec 2026-11-06 Tier 2, 10.4; ``method.md`` 14).
 
 ``review_company`` applies the overrides one at a time in the bridge's order
 (``overrides.BRIDGE_ORDER``, the method's step order), each line's ``value_company`` run on that
@@ -29,7 +29,7 @@ from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.types import Flag, ValuationResult
 from fairband.policy import Policy
 
-REVIEW_METHOD = "fairband-review/3"
+REVIEW_METHOD = "fairband-review/4"
 SPLIT_SCALED = "override-split-scaled"
 _FX_STALE = "fx-stale"  # last among a row's flags (method 8)
 

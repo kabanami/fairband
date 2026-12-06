@@ -1,5 +1,5 @@
-"""Overrides: the inputs an agent may change, the rules an override must pass, and the engine's
-own reading of each input (spec 2026-11-06 Tier 2, 10.1 to 10.3; ``method.md`` 14).
+"""Overrides: the inputs an agent or the owner may change, the rules an override must pass, and
+the engine's own reading of each input (spec 2026-11-06 Tier 2, 10.1 to 10.3; ``method.md`` 14).
 
 An override changes one tagged input. ``TAGS`` names the twenty-five inputs, the routes that read
 each, its unit and, for the three word inputs, its words; the numeric ranges are the policy's
@@ -23,6 +23,10 @@ year, an EPS or a net income record for the NTM EPS and a revenue record for the
 (``ANCHOR_METRICS``, ``anchor_misfit``), which the override route checks on the records before
 the rules, since it reads them. A passing override is ``("applied", "")``; a refused one names
 its state and a sentence the agent can act on.
+The three evidence rules are an agent's (spec 2026-12-05 valuation tab, 5.2): an override whose
+principal is the owner passes them with no evidence, and every rule before them binds the owner
+as written. The owner chooses no lifetime: ``owner_lifetime`` reads it from the input, period-tied
+for an input that takes a period-tied override only, the stock pay included, else lasting.
 ``check_input`` applies the four after the moat class's alone, the fourth without the lifetime:
 the rules on the input and its value, which a sensitivity reading's values meet and no others,
 since a reading changes no input (``method.md`` 14.8); so a reading may vary the moat class.
@@ -417,11 +421,13 @@ def check_override(
     *,
     fx_rate: float = 1.0,
     currency: str = "USD",
+    principal: Principal = "agent",
 ) -> tuple[State, str]:
     """``("applied", "")``, or the first rule ``value`` breaks for ``tag`` on ``route``, in the
     order of the module's docstring, with its sentence. ``cap`` is the sales class's 90th
     percentile, ``None`` when the row has none; ``fx_rate`` and ``currency`` are the row's, which
-    ``check_input`` reads a money range in."""
+    ``check_input`` reads a money range in. The three evidence rules are an agent's: the
+    ``principal`` ``owner`` passes them with no evidence (spec 2026-12-05 valuation tab, 5.2)."""
     if tag == "moat.class":
         return "refused-locked", MOAT_SET
     state, message = check_input(tag, value, route, policy, fx_rate=fx_rate, currency=currency)
@@ -430,6 +436,8 @@ def check_override(
     lasting = _lasting_refusal(TAGS[cast(OverrideTag, tag)], value, lifetime)
     if lasting is not None:
         return "refused-unit", lasting
+    if principal == "owner":
+        return "applied", ""
     if not evidence_kinds:
         return "refused-evidence", "an override needs evidence"
     if tag in _NTM_ANCHORS and "guidance" not in evidence_kinds:
@@ -447,6 +455,13 @@ def check_override(
             "transcript"
         )
     return "applied", ""
+
+
+def owner_lifetime(tag: OverrideTag) -> Lifetime:
+    """``period-tied`` for an input that takes a period-tied override only, else ``lasting``:
+    the owner chooses no lifetime, so the stock pay, which an agent may set lasting at 0, is
+    period-tied for the owner (spec 2026-12-05 valuation tab, 5.4)."""
+    return "period-tied" if TAGS[tag].period_tied_only else "lasting"
 
 
 def _lasting_refusal(spec: TagSpec, value: float | str, lifetime: Lifetime) -> str | None:

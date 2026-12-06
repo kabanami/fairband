@@ -959,6 +959,16 @@ def test_the_page_says_an_agent_that_agrees_enters_the_mechanical_value() -> Non
         assert words in page, words
 
 
+def test_the_page_says_the_owner_changes_an_input_on_the_valuation_tab() -> None:
+    """Spec 2026-12-05 valuation tab, 7: an override is an agent's write or the owner's, so the
+    page no longer says the owner only reads them."""
+    page = " ".join(_static_file("methodology.html").split())
+    assert (
+        "An agent adds and drops overrides. You change an input on the company's Valuation tab."
+    ) in page
+    assert "you read them" not in page
+
+
 def test_the_page_says_a_reviewed_value_holds() -> None:
     """Spec 2026-11-23 held reviewed value, 5.11: the page says in plain words that a reviewed
     value holds until the next review and what "Expired early" means, and no longer says a

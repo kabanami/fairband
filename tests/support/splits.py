@@ -15,7 +15,7 @@ from fairband.engine.route import CompanyInputs, value_company
 from fairband.policy import Policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.refresh.reviews import follow_snapshot
-from fairband.store.ledger import Writer
+from fairband.store.ledger import OWNER, Writer
 from fairband.store.overrides import insert_override
 from fairband.store.refreshes import create_refresh, current_refresh, finish_refresh
 from fairband.store.reviews import ReviewRow, reviews_for
@@ -74,9 +74,13 @@ def made_on_mgco(
     new: float | str,
     unit: str,
     lifetime: Lifetime = "lasting",
+    *,
+    owner: bool = False,
 ) -> int:
     """An applied override of MGCO's ``tag`` at ``new`` in ``unit``, made on snapshot
-    ``snapshot_id``; a period-tied one corrects the engine's reading there."""
+    ``snapshot_id``; a period-tied one corrects the engine's reading there. An agent's gives the
+    reason "a stake" and a transcript; the ``owner``'s gives neither (spec 2026-12-05 valuation
+    tab, 5.2)."""
     made_on = snapshot_row(conn, snapshot_id)
     assert made_on is not None
     old = current_reading(made_on.result, tag)
@@ -88,13 +92,13 @@ def made_on_mgco(
         old,
         new,
         unit,
-        "a stake",
-        EVIDENCE,
+        "" if owner else "a stake",
+        [] if owner else EVIDENCE,
         lifetime,
         "Q3 2026" if tied else None,
         old if tied else None,
         snapshot_id,
-        AGENT,
+        OWNER if owner else AGENT,
         AT,
         "applied",
         "",

@@ -4,7 +4,7 @@ reading of each overridable input (spec 2026-11-06 Tier 2, 10.2 to 10.4)."""
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from typing import get_args
+from typing import cast, get_args
 
 import pytest
 from support.engine_companies import (
@@ -34,6 +34,7 @@ from fairband.engine.overrides import (
     check_input,
     check_override,
     current_reading,
+    owner_lifetime,
     range_text,
     route_of,
     unit_in,
@@ -330,6 +331,63 @@ def test_the_checks_run_in_the_method_order(policy: Policy) -> None:
         "refused-route"
     )
     assert checked(policy, "decline.rate", 0.5, "decline", evidence=[])[0] == "refused-unit"
+
+
+@pytest.mark.parametrize(
+    "tag,value,route",
+    [
+        ("growth.belief", 0.08, "mature-growth"),
+        ("earnings.ntm", 12.0, "mature-growth"),  # an agent's needs a guidance record
+        ("growth.belief", 0.55, "mature-growth"),  # above the 90th percentile of every class
+        ("path.hold", 0.55, "revenue-growth"),
+        ("phase", "Mature Stable", "mature-growth"),
+    ],
+)
+def test_an_owners_override_needs_no_evidence(
+    tag: str, value: float | str, route: Route, policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.2: rule 5 of method 14.3 is an agent's. An owner's
+    override passes with no evidence, an NTM anchor with no guidance record and a rate above the
+    sales class's 90th percentile with no filing; an agent's with the same empty list is
+    refused."""
+    lifetime = owner_lifetime(cast(OverrideTag, tag))
+    assert check_override(tag, value, route, policy, (), lifetime, 0.10, principal="owner") == (
+        "applied",
+        "",
+    )
+    assert check_override(tag, value, route, policy, (), lifetime, 0.10)[0] == "refused-evidence"
+
+
+@pytest.mark.parametrize(
+    "tag,value,route,lifetime,state",
+    [
+        ("moat.class", "Narrow", "mature-growth", "lasting", "refused-locked"),
+        ("required_return", 0.10, "mature-growth", "lasting", "refused-locked"),
+        ("price", 10.0, "mature-growth", "lasting", "refused-locked"),
+        ("growth.rate", 0.1, "mature-growth", "lasting", "refused-not-input"),
+        ("growth.belief", 0.08, "mature-stable", "lasting", "refused-route"),
+        ("growth.belief", 0.61, "mature-growth", "lasting", "refused-unit"),
+        ("balance.debt", 5e9, "decline", "lasting", "refused-unit"),  # period-tied only
+        ("earnings.sbc", 0.0, "mature-growth", "period-tied", "applied"),
+    ],
+)
+def test_every_other_rule_binds_the_owner_as_it_binds_an_agent(
+    tag: str, value: float | str, route: Route, lifetime: Lifetime, state: State, policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.2: the locked inputs, the tag, the route, the value and
+    the lifetime bind the owner as written, with the agent's own sentence."""
+    owner = check_override(tag, value, route, policy, (), lifetime, None, principal="owner")
+    agent = check_override(tag, value, route, policy, ["filing", "guidance"], lifetime, None)
+    assert owner[0] == state and owner == agent
+
+
+def test_the_owners_lifetime_follows_the_input() -> None:
+    """Spec 2026-12-05 valuation tab, 5.4: the owner chooses no lifetime. An input that takes a
+    period-tied override only is period-tied, every other input lasting."""
+    tied = {t for t, spec in TAGS.items() if spec.period_tied_only}
+    assert {t for t in TAGS if owner_lifetime(t) == "period-tied"} == tied
+    assert owner_lifetime("earnings.sbc") == "period-tied"  # a lasting nil is an agent's form
+    assert owner_lifetime("earnings.ntm") == "lasting"
 
 
 def test_every_tag_has_a_place_in_the_bridge_and_a_range_or_words(policy: Policy) -> None:

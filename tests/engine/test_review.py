@@ -356,6 +356,23 @@ def test_an_override_scaled_at_a_split_says_so(policy: Policy, deciles: Deciles)
     assert "override-split-scaled" not in _codes(plain.result)
 
 
+def test_an_owners_judgment_entry_names_the_owner_and_reads_an_empty_reason(
+    policy: Policy, deciles: Deciles
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.2: an owner's override has no actor and may have no
+    reason. Its JUDGMENT entry's source names the owner alone, and its note holds the parts that
+    exist: none for a figure, the word alone for a word input."""
+    belief = Override(4, "growth.belief", 0.06, "owner", None, NOW, "")
+    phase = Override(5, "phase", "Mature Growth", "owner", None, NOW, "")
+    result = value_company(
+        mature_growth_inputs(), deciles, policy, TODAY, {"growth.belief": belief, "phase": phase}
+    )
+    judged = {i.name: i for i in result.inputs if i.tag == "JUDGMENT"}
+    assert judged["growth.belief"].provenance.source == "override 4, owner"
+    assert judged["growth.belief"].note is None
+    assert judged["phase"].note == "Mature Growth"
+
+
 def test_the_split_note_comes_before_a_stale_rate(policy: Policy, deciles: Deciles) -> None:
     """``fx-stale`` stays last among a row's flags (method 8): on FXCO, whose rate is stale, the
     split note comes right before it."""
@@ -1000,7 +1017,7 @@ def test_a_reviewed_result_round_trips_as_json(policy: Policy, deciles: Deciles)
     review = review_company(
         inputs, deciles, policy, TODAY, [OVERRIDE("moat.class", "Narrow")], mechanical
     )
-    assert REVIEW_METHOD == "fairband-review/3"
+    assert REVIEW_METHOD == "fairband-review/4"
     assert result_from_json(result_to_json(review.result)) == review.result
 
 
