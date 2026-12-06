@@ -1,8 +1,9 @@
 """What the price needs on the company's detail (method 4.11): ``priceNeeds``, the sentences of
 ``engine.price_needs`` for the value the meter draws, the review's when it has one, else the
-snapshot's, with the row's own required return. The module's AAPL is the Mature Growth company
-at twice its price, so its price is well above its value; its AAL is the refused Young Growth
-company at ten times its price, for the review that values it."""
+snapshot's, with the row's own required return, a company's own hurdle rate where its review was
+valued under one (spec 2026-12-05 valuation tab, 5.5). The module's AAPL is the Mature Growth
+company at twice its price, so its price is well above its value; its AAL is the refused Young
+Growth company at ten times its price, for the review that values it."""
 
 from contextlib import closing
 from dataclasses import replace
@@ -21,12 +22,13 @@ from support.web import NOW, TODAY
 
 from fairband.engine.overrides import Override
 from fairband.engine.price_needs import price_needs
+from fairband.engine.rates import required_return_of
 from fairband.engine.review import Review, review_company
 from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy
 from fairband.store.db import connect
-from fairband.store.ledger import Writer
+from fairband.store.ledger import OWNER, Writer
 from fairband.store.overrides import insert_override
 from fairband.store.reviews import insert_review
 from fairband.store.snapshots import latest_snapshot
@@ -85,10 +87,16 @@ def _review(
     tag: str,
     old: float | None,
     new: float,
+    *,
+    owner: bool = False,
 ) -> Review:
     """An applied override of ``tag`` on the company's latest snapshot and the review it
-    produced, stored."""
+    produced, stored: an agent's with its reason and evidence, or the ``owner``'s with neither
+    (spec 2026-12-05 valuation tab, 5.2)."""
     symbol = inputs.symbol
+    writer = OWNER if owner else AGENT
+    reason = "" if owner else "the evidence"
+    evidence = [] if owner else [{"kind": "filing", "ref": "10-K 2025", "note": ""}]
     with closing(connect(db_path)) as conn:
         snapshot = latest_snapshot(conn, symbol)
         assert snapshot is not None
@@ -99,18 +107,18 @@ def _review(
             old,
             new,
             "ratio",
-            "the evidence",
-            [{"kind": "filing", "ref": "10-K 2025", "note": ""}],
+            reason,
+            evidence,
             "lasting",
             None,
             None,
             snapshot.id,
-            AGENT,
+            writer,
             NOW,
             "applied",
             "",
         )
-        override = Override(override_id, tag, new, "agent", AGENT.actor, NOW, "the evidence")  # type: ignore[arg-type]
+        override = Override(override_id, tag, new, writer.principal, writer.actor, NOW, reason)  # type: ignore[arg-type]
         review = review_company(inputs, universe_deciles(), policy, TODAY, [override], mechanical)
         insert_review(conn, review, symbol, snapshot.id, None, clock=lambda: NOW)
     assert review.result.value is not None
@@ -146,6 +154,28 @@ def test_a_row_charged_at_the_hurdle_rate_gives_that_reason(
     assert needs == price_needs("mature-growth", im, "well-above", policy.required_return)
     assert needs.startswith(AT_R) and needs.endswith("The route holds 6.3%.")
     assert "in the range the route reads" not in needs
+
+
+@pytest.mark.parametrize("results", [True], indirect=True)
+def test_a_review_under_an_own_hurdle_rate_reads_that_rate(
+    client: TestClient, db_path: Path, policy: Policy, results: dict[str, ValuationResult]
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: the floored AAPL reviewed under the owner's hurdle
+    rate of 10% charges at 10% in every year, and its result cites the rate as a JUDGMENT entry
+    in place of the RULE entry. The sentence reads the rate the review's result read
+    (``rates.required_return_of``), so it says that growth adds no value at the hurdle rate,
+    never that no rate in the range reaches the price."""
+    mechanical = results["AAPL"]
+    review = _review(
+        db_path, policy, _aapl(True), mechanical, "rate.required_return", 0.09, 0.10, owner=True
+    )
+    assert review.result.designation == "well-above"
+    assert "required_return" not in {x.name for x in review.result.inputs}
+    hurdle = required_return_of(review.result)
+    assert hurdle == 0.10
+    needs = _detail(client, "AAPL")["priceNeeds"]
+    assert needs == price_needs("mature-growth", review.result.intermediates, "well-above", hurdle)
+    assert needs.startswith(AT_R) and "in the range the route reads" not in needs
 
 
 def test_a_reviewed_row_reads_the_review_s_figures(

@@ -1,22 +1,31 @@
 """A company's own hurdle rate and terminal growth: the owner's two rate overrides, which the
 engine puts in the setting's place for that company's review (spec 2026-12-05 valuation tab,
-5.5)."""
+5.5), and which every reader that rebuilds figures from a stored result takes from the result."""
 
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
-from support.engine_companies import FIXTURES, fx_inputs, mature_growth_inputs
+from support.engine_companies import FIXTURES, SEK_DIFFERENTIAL, fx_inputs, mature_growth_inputs
 
 from fairband.engine.classifier import Deciles
 from fairband.engine.overrides import Override, OverrideTag
-from fairband.engine.rates import RATES_PAIR, pair_holds, setting_of, under_rates
+from fairband.engine.rates import (
+    RATES_PAIR,
+    pair_holds,
+    policy_of,
+    required_return_of,
+    setting_of,
+    under_rates,
+)
 from fairband.engine.review import review_company
-from fairband.engine.route import CompanyInputs, value_company
-from fairband.policy import Policy
+from fairband.engine.route import CompanyInputs, reprice, value_company
+from fairband.engine.types import result_from_json, result_to_json
+from fairband.policy import Policy, in_currency
 
 TODAY = date(2026, 10, 31)
+DAY = date(2026, 11, 2)  # the day of the price a stored result is repriced at
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 RATES = [
     ("rate.required_return", "required_return", 0.10),
@@ -137,3 +146,75 @@ def test_the_rates_in_force_are_the_owners_else_the_settings(policy: Policy) -> 
     assert not pair_holds(policy, at)
     low = {"rate.required_return": OWNER("rate.required_return", 0.04)}
     assert not pair_holds(replace(policy, terminal_growth=0.05), low)
+
+
+@pytest.mark.parametrize("build", [*FIXTURES.values(), fx_inputs])
+@pytest.mark.parametrize("tag,field,value", RATES)
+def test_a_reprice_under_an_owners_rate_is_the_fresh_result_at_that_price(
+    build: Callable[[], CompanyInputs],
+    tag: OverrideTag,
+    field: str,
+    value: float,
+    policy: Policy,
+    deciles: Deciles,
+) -> None:
+    """The design's 5.5 and 8: a stored result valued under an owner's rate, repriced as a price
+    refresh reprices it, reads the result's rate and never the setting's, so it is the fresh
+    result at that price under the same override: every intermediate, the value, the word and
+    the flags. A company whose route gives no value at the price is compared on its refusal, and
+    what the reprice rebuilds on it (a Start-up row's requirement) is what a reprice of the
+    result under that setting rebuilds."""
+    inputs = build()
+    assert inputs.price is not None
+    judged = {tag: OWNER(tag, value)}
+    held = result_from_json(result_to_json(value_company(inputs, deciles, policy, TODAY, judged)))
+    price = inputs.price * 1.25
+    moved = reprice(held, price, DAY, policy)
+    fresh = value_company(
+        replace(inputs, price=price, price_date=DAY), deciles, policy, TODAY, judged
+    )
+    if fresh.value is None:
+        assert (moved.value, moved.refusal) == (None, fresh.refusal)
+        setting = replace(policy, **{field: value})
+        plain = value_company(inputs, deciles, setting, TODAY)
+        assert moved.intermediates == reprice(plain, price, DAY, setting).intermediates
+        return
+    assert moved.intermediates == fresh.intermediates
+    assert (moved.value, moved.designation, moved.flags) == (
+        fresh.value,
+        fresh.designation,
+        fresh.flags,
+    )
+
+
+def test_the_hurdle_rate_a_result_read(policy: Policy, deciles: Deciles) -> None:
+    """The setting's RULE entry on a mechanical result; the owner's figure, its JUDGMENT entry,
+    under an own hurdle rate; on a company in SEK that figure restated by the result's inflation
+    differential, as the setting is (method 7)."""
+    own: dict[OverrideTag, Override] = {"rate.required_return": OWNER("rate.required_return", 0.10)}
+    usd, sek = mature_growth_inputs(), fx_inputs()
+    assert required_return_of(value_company(usd, deciles, policy, TODAY)) == policy.required_return
+    assert required_return_of(value_company(usd, deciles, policy, TODAY, own)) == 0.10
+    restated = in_currency(replace(policy, required_return=0.10), SEK_DIFFERENTIAL).required_return
+    assert required_return_of(value_company(sek, deciles, policy, TODAY, own)) == restated
+    setting = in_currency(policy, SEK_DIFFERENTIAL).required_return
+    assert required_return_of(value_company(sek, deciles, policy, TODAY)) == setting
+
+
+def test_the_policy_a_result_was_valued_under(policy: Policy, deciles: Deciles) -> None:
+    """``policy_of`` puts each rate the result's JUDGMENT entries hold in the setting's place, in
+    US dollar terms as the override is, and gives the policy itself for a result valued under
+    neither; a stored result reads the same."""
+    inputs = fx_inputs()
+    assert policy_of(value_company(inputs, deciles, policy, TODAY), policy) is policy
+    both: dict[OverrideTag, Override] = {
+        "rate.required_return": OWNER("rate.required_return", 0.10, 1),
+        "rate.terminal_growth": OWNER("rate.terminal_growth", 0.02, 2),
+    }
+    result = value_company(inputs, deciles, policy, TODAY, both)
+    expected = replace(policy, required_return=0.10, terminal_growth=0.02)
+    assert policy_of(result, policy) == expected
+    assert policy_of(result_from_json(result_to_json(result)), policy) == expected
+    growth = {"rate.terminal_growth": both["rate.terminal_growth"]}
+    alone = value_company(inputs, deciles, policy, TODAY, growth)
+    assert policy_of(alone, policy) == replace(policy, terminal_growth=0.02)

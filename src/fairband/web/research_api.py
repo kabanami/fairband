@@ -75,7 +75,8 @@ from fastapi import FastAPI, HTTPException
 from fairband.engine.levels import Standing, moat_of
 from fairband.engine.overrides import LABELS, TAGS, unit_in
 from fairband.engine.price_needs import price_needs
-from fairband.engine.types import ValuationResult, money_of
+from fairband.engine.rates import required_return_of
+from fairband.engine.types import money_of
 from fairband.policy import Moat, Policy
 from fairband.policy.tax import TaxTable
 from fairband.reports.render import references
@@ -240,22 +241,24 @@ def _price_needs(
     """What the price needs (``engine.price_needs``, ``method.md`` 4.11) of the value the meter
     draws: the counted ``review``'s when it has a value, read from the review's own result at
     its word at the latest snapshot's price, else the snapshot's; each with the required return
-    its own result read, so a row charged at r in every year gives that reason. Each word is the
-    one the row shows, read on ``policy`` (``rows.record_standing``). ``None`` for a held review
-    whose copy took the plain move (``refresh.held``; its result holds ``held_as_made``): its
-    figures that follow the price are as made, solved at an older price, and no sentence of the
-    mechanical value stands in for the reviewed one."""
+    its own result read (``rates.required_return_of``), a company's own hurdle rate where the
+    review was valued under one, so a row charged at r in every year gives that reason. Each
+    word is the one the row shows, read on ``policy`` (``rows.record_standing``). ``None`` for a
+    held review whose copy took the plain move (``refresh.held``; its result holds
+    ``held_as_made``): its figures that follow the price are as made, solved at an older price,
+    and no sentence of the mechanical value stands in for the reviewed one."""
     if review is not None and review.value is not None:
         reviewed = review.result
         if "held_as_made" in reviewed.intermediates:
             return None
         moat = moat_of(reviewed) or table_moat
         _, _, word = _served(record_standing(review.value, moat, snapshot.price, policy, review))
-        return price_needs(reviewed.route, reviewed.intermediates, word, _required_return(reviewed))
+        hurdle = required_return_of(reviewed)
+        return price_needs(reviewed.route, reviewed.intermediates, word, hurdle)
     result = snapshot.result
     own = record_standing(snapshot.value, moat_of(result), snapshot.price, policy, snapshot)
     word = None if own is None else own.designation
-    return price_needs(result.route, result.intermediates, word, _required_return(result))
+    return price_needs(result.route, result.intermediates, word, required_return_of(result))
 
 
 def _moat(conn: sqlite3.Connection, symbol: str) -> Moat | None:
@@ -263,16 +266,6 @@ def _moat(conn: sqlite3.Connection, symbol: str) -> Moat | None:
     table, ``None`` without a row."""
     row = moat_row(conn, symbol)
     return None if row is None else row.moat
-
-
-def _required_return(result: ValuationResult) -> float | None:
-    """The required return ``result``'s route read, its RULE input: the policy's r as the row was
-    valued, restated in the reporting currency of a company in another one; ``None`` on a result
-    without the input (a refusal before the route's rules)."""
-    for tagged in result.inputs:
-        if tagged.name == "required_return":
-            return tagged.value
-    return None
 
 
 def _review(

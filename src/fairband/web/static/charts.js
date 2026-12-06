@@ -193,8 +193,9 @@
     };
   }
 
-  /* ROIC against the hurdle rate the returns table carries, the policy's r (restated into the
-     reporting currency on a company in another currency, as its ROIC is in it), both percentages
+  /* ROIC against the hurdle rate the returns table carries, the rate in force for the company,
+     the policy's r or the company's own (restated into the reporting currency on a company in
+     another currency, as its ROIC is in it), both percentages
      on one axis with the gap filled (SpreadChart); a year missing either is left out. Set as
      `look` sets it. */
   function spread(c, rows, look) {

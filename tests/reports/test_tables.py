@@ -10,6 +10,7 @@ the five; AAPL on the ``snapshots`` fixture, the same statements with the consen
 import logging
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -52,6 +53,8 @@ from fairband.reports.tables import (
 )
 from fairband.store.db import transaction
 from fairband.store.facts import facts_for
+from fairband.store.ledger import OWNER
+from fairband.store.overrides import drop_override, insert_override
 from fairband.store.snapshots import insert_snapshot
 
 M = 1_000_000
@@ -282,6 +285,65 @@ def test_the_hurdle_rate_of_a_company_in_another_currency_is_restated(
     assert found is not None and found.value == restated
     usd = _row(financial_tables(conn, "ACME", policy), "returns", "hurdle_rate")
     assert [cell.value for cell in usd.values()] == [policy.required_return] * 5
+
+
+def _owners_hurdle(conn: sqlite3.Connection, symbol: str, snapshot_id: int, new: float) -> int:
+    """The owner's applied ``rate.required_return`` of ``symbol`` at ``new``, made on snapshot
+    ``snapshot_id`` with no reason and no evidence (spec 2026-12-05 valuation tab, 5.2); its
+    id."""
+    return insert_override(
+        conn,
+        symbol,
+        "rate.required_return",
+        0.09,
+        new,
+        "ratio",
+        "",
+        [],
+        "lasting",
+        None,
+        None,
+        snapshot_id,
+        OWNER,
+        NOW,
+        "applied",
+        "",
+    )
+
+
+def test_the_hurdle_rate_row_reads_the_company_s_own_hurdle_rate(
+    conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5: with the owner's applied hurdle rate of 10% the
+    returns table's hurdle rate row reads 10.0% in each column, and its ``table:`` ref resolves to
+    it; FXCO, in SEK with a differential of 2%, reads the rate restated by its latest snapshot's
+    differential, 1.10 × 1.02 − 1 = 12.2%, the rate its review discounts at. With the override
+    dropped each reads the setting again."""
+    refresh_id = add_company(conn, symbols=("FXCO",))
+    fxco = value_company(fx_inputs(), universe_deciles(), policy, date(2026, 11, 1))
+    fx_snapshot = insert_snapshot(conn, fxco, refresh_id)
+    statements = {e: p for e, p in bodies(currency="SEK").items() if e != "earnings"}
+    store_payloads(conn, "FXCO", statements, NOW)
+    own = [
+        _owners_hurdle(conn, "AAPL", snapshots["AAPL"], 0.10),
+        _owners_hurdle(conn, "FXCO", fx_snapshot, 0.10),
+    ]
+    differential = fxco.intermediates["inflation_differential"]
+    restated = in_currency(replace(policy, required_return=0.10), differential).required_return
+    assert restated == pytest.approx(0.122)
+
+    def hurdle(symbol: str) -> list[float | None]:
+        row = _row(financial_tables(conn, symbol, policy), "returns", "hurdle_rate")
+        return [cell.value for cell in row.values()]
+
+    assert hurdle("AAPL") == [0.10] * 5
+    found = Resolver(conn, "AAPL", policy).resolve("table:AAPL/returns/hurdle_rate/2025")
+    assert found is not None and found.value == 0.10
+    assert hurdle("FXCO") == [restated] * 5
+    for override_id in own:
+        drop_override(conn, override_id, "reset by the owner", NOW)
+    assert hurdle("AAPL") == [policy.required_return] * 5
+    assert hurdle("FXCO") == [in_currency(policy, differential).required_return] * 5
 
 
 def test_every_cell_has_a_ref_that_resolves(

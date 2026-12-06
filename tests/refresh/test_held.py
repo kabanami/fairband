@@ -17,6 +17,7 @@ from support.splits import (
     BEFORE,
     SPLIT_DAY,
     TODAY,
+    follow_mgco,
     made_on_mgco,
     mgco_on,
     mgco_snapshot,
@@ -30,12 +31,13 @@ from fairband.engine.designation import designation_for
 from fairband.engine.levels import levels_for
 from fairband.engine.overrides import Lifetime, OverrideTag, current_reading
 from fairband.engine.review import Review
-from fairband.engine.route import value_company
+from fairband.engine.route import reprice, value_company
 from fairband.policy import Policy
 from fairband.refresh import reviews
+from fairband.refresh.held import carry_held
 from fairband.refresh.reviews import follow_snapshot
 from fairband.store.ledger import Writer
-from fairband.store.overrides import insert_override, override_row
+from fairband.store.overrides import as_override, insert_override, override_row
 from fairband.store.reviews import (
     ReviewRow,
     held_row,
@@ -548,6 +550,43 @@ def test_a_foreign_held_review_moves_with_the_rate(env_valued: Env) -> None:
     assert revalued.result.intermediates["fx_rate"] == rate
     assert revalued.value == pytest.approx(in_sek / rate)
     sums(revalued)
+
+
+def test_a_held_review_under_an_own_hurdle_rate_reprices_at_that_rate(
+    conn: sqlite3.Connection, policy: Policy
+) -> None:
+    """Spec 2026-12-05 valuation tab, 5.5 and 8 ("The readers of 5.5"): MGCO's review made under
+    the owner's hurdle rate of 10%, carried by a price refresh onto its snapshot repriced at $120,
+    holds the intermediates of a fresh review at $120 under that rate, and its value and word:
+    the figures that follow the price are solved at 10%, never at the setting's 9%."""
+    first = mgco_snapshot(conn, policy, BEFORE, BEFORE)
+    hurdle = made_on_mgco(conn, first, "rate.required_return", 0.10, "ratio", owner=True)
+    made = follow_mgco(conn, policy, BEFORE, BEFORE)
+    assert made.kind == "made" and made.value is not None
+    snapshot = snapshot_row(conn, made.snapshot_id)
+    assert snapshot is not None
+    day = BEFORE + timedelta(days=1)
+    refresh_id = under(conn, policy, "price")
+    moved = reprice(snapshot.result, 120.0, day, policy)
+    moved_id = insert_snapshot(conn, moved, refresh_id, clock=lambda: AT)
+    assert carry_held(conn, "MGCO", moved_id, policy, refresh_id, lambda: AT) is not None
+    held = latest_review(conn, "MGCO")
+    assert held is not None and (held.kind, held.made_id, held.snapshot_id) == (
+        "held",
+        made.id,
+        moved_id,
+    )
+    rate = override_row(conn, hurdle)
+    assert rate is not None
+    fresh = value_company(
+        replace(mgco_on(BEFORE, BEFORE), price=120.0, price_date=day),
+        universe_deciles(),
+        policy,
+        TODAY,
+        {"rate.required_return": as_override(rate)},
+    )
+    assert held.result.intermediates == fresh.intermediates
+    assert (held.value, held.designation) == (fresh.value, fresh.designation)
 
 
 def test_a_two_for_one_split_halves_the_held_value_and_changes_no_word(

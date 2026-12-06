@@ -137,13 +137,29 @@ def test_a_company_may_have_its_own_rates() -> None:
     the locked names keeping theirs; 14.3's rules name the agent's refusal and the range's; 14.4
     names the RULE entries they stand in place of; 14.5's order and labels name them right after
     the phase, and a pair that fails refuses its step while the next line carries the effect
-    (the plan's ruling 1); the versions table's last row names the two tags."""
+    (the plan's ruling 1); the versions table's last row names the two tags. 4.1 and the row say
+    that a reader of a stored result takes the result's rates and that the returns table's
+    hurdle rate row shows the rate in force for the company (5.5); 4.11's r and 16's returns
+    table name the company's own hurdle rate."""
     assert (
         "A company may have its own hurdle rate or terminal growth, the owner's override of"
         " `rate.required_return` or `rate.terminal_growth` (14.2). The review runs the company as"
         " if the setting were that figure, restated into its reporting currency as the setting is"
         " (7). The mechanical value reads the setting."
     ) in _section(4)
+    assert (
+        "A reader that rebuilds figures from a stored result takes the two rates from the result."
+        " The hurdle rate row of the returns table shows the rate in force for the company."
+    ) in _section(4)
+    assert (
+        "or on a review under a company's own hurdle rate the `rate.required_return` input in its"
+        " place, restated the same way (4.1)"
+    ) in _section(4)
+    assert (
+        "The returns table's hurdle rate is the rate in force for the company: the policy's r, or"
+        " the company's own hurdle rate in its place, the owner's applied `rate.required_return`"
+        " (4.1)"
+    ) in _section(16)
     reviews = _section(14)
     inputs = reviews[reviews.index("### 14.2") : reviews.index("### 14.3")]
     for tag, takes in (("rate.required_return", "4% to 20%"), ("rate.terminal_growth", "0% to 5%")):
@@ -171,7 +187,11 @@ def test_a_company_may_have_its_own_rates() -> None:
     assert f'"{RATES_PAIR}"' in bridge
     rows = [x for x in _section(11).splitlines() if x.startswith("| 1.")]
     assert "`rate.required_return` and `rate.terminal_growth`" in rows[-1]
-    assert "No mechanical value moves." in rows[-1]
+    assert (
+        "A reader that rebuilds figures from a stored result, a price refresh's reprice and what"
+        " the price needs, takes the two rates from the result, and the returns table's hurdle"
+        " rate row shows the rate in force for the company (4.1). No mechanical value moves."
+    ) in rows[-1]
     # the refusal stands in 5.1's guard order, right after the deciles' guard, and in section 9
     guards = next(x for x in _section(5).splitlines() if x.startswith("Before any route"))
     assert guards.startswith(

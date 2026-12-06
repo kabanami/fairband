@@ -70,9 +70,11 @@ text, which could hold a key or a URL; so the tables never fail a read that work
   eleven statement years, so an earlier year has fewer than ten ROIC years behind it), noted
   "over <n> years" where the engine's aggregate holds fewer than ten kept years, n of them, the
   earlier cells ``None`` noted "the ten-year aggregate is the newest year's figure"; the hurdle
-  rate, the policy's r, which on a company in another currency, whose ROIC is in it, is restated
-  by the inflation differential of its latest snapshot when that snapshot carries a rate
-  (``policy.in_currency``, ``types.rated``; spec 2026-11-10 7.5), the r its route discounts at.
+  rate in force for the company, the policy's r or, in its place, the company's own, the owner's
+  applied ``rate.required_return`` (spec 2026-12-05 valuation tab, 5.5), which on a company in
+  another currency, whose ROIC is in it, is restated by the inflation differential of its latest
+  snapshot when that snapshot carries a rate (``policy.in_currency``, ``types.rated``; spec
+  2026-11-10 7.5), the r its route discounts at.
 - ``capital_allocation``: dividends (``dividends``) and buybacks (``buybacks``), negative as the
   cash flow signs them; the share count change, the diluted weighted-average share count over the
   year before's − 1; acquisitions, a line the store does not keep: ``None``, "not on file".
@@ -102,6 +104,7 @@ from typing import Literal
 
 from fairband.engine.anchor import AnnualEstimate, TrailingFigures, consecutive_periods
 from fairband.engine.distress import altman_z, piotroski_f
+from fairband.engine.rates import under_rates
 from fairband.engine.roic import aggregate_roic
 from fairband.engine.types import rated
 from fairband.policy import Policy, in_currency
@@ -118,6 +121,7 @@ from fairband.refresh.inputs_statements import (
 )
 from fairband.reports.refs import day_words, estimate_ref, fact_ref, table_ref
 from fairband.store.companies import latest_company
+from fairband.store.overrides import applied_overrides, as_override
 from fairband.store.snapshots import latest_snapshot
 
 TABLES = ("growth", "cash_flow", "solvency", "returns", "capital_allocation", "quality")
@@ -249,7 +253,8 @@ def financial_tables(
     years on file, the trailing twelve months and the consensus years where a table has them
     (module docstring); no column and every row without cells when the store holds no annual
     income statement. ``tax`` is the table the capital years are taxed with, the packaged one
-    when ``None``; the hurdle rate is ``policy``'s r, restated on a company in another currency.
+    when ``None``; the hurdle rate is ``policy``'s r, or the company's own in its place, restated
+    on a company in another currency.
     ``consensus`` is the annual consensus as an ``estimate:`` ref reads it (``build_inputs``
     under ``policy`` and ``tax``; none where that raises), ``stored`` the stored periods as
     ``stored_quarters`` reads them and ``stated`` the statements as ``stated_for`` reads them,
@@ -337,13 +342,18 @@ def without_consensus(symbol: str, exc: Exception) -> tuple[AnnualEstimate, ...]
 
 
 def _hurdle(conn: sqlite3.Connection, symbol: str, policy: Policy) -> float:
-    """The policy's r in the currency the company's ROIC is in: restated by the inflation
-    differential of its latest snapshot when that snapshot carries a rate, else as it is."""
+    """The hurdle rate in force for the company, in the currency its ROIC is in: its own, the
+    owner's applied ``rate.required_return``, in the policy's r's place where one stands (spec
+    2026-12-05 valuation tab, 5.5; ``rates.under_rates``), else the policy's r; restated by the
+    inflation differential of its latest snapshot when that snapshot carries a rate, else as it
+    is."""
+    applied = map(as_override, applied_overrides(conn, symbol))
+    in_force = under_rates(policy, {o.tag: o for o in applied if o.tag == "rate.required_return"})
     snapshot = latest_snapshot(conn, symbol)
     if snapshot is None or not rated(snapshot.result):
-        return policy.required_return
+        return in_force.required_return
     differential = snapshot.result.intermediates["inflation_differential"]
-    return in_currency(policy, differential).required_return
+    return in_currency(in_force, differential).required_return
 
 
 def _not_trailing(_: TrailingFigures) -> _Reading:

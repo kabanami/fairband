@@ -208,7 +208,7 @@ from fairband.engine.designation import designation_for
 from fairband.engine.flags import margin_history, share_count_flag
 from fairband.engine.levels import levels_for
 from fairband.engine.overrides import Overrides
-from fairband.engine.rates import RATES_PAIR, pair_holds, under_rates
+from fairband.engine.rates import RATES_PAIR, pair_holds, policy_of, under_rates
 from fairband.engine.revenue_growth import PeerFigures, PeerSource
 from fairband.engine.roic import CapitalYear
 from fairband.engine.route_decline import decline_at_price, value_decline
@@ -529,11 +529,14 @@ def reprice(
     A price or a rate that is not positive and finite raises ``ValueError``: the caller skips
     such a quote. The policy version is not checked: the caller passes the policy the result
     cites (``result.policy_version`` and ``result.settings_hash``), since r, g_t, the runways, the
-    ROIC sensitivity and the repricing horizon come from it. The result keeps its own settings
-    hash: a reprice does not revalue.
+    ROIC sensitivity and the repricing horizon come from it. A result valued under a company's own
+    hurdle rate or terminal growth carries it (``rates.policy_of``), and every rebuild above and
+    the restatement read that rate in the setting's place, never the policy's (spec 2026-12-05
+    valuation tab, 5.5). The result keeps its own settings hash: a reprice does not revalue.
     """
     if not _positive(price):
         raise ValueError(f"price {price} must be positive and finite")
+    policy = policy_of(result, policy)  # the rates the result was valued under
     im = result.intermediates
     held, currency = money_of(result)
     foreign = rated(result)  # a row with no rate, USD or refused for its currency, reads none
