@@ -7,13 +7,18 @@
 // hands the tab its answer as the page does once its read lands (draw.valuation), and the
 // page's reload, FairbandPage.onShow.company, is a counter, and so are the Screen's reload of
 // its rows, FairbandPage.reload, and the drawer's of its company, FairbandPage.reloadDetail, which
-// keeps the tickers it was handed; FairbandPage.company names the page's company, the answers'
-// CRVN, on the Valuation tab. The page's redraw draws the tab
-// again on the answer last handed to it, as the page does on every render. The page's hook of
-// leaving the company, FairbandPage.onLeave.company, is company.js's own.
+// keeps the tickers it was handed; FairbandPage.company names the page's ticker on the Valuation
+// tab, and the detail the page hands the tab with its answer, read under the same ticker, names it
+// as its result's symbol: the first answer's symbol until a step names another. The page's redraw
+// draws the tab again on the answer last handed to it, as the page does on every render. The
+// page's hook of leaving the company, FairbandPage.onLeave.company, is company.js's own.
 //
 // The steps, a JSON list on stdin, each one object:
-//   {"do": "open", "answer", "detail"?}  the page draws the tab on `answer`, a new read each time
+//   {"do": "open", "answer", "detail"?}  the page draws the tab on `answer`, a new read each time,
+//                                         with `detail` where given, the page's ticker its
+//                                         result's symbol (a linked ticker's, whose answers name
+//                                         the main ticker), else the detail it holds, the first
+//                                         open's of the answer's own symbol
 //   {"do": "type", "tag", "text"}         the row's field of `tag` comes to hold `text`; a tag
 //                                         `reason:<tag>` names the row's reason field
 //   {"do": "blur", "tag"}                 the row's field loses focus
@@ -25,10 +30,12 @@
 //                                         line of the rare rows) is pressed
 //   {"do": "answer", "status", "body", "last"?}  the oldest request out lands, the newest where
 //                                         `last` is true, answered `status` with `body`
-//   {"do": "leave", "symbol"}             the page opens another company, `symbol`, on this tab:
+//   {"do": "leave", "symbol", "main"?}    the page opens another ticker, `symbol`, on this tab:
 //                                         it runs its hook of leaving as the read starts, then
 //                                         draws the tab on the answer last handed to it, its
-//                                         symbol `symbol`
+//                                         symbol `main` where given (another ticker of the same
+//                                         company, its main ticker), else `symbol`, with a detail
+//                                         of `symbol`
 //   {"do": "away"}                        the page leaves the company, for another company on any
 //                                         tab or for another view: it runs its hook of leaving
 //                                         and, while the other company's read is out, draws the
@@ -128,7 +135,13 @@ const details = [];
 P.reloadDetail = (symbol) => { details.push(symbol); };
 P.company = { symbol: 'CRVN', tab: 'valuation', id: null };
 let answer = null; // the answer the page last handed the tab
-let detail = { result: {} };
+let detail = null;
+
+/* The page on the ticker of `held`, the detail it hands the tab. */
+function onTicker(held) {
+  detail = held;
+  P.company = Object.assign({}, P.company, { symbol: held.result.symbol });
+}
 const C = P.companyPage;
 C.redraw = () => {}; // the trace draws the tab after each step, as the page's render would
 
@@ -233,7 +246,8 @@ for (const step of steps) {
   const tree = tab();
   if (step.do === 'open') {
     answer = step.answer;
-    if (step.detail) detail = step.detail;
+    if (step.detail) onTicker(step.detail);
+    else if (!detail) onTicker({ result: { symbol: answer.symbol } });
     tab();
   } else if (step.do === 'type') {
     fieldOf(tree, step.tag).props.onChange({ target: { value: step.text } });
@@ -269,7 +283,8 @@ for (const step of steps) {
     }
   } else if (step.do === 'leave') {
     if (P.onLeave.company) P.onLeave.company();
-    answer = Object.assign({}, answer, { symbol: step.symbol });
+    onTicker({ result: Object.assign({}, detail.result, { symbol: step.symbol }) });
+    answer = Object.assign({}, answer, { symbol: step.main || step.symbol });
     tab();
   } else if (step.do === 'away') {
     if (P.onLeave.company) P.onLeave.company();

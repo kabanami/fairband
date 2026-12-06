@@ -4,7 +4,7 @@ Inputs panel and the Value panel, read as the trees their builders return
 company.js and company_valuation.js run in node after the bundle and app.js, ``support.page``),
 the tab driven through ``valuation.mjs``: a trial after each change, only the newest answer
 drawn, Save after the trial out, Save's answers and Discard; and the tab's columns as index.html
-sets them (ruling R12).
+sets them (ruling R13).
 
 The answers are ``support.valuation_answers``' made-up companies, in the server's shape. Every
 company, figure and sentence is invented."""
@@ -26,6 +26,11 @@ SCRIPTS = (STATIC / "company.js", STATIC / "company_valuation.js")
 DRIVER = Path(__file__).parent / "valuation.mjs"
 TRIAL = "/api/companies/CRVN/valuation/trial"
 SAVE = "/api/companies/CRVN/valuation"
+# A linked ticker's page (ruling R10): the detail the page read under CRVNB, CRVN's other share
+# class, whose answers name the main ticker, CRVN; the tab asks and saves under CRVNB.
+LINKED = {"result": {"symbol": "CRVNB"}}
+LINKED_TRIAL = "/api/companies/CRVNB/valuation/trial"
+LINKED_SAVE = "/api/companies/CRVNB/valuation"
 GROUPS = [
     "Company",
     "Rates",
@@ -129,8 +134,11 @@ def _drive(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return trace
 
 
-def _open(shown: dict[str, Any]) -> dict[str, Any]:
-    return {"do": "open", "answer": shown}
+def _open(shown: dict[str, Any], detail: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The page's read of the tab, ``shown``, with the detail it read under the same ticker where
+    another ticker's (the driver holds CRVN's until then)."""
+    step = {"do": "open", "answer": shown}
+    return step if detail is None else step | {"detail": detail}
 
 
 def _type(tag: str, words: str) -> dict[str, Any]:
@@ -516,6 +524,23 @@ def test_a_long_run_of_a_reason_reaches_the_bridge_with_places_to_break() -> Non
         assert chip["props"]["reason"] == reason
     words = _bridge(_value(answers.MATURE))["overrides"][1]["reason"]
     assert words == "The estimates hold the gain on the sale of the mapping unit."
+
+
+def test_a_long_run_is_cut_between_characters_never_inside_one() -> None:
+    """Ruling R13: a run is counted and cut by characters, so a character outside the Basic
+    Multilingual Plane, an emoji, two UTF-16 code units, is never split between its halves, which
+    a browser draws as two replacement marks: "a" and 15 emoji, 31 code units but 16 characters,
+    is drawn as it is; "a" and 40 emoji, 41 characters, is cut every 24 characters, each emoji
+    whole."""
+    for count, cut in ((15, False), (40, True)):
+        reason = "a" + "\U0001f600" * count
+        shown = _mature()
+        shown["bridge"][1]["reason"] = reason
+        said = _bridge(_value(shown))["overrides"][1]["reason"]
+        assert not [c for c in said if "\ud800" <= c <= "\udfff"]
+        assert said.replace("\u200b", "") == reason
+        assert ("\u200b" in said) is cut
+        assert max(len(piece) for piece in _pieces(said)) <= 24
 
 
 def test_the_headline_s_three_states_and_the_held_line() -> None:
@@ -1065,6 +1090,77 @@ def test_a_refused_save_keeps_the_draft_and_a_moved_store_reads_again() -> None:
     assert landed["fetched"] == [] and landed["save"] is False
     body = {"set": [{"tag": "rate.terminal_growth", "value": 0.025}], "reset": [], "snapshot": 70}
     assert pressed["fetched"] == [["PUT", SAVE, body]]
+
+
+def test_a_linked_ticker_s_page_asks_and_saves_under_its_own_ticker() -> None:
+    """Ruling R10: on a linked ticker's page the answers name the main ticker, CRVN, but the tab
+    asks under the ticker the page read it under, CRVNB, so every answer it draws carries that
+    ticker's price and Price ÷ value: the trial's POST and Save's PUT go under CRVNB, the drawer
+    reads CRVNB again after the 200, and after a 409 the new read's trial and the second Save go
+    under CRVNB too."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    saved = _mature(held={"value": 296.1, "madeAt": "2026-12-15T10:00:00+00:00", "same": True})
+    saved["dropped"] = []
+    start = [
+        _open(answers.MATURE, LINKED),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+        _press("save"),
+    ]
+    sets = [{"tag": "rate.terminal_growth", "value": 0.025}]
+    *_, asked, _, pressed, done = _drive([*start, _answer(saved)])
+    assert asked["fetched"] == [["POST", LINKED_TRIAL, {"set": sets, "reset": []}]]
+    body = {"set": sets, "reset": [], "snapshot": answers.MATURE["snapshot"]["id"]}
+    assert pressed["fetched"] == [["PUT", LINKED_SAVE, body]]
+    assert (done["screens"], done["details"], done["reloads"]) == (1, ["CRVNB"], 1)
+    assert done["valuation"]["symbol"] == "CRVNB" and done["valuation"]["draft"] == EMPTY
+
+    moved = _mature()
+    moved["snapshot"]["id"] = 70
+    moved_tried = _tried(moved, "rate.terminal_growth", 0.025, 296.1)
+    steps = [*start, _answer({"detail": DATA_MOVED}, 409), _open(moved), _answer(moved_tried)]
+    *_, again, _, second = _drive([*steps, _press("save")])
+    assert again["fetched"] == [["POST", LINKED_TRIAL, {"set": sets, "reset": []}]]
+    assert second["fetched"] == [["PUT", LINKED_SAVE, {"set": sets, "reset": [], "snapshot": 70}]]
+
+
+def test_a_linked_ticker_s_page_and_its_main_ticker_s_are_two_pages() -> None:
+    """6.6 on a linked ticker: the tab's state is keyed by the ticker the page read it under, so
+    CRVNB's page and CRVN's, two pages of one company, are two pages. Going from one to the other
+    drops the draft and what is out, a trial asked on CRVNB's page that lands late is not drawn,
+    and the next change asks under CRVN. A read under the other ticker starts the state again
+    even where no hook of leaving ran; a new read under the same ticker keeps the draft."""
+    tried = _tried(answers.MATURE, "rate.terminal_growth", 0.025, 296.1)
+    steps = [
+        _open(answers.MATURE, LINKED),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        {"do": "leave", "symbol": "CRVN", "main": "CRVN"},
+        _answer(tried),
+        _type("rate.terminal_growth", "2"),
+        _blur("rate.terminal_growth"),
+    ]
+    *_, left, late, _, asked = _drive(steps)
+    assert left["valuation"]["symbol"] == "CRVN" and left["valuation"]["draft"] == EMPTY
+    assert left["valuation"]["out"] is None
+    assert late["headline"] == "$307.24" and late["valuation"]["draft"] == EMPTY
+    assert late["rows"]["rate.terminal_growth"]["field"] == "3.0%"
+    assert asked["fetched"] == _trial(("rate.terminal_growth", 0.02))
+
+    start = [
+        _open(answers.MATURE, LINKED),
+        _type("rate.terminal_growth", "2.5"),
+        _blur("rate.terminal_growth"),
+        _answer(tried),
+    ]
+    *_, other = _drive([*start, _open(_mature(), {"result": {"symbol": "CRVN"}})])
+    assert other["fetched"] == [] and other["valuation"]["draft"] == EMPTY
+    assert other["valuation"]["symbol"] == "CRVN" and other["headline"] == "$307.24"
+    *_, same = _drive([*start, _open(_mature())])
+    body = {"set": [{"tag": "rate.terminal_growth", "value": 0.025}], "reset": []}
+    assert same["fetched"] == [["POST", LINKED_TRIAL, body]]
+    assert same["valuation"]["symbol"] == "CRVNB" and same["valuation"]["draft"] != EMPTY
 
 
 def test_discard_draws_the_read_and_the_buttons_are_off_with_nothing_unsaved() -> None:

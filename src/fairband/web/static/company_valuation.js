@@ -14,10 +14,14 @@
    the Overview and the Screen's row show the new review.
    The script holds no name of an input and no formula: the names, the lines, the groups, the
    units, the limits and the words are the answer's, and every figure is the server's. Its state
-   lives in a closure keyed by the company: the unsaved changes live while the company's page is
-   open, across its tabs and its new reads, and go as the page leaves the company, for another
-   company or another view (6.6): the page's hook of leaving (companyPage.onLeave) drops them
-   with what is out, and the page's answer of another company starts the state again. */
+   lives in a closure keyed by the ticker the page read the tab under, the detail's, read with the
+   answer: a linked ticker's own, whose answers name the main ticker. The trial and Save go to the
+   routes under that ticker, so every answer the tab draws carries its price and Price ÷ value
+   (ruling R10), and a linked ticker's page and its main ticker's are two pages. The unsaved
+   changes live while the page is open, across its tabs and its new reads, and go as the page
+   leaves the ticker, for another ticker, another company or another view (6.6): the page's hook
+   of leaving (companyPage.onLeave) drops them with what is out, and the page's answer under
+   another ticker starts the state again. */
 (function () {
   'use strict';
 
@@ -40,8 +44,9 @@
   /* The longest run of a reason the bridge draws with no place to break (breakable). */
   var RUN = 24;
 
-  /* The tab's state, for the page and the tests: the company it is of (the answer's symbol); the
-     owner's changes not saved, `draft`; the newest answer drawn, `shown`, the read's before any
+  /* The tab's state, for the page and the tests: the ticker the page read it under (the
+     detail's, a linked ticker's own; ruling R10), null after the page left; the owner's changes
+     not saved, `draft`; the newest answer drawn, `shown`, the read's before any
      trial; the number of the trial out, null with none; the sentence above the buttons,
      { text, caution }; the year the formulas show and whether the table of the years is open
      (the formulas panel's); the page's read, which Discard draws again; whether the rare rows'
@@ -154,12 +159,16 @@
   /* A text with places to break in each run of it with no space longer than RUN, a source's
      address or a token: a zero-width space after each / . - _ ? & =, and every RUN characters of
      a stretch with none of them, so the bridge's narrow column wraps it and never widens (ruling
-     R13). The words read as they were; a run of RUN or fewer is left as it is. */
+     R13). The words read as they were; a run of RUN or fewer is left as it is. Characters are
+     counted and cut as code points, so an emoji, two UTF-16 units, is never split in two. */
   function breakable(text) {
-    return text.replace(new RegExp('\\S{' + (RUN + 1) + ',}', 'g'), function (run) {
+    return text.replace(new RegExp('\\S{' + (RUN + 1) + ',}', 'gu'), function (run) {
       return run.replace(/[\/.\-_?&=]/g, '$&\u200b').split('\u200b').map(function (part) {
+        var points = Array.from(part);
         var pieces = [];
-        for (var at = 0; at < part.length; at += RUN) pieces.push(part.slice(at, at + RUN));
+        for (var at = 0; at < points.length; at += RUN) {
+          pieces.push(points.slice(at, at + RUN).join(''));
+        }
         return pieces.join('\u200b');
       }).join('\u200b');
     });
@@ -271,7 +280,8 @@
 
   /* ---------------------------------------------------------------------------- the requests */
 
-  /* The address of the company's valuation, Save's; the trial's is under it. */
+  /* The address of the valuation under `symbol`, the page's ticker, Save's; the trial's is under
+     it. Under a linked ticker the server answers at that ticker's price (ruling R10). */
   function path(symbol) { return '/api/companies/' + encodeURIComponent(symbol) + '/valuation'; }
 
   /* The trial of the draft (5.7), where its figures are not those of the answer shown or out, or
@@ -330,8 +340,8 @@
      answer shown. A second press while either is out sends nothing. Its 200 clears the draft,
      draws the store's answer, says what the Screen's Reviewed column shows, at today's exchange
      rate where a moat change of a company in another currency moved the figure from the one
-     shown, and has the page read the company again, and the Screen its rows and the drawer its
-     company where it shows it, as the moat box's write does (6.6): a Save of overrides alone
+     shown, and has the page read the company again, and the Screen its rows and the drawer the
+     page's ticker where it shows it, as the moat box's write does (6.6): a Save of overrides alone
      records no run for the page to follow. A refusal shows the server's sentence, in
      the caution colour, and keeps the draft; a 409 has the page read the tab again, whose new
      read runs a trial of the draft (drawValuation). A write that lands after the page left the
@@ -364,7 +374,7 @@
         C.redraw();
         P.onShow.company();
         P.reload();
-        P.reloadDetail(P.company ? P.company.symbol : v.symbol);
+        P.reloadDetail(v.symbol);
         return;
       }
       v.status = { text: P.refusalDetail(r), caution: true };
@@ -784,17 +794,17 @@
 
   /* ---------------------------------------------------------------------------- the tab */
 
-  /* The state started again on `answer`, a company's first, or on none as the page leaves the
-     company (6.6, the page's hook of leaving): the draft and its reasons dropped, the trial due
-     or out dropped, a Save that waits on it ended, the sentence gone, and the turn moved on
-     (era), so a trial's answer or a Save's write out lands on nothing. */
-  function begin(answer) {
+  /* The state started again on `answer`, the first read under the ticker `page`, or on none as
+     the page leaves the ticker (6.6, the page's hook of leaving): the draft and its reasons
+     dropped, the trial due or out dropped, a Save that waits on it ended, the sentence gone, and
+     the turn moved on (era), so a trial's answer or a Save's write out lands on nothing. */
+  function begin(answer, page) {
     var v = valuation;
     if (timer !== null) { clearTimeout(timer); timer = null; }
     latest++;
     era++;
     handed = answer;
-    v.symbol = answer ? answer.symbol : null;
+    v.symbol = answer ? page : null;
     v.draft = emptyDraft();
     v.shown = v.read = answer;
     v.out = null;
@@ -808,15 +818,18 @@
     sent = figuresOf({ set: [], reset: [] });
   }
 
-  /* The tab on the page's answer (6.1): another company's answer, or the company's after the page
-     left it, starts the state again; a new read of the same company with changes unsaved runs
-     their trial on the new data, the old figures shown meanwhile, and with none is drawn as it
-     is; the answer drawn before, drawn again, keeps the state, Save's answer kept as the read
-     among it. Then the two columns. */
-  function drawValuation(answer) {
+  /* The tab on the page's answer (6.1) and the detail it read under the same ticker, the page's,
+     its result's symbol: an answer under another ticker, another company's or another ticker of
+     the same company (ruling R10), or under the ticker after the page left it, starts the state
+     again; a new read under the same ticker with changes unsaved runs their trial on the new
+     data, the old figures shown meanwhile, and with none is drawn as it is; the answer drawn
+     before, drawn again, keeps the state, Save's answer kept as the read among it. Then the two
+     columns. */
+  function drawValuation(answer, detail) {
     var v = valuation;
-    if (v.symbol !== answer.symbol) {
-      begin(answer);
+    var page = detail.result.symbol;
+    if (v.symbol !== page) {
+      begin(answer, page);
     } else if (answer !== handed) {
       handed = answer;
       v.read = answer;
