@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fairband mockup: the Valuation tab</title>
+<style>/*__FONTS__*/</style>
+<style>/*__TOKENS__*/</style>
+<style>/*__BUNDLE_CSS__*/</style>
+<style>/*__APP_CSS__*/</style>
+<style>
+  /* The mockup's own rules. A throwaway: the names are not the product's. */
+  body { margin: 0; background: var(--surface); color: var(--ink); }
+  .mk-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+    padding: var(--space-2) var(--space-6); background: var(--surface-sunken);
+    border-bottom: 1px solid var(--hairline); color: var(--ink-muted);
+  }
+  .mk-bar p { margin: 0; }
+  .mk-bar__push { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .mk-page { padding: var(--space-3) var(--space-6) var(--space-8); }
+  .mk-grid {
+    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr);
+    gap: var(--space-4); align-items: start; margin-top: var(--space-4);
+  }
+  @media (max-width: 1100px) { .mk-grid { grid-template-columns: minmax(0, 1fr); } }
+  .mk-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  .mk-side { position: sticky; top: var(--space-3); }
+  .mk-rows { display: flex; flex-direction: column; }
+  .mk-group {
+    margin: var(--space-4) 0 var(--space-1); color: var(--ink-faint); text-transform: uppercase;
+  }
+  .mk-group:first-child { margin-top: 0; }
+  .mk-headrow, .mk-row {
+    display: grid; align-items: center; gap: var(--space-3);
+    grid-template-columns: minmax(200px, 1.3fr) 128px 132px minmax(256px, 1fr) 48px;
+  }
+  .mk-headrow { padding: 0 0 var(--space-1); color: var(--ink-faint); text-transform: uppercase; }
+  .mk-headrow > :nth-child(2) { text-align: right; }
+  .mk-row { padding: 4px 0; border-top: 1px solid var(--hairline); min-height: 34px; }
+  .mk-row__label { color: var(--ink); min-width: 0; }
+  .mk-row__label .caption { display: block; color: var(--ink-faint); }
+  .mk-row__base { text-align: right; color: var(--ink-muted); white-space: nowrap; }
+  .mk-row__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+  .mk-row__who .caption { color: var(--ink-faint); }
+  .mk-field {
+    width: 100%; box-sizing: border-box; padding: 5px var(--space-2); text-align: right;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--surface-sunken); color: var(--ink); box-shadow: var(--shadow-well);
+  }
+  select.mk-field { text-align: left; font-family: var(--font-sans); }
+  .mk-field:hover { border-color: var(--border-strong); }
+  .mk-field:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .mk-field[disabled] { color: var(--ink-faint); cursor: not-allowed; }
+  .mk-row.is-changed .mk-field { border-color: var(--accent); }
+  .mk-link {
+    appearance: none; background: none; border: 0; padding: 0; color: var(--accent);
+    cursor: pointer;
+  }
+  .mk-link:hover { text-decoration: underline; }
+  .mk-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .mk-sub {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-2);
+    padding: 0 0 var(--space-1);
+  }
+  .mk-sub .mk-field { text-align: left; font-family: var(--font-sans); }
+  .mk-refusal { grid-column: 1 / -1; margin: 0 0 var(--space-1); color: var(--caution); }
+  .mk-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+  .mk-hero p { margin: 0; }
+  .mk-hero__state { color: var(--ink-muted); }
+  .mk-hero__state.is-unsaved { color: var(--caution); }
+  .mk-block { margin-top: var(--space-4); }
+  .mk-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+  .mk-quiet { margin: var(--space-2) 0 0; color: var(--ink-faint); }
+  .mk-saved { margin: var(--space-3) 0 0; color: var(--accent); }
+  .mk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); color: var(--ink-muted); }
+  .mk-pick select { width: auto; }
+  .mk-calc { display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-4); }
+  .mk-step { border-top: 1px solid var(--hairline); padding-top: var(--space-2); }
+  .mk-step:first-child { border-top: 0; padding-top: 0; }
+  .mk-step__title { margin: 0 0 2px; color: var(--ink); font-weight: 600; }
+  .mk-step__text { margin: 0 0 2px; color: var(--ink-muted); }
+  .mk-step__line {
+    display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-2);
+    align-items: baseline; margin: 0; padding: 1px 0;
+  }
+  .mk-step__line > .caption { color: var(--ink-faint); text-transform: uppercase; }
+  .mk-step__formula { color: var(--ink-muted); }
+  .mk-step__numbers { color: var(--ink); }
+  .mk-step__numbers b { font-weight: 600; }
+  .mk-years tbody tr.is-year { cursor: pointer; }
+  .mk-years tbody tr.is-year:hover td { background: var(--surface-hover); }
+  .mk-years tbody tr.is-picked td { background: var(--surface-selected); }
+  .mk-years tbody tr.is-picked td:first-child { box-shadow: inset 2px 0 0 var(--accent); padding-left: var(--space-2); }
+  .mk-years { width: 100%; border-collapse: collapse; }
+  .mk-years th {
+    padding: 4px 0 4px var(--space-3); color: var(--ink-faint); font-weight: 500; text-align: right;
+    text-transform: uppercase; border-bottom: 1px solid var(--hairline); vertical-align: bottom;
+  }
+  .mk-years td {
+    padding: 3px 0 3px var(--space-3); text-align: right; white-space: nowrap;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .mk-years th:first-child, .mk-years td:first-child { padding-left: 0; text-align: left; }
+  .mk-years tr.is-sum td { border-top: 1px solid var(--border-strong); border-bottom: 0; }
+  .mk-years tr.is-terminal td { color: var(--ink-muted); }
+  .mk-scroll { overflow-x: auto; }
+  .mk-flags { margin: 0; padding: 0; list-style: none; }
+  .mk-flags li { padding: 5px 0; border-top: 1px solid var(--hairline); }
+  .mk-flags li:first-child { border-top: 0; }
+  .mk-flags p { margin: 0; }
+  .mk-flags .caption { color: var(--ink-muted); }
+  .mk-logo { background: #fff; object-fit: contain; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>/*__REACT__*/</script>
+<script>/*__REACT_DOM__*/</script>
+<script>/*__BUNDLE_JS__*/</script>
+<script>
+(function () {
+  'use strict';
+  var h = React.createElement;
+  var F = window.Fairband;
+  var D = /*__DATA__*/null;
+
+  /* ------------------------------------------------------------ the inputs */
+
+  var STAGES = ['Start-up', 'Young Growth', 'High Growth', 'Mature Growth', 'Mature Stable', 'Decline'];
+  var MOATS = ['None', 'Narrow', 'Wide'];
+  var RUNWAY = { None: 5, Narrow: 10, Wide: 20 };
+  var MARGIN = { None: 0.40, Narrow: 0.30, Wide: 0.20 };
+  var B = D.base;
+
+  /* kind: pct, money (a share), shares (in millions), word. range: [low, high, lowOpen]. */
+  var INPUTS = [
+    { group: 'Company' },
+    { key: 'stage', tag: 'phase', label: 'Stage', note: 'Picks the route the calculation takes.', kind: 'word', words: STAGES, base: B.stage,
+      hint: 'The stage picks the route the calculation takes.' },
+    { key: 'moat', tag: 'moat.class', label: 'Moat class', note: 'Sets the runway years and the margin of safety.', kind: 'word', words: MOATS, base: null,
+      hint: 'Sets the runway years, the margin of safety and, for a Wide moat, the terminal return. A change moves the mechanical value too.' },
+    { group: 'Rates' },
+    { key: 'r', tag: 'rate.hurdle', label: 'Hurdle rate', note: 'The yearly return an owner requires.', kind: 'pct', base: B.r, range: [0, 0.5, true],
+      hint: 'The return an owner requires. The setting for every company, unless a company has its own.' },
+    { key: 'gT', tag: 'rate.terminal_growth', label: 'Terminal growth', note: 'Yearly growth after the runway ends.', kind: 'pct', base: B.gT,
+      range: [0, 0.1, false], hint: 'The growth after the runway ends.' },
+    { group: 'Earnings, next twelve months' },
+    { key: 'eps', tag: 'earnings.ntm', label: 'NTM earnings a share', note: 'The analysts\u2019 earnings for the next twelve months.', kind: 'money', base: B.eps,
+      range: [0, 1000, true], hint: 'The analysts’ earnings a share for the next twelve months.' },
+    { key: 'oneTime', tag: 'earnings.ntm_nri', label: 'One-time item in the estimates', note: 'A one-time item inside the estimates. It comes off.',
+      kind: 'money', base: 0, range: [-100, 100, false],
+      hint: 'A one-time item a share inside the estimates. It comes off the NTM earnings.' },
+    { key: 'cycle', tag: 'earnings.cycle_gap', label: 'Mid-cycle correction', note: 'Brings a cyclical company\u2019s earnings to mid-cycle.', kind: 'money', base: 0,
+      range: [-100, 100, false],
+      hint: 'Takes the earnings of a cyclical business to mid-cycle. A positive figure lowers them.' },
+    { group: 'Growth' },
+    { key: 'g2', tag: 'path.step_2', label: 'Earnings growth, year 2', note: 'The analysts\u2019 earnings growth of year 2.', kind: 'pct', base: B.g2,
+      range: [-0.8, 3, false], hint: 'The earnings growth of year 2.' },
+    { key: 'g3', tag: 'path.step_3', label: 'Earnings growth, year 3', note: 'The analysts\u2019 earnings growth of year 3.', kind: 'pct', base: B.g3,
+      range: [-0.8, 3, false], hint: 'The earnings growth of year 3.' },
+    { key: 'h2', tag: 'revenue.step_2', label: 'Revenue growth, year 2', note: 'The analysts\u2019 revenue growth. The company pays for it.', kind: 'pct', base: B.h2,
+      range: [-0.8, 3, false], hint: 'The revenue growth of year 2, which the reinvestment pays for.' },
+    { key: 'h3', tag: 'revenue.step_3', label: 'Revenue growth, year 3', note: 'The analysts\u2019 revenue growth. The company pays for it.', kind: 'pct', base: B.h3,
+      range: [-0.8, 3, false], hint: 'The revenue growth of year 3, which the reinvestment pays for.' },
+    { key: 'belief', tag: 'growth.belief', label: 'Long-term growth', note: 'Yearly earnings growth after the analysts\u2019 years.', kind: 'pct', base: B.belief,
+      range: [-0.2, 0.6, false], hint: 'The long-term growth the path fades to.' },
+    { group: 'Return' },
+    { key: 'R', tag: 'return.runway', label: 'Return on new capital', note: 'What the company earns on the money it keeps for growth.', kind: 'pct', base: B.R,
+      range: [0, 5, true], hint: 'The return the company earns on new capital during the runway.' },
+    { group: 'Shares and value outside the business' },
+    { key: 'shares', tag: 'shares.diluted', label: 'Diluted shares', note: 'The share count the value is divided by.', kind: 'shares', base: B.shares,
+      range: [0, 1e12, true], hint: 'The diluted share count the value is divided by.' },
+    { key: 'committed', tag: 'shares.committed', label: 'Committed shares', note: 'Shares the company must still issue.', kind: 'shares', base: 0,
+      range: [0, 1e12, false], hint: 'Shares the company must issue that the count does not hold yet.' },
+    { key: 'outside', tag: 'value.outside', label: 'Value outside the business', note: 'A stake or an asset for sale, a share, after tax.', kind: 'money', base: 0,
+      range: [-1000, 1000, false], hint: 'Value a share outside the business, after tax: a stake, an asset held for sale.' }
+  ];
+  var MORE = [
+    { key: 'sbc', tag: 'earnings.sbc', label: 'Stock pay, trailing', text: '$' + group(B.sbc / 1e6, 0) + 'M' },
+    { key: 'sbcBasis', tag: 'earnings.sbc_basis', label: 'Stock-pay basis', text: B.sbcBasis },
+    { key: 'nri', tag: 'earnings.nri_gap', label: 'Non-recurring gap', text: '$0.00' }
+  ];
+  var BY_KEY = {};
+  INPUTS.forEach(function (i) { if (i.key) BY_KEY[i.key] = i; });
+
+  /* ------------------------------------------------------------ the figures' text */
+
+  function group(x, digits) {
+    return Number(x).toLocaleString('en-US', {
+      minimumFractionDigits: digits, maximumFractionDigits: digits
+    }).replace('-', '−');
+  }
+  function money(x) { return (x < 0 ? '−$' : '$') + group(Math.abs(x), 2); }
+  function signed(x) { return (x < 0 ? '−$' : '+$') + group(Math.abs(x), 2); }
+  function pct(x) { return group(x * 100, 1) + '%'; }
+  function millions(x) { return (x < 0 ? '\u2212$' : '$') + group(Math.abs(x) / 1e6, 0) + 'M'; }
+  function shown(input, value) {
+    if (value == null) return '—';
+    if (input.kind === 'pct') return pct(value);
+    if (input.kind === 'money') return money(value);
+    if (input.kind === 'shares') return group(value / 1e6, value % 1e6 === 0 ? 0 : 1) + 'M';
+    return String(value);
+  }
+  function parsed(input, text) {
+    var t = String(text).replace(/[$,%\s]/g, '').replace('−', '-').replace(/m$/i, '');
+    if (t === '' || isNaN(Number(t))) return null;
+    var x = Number(t);
+    if (input.kind === 'pct') return x / 100;
+    if (input.kind === 'shares') return x * 1e6;
+    return x;
+  }
+  function rangeText(input) {
+    var r = input.range;
+    var end = function (x) {
+      return input.kind === 'pct' ? group(x * 100, 0) + '%' : shown(input, x);
+    };
+    var low = end(r[0]), high = end(r[1]);
+    return input.label + ' takes ' + (r[2] ? 'above ' : '') + low + ' to ' + high;
+  }
+  function refusal(input, x, vals) {
+    if (x == null) return input.label + ' takes a number';
+    var r = input.range;
+    if (x > r[1] || x < r[0] || (r[2] && x <= r[0])) return rangeText(input);
+    if (input.key === 'r' && x <= vals.gT) return 'the hurdle rate stays above the terminal growth';
+    if (input.key === 'gT' && x >= vals.r) return 'the terminal growth stays below the hurdle rate';
+    return null;
+  }
+
+  /* ------------------------------------------------------------ the calculation
+     A copy of the Mature Growth route's arithmetic (docs/method.md 4.7, 4.8, 5.5), for the mockup
+     alone: it gives the stored mechanical value and the stored review's reading to the cent. */
+
+  function valued(v) {
+    var N = RUNWAY[v.moat];
+    var T = v.moat === 'Wide' ? Math.min(Math.max(v.R, v.r), v.r + 0.04) : v.r;
+    function path(s2, s3) {
+      var p = { 2: s2, 3: s3 };
+      for (var t = 4; t <= N + 1; t++) {
+        p[t] = s3 > v.belief && t <= 8 ? v.belief + (s3 - v.belief) * (8 - t) / 5 : v.belief;
+      }
+      return p;
+    }
+    var g = path(v.g2, v.g3), hh = path(v.h2, v.h3);
+    hh[N + 1] = v.gT;
+    var K = 0, t;
+    for (t = 1; t < N; t++) if (g[t + 1] > v.belief) K = t;
+    var e = { 1: (v.eps - v.oneTime - v.cycle) * B.shares };
+    for (t = 2; t <= N; t++) e[t] = e[t - 1] * (1 + g[t]);
+    var rows = [], total = 0;
+    for (t = 1; t <= N; t++) {
+      var ret = t <= K ? v.R : v.R + (T - v.R) * (t - K) / (N - K);
+      var kept = hh[t + 1] / ret;
+      var cash = e[t] * (1 - kept);
+      var today = cash / Math.pow(1 + v.r, t);
+      total += today;
+      rows.push({ year: t, growth: t === 1 ? null : g[t], earnings: e[t], paidFor: hh[t + 1],
+        ret: ret, kept: kept, cash: cash, today: today });
+    }
+    var multiple = (1 + v.gT) * (1 - v.gT / T) / (v.r - v.gT);
+    var terminal = e[N] * multiple;
+    var terminalToday = terminal / Math.pow(1 + v.r, N);
+    var count = v.shares + v.committed;
+    return {
+      g: g, hh: hh, N: N, T: T, K: K, rows: rows, multiple: multiple, terminal: terminal,
+      terminalToday: terminalToday, total: total + terminalToday, count: count,
+      business: (total + terminalToday) / count, value: (total + terminalToday) / count + v.outside
+    };
+  }
+
+  /* ------------------------------------------------------------ the state */
+
+  var state;
+  function opened() {
+    var saved = {};
+    D.overrides.forEach(function (o) { saved[o.key] = o; });
+    state = {
+      saved: saved,           /* the changes in force when the tab opens, by input */
+      moat: D.moat,           /* the moat class in force, a write of its own */
+      draft: {},              /* your unsaved values, by input */
+      reset: {},              /* a saved change you reset, unsaved */
+      reason: {},             /* your optional reasons, by input */
+      reasonOpen: {},
+      bad: {},                /* an input's refusal sentence, by input */
+      version: 0,             /* bumps to redraw every field's text */
+      ver: {},                /* bumps to redraw one field's text, by input */
+      steps: true, year: 4, more: false, note: null,
+      held: D.held
+    };
+  }
+  opened();
+
+  function base(key) { return key === 'moat' ? state.moat.value : BY_KEY[key].base; }
+  function inForce(key) {
+    if (key in state.draft) return state.draft[key];
+    if (key === 'moat') return state.moat.value;
+    if (state.saved[key] && !state.reset[key]) return state.saved[key].value;
+    return BY_KEY[key].base;
+  }
+  function values(pick) {
+    var v = {};
+    INPUTS.forEach(function (i) { if (i.key) v[i.key] = pick(i.key); });
+    return v;
+  }
+  function unsaved() {
+    return Object.keys(state.draft).length + Object.keys(state.reset).length > 0;
+  }
+  function who(key) {
+    if (key in state.draft) return { principal: 'owner', unsaved: true };
+    if (key === 'moat') return state.moat;
+    if (state.saved[key] && !state.reset[key]) return state.saved[key];
+    return null;
+  }
+
+  function brief(text) {
+    if (!text) return undefined;
+    var end = text.search(/[.!?](\s|$)/);
+    var first = end < 0 ? text : text.slice(0, end + 1);
+    return first.length > 150 ? first.slice(0, 147).replace(/\s+\S*$/, '') + '\u2026' : first;
+  }
+
+  /* The bridge: each changed input in the list's order, on top of the mechanical value. */
+  function bridge(now) {
+    var mech = values(base);
+    mech.moat = now.moat;
+    var lines = [], last = valued(mech).value;
+    var first = last;
+    INPUTS.forEach(function (i) {
+      if (!i.key || i.key === 'moat' || i.key === 'stage') return;
+      if (now[i.key] === i.base) return;
+      mech[i.key] = now[i.key];
+      var next = valued(mech).value;
+      var w = who(i.key) || {};
+      lines.push({
+        tag: i.label, from: shown(i, i.base), to: shown(i, now[i.key]), delta: next - last,
+        principal: w.principal || 'owner', actor: w.actor,
+        reason: w.unsaved ? (state.reason[i.key] || undefined) : brief(w.reason)
+      });
+      last = next;
+    });
+    return { mechanical: first, lines: lines, reviewed: last };
+  }
+
+  /* ------------------------------------------------------------ the acts */
+
+  function set(key, value) {
+    var input = BY_KEY[key];
+    var now = values(inForce);
+    var why = input.kind === 'word' ? null : refusal(input, value, now);
+    if (why) { state.bad[key] = why; draw(); return; }
+    delete state.bad[key];
+    var stands = key === 'moat' ? state.moat.value
+      : (state.saved[key] && !state.reset[key] ? state.saved[key].value : input.base);
+    if (value === stands) delete state.draft[key]; else state.draft[key] = value;
+    state.note = null;
+    draw();
+  }
+  function resetRow(key) {
+    delete state.draft[key]; delete state.bad[key]; delete state.reason[key];
+    if (state.saved[key]) state.reset[key] = true;
+    state.ver[key] = (state.ver[key] || 0) + 1; state.note = null;
+    draw();
+  }
+  function discard() {
+    state.draft = {}; state.reset = {}; state.bad = {}; state.reason = {}; state.reasonOpen = {};
+    state.version++; state.note = null;
+    draw();
+  }
+  function save() {
+    var now = values(inForce);
+    var b = bridge(now);
+    Object.keys(state.reset).forEach(function (k) { delete state.saved[k]; });
+    Object.keys(state.draft).forEach(function (k) {
+      if (k === 'moat') {
+        state.moat = { value: state.draft[k], principal: 'owner', at: D.today };
+      } else if (state.draft[k] === BY_KEY[k].base) {
+        delete state.saved[k];
+      } else {
+        state.saved[k] = { key: k, value: state.draft[k], principal: 'owner', at: D.today,
+          reason: state.reason[k] };
+      }
+    });
+    state.draft = {}; state.reset = {}; state.reasonOpen = {};
+    state.held = { value: b.reviewed, made: D.today };
+    state.note = 'Saved. The Screen’s Reviewed column shows ' + money(b.reviewed) + '.';
+    state.version++;
+    draw();
+  }
+  function example() {
+    opened();
+    state.draft.r = 0.10;
+    state.draft.belief = 0.06;
+    state.version = Date.now();
+    draw();
+  }
+  function reopen() { var v = Date.now(); opened(); state.version = v; draw(); }
+  function theme(name) { document.documentElement.setAttribute('data-theme', name); }
+
+  /* ------------------------------------------------------------ the drawing */
+
+  function panel(title, right, children) {
+    return h('section', { className: 'app-company__panel' },
+      h('header', { className: 'app-company__panelhead' },
+        h('h2', { className: 'heading app-company__paneltitle' }, title), right || null),
+      children);
+  }
+
+  function chip(w) {
+    if (!w) return null;
+    if (w.unsaved) {
+      return [h(F.PrincipalChip, { key: 'c', principal: 'owner', compact: true }),
+        h('span', { key: 's', className: 'caption' }, 'not saved')];
+    }
+    return h(F.PrincipalChip, {
+      principal: w.principal, actor: w.actor, at: w.at, reason: w.reason
+    });
+  }
+
+  function row(input) {
+    var key = input.key;
+    var value = inForce(key);
+    var w = who(key);
+    var changed = key === 'moat' ? key in state.draft : value !== input.base;
+    var field;
+    if (input.kind === 'word') {
+      field = h('select', {
+        className: 'mk-field control', value: value, 'aria-label': input.label,
+        onChange: function (ev) { set(key, ev.target.value); }
+      }, input.words.map(function (x) { return h('option', { key: x, value: x }, x); }));
+    } else {
+      field = h('input', {
+        key: key + ':' + state.version + ':' + (state.ver[key] || 0), className: 'mk-field figure', inputMode: 'decimal',
+        'aria-label': input.label, defaultValue: shown(input, value),
+        onChange: function (ev) { set(key, parsed(input, ev.target.value)); },
+        onBlur: function () { if (!state.bad[key]) { state.ver[key] = (state.ver[key] || 0) + 1; draw(); } },
+        onKeyDown: function (ev) { if (ev.key === 'Enter') ev.target.blur(); }
+      });
+    }
+    var mine = key in state.draft && key !== 'moat' && key !== 'stage';
+    return h('div', { key: key, className: 'mk-row' + (changed ? ' is-changed' : '') },
+      h('div', { className: 'body mk-row__label', title: input.tag + ': ' + input.hint },
+        input.label, h('span', { className: 'caption' }, input.note)),
+      h('div', { className: 'figure mk-row__base' }, shown(input, input.base)),
+      h('div', null, field),
+      h('div', { className: 'mk-row__who' }, chip(w),
+        mine && !state.reasonOpen[key] ? h('button', {
+          type: 'button', className: 'mk-link caption',
+          onClick: function () { state.reasonOpen[key] = true; draw(); }
+        }, 'Add a reason') : null),
+      h('div', null, changed && key !== 'moat' ? h('button', {
+        type: 'button', className: 'mk-link caption', title: 'Return to Fairband’s figure',
+        onClick: function () { resetRow(key); }
+      }, 'Reset') : null),
+      state.bad[key] ? h('p', { className: 'caption mk-refusal' }, state.bad[key]) : null,
+      mine && state.reasonOpen[key] ? h('div', { className: 'mk-sub' },
+        h('input', {
+          className: 'mk-field body', placeholder: 'Reason or source, optional',
+          defaultValue: state.reason[key] || '', 'aria-label': 'Reason for ' + input.label,
+          onChange: function (ev) { state.reason[key] = ev.target.value; draw(); }
+        })) : null);
+  }
+
+  function inputsPanel() {
+    var rows = [h('div', { key: 'head', className: 'mk-headrow caption' },
+      h('span', null, 'Input'), h('span', null, 'Fairband'), h('span', null, 'In force'),
+      h('span', null, 'Set by'), h('span', null))];
+    INPUTS.forEach(function (i, n) {
+      rows.push(i.group ? h('p', { key: 'g' + n, className: 'caption mk-group' }, i.group) : row(i));
+    });
+    rows.push(h('p', { key: 'more', className: 'caption mk-group' },
+      h('button', {
+        type: 'button', className: 'mk-link caption',
+        onClick: function () { state.more = !state.more; draw(); }
+      }, (state.more ? '▾ ' : '▸ ') + 'Three more corrections of the earnings')));
+    if (state.more) {
+      MORE.forEach(function (m) {
+        rows.push(h('div', { key: m.key, className: 'mk-row' },
+          h('div', { className: 'body mk-row__label', title: m.tag }, m.label),
+          h('div', { className: 'figure mk-row__base' }, m.text),
+          h('div', null, h('input', { className: 'mk-field figure', disabled: true, defaultValue: m.text })),
+          h('div', { className: 'mk-row__who' },
+            h('span', { className: 'caption' }, 'not calculated in this mockup')),
+          h('div', null)));
+      });
+    }
+    var any = unsaved() || Object.keys(state.saved).length > 0;
+    return panel('Inputs', h('p', { className: 'caption app-company__note' },
+      'Mature Growth route'), h('div', { className: 'mk-rows' }, rows));
+  }
+
+  function word(ratio, edges) {
+    if (ratio < edges[0]) return 'Well below';
+    if (ratio < edges[1]) return 'Below';
+    if (ratio <= edges[2]) return 'Near';
+    if (ratio < edges[3]) return 'Above';
+    return 'Well above';
+  }
+
+  function valuePanel(now, calc, b) {
+    var value = b.reviewed;
+    var moat = now.moat;
+    var levels = { buy: value * (1 - MARGIN[moat]), low: value * 0.9, high: value * 1.1, trim: value * 1.35 };
+    var ratio = D.price / value;
+    var edges = [1 - MARGIN[moat], 0.9, 1.1, 1.35];
+    var dirty = unsaved();
+    var staged = now.stage !== 'Mature Growth';
+    var same = Math.abs(state.held.value - value) < 0.005;
+    return panel('Value a share',
+      h('p', { className: 'caption app-company__note' }, 'price ' + money(D.price) + ', close ' + F.formatDate(D.priceDate)),
+      h('div', null,
+        h('div', { className: 'mk-hero' },
+          h(F.ValueCell, { value: value, basis: 'reviewed', emphasis: 'strong', align: 'left' }),
+          h('p', { className: 'caption mk-hero__state' + (dirty ? ' is-unsaved' : '') },
+            dirty ? 'with your changes, not saved' : (same ? 'saved' : 'on today’s data, not saved'))),
+        h('div', { className: 'app-kv mk-block' },
+          kv('Buy below', money(levels.buy)),
+          kv('Fair band', money(levels.low) + ' to ' + money(levels.high)),
+          kv('Trim above', money(levels.trim)),
+          kv('Price ÷ value', group(ratio, 2) + ', ' + word(ratio, edges))),
+        h('div', { className: 'mk-block' },
+          h(F.ValueBridge, { mechanical: b.mechanical, reviewed: value, overrides: b.lines, hero: false })),
+        staged ? h('p', { className: 'caption mk-refusal mk-block' },
+          'The ' + now.stage + ' stage takes another route, with other inputs. This mockup calculates the Mature Growth route alone.') : null,
+        h('p', { className: 'caption mk-quiet mk-block' },
+          'The Screen’s Reviewed column: ' + money(state.held.value) + ', made ' + F.formatDate(state.held.made) + '.'),
+        h('div', { className: 'mk-actions' },
+          h(F.Button, { variant: 'primary', disabled: same && !dirty, onClick: save }, 'Save as the reviewed value'),
+          h(F.Button, { disabled: !dirty, onClick: discard }, 'Discard changes')),
+        state.note ? h('p', { className: 'caption mk-saved' }, state.note) : null));
+  }
+
+  function kv(k, v) {
+    return h('div', { className: 'app-kv__row' },
+      h('span', { className: 'caption app-kv__k' }, k), h('span', { className: 'figure app-kv__v' }, v));
+  }
+
+  function stepsPanel(now, calc) {
+    var N = calc.N, K = calc.K;
+    var y = Math.min(Math.max(state.year, 1), N);
+    var r = calc.rows[y - 1];
+    var e1 = now.eps - now.oneTime - now.cycle;
+    var mn = function (x) { return group(x / 1e6, x % 1e6 === 0 ? 0 : 1) + 'M'; };
+    var plus = function (rate) { return group(1 + rate, 3).replace(/0+$/, '').replace(/\.$/, ''); };
+    var line = function (kind, label, parts) {
+      return h('p', { className: 'mk-step__line' },
+        h('span', { className: 'caption' }, label),
+        h('span', { className: 'figure-sm mk-step__' + kind }, parts));
+    };
+    var formula = function (text) { return line('formula', 'Formula', text); };
+    var numbers = function (label, text, result) {
+      return line('numbers', label, result == null ? text : [text + ' = ', h('b', { key: 'r' }, result)]);
+    };
+    var step = function (n, title) {
+      var rest = Array.prototype.slice.call(arguments, 2);
+      return h.apply(null, ['div', { className: 'mk-step' },
+        h('p', { className: 'body mk-step__title' }, n + '. ' + title)].concat(rest));
+    };
+    var text = function (t) { return h('p', { className: 'caption mk-step__text' }, t); };
+    var yr = 'Year ' + y;
+
+    /* the growth of the picked year, earnings then revenue of the next year */
+    function growthLine(path, s3, t, name) {
+      if (t === N + 1) return [pct(now.gT) + ', the terminal growth: year ' + t + ' is after the runway', null];
+      if (t === 2 || t === 3) return [pct(path[t]) + ', the ' + name + ' growth of year ' + t + ' in the inputs', null];
+      if (s3 > now.belief && t <= 8) {
+        return [pct(now.belief) + ' + (' + pct(s3) + ' − ' + pct(now.belief) + ') × (8 − ' + t + ') ÷ 5', pct(path[t])];
+      }
+      return [pct(now.belief) + ', the long-term growth', null];
+    }
+    var gl = y === 1 ? ['Year 1 is the first year. It has no growth.', null] : growthLine(calc.g, now.g3, y, 'earnings');
+    var hl = growthLine(calc.hh, now.h3, y + 1, 'revenue');
+    var retLine = y <= K
+      ? [pct(now.R) + ': the return holds through year ' + K, null]
+      : [pct(now.R) + ' + (' + pct(calc.T) + ' − ' + pct(now.R) + ') × (' + y + ' − ' + K + ') ÷ (' + N + ' − ' + K + ')', pct(r.ret)];
+    var years = calc.total - calc.terminalToday;
+
+    var pick = h('p', { className: 'caption mk-pick' },
+      'Each formula shows the numbers of year',
+      h('select', {
+        className: 'mk-field control', value: y, 'aria-label': 'Year of the numbers',
+        onChange: function (ev) { state.year = Number(ev.target.value); draw(); }
+      }, calc.rows.map(function (x) { return h('option', { key: x.year, value: x.year }, x.year); })),
+      'Click a year in the table to change it.');
+
+    var list = h('div', { className: 'mk-calc' },
+      step(1, 'Earnings of year 1',
+        formula('(NTM earnings a share − one-time item − mid-cycle correction) × diluted shares'),
+        numbers('Numbers', '(' + money(now.eps) + ' − ' + money(now.oneTime) + ' − ' + money(now.cycle) + ') × ' + mn(B.shares),
+          millions(e1 * B.shares))),
+      step(2, 'Earnings growth of each year',
+        text('Years 2 and 3 take the analysts’ growth. Years 4 to 8 fall in equal steps from the growth of year 3 to the long-term growth. The later years grow at the long-term growth.'),
+        formula('long-term growth + (growth of year 3 − long-term growth) × (8 − year) ÷ 5'),
+        numbers(yr, gl[0], gl[1])),
+      step(3, 'Earnings of each year',
+        formula('earnings of the year before × (1 + earnings growth)'),
+        y === 1 ? numbers(yr, millions(r.earnings) + ', from step 1', null)
+          : numbers(yr, millions(calc.rows[y - 2].earnings) + ' × (1 + ' + pct(r.growth) + ')', millions(r.earnings))),
+      step(4, 'Return on new capital of each year',
+        text('The return holds at the input’s ' + pct(now.R) + ' while the next year’s growth is above the long-term growth: through year ' + K +
+          '. Then it falls in a straight line to the terminal return in year ' + N + '.'),
+        formula(now.moat === 'Wide'
+          ? 'terminal return, Wide moat = the return on new capital, at least the hurdle rate, at most the hurdle rate + 4 points'
+          : 'terminal return, ' + now.moat + ' moat = the hurdle rate'),
+        numbers('Numbers', now.moat === 'Wide'
+          ? 'the lower of ' + pct(Math.max(now.R, now.r)) + ' and ' + pct(now.r) + ' + 4.0%'
+          : 'the hurdle rate', pct(calc.T)),
+        formula('return + (terminal return − return) × (year − ' + K + ') ÷ (' + N + ' − ' + K + ')'),
+        numbers(yr, retLine[0], retLine[1])),
+      step(5, 'Cash to owners of each year',
+        text('The company keeps the part of the earnings that pays for the next year’s revenue growth. The revenue growth takes the path of step 2 from its own year-3 figure. The owners get the rest.'),
+        formula('revenue growth of year ' + (y + 1)),
+        numbers(yr, hl[0], hl[1]),
+        formula('kept for growth = revenue growth of the next year ÷ return on new capital'),
+        numbers(yr, pct(r.paidFor) + ' ÷ ' + pct(r.ret), pct(r.kept)),
+        formula('cash to owners = earnings × (1 − kept for growth)'),
+        numbers(yr, millions(r.earnings) + ' × (1 − ' + pct(r.kept) + ')', millions(r.cash))),
+      step(6, 'Value today of each year’s cash',
+        formula('cash to owners ÷ (1 + hurdle rate) ^ year'),
+        numbers(yr, millions(r.cash) + ' ÷ ' + plus(now.r) + ' ^ ' + y, millions(r.today))),
+      step(7, 'Value of the years after the runway',
+        formula('multiple = (1 + terminal growth) × (1 − terminal growth ÷ terminal return) ÷ (hurdle rate − terminal growth)'),
+        numbers('Numbers', '(1 + ' + pct(now.gT) + ') × (1 − ' + pct(now.gT) + ' ÷ ' + pct(calc.T) + ') ÷ (' + pct(now.r) + ' − ' + pct(now.gT) + ')',
+          group(calc.multiple, 2)),
+        formula('value today = earnings of year ' + N + ' × multiple ÷ (1 + hurdle rate) ^ ' + N),
+        numbers('Numbers', millions(calc.rows[N - 1].earnings) + ' × ' + group(calc.multiple, 2) + ' ÷ ' + plus(now.r) + ' ^ ' + N,
+          millions(calc.terminalToday))),
+      step(8, 'Value a share',
+        formula('(value today of the ' + N + ' years + value today after the runway) ÷ (diluted shares + committed shares) + value outside the business'),
+        numbers('Numbers', '(' + millions(years) + ' + ' + millions(calc.terminalToday) + ') ÷ (' + mn(now.shares) + ' + ' + mn(now.committed) + ') + ' + money(now.outside),
+          money(calc.value))));
+
+    var toggle = h('button', {
+      type: 'button', className: 'mk-link caption',
+      onClick: function () { state.steps = !state.steps; draw(); }
+    }, state.steps ? 'Hide the years' : 'Show the years');
+    var table = !state.steps ? null : h('div', { className: 'mk-scroll' },
+      h('table', { className: 'mk-years' },
+        h('thead', null, h('tr', null,
+          ['Year', 'Earnings growth', 'Earnings', 'Revenue growth, next year', 'Return on new capital',
+            'Kept for growth', 'Cash to owners', 'Value today'].map(function (c) {
+            return h('th', { key: c, className: 'caption' }, c);
+          }))),
+        h('tbody', null,
+          calc.rows.map(function (x) {
+            return h('tr', {
+              key: x.year, className: 'is-year' + (x.year === y ? ' is-picked' : ''),
+              onClick: function () { state.year = x.year; draw(); }
+            },
+              h('td', { className: 'figure-sm' }, x.year),
+              h('td', { className: 'figure-sm' }, x.growth == null ? '—' : pct(x.growth)),
+              h('td', { className: 'figure-sm' }, millions(x.earnings)),
+              h('td', { className: 'figure-sm' }, pct(x.paidFor)),
+              h('td', { className: 'figure-sm' }, pct(x.ret)),
+              h('td', { className: 'figure-sm' }, pct(x.kept)),
+              h('td', { className: 'figure-sm' }, millions(x.cash)),
+              h('td', { className: 'figure-sm' }, millions(x.today)));
+          }),
+          h('tr', { className: 'is-terminal' },
+            h('td', { className: 'caption', colSpan: 6 }, 'After year ' + N + ', × ' + group(calc.multiple, 2)),
+            h('td', { className: 'figure-sm' }, millions(calc.terminal)),
+            h('td', { className: 'figure-sm' }, millions(calc.terminalToday))),
+          h('tr', { className: 'is-sum' },
+            h('td', { className: 'caption', colSpan: 7 }, 'Total'),
+            h('td', { className: 'figure' }, millions(calc.total))))));
+    var rounded = h('p', { className: 'caption mk-quiet' },
+      'The page rounds each figure it shows. The calculation uses the figures in full.');
+    return panel('How the value is calculated', toggle, h('div', null, pick, list, table, rounded));
+  }
+
+  function warningsPanel() {
+    return panel('Warnings', h('p', { className: 'caption app-company__note' }, D.flags.length + ' on the mechanical value'),
+      h('ul', { className: 'mk-flags' }, D.flags.map(function (f) {
+        return h('li', { key: f.code },
+          h('p', { className: 'body' }, f.word), h('p', { className: 'caption' }, f.sentence));
+      })));
+  }
+
+  function head() {
+    return h('header', { className: 'app-company__head' },
+      h('div', { className: 'app-company__id' },
+        D.logo ? h('img', { className: 'app-company__logo mk-logo', src: D.logo, alt: '' }) : null,
+        h('div', { className: 'app-company__names' },
+          h('div', { className: 'app-company__line' },
+            h('h1', { className: 'title app-company__name' }, D.name),
+            h('span', { className: 'ticker' }, D.symbol),
+            h(F.PhaseBadge, { phase: 4, size: 'sm' }),
+            h('span', { className: 'label app-moat' }, state.moat.value.toUpperCase() + ' MOAT')),
+          h('p', { className: 'caption app-company__sub' }, D.line),
+          h('p', { className: 'caption app-company__also' }, 'Also listed as GOOGL'))),
+      h('div', { className: 'app-company__side' },
+        h('div', { className: 'app-company__quote' },
+          h('p', { className: 'figure-lg' }, money(D.price)),
+          h('p', { className: 'caption app-company__at' }, 'close ' + F.formatDate(D.priceDate))),
+        h('div', { className: 'app-company__actions' },
+          h(F.Button, null, 'Notes'), h(F.Button, null, 'Watchlists ▾'),
+          h(F.Button, null, 'Request research ▾'))));
+  }
+
+  function tabs() {
+    var names = ['Overview', 'Financials', 'Estimates', 'Investor relations', 'Research', 'Valuation'];
+    return h('nav', { className: 'app-company__tabs' },
+      h('div', { className: 'app-company__tablist', role: 'tablist' }, names.map(function (n) {
+        return h('button', {
+          key: n, type: 'button', role: 'tab', className: 'control app-company__tab',
+          'aria-selected': n === 'Valuation' ? 'true' : 'false'
+        }, n);
+      })),
+      h('p', { className: 'caption app-company__asof' }, 'data ' + F.formatDate(D.dataDate)));
+  }
+
+  function page() {
+    var now = values(inForce);
+    var calc = valued(now);
+    var b = bridge(now);
+    return h('div', null,
+      h('div', { className: 'mk-bar' },
+        h('p', { className: 'caption' }, 'Mockup of the Valuation tab. ' + D.symbol + '’s stored figures of ' +
+          F.formatDate(D.priceDate) + '. The fields work: type a value. Nothing is saved anywhere.'),
+        h('div', { className: 'mk-bar__push' },
+          h(F.Button, { size: 'sm', onClick: reopen }, 'As the tab opens'),
+          h(F.Button, { size: 'sm', onClick: example }, 'With two changes of yours'),
+          h(F.Button, { size: 'sm', onClick: function () { theme('dark'); } }, 'Dark'),
+          h(F.Button, { size: 'sm', onClick: function () { theme('light'); } }, 'Light'))),
+      h('div', { className: 'mk-page' },
+        h('main', { className: 'app-company' },
+          head(), tabs(),
+          h('div', { className: 'mk-grid' },
+            h('div', { className: 'mk-col' }, inputsPanel(), stepsPanel(now, calc), warningsPanel()),
+            h('div', { className: 'mk-col mk-side' }, valuePanel(now, calc, b))))));
+  }
+
+  var root = ReactDOM.createRoot(document.getElementById('root'));
+  function draw() { root.render(page()); }
+  window.mockup = { example: example, reopen: reopen, theme: theme, state: function () { return state; },
+    check: function () { var n = values(inForce); return { value: bridge(n).reviewed, mechanical: bridge(n).mechanical }; } };
+  draw();
+})();
+</script>
+</body>
+</html>
