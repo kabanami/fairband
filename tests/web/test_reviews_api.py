@@ -22,7 +22,6 @@ from support.engine_companies import (
     start_up_inputs,
     universe_deciles,
     with_minority,
-    young_growth_inputs,
 )
 from support.payloads import split_rows, store_payloads
 from support.web import CREATED, HEADER, NOW, TODAY
@@ -30,7 +29,6 @@ from support.web_app import owners_override
 
 from fairband.engine import METHOD_VERSION
 from fairband.engine.anchor import sales_class
-from fairband.engine.classifier import Deciles
 from fairband.engine.overrides import TAGS, Override, OverrideTag, current_reading
 from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import review_company
@@ -38,14 +36,12 @@ from fairband.engine.route import CompanyInputs, reprice, value_company
 from fairband.engine.types import ValuationResult, result_from_json
 from fairband.policy import Policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
-from fairband.policy.tax import TaxTable
 from fairband.store.db import connect
 from fairband.store.ledger import Writer, entries
 from fairband.store.overrides import drop_override, insert_override, set_review
-from fairband.store.refreshes import create_refresh, finish_refresh, latest_deciles, save_deciles
+from fairband.store.refreshes import create_refresh, finish_refresh, save_deciles
 from fairband.store.reviews import held_row, insert_review, latest_review, set_held_state
 from fairband.store.snapshots import insert_snapshot, snapshot_row
-from fairband.web import reviews_api
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 from fairband.web.reviews_api import lasting_nil_refusal
 from fairband.web.settings_api import effective
@@ -73,33 +69,8 @@ NO_PERIOD = "a period-tied override names its period"
 NIL_ON_FILE = (
     "a lasting earnings.sbc of 0 is refused: the snapshot's trailing stock pay is above zero"
 )
-
-
-@pytest.fixture(autouse=True)
-def stored_inputs(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, CompanyInputs]:
-    """The inputs the routes build for each company, by symbol; a test may change one, as a
-    store change would."""
-    with closing(connect(db_path)) as conn:
-        save_deciles(conn, 1, universe_deciles(), CREATED)
-    inputs = {
-        "AAPL": replace(mature_growth_inputs(), symbol="AAPL"),
-        "AAL": replace(young_growth_inputs(), symbol="AAL", peers=()),
-        "HGCO": high_growth_inputs(),
-    }
-
-    def build(
-        conn: sqlite3.Connection,
-        symbol: str,
-        policy: Policy,
-        tax: TaxTable,
-        today: date,
-        deciles: Deciles | None = None,
-    ) -> CompanyInputs:
-        assert deciles is not None and deciles == latest_deciles(conn)  # the stored deciles
-        return inputs[symbol]
-
-    monkeypatch.setattr(reviews_api, "build_inputs", build)
-    return inputs
+# The routes build each company's inputs as the conftest valued them (``support.web_app``).
+pytestmark = pytest.mark.usefixtures("stored_inputs")
 
 
 def _post(client: TestClient, body: dict[str, Any], symbol: str = "AAPL") -> Any:

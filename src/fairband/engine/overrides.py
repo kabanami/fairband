@@ -552,14 +552,26 @@ def _unit_refusal(
         if not isinstance(value, str) or value not in spec.words:
             return f"{spec.tag} takes {', '.join(spec.words[:-1])} or {spec.words[-1]}"
         return None
-    own = RATE_RANGES.get(spec.tag)
-    low, high = policy.override_ranges[spec.tag] if own is None else own
-    if spec.unit in _MONEY and currency != "USD":
-        low, high = _scaled(low, fx_rate), high if high >= NO_BOUND else _scaled(high, fx_rate)
+    low, high = range_in(spec.tag, policy, fx_rate=fx_rate, currency=currency)
     if not _number(value) or not _within(value, low, high, spec.low_open):
         found = range_text(low, high, spec.unit, low_open=spec.low_open, currency=currency)
         return f"{spec.tag} takes {found}"
     return None
+
+
+def range_in(
+    tag: OverrideTag, policy: Policy, *, fx_rate: float = 1.0, currency: str = "USD"
+) -> tuple[float, float]:
+    """The range of the number input ``tag`` in a row's ``currency`` at ``fx_rate``, the one its
+    rule checks a value against and its refusal prints: a rate's the setting's own
+    (``RATE_RANGES``), every other input's the policy's; a money range's ends in another currency
+    ``_scaled`` by the rate, an upper end that stands for no bound staying one. The Valuation tab
+    shows it beside the input (spec 2026-12-05 valuation tab, 5.8)."""
+    own = RATE_RANGES.get(tag)
+    low, high = policy.override_ranges[tag] if own is None else own
+    if TAGS[tag].unit in _MONEY and currency != "USD":
+        low, high = _scaled(low, fx_rate), high if high >= NO_BOUND else _scaled(high, fx_rate)
+    return low, high
 
 
 def _scaled(end: float, fx_rate: float) -> float:

@@ -19,12 +19,18 @@ the mechanical value of each valued company as its reviewed value, the review a 
 valued company needs (the founder's ruling of 2026-12-04; ``method.md`` 14.6); a test module that
 submits reports asks for it, and ``record_review`` makes one on a snapshot a test writes.
 ``owners_override`` stores an owner's applied override as the owner's Save stores one (spec
-2026-12-05 valuation tab, 5.2 and 5.4), without the route's rules or recompute."""
+2026-12-05 valuation tab, 5.2 and 5.4), without the route's rules or recompute.
 
+``stored_inputs`` stores the universe deciles under the full refresh and has the override routes
+build each company's inputs as the database valued them (``reviews_api.build_inputs``), since the
+database stores no statements; a test module whose routes build inputs asks for it on every test
+(``pytest.mark.usefixtures``), and no other module meets it."""
+
+import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -32,6 +38,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fairband.engine import METHOD_VERSION
+from fairband.engine.classifier import Deciles
 from fairband.engine.held import trailing_end_of
 from fairband.engine.overrides import (
     RATE_RANGES,
@@ -43,21 +50,29 @@ from fairband.engine.overrides import (
 )
 from fairband.engine.rates import setting_of
 from fairband.engine.review import Review
-from fairband.engine.route import value_company
+from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.secondary import Part, secondary_value
 from fairband.engine.types import ValuationResult, money_of
 from fairband.policy import Moat, Policy, load_policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
+from fairband.policy.tax import TaxTable
 from fairband.store.companies import insert_companies
 from fairband.store.db import connect, migrate
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import load_moat_file, set_moat, set_snapshot
 from fairband.store.overrides import insert_override
-from fairband.store.refreshes import create_refresh, finish_refresh, set_stage
+from fairband.store.refreshes import (
+    create_refresh,
+    finish_refresh,
+    latest_deciles,
+    save_deciles,
+    set_stage,
+)
 from fairband.store.reviews import insert_review
 from fairband.store.secondary import insert_secondary
 from fairband.store.snapshots import insert_snapshot, latest_snapshot, snapshot_row
+from fairband.web import reviews_api
 from fairband.web.app import create_app
 from support.engine_companies import (
     high_growth_inputs,
@@ -131,6 +146,33 @@ def db_path(
         set_stage(conn, refresh_id, "done")
         finish_refresh(conn, refresh_id, "done", FINISHED, "3 valued or refused", CALIBRATION)
     return path
+
+
+@pytest.fixture
+def stored_inputs(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, CompanyInputs]:
+    """The inputs the routes build for each company, by symbol; a test may change one, as a
+    store change would (module docstring)."""
+    with closing(connect(db_path)) as conn:
+        save_deciles(conn, 1, universe_deciles(), CREATED)
+    inputs = {
+        "AAPL": replace(mature_growth_inputs(), symbol="AAPL"),
+        "AAL": replace(young_growth_inputs(), symbol="AAL", peers=()),
+        "HGCO": high_growth_inputs(),
+    }
+
+    def build(
+        conn: sqlite3.Connection,
+        symbol: str,
+        policy: Policy,
+        tax: TaxTable,
+        today: date,
+        deciles: Deciles | None = None,
+    ) -> CompanyInputs:
+        assert deciles is not None and deciles == latest_deciles(conn)  # the stored deciles
+        return inputs[symbol]
+
+    monkeypatch.setattr(reviews_api, "build_inputs", build)
+    return inputs
 
 
 @pytest.fixture

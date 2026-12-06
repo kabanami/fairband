@@ -3,9 +3,10 @@ read and the groups the Methodology page counts, the refresh routes (spec 6.10),
 watchlist routes (``settings_api``, ``watchlists_api``), the agent routes of the work inbox, the
 research records and the ledger (``agents_api``), the owner's read of the messages
 (``inbox_messages``), the guidance routes (``guidance_api``), the override and review routes
-(``reviews_api``), the moat class's write (``moat_api``), the
-sensitivity reading's routes (``sensitivity_api``), the company reads, the Methodology section
-read and the report routes (``reports_api``), the company page's four reads (``company_api``),
+(``reviews_api``), the moat class's write (``moat_api``), the Valuation tab's read and trial
+(``valuation_api``), the sensitivity reading's routes (``sensitivity_api``), the company reads,
+the Methodology section read and the report routes (``reports_api``), the company page's four
+reads (``company_api``),
 the research read (``research_api``), the multiples history read (``multiples_api``), the band's
 history read (``history_api``), the vendor pass-through route (``vendor_api``), the filing reads
 (``filings_api``), the company logo's read (``logo_api``), and the policy values and growth
@@ -215,6 +216,7 @@ from fairband.web.rows import (
 from fairband.web.schedule_api import add_schedule_routes
 from fairband.web.sensitivity_api import add_sensitivity_routes
 from fairband.web.settings_api import add_settings_routes, effective
+from fairband.web.valuation_api import add_valuation_routes
 from fairband.web.vendor_api import add_vendor_routes
 from fairband.web.warning_words import is_marked, warning_words
 from fairband.web.watchlists_api import add_watchlist_routes
@@ -714,6 +716,7 @@ def create_app(
     add_guidance_routes(app, conn_factory, policy, taxed, clock)
     add_review_routes(app, conn_factory, policy, taxed, clock)
     add_moat_routes(app, conn_factory, policy, taxed, table, clock)
+    add_valuation_routes(app, conn_factory, policy, taxed, table, clock)
     add_sensitivity_routes(app, conn_factory, policy, taxed, clock)
     add_report_routes(app, conn_factory, policy, taxed, clock)
     add_company_page_routes(app, conn_factory, policy, taxed, clock, passthrough)

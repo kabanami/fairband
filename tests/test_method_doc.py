@@ -3063,7 +3063,8 @@ def test_method_1_11_acts_on_a_company_from_any_of_its_tickers() -> None:
             " statements, its estimates, its peers and its filings. A ticker's own reads answer"
             " for the ticker named: its detail, its closes, its multiples, its band history, its"
             " logo and the company page's tabs, the Research tab showing the company's reports"
-            " and records at the ticker's own quote."
+            " and records and the Valuation tab the company's calculation, each at the ticker's"
+            " own quote."
         ),
         (
             "A record a route checks is the company's under any of its tickers: the report a"
