@@ -532,15 +532,11 @@ def add_review_routes(
                 message,
             )
             summary = f"{body.tag} {state}: {message or gist(body.reason)}"
-            _record(conn, writer, at, "override", symbol, override_id, snapshot, summary)
+            record_override(conn, writer, at, "override", symbol, override_id, snapshot, summary)
             if state != "applied":
                 stored = answer(conn, override_id, reviewed=False)["override"]
                 return JSONResponse({"detail": message, "override": stored}, status_code=400)
-            for replaced in (o for o in applied if o.tag == body.tag):
-                why = f"replaced by override {override_id}"
-                drop_override(conn, replaced.id, why, at)
-                summary = f"{body.tag} {why}"
-                _record(conn, writer, at, "override-drop", symbol, replaced.id, snapshot, summary)
+            replace_on_tag(conn, writer, at, symbol, body.tag, override_id, applied, snapshot)
             review_id, dropped = recompute_review(conn, symbol, snapshot, current, tax, clock)
             # the new override is applied, and stays: it was judged on the route the row takes
             assert review_id is not None
@@ -569,7 +565,9 @@ def add_review_routes(
             require_current(current, snapshot)
             drop_override(conn, override_id, body.reason, at)
             summary = f"{found.tag} dropped: {gist(body.reason)}"
-            _record(conn, writer, at, "override-drop", company, override_id, snapshot, summary)
+            record_override(
+                conn, writer, at, "override-drop", company, override_id, snapshot, summary
+            )
             review_id, dropped = recompute_review(conn, company, snapshot, current, tax, clock)
             return answer(conn, override_id, reviewed=review_id is not None, dropped=dropped)
 
@@ -1166,7 +1164,7 @@ def _in_currency(result: ValuationResult, policy: Policy) -> Policy:
     return in_currency(policy, result.intermediates.get("inflation_differential", 0.0))
 
 
-def _record(
+def record_override(
     conn: sqlite3.Connection,
     writer: Writer,
     at: datetime,
@@ -1176,7 +1174,8 @@ def _record(
     snapshot: SnapshotRow,
     summary: str,
 ) -> None:
-    """The override write's ledger row, resting on ``snapshot``."""
+    """The override write's ledger row, ``writer``'s, resting on ``snapshot``: an agent's and the
+    owner's through Save (``valuation_api``)."""
     record(
         conn,
         writer,
@@ -1188,6 +1187,27 @@ def _record(
         snapshot_id=snapshot.id,
         summary=summary,
     )
+
+
+def replace_on_tag(
+    conn: sqlite3.Connection,
+    writer: Writer,
+    at: datetime,
+    symbol: str,
+    tag: str,
+    override_id: int,
+    applied: Sequence[OverrideRow],
+    snapshot: SnapshotRow,
+) -> None:
+    """The rule that a new applied override replaces the one on its tag: each of ``applied``, the
+    overrides applied before override ``override_id`` was stored, on ``tag`` is dropped, "replaced
+    by override <n>", with ``writer``'s ``override-drop`` row, "<tag> replaced by override <n>",
+    resting on ``snapshot``. An agent's write and the owner's Save (``valuation_api``) share it."""
+    why = f"replaced by override {override_id}"
+    for replaced in (o for o in applied if o.tag == tag):
+        drop_override(conn, replaced.id, why, at)
+        summary = f"{tag} {why}"
+        record_override(conn, writer, at, "override-drop", symbol, replaced.id, snapshot, summary)
 
 
 def _balance(

@@ -11,7 +11,8 @@ other tabs read it (``company_api``).
   input". A ``set`` item's ``value`` is any JSON value, so the input's rule, not the parser,
   refuses a wrong one.
 - ``PUT /api/companies/{symbol}/valuation`` is Save: the changes and ``snapshot``, the id of the
-  snapshot the calculation it saves stood on (a 422 without it). It is the owner's: an agent's
+  snapshot the calculation it saves stood on (without it a 400, "snapshot: Field required", as
+  the app answers every body its types refuse). It is the owner's: an agent's
   call answers 403, "saving a valuation is the owner's" (``OWNERS_SAVE``), as an override's
   write through ``reviews_api`` stays an agent's.
 
@@ -36,7 +37,8 @@ they were:
    Stable route does not read Long-term growth": the page sends none).
 3. A changed class: the owner's moat write (``moat_api.write_class``) with no reason and no made
    review, its ledger row resting on the snapshot Save stood on, and the company valued again;
-   the steps after it act on the new snapshot and the overrides then applied.
+   the steps after it act on the new snapshot and the overrides then applied. An override applied
+   before it and not after it is one the revalue's follow dropped by the system, with its reason.
 4. Each reset that names an applied override drops it, "reset by the owner" (``RESET``), with the
    owner's ``override-drop`` row, "<tag> dropped: reset by the owner"; a reset of an input with
    no applied override is no change.
@@ -47,14 +49,17 @@ they were:
    period, else its data date, and that reading as the value it corrected (the plan's ruling 8).
    Its ``override`` row reads "<tag> applied", and ": <the reason's gist>" after it where there is
    one. An applied override on the same tag, the owner's or an agent's, is then dropped,
-   "replaced by override <n>", with its ``override-drop`` row, as an agent's write does.
+   "replaced by override <n>", with its ``override-drop`` row, by the rule an agent's write
+   follows (``reviews_api.replace_on_tag``).
 6. One recompute (``reviews_api.recompute_review``): the system's drops, then the review written
    as a made review, which the company holds, and each override of step 5 cites it. With no
    change at all this step alone runs, with Review again's ledger row
    (``reviews_api.record_review_again``); on a company with no value, no override applied and
    no review it writes nothing (the plan's ruling 7).
 7. The answer is the tab as the store now stands, the calculation with no change, with
-   ``dropped``: each override the recompute's system drops took, ``{id, tag, name, reason}``.
+   ``dropped``: each override the system dropped in the Save, in the moat step's revalue and then
+   in the recompute, ``{id, tag, name, reason}``, named on the route before the Save, the route
+   that read it, as the trial's ``leftOut`` names one.
 
 Every ledger row of Save is the owner's and rests on the latest snapshot, but the moat write's,
 which rests on the snapshot before it.
@@ -86,13 +91,15 @@ from fairband.engine.types import money_of
 from fairband.policy import Moat, Policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.tax import TaxTable
+from fairband.refresh.reviews import row_route
 from fairband.store.db import transaction
-from fairband.store.ledger import Writer, record
+from fairband.store.ledger import Writer
 from fairband.store.overrides import (
     OverrideRow,
     applied_overrides,
     drop_override,
     insert_override,
+    override_row,
     set_review,
 )
 from fairband.store.refreshes import current_refresh
@@ -105,7 +112,9 @@ from fairband.web.moat_api import REFRESH_RUNNING, write_class
 from fairband.web.reports_api import checked_symbol
 from fairband.web.reviews_api import (
     recompute_review,
+    record_override,
     record_review_again,
+    replace_on_tag,
     snapshot_of,
 )
 from fairband.web.settings_api import effective
@@ -222,6 +231,8 @@ def add_valuation_routes(
             if refused:
                 detail = {"detail": refused[0]["sentence"], "refused": refused}
                 return JSONResponse(detail, status_code=400)
+            before = applied_overrides(conn, company)
+            route_before = row_route(before, snapshot.result.phase.phase)
             if found.moat_changed:
                 assert changes.moat is not None  # a changed class is one the body names
                 write_class(
@@ -241,17 +252,21 @@ def add_valuation_routes(
                 )
                 snapshot = snapshot_of(conn, company)
             applied = applied_overrides(conn, company)
+            dropped = _dropped_since(conn, before, applied)  # by the moat step's revalue
             reset = [o for o in applied if o.tag in changes.resets]
             for row in reset:
                 drop_override(conn, row.id, RESET, at)
                 summary = f"{row.tag} dropped: {RESET}"
-                _record(conn, writer, at, "override-drop", company, row.id, snapshot, summary)
+                record_override(
+                    conn, writer, at, "override-drop", company, row.id, snapshot, summary
+                )
             stored = [
                 _store(conn, writer, at, company, snapshot, current, item, applied)
                 for item in changes.sets
             ]
             holds = held_row(conn, company) is not None
-            review_id, dropped = recompute_review(conn, company, snapshot, current, tax, clock)
+            review_id, recomputed = recompute_review(conn, company, snapshot, current, tax, clock)
+            dropped += recomputed
             if stored:
                 # each was judged on the route the row now takes, so the recompute keeps it
                 assert review_id is not None
@@ -261,11 +276,28 @@ def add_valuation_routes(
                 # no change: Review again, which writes nothing where there is nothing to review
                 record_review_again(conn, writer, at, company, snapshot.id, review_id)
             after = calculate(conn, company, Changes(), current, tax, at)
+            # each named on the route before the Save, the one that read it, as ``leftOut`` is
             dropped_json = [
-                {"id": o.id, "tag": o.tag, "name": name_of(o.tag, after.route), "reason": why}
+                {"id": o.id, "tag": o.tag, "name": name_of(o.tag, route_before), "reason": why}
                 for o, why in dropped
             ]
             return shown(conn, page, after, at) | {"dropped": dropped_json}
+
+
+def _dropped_since(
+    conn: sqlite3.Connection, before: Sequence[OverrideRow], applied: Sequence[OverrideRow]
+) -> list[tuple[OverrideRow, str]]:
+    """The overrides applied ``before`` the moat step that are no longer among ``applied``: those
+    its revalue's follow dropped by the system (``refresh.reviews``), each with its stored drop
+    reason; none without a moat step."""
+    left = {o.id for o in applied}
+    gone = []
+    for o in before:
+        if o.id not in left:
+            row = override_row(conn, o.id)
+            assert row is not None and row.drop_reason is not None  # dropped, never deleted
+            gone.append((row, row.drop_reason))
+    return gone
 
 
 def _refusals(found: Calculation, changes: Changes) -> list[dict[str, Any]]:
@@ -328,33 +360,6 @@ def _store(
         "",
     )
     summary = f"{tag} applied" if not reason else f"{tag} applied: {gist(reason)}"
-    _record(conn, writer, at, "override", company, override_id, snapshot, summary)
-    for replaced in (o for o in applied if o.tag == tag):
-        why = f"replaced by override {override_id}"
-        drop_override(conn, replaced.id, why, at)
-        _record(conn, writer, at, "override-drop", company, replaced.id, snapshot, f"{tag} {why}")
+    record_override(conn, writer, at, "override", company, override_id, snapshot, summary)
+    replace_on_tag(conn, writer, at, company, tag, override_id, applied, snapshot)
     return override_id
-
-
-def _record(
-    conn: sqlite3.Connection,
-    writer: Writer,
-    at: datetime,
-    kind: str,
-    company: str,
-    override_id: int,
-    snapshot: SnapshotRow,
-    summary: str,
-) -> None:
-    """An override's ledger row, ``writer``'s, resting on ``snapshot``."""
-    record(
-        conn,
-        writer,
-        at,
-        kind,
-        company,
-        "overrides",
-        override_id,
-        snapshot_id=snapshot.id,
-        summary=summary,
-    )

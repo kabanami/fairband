@@ -33,7 +33,7 @@ from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy
 from fairband.policy.tax import TaxTable
-from fairband.refresh import run
+from fairband.refresh import reviews, run
 from fairband.refresh.inputs import with_table_moat
 from fairband.refresh.reviews import CHANGED
 from fairband.store.db import connect, transaction
@@ -994,6 +994,52 @@ def test_save_with_no_change_is_review_again(client: TestClient, db_path: Path) 
     assert {k: v for k, v in nothing.items() if k != "dropped"} == aal
 
 
+def test_save_with_no_change_clears_a_review_with_nothing_to_review(
+    client: TestClient, db_path: Path
+) -> None:
+    """Method 14.6: a Save with no change is Review again. AAL, which the route refuses, holds the
+    review an agent's target margin made, and a refresh's drop test then dropped the override:
+    with no override applied on a snapshot with no value there is nothing to agree with, so the
+    Save clears the held review, with the owner's row "review cleared: no override applies"."""
+    margin = BELIEF_8 | {"tag": "margin.target", "new": 0.2}
+    made = _post(client, margin, "AAL")
+    with closing(connect(db_path)) as conn:
+        drop_override(conn, made["override"]["id"], CHANGED, NOW)
+    aal = _read(client, "AAL")
+    snapshot_id = aal["snapshot"]["id"]
+    assert aal["value"]["reviewed"] is None and aal["held"] is not None
+    body = _saved(client, {"snapshot": snapshot_id}, "AAL")
+    with closing(connect(db_path)) as conn:
+        assert held_row(conn, "AAL") is None
+    newest = _ledger(db_path, "AAL")[0]
+    assert (newest.kind, newest.principal, newest.summary) == (
+        "review",
+        "owner",
+        "review cleared: no override applies",
+    )
+    assert (newest.snapshot_id, newest.ref_table, newest.ref_id) == (snapshot_id, None, None)
+    assert (body["held"], body["dropped"]) == (None, [])
+    assert client.get("/api/companies/AAL/reviews/latest").status_code == 404
+
+
+def test_a_stage_change_names_a_dropped_input_on_the_route_that_read_it(
+    client: TestClient, db_path: Path
+) -> None:
+    """``dropped`` names an override the system dropped on the route before the Save, the one
+    that read it, as the trial's ``leftOut`` does: AAPL's applied year 2 step, put in Mature
+    Stable, which reads no consensus step, is "Earnings growth, year 2", its Mature Growth name,
+    not its name on another route."""
+    step = BELIEF_8 | {"tag": "path.step_2", "new": 0.07}
+    made = _post(client, step)["override"]["id"]
+    shown = _read(client)
+    assert _by_tag(shown)["path.step_2"]["name"] == "Earnings growth, year 2"
+    stage = {"tag": "phase", "value": "Mature Stable"}
+    body = _saved(client, {"set": [stage], "snapshot": shown["snapshot"]["id"]})
+    assert body["dropped"] == [
+        {"id": made, "tag": "path.step_2", "name": "Earnings growth, year 2", "reason": OFF_STABLE}
+    ]
+
+
 def test_a_stage_change_drops_what_the_new_route_does_not_read(
     client: TestClient, db_path: Path
 ) -> None:
@@ -1099,6 +1145,47 @@ def test_a_moat_change_values_the_company_again_before_the_inputs(
     r = _save(client, {"moat": "Wide", "snapshot": after.id})
     assert (r.status_code, r.json()) == (409, {"detail": RUNNING})
     assert _dump(db_path) == running
+
+
+def test_a_moat_change_saves_the_trial_s_figures(
+    client: TestClient, db_path: Path, on_the_table_row: None
+) -> None:
+    """A company in US dollars, one rate for the trial and the revalue: a Save of Narrow in place
+    of AAPL's Wide with one input gives the trial's mechanical value, reviewed value and four
+    levels, though the trial values the class on the inputs and Save values the company again on
+    the owner's row of the moat table."""
+    wide = _read(client)
+    changes = {"moat": "Narrow", "set": [{"tag": "growth.belief", "value": 0.06}]}
+    shown = _trial(client, changes)
+    assert shown["snapshot"]["currency"] == "USD"
+    assert shown["value"]["mechanical"] != wide["value"]["mechanical"]  # the class moved it
+    body = _saved(client, changes | {"snapshot": shown["snapshot"]["id"]})
+    assert body["snapshot"]["id"] != shown["snapshot"]["id"]
+    for key in ("mechanical", "reviewed", "levels"):
+        assert body["value"][key] == shown["value"][key], key
+
+
+def test_a_moat_change_names_what_its_revalue_dropped(
+    client: TestClient, db_path: Path, monkeypatch: pytest.MonkeyPatch, on_the_table_row: None
+) -> None:
+    """Spec 5.7, step 7: ``dropped`` names every override the system dropped in the Save, those
+    the moat step's revalue dropped too. AAPL holds an agent's long-term growth, which a drop test
+    of the revalue's follow is made to end as a changed reading; a Save of Narrow with the owner's
+    hurdle rate names it with that reason."""
+    belief = _post(client, BELIEF_8)["override"]["id"]
+
+    def changed(conn: sqlite3.Connection, override: Any, *rest: object) -> str | None:
+        return CHANGED if override.tag == "growth.belief" else None
+
+    monkeypatch.setattr(reviews, "_drop_reason", changed)
+    rate = {"tag": "rate.required_return", "value": 0.10}
+    body = _saved(client, {"moat": "Narrow", "set": [rate], "snapshot": _latest(db_path).id})
+    assert body["dropped"] == [
+        {"id": belief, "tag": "growth.belief", "name": "Long-term growth", "reason": CHANGED}
+    ]
+    by_id = {o["id"]: o for o in _overrides(client)}
+    assert (by_id[belief]["state"], by_id[belief]["dropReason"]) == ("dropped", CHANGED)
+    assert [line["tag"] for line in body["bridge"]] == ["rate.required_return"]
 
 
 def test_save_is_one_transaction(
