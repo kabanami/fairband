@@ -1,7 +1,7 @@
-"""The steps of a revenue-growth result (spec 2026-12-07 valuation tab part 2, 5.2 and 5.3): the
-engine's own numbers for each of the route's ten steps, read from the result's intermediates, the
-last step the result's value a share; a result refused for its value keeps its steps, and one
-refused before its arithmetic has none."""
+"""The steps of a revenue-growth result and of a Decline result (spec 2026-12-07 valuation tab part
+2, 5.2 to 5.4): the engine's own numbers for each of the route's steps, read from the result's
+intermediates, the last step the result's value a share; a result refused for its value keeps its
+steps, and one refused before its arithmetic has none."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -21,6 +21,19 @@ from support.owner import OWNER
 from support.revenue_cases import (
     AT_5,
     AT_12,
+    decline_floor,
+    decline_four_margins,
+    decline_losses,
+    decline_losses_net_cash,
+    decline_net_cash,
+    decline_no_debt_line,
+    decline_no_floor,
+    decline_no_interest,
+    decline_on_trend,
+    decline_trailing_margin,
+    decline_year_3_held,
+    decline_year_4_alone,
+    decline_year_5,
     growth_both_held,
     growth_deep_loss,
     growth_dollar_ramp,
@@ -32,7 +45,12 @@ from support.revenue_cases import (
 
 from fairband.engine.overrides import Override
 from fairband.engine.route import CompanyInputs
-from fairband.engine.steps_revenue import RevenueGrowthSteps, revenue_growth_steps
+from fairband.engine.steps_revenue import (
+    DeclineSteps,
+    RevenueGrowthSteps,
+    decline_steps,
+    revenue_growth_steps,
+)
 from fairband.policy import in_currency, load_policy
 
 GROWTH: list[tuple[str, Callable[[], CompanyInputs], list[Override]]] = [
@@ -211,3 +229,185 @@ def test_no_steps_without_the_years() -> None:
     assert revenue_growth_steps(no_peers, load_policy()) is None
     for build in (mature_growth_inputs, mature_stable_inputs, decline_inputs, start_up_inputs):
         assert revenue_growth_steps(reviewed(build()), load_policy()) is None
+
+
+DECLINE: list[tuple[str, Callable[[], CompanyInputs], list[Override]]] = [
+    ("mechanical", decline_inputs, []),
+    ("decline rate of zero", decline_inputs, [OWNER("decline.rate", 0.0)]),
+    (
+        "overrides",
+        decline_inputs,
+        [
+            OWNER("decline.rate", 0.0),
+            OWNER("shares.committed", 5e6, 2),
+            OWNER("value.outside", 1.5, 3),
+            OWNER("balance.minority", 50e6, 4),
+        ],
+    ),
+    ("own rate", decline_inputs, [OWNER("rate.required_return", 0.10)]),
+    ("foreign", lambda: in_sek(decline_inputs()), []),
+    ("net cash", decline_net_cash, []),
+    ("no interest", decline_no_interest, []),
+    ("no debt line", decline_no_debt_line, []),
+    ("floor", decline_floor, []),
+    ("no floor", decline_no_floor, []),
+    ("on trend", decline_on_trend, []),
+    ("year 5", decline_year_5, []),
+    ("year 3 held", decline_year_3_held, []),
+    ("year 4 alone", decline_year_4_alone, []),
+    ("trailing margin", decline_trailing_margin, []),
+    ("four margins", decline_four_margins, []),
+]
+NOT_POSITIVE = "value not positive in the run-off"
+
+
+def _decline(inputs: CompanyInputs, *overrides: Override) -> DeclineSteps:
+    """The Decline steps of the review of ``inputs`` under the owner's ``overrides``, on the
+    default policy."""
+    s = decline_steps(reviewed(inputs, *overrides), load_policy())
+    assert s is not None
+    return s
+
+
+@pytest.mark.parametrize("name,build,overrides", DECLINE)
+def test_the_last_step_of_the_decline_route_is_the_value_a_share(
+    name: str, build: Callable[[], CompanyInputs], overrides: list[Override]
+) -> None:
+    result = reviewed(build(), *overrides)
+    s = decline_steps(result, load_policy())
+    im = result.intermediates
+    assert s is not None and s.valued and s.value == result.value
+    assert s.years_today + s.terminal_today == pytest.approx(im["firm_value"], rel=1e-12)
+    assert [y.tax for y in s.years] == im["tax_by_year"]
+    before = s.revenue0
+    for y in s.years:
+        assert y.revenue == pytest.approx(before * (1 + y.growth), rel=1e-12)
+        assert y.ebit == pytest.approx(y.revenue * s.margin, rel=1e-12)
+        shift = (y.revenue - before) / s.sales_to_capital
+        assert y.reinvestment == pytest.approx(max(0.0, shift), abs=1e-6)
+        assert y.release == pytest.approx(max(0.0, -shift) * s.recovery, abs=1e-6)
+        taxed = 0.0 if y.ebit < 0 else (y.ebit - y.loss_used) * s.tax_rate
+        assert y.tax == pytest.approx(taxed, abs=1e-6)
+        assert y.fcff == y.nopat - y.reinvestment + y.release
+        assert y.value_today == pytest.approx(y.fcff / (1 + s.hurdle_rate) ** y.year, rel=1e-12)
+        before = y.revenue
+    assert s.terminal_value == pytest.approx(s.terminal_nopat / s.hurdle_rate)
+    count = s.diluted_shares + s.committed_shares
+    owners = s.firm_value - s.debt - s.minority + s.cash
+    assert s.going_concern == pytest.approx(owners / count, rel=1e-12)
+    if s.floor is not None:
+        assert s.current_assets is not None and s.total_liabilities is not None
+        net = s.current_assets - s.total_liabilities - s.minority
+        assert s.floor == pytest.approx(net / count, rel=1e-12)
+    assert s.floored == (s.floor if s.floor_applies else s.going_concern)
+    sale = s.distress_fraction * s.firm_value + s.cash - s.debt - s.minority
+    assert s.distress == pytest.approx(max(0.0, sale) / count, rel=1e-12)
+    if s.coverage is not None:
+        assert s.interest is not None
+        assert s.rating_ebit == pytest.approx(s.revenue0 * s.margin, rel=1e-12)
+        assert s.coverage == pytest.approx(s.rating_ebit / s.interest, rel=1e-12)
+    weighted = s.floored if s.chance is None else s.floored * (1 - s.chance) + s.distress * s.chance
+    assert s.value_in_currency == pytest.approx(weighted + s.outside)
+
+
+def test_the_decline_route_s_worked_numbers() -> None:
+    """Method 6a.12: the going-concern value 5.0748 a share, the distress-sale value 2.6449, a
+    cover of 4.0 rated A- with a 5% chance of distress, no floor, and the value 4.9533."""
+    s = _decline(decline_inputs())
+    assert s.going_concern == pytest.approx(5.0748, abs=1e-4)
+    assert s.distress == pytest.approx(2.6449, abs=1e-4)
+    assert (s.chance, s.rating) == (0.05, "A-")
+    assert s.coverage == pytest.approx(4.0)
+    assert s.floor == pytest.approx(-2.0) and s.floor_applies is False
+    assert s.value == pytest.approx(4.9533, abs=1e-4)
+    assert (s.margin_basis, s.margin_years) == ("median", 5)
+    assert (s.consensus_years, s.decline_rate) == (3, -0.04)
+    assert (s.current_assets, s.total_liabilities) == (300e6, 500e6)
+
+
+def test_each_year_of_the_run_off_names_where_its_growth_comes_from() -> None:
+    """Year 1 grows from the last twelve months and the analysts' years after it take their
+    growth, a year 2 or 3 with none holding the year before's; the years after the analysts' last
+    fade the decline rate to zero. With no usable consensus years 1 to 3 shrink at the decline
+    rate."""
+    dc = _decline(decline_inputs())
+    assert [y.growth_source for y in dc.years] == ["first", "analysts", "analysts", *["fade"] * 7]
+    trend = _decline(decline_on_trend())
+    assert [y.growth_source for y in trend.years[:4]] == ["trend", "trend", "trend", "fade"]
+    assert trend.ntm_revenue is None
+    year_5 = _decline(decline_year_5())
+    assert [y.growth_source for y in year_5.years[3:6]] == ["analysts", "analysts", "fade"]
+    assert year_5.consensus_years == 5
+    held = _decline(decline_year_3_held())
+    assert [y.growth_source for y in held.years[:4]] == ["first", "analysts", "held", "fade"]
+    assert held.consensus_years == 3
+    alone = _decline(decline_year_4_alone())
+    sources = ["first", "held", "held", "analysts", "fade"]
+    assert [y.growth_source for y in alone.years[:5]] == sources
+    assert alone.consensus_years == 4
+
+
+def test_the_floor() -> None:
+    """Net current assets above zero and above the going-concern value floor it; a balance sheet
+    without total liabilities gives no floor."""
+    floor = _decline(decline_floor())
+    assert floor.floor == pytest.approx(6.0) and floor.floor_applies
+    assert floor.floored == pytest.approx(6.0)
+    none = _decline(decline_no_floor())
+    assert none.floor is None and none.total_liabilities is None
+    assert none.floor_applies is False
+
+
+def test_the_chance_of_distress() -> None:
+    """Cash that covers the debt gives a chance of nil; net debt with no interest expense on file,
+    or no debt line on file, gives no rating and no chance, the note saying why."""
+    net_cash = _decline(decline_net_cash())
+    assert (net_cash.rating_note, net_cash.chance) == ("no net debt", 0.0)
+    no_interest = _decline(decline_no_interest())
+    assert no_interest.rating_note == "no interest expense on file"
+    assert no_interest.chance is None and no_interest.rating is None
+    no_debt = _decline(decline_no_debt_line())
+    assert no_debt.rating_note == "no debt line on file"
+    assert no_debt.chance is None and no_debt.rating is None
+
+
+def test_a_run_off_refused_for_its_value_keeps_its_steps() -> None:
+    """A margin below zero rates the company D, a chance of distress of 100%, and leaves the value
+    the distress-sale value, nil; with net cash the value is the going-concern value, below zero.
+    Both are refused for their value and keep their steps."""
+    losses = reviewed(decline_losses())
+    assert (losses.value, losses.refusal) == (None, NOT_POSITIVE)
+    s = decline_steps(losses, load_policy())
+    assert s is not None and s.valued is False and s.value == 0.0
+    assert (s.rating, s.chance) == ("D", 1.0)
+    assert s.rating_ebit < 0 and s.terminal_nopat < 0
+    net_cash = reviewed(decline_losses_net_cash())
+    assert net_cash.refusal == NOT_POSITIVE
+    cash = decline_steps(net_cash, load_policy())
+    assert cash is not None and cash.valued is False and cash.value < 0
+
+
+def test_the_margin_of_the_last_twelve_months() -> None:
+    """Fewer than three fiscal margins give the margin of the last twelve months; three or more,
+    their median."""
+    trailing = _decline(decline_trailing_margin())
+    assert (trailing.margin_basis, trailing.margin_years) == ("trailing", 2)
+    four = _decline(decline_four_margins())
+    assert (four.margin_basis, four.margin_years) == ("median", 4)
+
+
+def test_no_decline_steps_without_the_years() -> None:
+    """A Decline result refused before its arithmetic keeps no year, and a result of another route
+    holds no run-off: neither has the Decline route's steps."""
+    alone = reviewed(replace(decline_inputs(), peers=(), capital_years=()))
+    assert alone.refusal == "no sales-to-capital"
+    assert decline_steps(alone, load_policy()) is None
+    others = (
+        high_growth_inputs,
+        young_growth_inputs,
+        mature_growth_inputs,
+        mature_stable_inputs,
+        start_up_inputs,
+    )
+    for build in others:
+        assert decline_steps(reviewed(build()), load_policy()) is None
