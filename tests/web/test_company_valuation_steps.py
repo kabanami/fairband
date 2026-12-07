@@ -1040,6 +1040,29 @@ def test_par_puts_a_figure_that_starts_with_a_minus_in_brackets(words: str, brac
     assert node("companyPage.valuationLines.par", [words], *SCRIPTS) == bracketed
 
 
+# ------------------------------------------------------------------ a figure that rounds to zero
+
+
+def test_a_figure_that_rounds_to_zero_reads_with_no_minus() -> None:
+    """PAYS_OUT_LESS with year 4's cash to owners and its value today set by the test a few
+    thousand below zero: each reads "$0.0M" with no minus through the frame's formats, in steps 5
+    and 6 and in the table's row (spec 2026-12-07 valuation tab part 2, 5.6); the sentence on the
+    difference the owners pay stays, read from the field's sign."""
+    shown = copy.deepcopy(answers.PAYS_OUT_LESS)
+    s = shown["steps"]
+    y4 = _years(shown)[3]
+    y4.update(cash=-40_000.0, valueToday=-27_000.0)
+    assert _step(shown, 5)[-2:] == [
+        ("Year 4", f"{total(y4['earnings'])} × (1 − {pct(y4['kept'])}) = $0.0M"),
+        ("", "The growth of year 5 costs more than year 4 earns. The owners pay the difference."),
+    ]
+    assert _step(shown, 6)[-1] == ("Year 4", f"$0.0M ÷ (1 + {pct(s['hurdleRate'])}) ^ 4 = $0.0M")
+    [table] = classed(_panel(shown), "app-valuation__years")
+    [row] = classed(table, "is-picked")
+    cells = [text(e) for e in elements(row) if e.get("type") == "td"]
+    assert cells[-2:] == ["$0.0M", "$0.0M"]
+
+
 # ------------------------------------------------------------------------------- the driver
 
 

@@ -579,15 +579,17 @@
 
   /* The revenue of year 1 on the run-off (5.4, 1): the NTM revenue as on the revenue-growth
      route; with no usable consensus, the revenue of the last twelve months shrunk at the decline
-     rate (method 6a.2). */
+     rate (method 6a.2), or kept where the decline rate is zero. */
   function declineYearOne(c) {
     var s = c.s;
     var f = c.f;
     var rate = c.name('decline.rate');
     if (s.ntmRevenue !== null) return yearOne(c);
     return [
-      said('The analysts give no usable revenue. Year 1 shrinks at the ' + rate + ' from the ' +
-        'revenue of the last twelve months.'),
+      said('The analysts give no usable revenue. ' + (s.declineRate === 0
+        ? 'The ' + rate + ' is ' + f.pct(s.declineRate) + ', so year 1 keeps the revenue of the ' +
+          'last twelve months.'
+        : 'Year 1 shrinks at the ' + rate + ' from the revenue of the last twelve months.')),
       formula('revenue of the last twelve months × (1 + ' + rate + ')'),
       numbers('Numbers', [f.total(s.revenue0) + ' × (1 + ' + par(f.pct(s.declineRate)) + ')',
         f.total(s.years[0].revenue)])
@@ -611,17 +613,21 @@
 
   /* Each year's revenue growth on the run-off (5.4, 2; method 6a.2): one sentence of two parts,
      the years before the fade, on the trend or the analysts', and the decline rate's fade, a
-     decline rate of zero or the analysts reaching the last year; the fade's formula, absent
-     where no year fades; the picked year's line. */
+     decline rate of zero or the analysts reaching the last year; on the trend at a decline rate
+     of zero, one part, every year's revenue staying as it is; the fade's formula, absent where no
+     year fades; the picked year's line. */
   function declineGrowth(c) {
     var s = c.s;
     var f = c.f;
     var n = s.runway;
     var k = s.consensusYears;
     var rate = c.name('decline.rate');
-    var words = s.ntmRevenue === null ? [span(1, k) + ' shrink at the ' + rate + '.']
-      : analystsYears(c, k);
-    if (k >= n) {
+    var trend = s.ntmRevenue === null;
+    var words = trend ? [span(1, k) + ' shrink at the ' + rate + '.'] : analystsYears(c, k);
+    if (trend && s.declineRate === 0) {
+      words = ['The ' + rate + ' is ' + f.pct(s.declineRate) + ', so the revenue stays as it is ' +
+        'in every year.'];
+    } else if (k >= n) {
       words.push('The analysts reach year ' + n + ', so no year takes the ' + rate + '.');
     } else if (s.declineRate === 0) {
       words.push('The ' + rate + ' is ' + f.pct(s.declineRate) + ', so the revenue stays as it ' +

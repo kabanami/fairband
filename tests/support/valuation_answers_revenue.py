@@ -29,10 +29,11 @@ The Decline answers, each a change of Decline Co (``DCCO``, ``decline_inputs``):
 is, rated A- on a cover of 4.0, its floor below zero; ``NET_CASH``, whose cash covers its debt, a
 chance of distress of nil; ``NO_INTEREST`` and ``NO_DEBT_LINE``, no rating and no chance;
 ``FLOOR``, whose floor is above the going-concern value; ``NO_FLOOR``, whose balance sheet gives
-no net current assets; ``ON_TREND``, no usable consensus; ``YEAR_5``, the analysts' years to year
-5; ``YEAR_3_HELD``, no analysts' growth for year 3; ``YEAR_4_ALONE``, none for years 2 and 3 and
-the analysts' growth of year 4; ``ZERO_RATE`` under the owner's decline rate of 0; ``LOSSES``, an
-operating loss in every year, rated D and refused for its value at a distress-sale value of nil;
+no net current assets; ``ON_TREND``, no usable consensus, and ``ON_TREND_ZERO_RATE``, the same
+under the owner's decline rate of 0; ``YEAR_5``, the analysts' years to year 5; ``YEAR_3_HELD``,
+no analysts' growth for year 3; ``YEAR_4_ALONE``, none for years 2 and 3 and the analysts' growth
+of year 4; ``ZERO_RATE`` under the owner's decline rate of 0; ``LOSSES``, an operating loss in
+every year, rated D and refused for its value at a distress-sale value of nil;
 ``LOSSES_NET_CASH``, the same with net cash, refused at a going-concern value below zero;
 ``TRAILING_MARGIN`` and ``FOUR_MARGINS``, the margin of the last twelve months and the median of
 four fiscal years; ``DECLINE_EXTRAS`` under the owner's committed shares, value outside the
@@ -230,6 +231,7 @@ NO_DEBT_LINE = answer(reviewed(decline_no_debt_line()))
 FLOOR = answer(reviewed(decline_floor()))
 NO_FLOOR = answer(reviewed(decline_no_floor()))
 ON_TREND = answer(reviewed(decline_on_trend()))
+ON_TREND_ZERO_RATE = answer(reviewed(decline_on_trend(), OWNER("decline.rate", 0.0)))
 YEAR_5 = answer(reviewed(decline_year_5()))
 YEAR_3_HELD = answer(reviewed(decline_year_3_held()))
 YEAR_4_ALONE = answer(reviewed(decline_year_4_alone()))
@@ -273,6 +275,7 @@ ALL = (
     FLOOR,
     NO_FLOOR,
     ON_TREND,
+    ON_TREND_ZERO_RATE,
     YEAR_5,
     YEAR_3_HELD,
     YEAR_4_ALONE,

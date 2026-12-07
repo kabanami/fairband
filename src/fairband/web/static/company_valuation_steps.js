@@ -55,20 +55,28 @@
     };
   }
 
+  /* A figure that rounds to zero, with no minus sign: the text loses its leading minus where it
+     holds no digit but 0, so "−$0.0M" reads "$0.0M". The words beside it still go by the
+     field's sign. */
+  function unsigned(text) {
+    return /^[−-]/.test(text) && !/[1-9]/.test(text) ? text.slice(1) : text;
+  }
+
   /* The record's formats: a percent, money a share in the reporting currency, a total and a
      share count in millions, as the Inputs panel writes them, US dollars a share, the exchange
-     rate and the multiple. A currency's code holds to its digits (the tab's unbroken). */
+     rate and the multiple. A currency's code holds to its digits (the tab's unbroken); a figure
+     that rounds to zero has no minus (unsigned). */
   function formatsOf(steps) {
     var code = steps.currency;
     var unbroken = C.valuationUnbroken;
     return {
-      pct: function (x) { return C.percent(x); },
-      each: function (x) { return unbroken(C.money({ value: x, currency: code })); },
-      total: function (x) { return unbroken(C.valuationFigure(x, code)); },
-      shares: function (x) { return C.valuationFigure(x, 'shares'); },
-      usd: function (x) { return unbroken(C.money({ value: x, currency: 'USD' })); },
-      rate: function (x) { return P.inputFigure(x, code + ' per USD'); },
-      times: function (x) { return C.decimal(x, 2); }
+      pct: function (x) { return unsigned(C.percent(x)); },
+      each: function (x) { return unsigned(unbroken(C.money({ value: x, currency: code }))); },
+      total: function (x) { return unsigned(unbroken(C.valuationFigure(x, code))); },
+      shares: function (x) { return unsigned(C.valuationFigure(x, 'shares')); },
+      usd: function (x) { return unsigned(unbroken(C.money({ value: x, currency: 'USD' }))); },
+      rate: function (x) { return unsigned(P.inputFigure(x, code + ' per USD')); },
+      times: function (x) { return unsigned(C.decimal(x, 2)); }
     };
   }
 

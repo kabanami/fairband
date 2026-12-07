@@ -44,16 +44,17 @@ def money(x: float, code: str = "USD") -> str:
 
 
 def total(x: float, code: str = "USD") -> str:
-    """A total in millions as the tab writes one (company_valuation.js, figure)."""
+    """A total in millions as the tab writes one (company_valuation.js, figure), with no minus
+    where it rounds to zero (company_valuation_steps.js, unsigned)."""
     m = x / 1e6
     mark = "$" if code == "USD" else code + NBSP
     places = 0 if m.is_integer() else 1
-    return ("−" if m < 0 else "") + mark + f"{abs(m):,.{places}f}M"
+    return _sign(mark + f"{abs(m):,.{places}f}M", x)
 
 
 def shares(x: float) -> str:
     m = x / 1e6
-    return f"{m:,.{0 if m.is_integer() else 1}f}M"
+    return _sign(f"{abs(m):,.{0 if m.is_integer() else 1}f}M", x)
 
 
 def dec2(x: float) -> str:

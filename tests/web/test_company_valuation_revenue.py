@@ -1198,6 +1198,36 @@ def test_decline_year_1_on_the_trend() -> None:
     assert _step(shown, 3, 1)[-1] == ("Year 1", f"{total(y1['revenue'])}, from step 1")
 
 
+def test_decline_on_the_trend_at_a_decline_rate_of_zero() -> None:
+    """ON_TREND_ZERO_RATE: no usable consensus under the owner's decline rate of 0, so year 1 keeps
+    the revenue of the last twelve months and step 2 reads one sentence, the revenue staying as it
+    is in every year; the formulas and the year's lines as on the trend below zero."""
+    shown = revenue.ON_TREND_ZERO_RATE
+    s = shown["steps"]
+    y1 = _year(shown, 1)
+    assert s["ntmRevenue"] is None and s["declineRate"] == 0.0
+    assert [y["growthSource"] for y in s["years"][:4]] == ["trend", "trend", "trend", "fade"]
+    assert {y["growth"] for y in s["years"]} == {0.0}
+    assert _step(shown, 1) == [
+        (
+            "",
+            (
+                "The analysts give no usable revenue. The decline rate is 0.0%, so year 1 keeps the "
+                "revenue of the last twelve months."
+            ),
+        ),
+        ("Formula", "revenue of the last twelve months × (1 + decline rate)"),
+        ("Numbers", f"{total(s['revenue0'])} × (1 + 0.0%) = {total(y1['revenue'])}"),
+    ]
+    assert total(y1["revenue"]) == total(s["revenue0"])
+    assert _step(shown, 2, 2) == [
+        ("", "The decline rate is 0.0%, so the revenue stays as it is in every year."),
+        ("Formula", DECLINE_FADE),
+        ("Year 2", "0.0%, the decline rate"),
+    ]
+    assert _step(shown, 2, 6)[-1] == ("Year 6", "0.0% × (10 − 6) ÷ (10 − 3) = 0.0%")
+
+
 def _decline_sentence(shown: dict[str, Any]) -> str:
     [(_label, words)] = [line for line in _step(shown, 2) if line[0] == ""]
     return words
@@ -1633,7 +1663,7 @@ def test_no_figure_reads_minus_zero_and_no_symbol_of_the_method_stands_in_a_line
 
 
 def test_the_minus_zero_check_reads_what_it_should() -> None:
-    for words in ("−$0M", "−0.0%", "−0M", f"−SEK{NBSP}0.00", "a −$0.00 b"):
+    for words in ("−$0M", "−$0.0M", "−0.0%", "−0M", f"−SEK{NBSP}0.00", "a −$0.00 b"):
         assert MINUS_ZERO.search(words), words
     for words in ("−$0.05", "−10.0%", "−$1,000M", "$0M", "−0.5%"):
         assert not MINUS_ZERO.search(words), words
@@ -1641,6 +1671,34 @@ def test_the_minus_zero_check_reads_what_it_should() -> None:
         assert not SYMBOLS.search(words), words
     for words in ("r + g", "1 − d", "m* =", "π", "EBIT × 2"):
         assert SYMBOLS.search(words), words
+
+
+def test_a_figure_that_rounds_to_zero_reads_with_no_minus_and_no_brackets() -> None:
+    """HIGH_GROWTH with year 4's free cash flow and its value today set by the test a few thousand
+    below zero, the reinvestment that gives it, and its revenue growth a little below zero: each
+    reads as zero with no minus, "$0.0M" and "0.0%", in step 7's lines, after an operator with no
+    brackets, in every other line and in the table's row; the sentence on the shortfall stays,
+    read from the field's sign."""
+    shown = copy.deepcopy(revenue.HIGH_GROWTH)
+    s = shown["steps"]
+    y4 = _year(shown, 4)
+    y4.update(
+        reinvestment=y4["nopat"] + 40_000, fcff=-40_000.0, valueToday=-28_000.0, growth=-0.0004
+    )
+    assert _step(shown, 7) == [
+        ("Formula", "free cash flow = profit after tax − reinvestment"),
+        ("Year 4", f"{total(y4['nopat'])} − {total(y4['reinvestment'])} = $0.0M"),
+        ("", "Year 4 spends more than it earns. The value counts the shortfall."),
+        ("Formula", "value today = free cash flow ÷ (1 + hurdle rate) ^ year"),
+        ("Year 4", f"$0.0M ÷ (1 + {pct(s['hurdleRate'])}) ^ 4 = $0.0M"),
+    ]
+    for _, lines in _steps(shown):
+        for _, words in lines:
+            assert not MINUS_ZERO.search(words), words
+    [table] = classed(_panel(shown), "app-valuation__years")
+    [row] = classed(table, "is-picked")
+    cells = [text(e) for e in elements(row) if e.get("type") == "td"]
+    assert (cells[1], cells[-2], cells[-1]) == ("0.0%", "$0.0M", "$0.0M")
 
 
 # ------------------------------------------------------------------------------- the driver
