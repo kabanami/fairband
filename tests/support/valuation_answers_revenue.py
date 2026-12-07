@@ -1,17 +1,20 @@
-"""The Valuation tab's answers on the revenue-growth and Decline routes for the page's node tests
-(spec 2026-12-07 valuation tab part 2, 5.3, 5.4 and 8), in the shape ``web/valuation.py`` gives
-the read and the trial (``answer_json``, with the route's ``quote``), every key camelCase. A test
-in ``tests/web/test_valuation_api.py`` holds that every object here (``ALL``) has the keys the
-server's answer gives at its place, as it holds ``support.valuation_answers``' (part 1's).
+"""The Valuation tab's answers on the revenue-growth, Decline and Start-up routes for the page's
+node tests (spec 2026-12-07 valuation tab part 2, 5.3 to 5.5 and 8), in the shape
+``web/valuation.py`` gives the read and the trial (``answer_json``, with the route's ``quote``),
+every key camelCase. A test in ``tests/web/test_valuation_api.py`` holds that every object here
+(``ALL``) has the keys the server's answer gives at its place, as it holds
+``support.valuation_answers``' (part 1's), and that the class in force is the server's.
 
 Each answer is drawn on the engine's own record of one case of ``support.revenue_cases`` (the
 plan's ruling 5): ``answer`` takes the review's result of a case and gives its steps as the answer
 carries them (``steps_json``), so every line the formulas panel prints multiplies out and lands on
 the engine's figure. Its inputs are the rows of the route as part 1's answers build one
 (``valuation_answers._row``), each with the engine's reading on the result and no override; its
-reviewed value is the record's where the record is valued, else none, with the result's refusal.
-Its moat class is the record's; a Decline record names none, the run-off reading no moat (method
-6a), so a Decline answer's class is "None", as Decline Co has none.
+reviewed value is the record's where the record is valued, else none, with the result's refusal,
+which a Start-up result always is. Its moat class is the class in force as the server gives it,
+the class the result cites (``overrides.class_word``) on every route: the run-off reads no moat
+(method 6a), yet a Decline company has its class, and a company with none is refused before its
+arithmetic and carries no steps.
 
 The answers, each a change of High Growth Co (``HGCO``, ``high_growth_inputs``): ``HIGH_GROWTH``
 as it is, no moat, its growth held at Fairband's cap of 15%; ``GROWTH_WIDE`` on a Wide moat;
@@ -39,6 +42,19 @@ every year, rated D and refused for its value at a distress-sale value of nil;
 four fiscal years; ``DECLINE_EXTRAS`` under the owner's committed shares, value outside the
 business and minority interest; ``DECLINE_IN_SEK`` reporting in SEK.
 
+The Start-up answers, each a change of Start-up Co (``SUCO``, ``start_up_inputs``) at the size of
+a listed company (``in_millions``: its money and its shares × 1,000,000, so the page writes its
+figures in millions): ``START_UP`` as it is, no moat, the price paying $1,700M for the business
+and needing a revenue of $1,725.7M in year 10, a burn of $75M covered 4.0 years; ``START_UP_WIDE``
+on a Wide moat; ``NET_CASH_COVERS`` at a market cap of $250M, the price paying −$50M;
+``NO_PEERS_NET_CASH``, the same with no peers, the route's reason kept; ``WORTH_IT``, whose ramp
+to no revenue is worth the $10M the price pays; ``NO_PEERS``, no target margin; ``NO_MARKET_CAP``;
+``OUT_OF_REACH`` under the owner's target margin of −5%, no revenue reaching the price;
+``NOT_BURNING``; ``NO_CASH``, no cash figure on file; ``NO_TRAILING``, no trailing figures, the
+operating profit the last fiscal year's; ``NO_OPERATING_PROFIT``, none on file either;
+``START_UP_EXTRAS`` under the owner's committed shares of 10M and minority interest of $100M;
+``START_UP_IN_SEK`` reporting in SEK.
+
 Each is a new copy where a test takes ``copy.deepcopy``; the module's own are never changed."""
 
 from typing import Any
@@ -49,17 +65,25 @@ from fairband.engine.overrides import (
     RATE_RANGES,
     ROUTE_NAMES,
     TAGS,
+    class_word,
     current_reading,
     range_in,
     unit_in,
 )
 from fairband.engine.rates import setting_of
+from fairband.engine.route import CompanyInputs
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy, load_policy
 from fairband.web.valuation import steps_json
 from fairband.web.valuation_words import ROWS
 from support import valuation_answers as answers
-from support.engine_companies import decline_inputs, high_growth_inputs, in_sek
+from support.engine_companies import (
+    decline_inputs,
+    high_growth_inputs,
+    in_millions,
+    in_sek,
+    start_up_inputs,
+)
 from support.owner import OWNER
 from support.revenue_cases import (
     AT_5,
@@ -84,22 +108,33 @@ from support.revenue_cases import (
     growth_wide,
     growth_year_3_held,
     reviewed,
+    start_up_net_cash,
+    start_up_no_cash,
+    start_up_no_market_cap,
+    start_up_no_operating_profit,
+    start_up_no_peers,
+    start_up_no_peers_net_cash,
+    start_up_no_trailing,
+    start_up_not_burning,
+    start_up_wide,
+    start_up_worth_it,
 )
 
 _LEVELS = ("buy", "fairLow", "fairHigh", "trim")
+_ROUTES = ("revenue-growth", "decline", "start-up")
 
 
 def answer(result: ValuationResult, policy: Policy | None = None) -> dict[str, Any]:
-    """The answer of ``result``, a review's result on the revenue-growth or the Decline route,
-    valued or refused for its value, under ``policy``, the default policy without one: its steps
-    ``steps_json``'s, the route's rows, the value, its levels and price ÷ value where the record
-    is valued, else the result's refusal, its flags, and no override, bridge, held review or
-    change."""
+    """The answer of ``result``, a review's result on the revenue-growth, the Decline or the
+    Start-up route, valued or refused, under ``policy``, the default policy without one: its steps
+    ``steps_json``'s, the route's rows, the class the result cites, the value, its levels and
+    price ÷ value where the record is valued, else the result's refusal, its flags, and no
+    override, bridge, held review or change."""
     in_force = load_policy() if policy is None else policy
     steps = steps_json(result, in_force)
-    assert steps is not None and steps["route"] in ("revenue-growth", "decline"), result.refusal
+    assert steps is not None and steps["route"] in _ROUTES, result.refusal
     route = steps["route"]
-    moat = steps.get("moat", "None")  # a Decline record names no moat class
+    moat = class_word(result)  # the class in force, as the server gives it (module docstring)
     price = result.price
     day = None if result.price_date is None else result.price_date.isoformat()
     return {
@@ -141,7 +176,7 @@ def answer(result: ValuationResult, policy: Policy | None = None) -> dict[str, A
 
 
 def _inputs(
-    result: ValuationResult, steps: dict[str, Any], moat: str, policy: Policy
+    result: ValuationResult, steps: dict[str, Any], moat: str | None, policy: Policy
 ) -> list[dict[str, Any]]:
     """The rows of the record's route in the page's order, as the server lists them
     (``valuation._inputs``): the class ``moat``; Fairband's figure the engine's reading on
@@ -166,12 +201,12 @@ def _inputs(
 
 
 def _value(
-    result: ValuationResult, steps: dict[str, Any], moat: str, policy: Policy
+    result: ValuationResult, steps: dict[str, Any], moat: str | None, policy: Policy
 ) -> dict[str, Any]:
     """The reviewed value, the record's where it is valued, and the mechanical one, the same; the
     levels, price ÷ value and its word on the class ``moat`` at the result's price; else none of
-    them, with the result's refusal."""
-    if not steps["valued"]:
+    them, with the result's refusal. A Start-up record is never valued and names no ``valued``."""
+    if not steps.get("valued", False):
         return {
             "reviewed": None,
             "refusal": result.refusal,
@@ -182,6 +217,7 @@ def _value(
             "designation": None,
         }
     value = steps["value"]
+    assert moat is not None  # a valued result cites its class
     standing = standing_for(value, moat, result.price, policy)
     found = standing.levels
     return {
@@ -250,6 +286,32 @@ DECLINE_EXTRAS = answer(
 )
 DECLINE_IN_SEK = answer(reviewed(in_sek(DC)))
 
+
+def _start_up(inputs: CompanyInputs, *overrides: Any) -> dict[str, Any]:
+    """The answer of a Start-up case, ``inputs``, at the size of a listed company
+    (``in_millions``), under the owner's ``overrides``."""
+    return answer(reviewed(in_millions(inputs), *overrides))
+
+
+SU = start_up_inputs()
+
+START_UP = _start_up(SU)
+START_UP_WIDE = _start_up(start_up_wide())
+NET_CASH_COVERS = _start_up(start_up_net_cash())
+NO_PEERS_NET_CASH = _start_up(start_up_no_peers_net_cash())
+WORTH_IT = _start_up(start_up_worth_it())
+NO_PEERS = _start_up(start_up_no_peers())
+NO_MARKET_CAP = _start_up(start_up_no_market_cap())
+OUT_OF_REACH = _start_up(SU, OWNER("margin.target", -0.05))
+NOT_BURNING = _start_up(start_up_not_burning())
+NO_CASH = _start_up(start_up_no_cash())
+NO_TRAILING = _start_up(start_up_no_trailing())
+NO_OPERATING_PROFIT = _start_up(start_up_no_operating_profit())
+START_UP_EXTRAS = _start_up(
+    SU, OWNER("shares.committed", 10e6), OWNER("balance.minority", 100e6, 2)
+)
+START_UP_IN_SEK = answer(reviewed(in_sek(in_millions(SU))))
+
 # Every answer of this module, for the test that holds their keys to the server's and the test of
 # the lines of every panel.
 ALL = (
@@ -286,4 +348,18 @@ ALL = (
     FOUR_MARGINS,
     DECLINE_EXTRAS,
     DECLINE_IN_SEK,
+    START_UP,
+    START_UP_WIDE,
+    NET_CASH_COVERS,
+    NO_PEERS_NET_CASH,
+    WORTH_IT,
+    NO_PEERS,
+    NO_MARKET_CAP,
+    OUT_OF_REACH,
+    NOT_BURNING,
+    NO_CASH,
+    NO_TRAILING,
+    NO_OPERATING_PROFIT,
+    START_UP_EXTRAS,
+    START_UP_IN_SEK,
 )

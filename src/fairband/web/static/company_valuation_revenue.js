@@ -11,12 +11,17 @@
    going-concern value, the floor of the net current assets, the chance of distress and the value
    a share, then the table of the years with the capital each releases; a refused value as on the
    revenue-growth route.
+   The Start-up route (method 6b.2 to 6b.4), "What the price needs" under a line on why a
+   Start-up has no value: eight steps from what the price pays for the business to the revenue
+   it needs in year 10, the ramp at that revenue, its value and the cash beside it, then the table
+   of the ramp's years; where the price needs no revenue, or Fairband cannot work one out, no
+   years: what the price pays, one sentence on why, and the cash beside it (5.5).
    The pieces the routes share come first: the revenue of year 1 and of each year, a year's growth
    from step 1 or the analysts, the analysts' years in words, the tax after the losses carried
    forward, the terminal return by the moat's rule, the reinvestment, the free cash flow and its
    value today, the years after the last and their value today, the value of the business, the
-   share count, the value in US dollars, the sentence of a refused value and the table. Then one
-   section a route, then the registrations.
+   share count in figures and in words, the value in US dollars, the sentence of a refused value
+   and the table. Then one section a route, then the registrations.
    As part 1's words do, the script formats and never computes: each number it prints is a field
    of the answer's steps record (engine/steps_revenue.py), and a step's result is the record's
    figure. It chooses words by a field's sign or by comparing two fields, and its own arithmetic
@@ -317,6 +322,12 @@
     return '(' + c.f.shares(c.s.dilutedShares) + ' + ' + c.f.shares(c.s.committedShares) + ')';
   }
 
+  /* The same count in a formula, by the inputs' names (5.6, 1): "(diluted shares + committed
+     shares)". */
+  function countNames(c) {
+    return '(' + c.name('shares.diluted') + ' + ' + c.name('shares.committed') + ')';
+  }
+
   /* The value a share in US dollars, for a company in another currency: the value a share over
      the record's rate; none for a company in US dollars. */
   function inDollars(c) {
@@ -527,8 +538,7 @@
     var f = c.f;
     var n = c.name;
     return [
-      formula('owners’ part ÷ (' + n('shares.diluted') + ' + ' + n('shares.committed') + ') + ' +
-        n('value.outside')),
+      formula('owners’ part ÷ ' + countNames(c) + ' + ' + n('value.outside')),
       numbers('Numbers', [par(f.total(s.equity)) + ' ÷ ' + count(c) + ' + ' +
         par(f.each(s.outside)), f.each(s.valueInCurrency)])
     ].concat(inDollars(c), [refusedLine(s)]);
@@ -715,8 +725,7 @@
     var n = c.name;
     return business(c).concat([
       formula('going-concern value a share = (value of the business − ' + n('balance.debt') +
-        ' − ' + n('balance.minority') + ' + ' + n('balance.cash') + ') ÷ (' +
-        n('shares.diluted') + ' + ' + n('shares.committed') + ')'),
+        ' − ' + n('balance.minority') + ' + ' + n('balance.cash') + ') ÷ ' + countNames(c)),
       numbers('Numbers', ['(' + f.total(s.firmValue) + ' − ' + par(f.total(s.debt)) + ' − ' +
         par(f.total(s.minority)) + ' + ' + par(f.total(s.cash)) + ') ÷ ' + count(c),
         f.each(s.goingConcern)])
@@ -744,7 +753,7 @@
       said('What the owners would keep if the company sold its current assets and paid every ' +
         'liability.'),
       formula('floor a share = (current assets − total liabilities − ' + n('balance.minority') +
-        ') ÷ (' + n('shares.diluted') + ' + ' + n('shares.committed') + ')'),
+        ') ÷ ' + countNames(c)),
       numbers('Numbers', ['(' + f.total(s.currentAssets) + ' − ' +
         par(f.total(s.totalLiabilities)) + ' − ' + par(f.total(s.minority)) + ') ÷ ' + count(c),
         f.each(s.floor)]),
@@ -779,8 +788,8 @@
     var sale = part(c, s.distressFraction);
     return lines.concat([
       formula('value a share in a distress sale = (' + sale + ' × value of the business + ' +
-        n('balance.cash') + ' − ' + n('balance.debt') + ' − ' + n('balance.minority') + ') ÷ (' +
-        n('shares.diluted') + ' + ' + n('shares.committed') + '), not below zero'),
+        n('balance.cash') + ' − ' + n('balance.debt') + ' − ' + n('balance.minority') + ') ÷ ' +
+        countNames(c) + ', not below zero'),
       numbers('Numbers', ['(' + sale + ' × ' + par(f.total(s.firmValue)) + ' + ' +
         par(f.total(s.cash)) + ' − ' + par(f.total(s.debt)) + ' − ' + par(f.total(s.minority)) +
         ') ÷ ' + count(c) + (s.distress === 0 ? ', not below zero' : ''), f.each(s.distress)])
@@ -835,6 +844,182 @@
     ];
   }
 
+  /* ---------------------------------------------------------------- the Start-up route */
+
+  var NEEDS_TITLE = 'What the price needs';
+  var START_COLUMNS = [
+    ['Revenue', 'revenue', 'total'], ['Operating profit', 'ebit', 'total'],
+    ['Profit after tax', 'nopat', 'total'], ['Reinvestment', 'reinvestment', 'total'],
+    ['Free cash flow', 'fcff', 'total'], ['Value today', 'valueToday', 'total']
+  ];
+
+  /* The line before step 1, in every case (5.5): why a Start-up has no value, and what the
+     steps show instead. */
+  function noValue(c) {
+    return said('Fairband gives no value for a Start-up: its revenue history is too short for a ' +
+      'forecast. These steps show the revenue the company needs in year ' + c.s.runway +
+      ' for today’s price to equal the value of the business.');
+  }
+
+  /* What the price pays for the business (5.5, 1; method 6b.2): the market cap plus the debt and
+     the minority interest, less the cash, the record's figure, below zero where the net cash
+     covers the price. */
+  function pays(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    return [
+      formula('market cap + ' + n('balance.debt') + ' + ' + n('balance.minority') + ' − ' +
+        n('balance.cash')),
+      numbers('Numbers', [f.total(s.marketCap) + ' + ' + par(f.total(s.debt)) + ' + ' +
+        par(f.total(s.minority)) + ' − ' + par(f.total(s.cash)), f.total(s.pricePays)])
+    ];
+  }
+
+  /* The revenue the price needs in year 10, and each year's on the straight line to it (5.5, 2;
+     method 6b.2): from the revenue of the last twelve months, or from zero where none is on
+     file, which the sentence says. */
+  function needed(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var n = s.runway;
+    var from = s.revenue0OnFile ? 'the revenue of the last twelve months, ' + f.total(s.revenue0) +
+      '.' : 'zero: no revenue of the last twelve months is on file.';
+    return [
+      said('Fairband searches for the revenue of year ' + n + ' at which the business is worth ' +
+        'the amount of step 1. Every step below runs at that revenue. The revenue moves in a ' +
+        'straight line to it from ' + from),
+      numbers('Year ' + n, ['revenue needed', f.total(s.requiredRevenue)]),
+      formula('trailing revenue + (revenue of year ' + n + ' − trailing revenue) × year ÷ ' + n),
+      numbers(c.label, [f.total(s.revenue0) + ' + (' + f.total(s.requiredRevenue) + ' − ' +
+        par(f.total(s.revenue0)) + ') × ' + y.year + ' ÷ ' + n, f.total(y.revenue)])
+    ];
+  }
+
+  /* Where the ramp's operating profit starts, the record's source (method 6b.2), a clause of
+     step 3's sentence: the last twelve months' figure, the last fiscal year's where those give
+     none, or zero where neither is on file. `share` is the clause's end, the target margin's
+     share of the last year's revenue. */
+  function startOf(c, share) {
+    var s = c.s;
+    var start = c.f.total(s.operatingIncome0);
+    if (s.operatingIncomeSource === 'trailing') {
+      return 'the operating profit of the last twelve months, ' + start + ', to ' + share + '.';
+    }
+    if (s.operatingIncomeSource === 'fiscal-year') {
+      return 'the operating profit of the last fiscal year, ' + start + ', to ' + share +
+        ': the last twelve months give none.';
+    }
+    return 'zero to ' + share + ': no operating profit is on file.';
+  }
+
+  /* Each year's operating profit on the ramp, then its tax (5.5, 3; method 6b.2): a straight
+     line in money from the starting operating profit to the target margin's share of the revenue
+     of the last year, the revenue needed. */
+  function startProfit(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var n = s.runway;
+    var target = c.name('margin.target');
+    var start = f.total(s.operatingIncome0);
+    return [
+      said('The operating profit moves in a straight line from ' +
+        startOf(c, 'the ' + target + '’s share of the revenue of year ' + n)),
+      formula('starting operating profit + (' + target + ' × revenue of year ' + n +
+        ' − starting operating profit) × year ÷ ' + n),
+      numbers(c.label, [start + ' + (' + par(f.pct(s.targetMargin)) + ' × ' +
+        f.total(s.requiredRevenue) + ' − ' + par(start) + ') × ' + y.year + ' ÷ ' + n,
+        f.total(y.ebit)])
+    ].concat(taxed(c));
+  }
+
+  /* The burn of the last twelve months and the years the cash covers it, by the record's state
+     (5.5, 8; method 6b.4): burned and covered; burned with no cash figure, so no cover; not
+     burning; or no cash flow on file, so no burn. */
+  function burned(c) {
+    var s = c.s;
+    if (s.burnState === 'not burning') {
+      return said('The company did not burn cash in the last twelve months.');
+    }
+    if (s.burnState === 'unknown') {
+      return said('The cash flow of the last twelve months is not on file, so no burn is shown.');
+    }
+    return said('The company burned ' + c.f.total(s.burn) + ' in the last twelve months. ' +
+      (s.burnCoverYears === null ? 'No cash figure is on file, so no cover is given.'
+        : 'Its cash covers ' + C.decimal(s.burnCoverYears, 1) + ' years of that.'));
+  }
+
+  /* The cash beside the price (5.5, 8; method 6b.4): the net cash a share, the cash less the
+     debt and the minority interest over the diluted and the committed shares, with the sentence
+     on a cash figure not on file; then the burn. It reads no year, so a panel with no years draws
+     it as one with years does. */
+  function beside(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    return [
+      formula('net cash a share = (' + n('balance.cash') + ' − ' + n('balance.debt') + ' − ' +
+        n('balance.minority') + ') ÷ ' + countNames(c)),
+      numbers('Numbers', ['(' + f.total(s.cash) + ' − ' + par(f.total(s.debt)) + ' − ' +
+        par(f.total(s.minority)) + ') ÷ ' + count(c), f.each(s.netCashPerShare)]),
+      s.cashKnown ? null : said('No cash figure is on file, so the cash counts as zero.'),
+      burned(c)
+    ];
+  }
+
+  /* Why the price needs no revenue, or why Fairband cannot work one out, by the record's needs
+     (5.5): the net cash covering the price, whatever reason the route also gives, since the
+     price needs no revenue whatever the ramp's inputs; the business worth the price with no
+     revenue in the last year; or the route's reason. */
+  function noRevenue(c) {
+    var s = c.s;
+    if (s.needs === 'net-cash') {
+      return said('The net cash covers the price, so the price needs no revenue.');
+    }
+    if (s.needs === 'nothing') {
+      return said('The business is worth this amount or more with no revenue in year ' +
+        s.runway + ', so the price needs no revenue.');
+    }
+    return said('Fairband cannot work out the revenue the price needs: ' + s.reason + '.');
+  }
+
+  /* The Start-up route's list (5.5): the line before step 1, then, where the price needs a
+     revenue, the eight steps at that revenue; else, with no years, what the price pays where the
+     market cap is on file, the sentence on why it needs no revenue or none is found, and the cash
+     beside it, each step numbered in the order shown. */
+  function startList(c) {
+    var s = c.s;
+    var y = c.yr;
+    var n = s.runway;
+    if (s.needs !== 'revenue') {
+      var paid = s.pricePays !== null;
+      return [
+        noValue(c),
+        paid ? step(1, 'What the price pays for the business', pays(c)) : null,
+        noRevenue(c),
+        step(paid ? 2 : 1, 'The cash beside it', beside(c))
+      ];
+    }
+    var s2c = 'sales to capital';
+    return [
+      noValue(c),
+      step(1, 'What the price pays for the business', pays(c)),
+      step(2, 'Revenue needed in year ' + n, needed(c)),
+      step(3, 'Operating profit and tax of each year', startProfit(c)),
+      step(4, 'Reinvestment of each year', reinvested(c, s2c, 'The company pays for the revenue ' +
+        'the next year adds, at the mature peers’ ' + s2c + ': ' + c.f.times(s.salesToCapital) +
+        ' of revenue for each 1 of new capital.')),
+      step(5, 'Free cash flow of each year, and its value today',
+        flow(c, '− reinvestment', '− ' + par(c.f.total(y.reinvestment)))),
+      step(6, 'Value of the years after year ' + n, afterGrowth(c)),
+      step(7, 'Value of the business at that revenue', business(c).concat([
+        said('This is the amount of step 1, so the search of step 2 ends at this revenue.')])),
+      step(8, 'The cash beside it', beside(c))
+    ];
+  }
+
   /* ------------------------------------------------------------------ the registrations */
 
   /* The revenue-growth route's panel: its title, its ten steps and the table of its years. */
@@ -853,6 +1038,17 @@
       title: TITLE,
       lines: declineList(c),
       table: table(c, pick, DECLINE_COLUMNS, 'Value of the business')
+    };
+  };
+
+  /* The Start-up route's panel: its title, what the price needs, its list and, where the price
+     needs a revenue, the table of the ramp's years at it; none with no years. */
+  C.valuationRoutes['start-up'] = function (c, pick) {
+    return {
+      title: NEEDS_TITLE,
+      lines: startList(c),
+      table: c.s.years.length ? table(c, pick, START_COLUMNS,
+        'Value of the business at that revenue') : null
     };
   };
 })();

@@ -57,9 +57,10 @@
 // the headline figure, the refusal in its place, the state's words and whether the figures wait
 // (is-waiting); the line under the bridge (null for none); whether Save and Discard are off; the
 // sentence above the buttons and whether it is in the caution colour; the formulas panel, null
-// for none: the year its select holds, the years of the rows marked picked, the labels of its
-// yearly lines (Year n), those lines' words in order, the steps' sentences in order, whether the
-// table is drawn, its link's words and whether the panels wait (is-waiting); the Warnings panel's
+// for none: the year its select holds (null for a panel with no years, which has no select),
+// the years of the rows marked picked, the labels of its yearly lines (Year n), those lines'
+// words in order, the steps' sentences in order, whether the table is drawn, its link's words
+// and whether the panels wait (is-waiting); the Warnings panel's
 // words, null for none; and the tab's state (FairbandPage.companyPage.valuation) as JSON.
 //
 //   node valuation.mjs <bundle.js> <app.js> <company.js> <company_valuation.js>
@@ -215,7 +216,7 @@ function formulasOf(tree) {
     .filter(([label]) => label.startsWith('Year '));
   const [how] = classed(tree, 'app-valuation__how');
   return {
-    year: select.props.value,
+    year: select ? select.props.value : null,
     picked: classed(panel, 'is-picked').map(yearOf),
     labels: [...new Set(lines.map(([label]) => label))],
     numbers: lines.map(([, words]) => words),

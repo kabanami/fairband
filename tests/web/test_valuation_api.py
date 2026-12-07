@@ -1001,13 +1001,15 @@ def test_the_formulas_panel_draws_the_server_s_answers(
     policy: Policy,
 ) -> None:
     """The formulas panel (company_valuation_steps.js, and company_valuation_revenue.js for the
-    revenue-growth and Decline routes) on the server's own answers, not the page tests' made-up
-    ones: AAPL on a Wide moat, again under an agent's override, the Mature Stable trial, a company
-    in another currency, HGCO, read and tried at a target margin of −5%, which refuses its value,
-    and Decline Co (``DCCO``). At year 1, 4 and the last year, each formula and numbers line holds
-    a figure on each side of each sign and no word of a missing figure, and the last step's value
-    a share in US dollars is the record's as the page writes it, the answer's reviewed value where
-    there is one."""
+    revenue-growth, Decline and Start-up routes) on the server's own answers, not the page tests'
+    made-up ones: AAPL on a Wide moat, again under an agent's override, the Mature Stable trial, a
+    company in another currency, HGCO, read and tried at a target margin of −5%, which refuses its
+    value, Decline Co (``DCCO``), and Start-up Co (``SUCO``), read and tried at a target margin of
+    −5%, for which no revenue reaches the price: a panel with no years. At year 1, 4 and the last
+    year, or the one panel with no years, each formula and numbers line holds a figure on each
+    side of each sign and no word of a missing figure, nor does any sentence; the last step's
+    value a share in US dollars is the record's as the page writes it, the answer's reviewed
+    value where there is one, and a Start-up's last step the net cash a share."""
     shown = [_read(client)]
     _post(client, BELIEF_8)
     shown.append(_read(client))
@@ -1021,18 +1023,26 @@ def test_the_formulas_panel_draws_the_server_s_answers(
     shown.append(_trial(client, {"set": [{"tag": "margin.target", "value": -0.05}]}, "HGCO"))
     _store(db_path, stored_inputs, policy, decline_inputs())
     shown.append(_read(client, "DCCO"))
+    _store(db_path, stored_inputs, policy, start_up_inputs())
+    shown.append(_read(client, "SUCO"))
+    shown.append(_trial(client, {"set": [{"tag": "margin.target", "value": -0.05}]}, "SUCO"))
     routes = ["mature-growth", "mature-growth", "mature-stable", "mature-growth"]
     assert [a["steps"]["route"] for a in shown] == [
         *routes,
         "revenue-growth",
         "revenue-growth",
         "decline",
+        "start-up",
+        "start-up",
     ]
     assert shown[3]["steps"]["currency"] != "USD"
     assert shown[5]["value"]["reviewed"] is None and shown[5]["steps"]["valued"] is False
+    assert (shown[7]["steps"]["needs"], len(shown[7]["steps"]["years"])) == ("revenue", 10)
+    assert (shown[8]["steps"]["needs"], shown[8]["steps"]["years"]) == ("unknown", [])
+    assert shown[8]["steps"]["reason"] == "no revenue reaches the price"
     for answer in shown:
         s = answer["steps"]
-        for year in (1, 4, s["runway"]):
+        for year in (1, 4, s["runway"]) if s["years"] else (4,):
             panel = node(
                 "companyPage.valuationSteps",
                 [s, year, True, None, answer["inputs"]],
@@ -1040,17 +1050,49 @@ def test_the_formulas_panel_draws_the_server_s_answers(
             )
             kinds = ("app-valuation__formula", "app-valuation__numbers")
             lines = [text(e) for kind in kinds for e in classed(panel, kind)]
-            assert len(lines) > 20
-            for words in lines:
+            assert len(lines) > (20 if s["years"] else 3)
+            said = [text(e) for e in classed(panel, "app-valuation__steptext")]
+            for words in lines + said:
                 assert _bare(words) == [], words
                 for missing in ("—", "NaN", "undefined", "null", "Infinity"):
                     assert missing not in words, words
             last = classed(classed(panel, "app-valuation__step")[-1], "app-valuation__numbers")
+            if s["route"] == "start-up":
+                [result] = [e for e in elements(last[0]) if e.get("type") == "b"]
+                assert text(result) == money(s["netCashPerShare"])
+                continue
             in_usd = last[0 if s["currency"] == "USD" else 1]
             [result] = [e for e in elements(in_usd) if e.get("type") == "b"]
             assert text(result) == money(s["value"])
             if answer["value"]["reviewed"] is not None:
                 assert text(result) == f"${answer['value']['reviewed']:.2f}"
+
+
+def test_the_page_s_answers_give_the_class_in_force_as_the_server_does(
+    client: TestClient,
+    db_path: Path,
+    stored_inputs: dict[str, CompanyInputs],
+    policy: Policy,
+) -> None:
+    """The moat class of ``support.valuation_answers_revenue``'s answers is the class in force as
+    the server gives it, in the answer's moat and in its Moat class row, on each route: HGCO,
+    Decline Co (``DCCO``) and Start-up Co (``SUCO``) as read, and Decline Co tried on a Narrow
+    moat, whose run-off reads no moat yet whose class the answer gives."""
+    for inputs in (decline_inputs(), start_up_inputs()):
+        _store(db_path, stored_inputs, policy, inputs)
+    narrow = revenue_answers.answer(
+        revenue_cases.reviewed(replace(decline_inputs(), moat_class="Narrow"))
+    )
+    for server, page in (
+        (_read(client, "HGCO"), revenue_answers.HIGH_GROWTH),
+        (_read(client, "DCCO"), revenue_answers.DECLINE),
+        (_read(client, "SUCO"), revenue_answers.START_UP),
+        (_trial(client, {"moat": "Narrow"}, "DCCO"), narrow),
+    ):
+        assert page["moat"]["class"] == server["moat"]["class"], server["symbol"]
+        assert _by_tag(page)["moat"]["inForce"] == _by_tag(server)["moat"]["inForce"]
+        assert page["moat"]["class"] == _by_tag(page)["moat"]["inForce"]
+    assert narrow["moat"]["class"] == "Narrow" and "moat" not in narrow["steps"]
 
 
 def _stood_on(client: TestClient, symbol: str = "AAPL") -> list[int]:

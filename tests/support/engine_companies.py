@@ -654,6 +654,20 @@ def _restated(i: CompanyInputs, total: float, per_share: float) -> CompanyInputs
     )
 
 
+def in_millions(i: CompanyInputs) -> CompanyInputs:
+    """``i``, a company whose figures the spec states in units, as Start-up Co, at the size of a
+    listed company: every money figure of its statements and balance sheets, its market cap and
+    its diluted share count × 1,000,000, its price and every figure a share as they were. Each
+    figure a share and each ratio stays, and the engine's figures in money scale with it, so the
+    Valuation tab's tests read its money in millions, as the page writes a real company's
+    (``support.valuation_answers_revenue``)."""
+    return replace(
+        _restated(i, 1e6, 1.0),
+        market_cap=_times(i.market_cap, 1e6),
+        shares_diluted=_times(i.shares_diluted, 1e6),
+    )
+
+
 def in_sek(
     i: CompanyInputs, rate: float = SEK_RATE, differential: float = SEK_DIFFERENTIAL
 ) -> CompanyInputs:

@@ -1,7 +1,8 @@
 """The Valuation tab's formulas panel on the revenue-growth route, for High Growth and Young Growth,
-and on the Decline route (spec 2026-12-07 valuation tab part 2, 5.3, 5.4, 5.6 and 6): the ten
-steps from the revenue of year 1 to the value a share, the eleven steps from the run-off's revenue
-to the going-concern value, the floor, the chance of distress and the value a share, and the table
+on the Decline route and on the Start-up route (spec 2026-12-07 valuation tab part 2, 5.3 to 5.6
+and 6): the ten steps from the revenue of year 1 to the value a share, the eleven steps from the
+run-off's revenue to the going-concern value, the floor, the chance of distress and the value a
+share, the eight steps of what a Start-up's price needs, or why it needs no revenue, and the table
 of each route's years, which company_valuation_revenue.js registers in the frame of
 company_valuation_steps.js. Read as the tree ``companyPage.valuationSteps`` returns
 (the scripts run in node after the bundle and app.js, ``support.page``), and the picked year and a
@@ -98,6 +99,27 @@ def _year(shown: dict[str, Any], year: int) -> dict[str, Any]:
     return found
 
 
+def _is_said(e: dict[str, Any]) -> bool:
+    """Whether ``e``, an element of the panel's list, is a sentence of its own, not a step."""
+    return "app-valuation__steptext" in classes(e)
+
+
+def _listed(panel: Any) -> list[str]:
+    """The panel's list in order: each sentence of its own, outside a step, as its words, and each
+    step as its title."""
+    [listed] = classed(panel, "app-valuation__list")
+    found = []
+    for e in listed["props"]["children"]:
+        if not e:
+            continue
+        if _is_said(e):
+            found.append(text(e))
+        else:
+            [title] = classed(e, "app-valuation__steptitle")
+            found.append(text(title))
+    return found
+
+
 def _par(words: str) -> str:
     """A figure as a line writes it after an operator: in brackets where it starts with a minus."""
     return f"({words})" if words.startswith("−") else words
@@ -118,31 +140,51 @@ def _with(shown: dict[str, Any], **changes: Any) -> dict[str, Any]:
 # ------------------------------------------------------------------------ the answers' records
 
 
-# the refusal of a value not above zero on each route on revenue with a list of steps
+# the refusal of each route on revenue with a list of steps: of a value not above zero on the two
+# that value, and of every Start-up row
 REFUSALS = {
     "revenue-growth": "value not positive under the reinvestment charge",
     "decline": "value not positive in the run-off",
+    "start-up": "Start-up: no value by design",
 }
 
 
 def test_the_answers_are_the_engine_s_records() -> None:
-    """Each answer carries its record as the server writes it: the route, the ten years in a list,
-    and the reviewed value the record's where it is valued, else none with the route's refusal."""
+    """Each answer carries its record as the server writes it: the route and its years in a list,
+    ten, or none on a Start-up whose price needs no revenue; the reviewed value the record's where
+    it is valued, else none with the route's refusal, which a Start-up's always is."""
     for shown in revenue.ALL:
         s = shown["steps"]
         assert s["route"] in REFUSALS
-        assert isinstance(s["years"], list) and len(s["years"]) == s["runway"] == 10
+        assert isinstance(s["years"], list) and s["runway"] == 10
+        if s["route"] == "start-up":
+            assert len(s["years"]) == (10 if s["needs"] == "revenue" else 0)
+            assert "valued" not in s and shown["value"]["reviewed"] is None
+            assert shown["value"]["refusal"] == REFUSALS["start-up"]
+            continue
+        assert len(s["years"]) == 10
         if s["valued"]:
             assert shown["value"]["reviewed"] == s["value"] > 0
         else:
             assert shown["value"]["reviewed"] is None and s["value"] <= 0
             assert shown["value"]["refusal"] == REFUSALS[s["route"]]
-    assert revenue.IN_SEK["steps"]["currency"] == "SEK"
-    assert revenue.DECLINE_IN_SEK["steps"]["currency"] == "SEK"
-    assert [shown["steps"]["route"] for shown in (revenue.HIGH_GROWTH, revenue.DECLINE)] == [
-        "revenue-growth",
-        "decline",
-    ]
+    for shown in (revenue.IN_SEK, revenue.DECLINE_IN_SEK, revenue.START_UP_IN_SEK):
+        assert shown["steps"]["currency"] == "SEK"
+    assert [
+        shown["steps"]["route"]
+        for shown in (revenue.HIGH_GROWTH, revenue.DECLINE, revenue.START_UP)
+    ] == ["revenue-growth", "decline", "start-up"]
+    needs = {
+        name: getattr(revenue, name)["steps"]["needs"]
+        for name in ("START_UP", "NET_CASH_COVERS", "NO_PEERS_NET_CASH", "WORTH_IT", "NO_PEERS")
+    }
+    assert needs == {
+        "START_UP": "revenue",
+        "NET_CASH_COVERS": "net-cash",
+        "NO_PEERS_NET_CASH": "net-cash",
+        "WORTH_IT": "nothing",
+        "NO_PEERS": "unknown",
+    }
 
 
 # ----------------------------------------------------------------------- the ten steps, whole
@@ -1622,6 +1664,539 @@ def test_a_decline_company_in_another_currency_ends_in_us_dollars() -> None:
             assert "SEK " not in words and "$" not in words.replace(money(s["value"]), ""), words
 
 
+# =================================================================== the Start-up route
+
+NEEDS_TITLE = "What the price needs"
+OPENING = (
+    "Fairband gives no value for a Start-up: its revenue history is too short for a forecast. "
+    "These steps show the revenue the company needs in year 10 for today’s price to equal the "
+    "value of the business."
+)
+START_UP_TITLES = [
+    "1. What the price pays for the business",
+    "2. Revenue needed in year 10",
+    "3. Operating profit and tax of each year",
+    "4. Reinvestment of each year",
+    "5. Free cash flow of each year, and its value today",
+    "6. Value of the years after year 10",
+    "7. Value of the business at that revenue",
+    "8. The cash beside it",
+]
+START_UP_COLUMNS = [
+    "Year",
+    "Revenue",
+    "Operating profit",
+    "Profit after tax",
+    "Reinvestment",
+    "Free cash flow",
+    "Value today",
+]
+PAYS = "market cap + debt + minority interest − cash"
+SEARCH = (
+    "Fairband searches for the revenue of year 10 at which the business is worth the amount of "
+    "step 1. Every step below runs at that revenue. The revenue moves in a straight line to it "
+    "from "
+)
+RAMP_REVENUE = "trailing revenue + (revenue of year 10 − trailing revenue) × year ÷ 10"
+RAMP_PROFIT = (
+    "starting operating profit + (target margin × revenue of year 10 − starting operating "
+    "profit) × year ÷ 10"
+)
+PEERS_S2C = (
+    "The company pays for the revenue the next year adds, at the mature peers’ sales to capital: "
+    "1.50 of revenue for each 1 of new capital. Year 10 pays for the terminal growth at the "
+    "terminal return."
+)
+AT_THAT_REVENUE = "This is the amount of step 1, so the search of step 2 ends at this revenue."
+NET_CASH_A_SHARE = (
+    "net cash a share = (cash − debt − minority interest) ÷ (diluted shares + committed shares)"
+)
+CASH_AS_ZERO = "No cash figure is on file, so the cash counts as zero."
+COVERS_PRICE = "The net cash covers the price, so the price needs no revenue."
+WORTH_WITHOUT = (
+    "The business is worth this amount or more with no revenue in year 10, so the price needs no "
+    "revenue."
+)
+CANNOT = "Fairband cannot work out the revenue the price needs: "
+
+
+def _pays(s: dict[str, Any], code: str = "USD") -> list[tuple[str, str]]:
+    """Step 1's lines of the record ``s``: what the price pays for the business."""
+    return [
+        ("Formula", PAYS),
+        (
+            "Numbers",
+            (
+                f"{total(s['marketCap'], code)} + {total(s['debt'], code)} + "
+                f"{total(s['minority'], code)} − {total(s['cash'], code)} = "
+                + total(s["pricePays"], code)
+            ),
+        ),
+    ]
+
+
+def _beside(s: dict[str, Any], code: str = "USD") -> list[tuple[str, str]]:
+    """The cash step's formula and numbers of the record ``s``."""
+    return [
+        ("Formula", NET_CASH_A_SHARE),
+        (
+            "Numbers",
+            (
+                f"({total(s['cash'], code)} − {total(s['debt'], code)} − "
+                f"{total(s['minority'], code)}) ÷ ({shares(s['dilutedShares'])} + "
+                f"{shares(s['committedShares'])}) = {money(s['netCashPerShare'], code)}"
+            ),
+        ),
+    ]
+
+
+def _burned(s: dict[str, Any], code: str = "USD") -> str:
+    """The burn's sentence where the cash covers it."""
+    return (
+        f"The company burned {total(s['burn'], code)} in the last twelve months. Its cash covers "
+        f"{s['burnCoverYears']:.1f} years of that."
+    )
+
+
+def test_the_eight_steps_of_what_the_price_needs() -> None:
+    """START_UP, no moat, no revenue and an operating loss of the last twelve months, a burn the
+    cash covers: the title, the first line before step 1, the eight titles in order and every line
+    of every step with year 4's figures from the record, each result in its own element; the
+    value of the business at the revenue needed is what the price pays, and the last step's result
+    the net cash a share."""
+    shown = revenue.START_UP
+    s = shown["steps"]
+    y4, y5, y10 = (_year(shown, n) for n in (4, 5, 10))
+    tax, r, g, tr = s["taxRate"], s["hurdleRate"], s["terminalGrowth"], s["terminalReturn"]
+    need, start = total(s["requiredRevenue"]), total(s["operatingIncome0"])
+    assert (s["needs"], s["moat"], s["operatingIncomeSource"]) == ("revenue", "None", "trailing")
+    assert s["revenue0OnFile"] and s["cashKnown"] and s["burnState"] == "burning"
+    assert _year(shown, 1)["ebit"] < 0 and y4["fcff"] < 0 and y10["lossUsed"] == 0
+    assert total(s["firmValue"]) == "$1,700.0M" and total(s["pricePays"]) == "$1,700M"
+    expected = [
+        ("1. What the price pays for the business", _pays(s)),
+        (
+            "2. Revenue needed in year 10",
+            [
+                ("", f"{SEARCH}the revenue of the last twelve months, {total(s['revenue0'])}."),
+                ("Year 10", f"revenue needed = {need}"),
+                ("Formula", RAMP_REVENUE),
+                (
+                    "Year 4",
+                    f"{total(s['revenue0'])} + ({need} − {total(s['revenue0'])}) × 4 ÷ 10 = "
+                    + total(y4["revenue"]),
+                ),
+            ],
+        ),
+        (
+            "3. Operating profit and tax of each year",
+            [
+                (
+                    "",
+                    (
+                        "The operating profit moves in a straight line from the operating profit of "
+                        f"the last twelve months, {start}, to the target margin’s share of the revenue "
+                        "of year 10."
+                    ),
+                ),
+                ("Formula", RAMP_PROFIT),
+                (
+                    "Year 4",
+                    f"{start} + ({pct(s['targetMargin'])} × {need} − ({start})) × 4 ÷ 10 = "
+                    + total(y4["ebit"]),
+                ),
+                ("", LOSSES),
+                ("Formula", TAX_WITH_LOSSES),
+                (
+                    "Year 4",
+                    f"({total(y4['ebit'])} − {total(y4['lossUsed'])}) × {pct(tax)} = "
+                    + total(y4["tax"]),
+                ),
+                ("Formula", AFTER_TAX),
+                ("Year 4", f"{total(y4['ebit'])} − {total(y4['tax'])} = {total(y4['nopat'])}"),
+            ],
+        ),
+        (
+            "4. Reinvestment of each year",
+            [
+                ("", PEERS_S2C),
+                ("", f"With no moat the terminal return is the hurdle rate, {pct(tr)}."),
+                ("Formula", NEXT_YEAR),
+                (
+                    "Year 4",
+                    (
+                        f"({total(y5['revenue'])} − {total(y4['revenue'])}) ÷ "
+                        f"{_x(s['salesToCapital'])} = {total(y4['reinvestment'])}"
+                    ),
+                ),
+                ("Formula", YEAR_10),
+                (
+                    "Year 10",
+                    f"{total(s['terminalNopat'])} × {pct(g)} ÷ {pct(tr)} = "
+                    + total(y10["reinvestment"]),
+                ),
+            ],
+        ),
+        (
+            "5. Free cash flow of each year, and its value today",
+            [
+                ("Formula", "free cash flow = profit after tax − reinvestment"),
+                (
+                    "Year 4",
+                    f"{total(y4['nopat'])} − {total(y4['reinvestment'])} = {total(y4['fcff'])}",
+                ),
+                ("", "Year 4 spends more than it earns. The value counts the shortfall."),
+                ("Formula", "value today = free cash flow ÷ (1 + hurdle rate) ^ year"),
+                (
+                    "Year 4",
+                    f"({total(y4['fcff'])}) ÷ (1 + {pct(r)}) ^ 4 = {total(y4['valueToday'])}",
+                ),
+            ],
+        ),
+        (
+            "6. Value of the years after year 10",
+            [
+                (
+                    "Formula",
+                    (
+                        "profit after tax of year 10 at the full tax rate × (1 + terminal growth) × "
+                        "(1 − terminal growth ÷ terminal return) ÷ (hurdle rate − terminal growth)"
+                    ),
+                ),
+                (
+                    "Numbers",
+                    (
+                        f"{total(s['terminalNopat'])} × (1 + {pct(g)}) × (1 − {pct(g)} ÷ {pct(tr)}) ÷ "
+                        f"({pct(r)} − {pct(g)}) = {total(s['terminalValue'])}"
+                    ),
+                ),
+                ("Formula", "value today = that value ÷ (1 + hurdle rate) ^ 10"),
+                (
+                    "Numbers",
+                    f"{total(s['terminalValue'])} ÷ (1 + {pct(r)}) ^ 10 = "
+                    + total(s["terminalToday"]),
+                ),
+            ],
+        ),
+        (
+            "7. Value of the business at that revenue",
+            [
+                (
+                    "Formula",
+                    (
+                        "value of the business = value today of the 10 years + value today after "
+                        "year 10"
+                    ),
+                ),
+                (
+                    "Numbers",
+                    f"{total(s['yearsToday'])} + {total(s['terminalToday'])} = "
+                    + total(s["firmValue"]),
+                ),
+                ("", AT_THAT_REVENUE),
+            ],
+        ),
+        ("8. The cash beside it", [*_beside(s), ("", _burned(s))]),
+    ]
+    panel = _panel(shown)
+    assert _read(panel) == expected
+    assert [title for title, _ in expected] == START_UP_TITLES
+    assert _listed(panel) == [OPENING, *START_UP_TITLES]
+    # the words of the design's 5.5 on Start-up Co's own figures
+    assert expected[0][1][1][1] == "$2,000M + $0M + $0M − $300M = $1,700M"
+    assert expected[1][1][1][1] == "revenue needed = $1,725.7M"
+    assert expected[7][1][1][1] == "($300M − $0M − $0M) ÷ (100M + 0M) = $3.00"
+    assert expected[7][1][2][1] == (
+        "The company burned $75M in the last twelve months. Its cash covers 4.0 years of that."
+    )
+    [section] = [e for e in elements(panel) if e.get("type") == "section"]
+    assert classes(section) == ["app-company__panel", "app-valuation__formulas"]
+    [title] = classed(panel, "app-company__paneltitle")
+    assert text(title) == NEEDS_TITLE
+    [select] = [e for e in elements(panel) if e.get("type") == "select"]
+    assert select["props"]["value"] == 4
+    results = [text(b) for b in elements(panel) if b.get("type") == "b"]
+    assert results[0] == total(s["pricePays"]) and results[-1] == money(s["netCashPerShare"])
+    for line in classed(panel, "app-valuation__numbers"):
+        [result] = [b for b in elements(line) if b.get("type") == "b"] or [None]
+        assert result is None or text(line).endswith(" = " + text(result))
+
+
+def test_the_table_of_what_the_price_needs() -> None:
+    """The table: the seven heads, a row a year with the record's figures, the picked year's row
+    marked, the row after year 10 under its last two columns, and the total, the value of the
+    business at that revenue. Closed: no table and the link "Show the years"."""
+    shown = revenue.START_UP
+    s = shown["steps"]
+    [table] = classed(_panel(shown, 7), "app-valuation__years")
+    assert [text(e) for e in elements(table) if e.get("type") == "th"] == START_UP_COLUMNS
+    rows = classed(table, "is-year")
+    assert len(rows) == 10
+    for row, y in zip(rows, s["years"], strict=True):
+        assert [text(e) for e in elements(row) if e.get("type") == "td"] == [
+            str(y["year"]),
+            total(y["revenue"]),
+            total(y["ebit"]),
+            total(y["nopat"]),
+            total(y["reinvestment"]),
+            total(y["fcff"]),
+            total(y["valueToday"]),
+        ]
+    assert [text(row["props"]["children"][0]) for row in classed(table, "is-picked")] == ["7"]
+    [after] = classed(table, "is-terminal")
+    cells = [e for e in elements(after) if e.get("type") == "td"]
+    assert [text(e) for e in cells] == [
+        "After year 10",
+        total(s["terminalValue"]),
+        total(s["terminalToday"]),
+    ]
+    assert cells[0]["props"]["colSpan"] == 5
+    [summed] = classed(table, "is-sum")
+    cells = [e for e in elements(summed) if e.get("type") == "td"]
+    assert [text(e) for e in cells] == [
+        "Value of the business at that revenue",
+        total(s["firmValue"]),
+    ]
+    assert cells[0]["props"]["colSpan"] == 6
+    closed = _panel(shown, opened=False)
+    assert classed(closed, "app-valuation__years") == []
+    [link] = classed(closed, "app-valuation__toggle")
+    assert text(link) == "Show the years" and link["props"]["aria-expanded"] == "false"
+
+
+# ------------------------------------------------------------ Start-up, a price with no years
+
+
+def _no_years(panel: Any) -> None:
+    """A panel with no years, open: no select and no line on the year, no table and no link; the
+    last line on rounding stays."""
+    assert [e for e in elements(panel) if e.get("type") == "select"] == []
+    assert classed(panel, "app-valuation__pick") == []
+    assert classed(panel, "app-valuation__years") == []
+    assert classed(panel, "app-valuation__toggle") == []
+    assert len(classed(panel, "app-valuation__rounded")) == 1
+    [title] = classed(panel, "app-company__paneltitle")
+    assert text(title) == NEEDS_TITLE
+
+
+@pytest.mark.parametrize(
+    ("name", "needs", "sentence"),
+    [
+        ("NET_CASH_COVERS", "net-cash", COVERS_PRICE),
+        ("NO_PEERS_NET_CASH", "net-cash", COVERS_PRICE),
+        ("WORTH_IT", "nothing", WORTH_WITHOUT),
+        ("NO_PEERS", "unknown", CANNOT + "no target margin: 0 mature peers."),
+        ("OUT_OF_REACH", "unknown", CANNOT + "no revenue reaches the price."),
+    ],
+)
+def test_a_price_that_needs_no_revenue_or_none_found_reads_with_no_years(
+    name: str, needs: str, sentence: str
+) -> None:
+    """The first line; step 1, what the price pays; one sentence: the net cash covers the price,
+    NET_CASH_COVERS, and NO_PEERS_NET_CASH, whose route's reason the sentence leaves out, as the
+    price needs no revenue whatever the ramp's inputs; the business worth the price with no
+    revenue, WORTH_IT; or Fairband's reason it cannot work the revenue out, the record's, NO_PEERS
+    and OUT_OF_REACH; then step 2, the cash beside it. No year select, no table and no link."""
+    shown = getattr(revenue, name)
+    s = shown["steps"]
+    assert (s["needs"], s["years"]) == (needs, [])
+    assert s["pricePays"] is not None
+    for year in (4, 10):
+        panel = _panel(shown, year)
+        _no_years(panel)
+        assert _listed(panel) == [
+            OPENING,
+            "1. What the price pays for the business",
+            sentence,
+            "2. The cash beside it",
+        ]
+        assert _read(panel) == [
+            ("1. What the price pays for the business", _pays(s)),
+            ("2. The cash beside it", [*_beside(s), ("", _burned(s))]),
+        ]
+    if name == "NET_CASH_COVERS":
+        assert _pays(s)[1][1] == "$250M + $0M + $0M − $300M = −$50M"
+    if name == "NO_PEERS_NET_CASH":
+        assert s["reason"] == "no target margin: 0 mature peers"
+        assert s["reason"] not in json.dumps(_listed(_panel(shown)), ensure_ascii=False)
+
+
+def test_with_no_market_cap_the_cash_step_is_step_1() -> None:
+    """NO_MARKET_CAP: no price for the business, so no step 1; the reason after the first line,
+    and the cash beside it as step 1."""
+    shown = revenue.NO_MARKET_CAP
+    s = shown["steps"]
+    assert (s["needs"], s["pricePays"], s["marketCap"]) == ("unknown", None, None)
+    panel = _panel(shown)
+    _no_years(panel)
+    assert _listed(panel) == [OPENING, CANNOT + "no market cap.", "1. The cash beside it"]
+    assert _read(panel) == [("1. The cash beside it", [*_beside(s), ("", _burned(s))])]
+
+
+# ------------------------------------------------------- Start-up, the starts and the cash
+
+
+def test_step_2_s_revenue_starts_from_a_figure_or_from_zero() -> None:
+    """START_UP's revenue of the last twelve months is on file, at nil, and reads as a figure;
+    NO_TRAILING has none on file, so the line starts from zero and says why. The formula and the
+    year's line are the same."""
+    assert _step(revenue.START_UP, 2)[0] == (
+        "",
+        f"{SEARCH}the revenue of the last twelve months, $0M.",
+    )
+    shown = revenue.NO_TRAILING
+    s = shown["steps"]
+    assert not s["revenue0OnFile"] and s["revenue0"] == 0
+    two = _step(shown, 2)
+    assert two[0] == ("", f"{SEARCH}zero: no revenue of the last twelve months is on file.")
+    assert two[2:] == [
+        ("Formula", RAMP_REVENUE),
+        (
+            "Year 4",
+            f"$0M + ({total(s['requiredRevenue'])} − $0M) × 4 ÷ 10 = "
+            + total(_year(shown, 4)["revenue"]),
+        ),
+    ]
+
+
+def test_step_3_s_operating_profit_starts_from_each_source() -> None:
+    """The operating profit of the last twelve months, START_UP (test_the_eight_steps_of_what_the_
+    price_needs); of the last fiscal year where the last twelve months give none, NO_TRAILING; and
+    from zero where neither is on file, NO_OPERATING_PROFIT. The formula is the same in each, and
+    the year's line reads the record's start."""
+    shown = revenue.NO_TRAILING
+    s = shown["steps"]
+    assert s["operatingIncomeSource"] == "fiscal-year"
+    start = total(s["operatingIncome0"])
+    assert _step(shown, 3)[0] == (
+        "",
+        (
+            "The operating profit moves in a straight line from the operating profit of the last "
+            f"fiscal year, {start}, to the target margin’s share of the revenue of year 10: the last "
+            "twelve months give none."
+        ),
+    )
+    none = revenue.NO_OPERATING_PROFIT
+    s = none["steps"]
+    assert (s["operatingIncomeSource"], s["operatingIncome0"]) == ("none", 0.0)
+    three = _step(none, 3)
+    assert three[:3] == [
+        (
+            "",
+            (
+                "The operating profit moves in a straight line from zero to the target margin’s "
+                "share of the revenue of year 10: no operating profit is on file."
+            ),
+        ),
+        ("Formula", RAMP_PROFIT),
+        (
+            "Year 4",
+            f"$0M + ({pct(s['targetMargin'])} × {total(s['requiredRevenue'])} − $0M) × 4 ÷ 10 = "
+            + total(_year(none, 4)["ebit"]),
+        ),
+    ]
+
+
+def test_the_burn_s_four_sentences_and_the_cash_not_on_file() -> None:
+    """Burning and covered, START_UP (test_the_eight_steps_of_what_the_price_needs); burning with
+    no cash figure on file, NO_CASH: the cash counts as zero, a sentence says so, and no cover is
+    given; not burning, NOT_BURNING; no cash flow on file, NO_TRAILING."""
+    shown = revenue.NO_CASH
+    s = shown["steps"]
+    assert not s["cashKnown"] and s["cash"] == 0 and s["burnCoverYears"] is None
+    assert _step(shown, 8) == [
+        *_beside(s),
+        ("", CASH_AS_ZERO),
+        (
+            "",
+            (
+                "The company burned $75M in the last twelve months. No cash figure is on file, so "
+                "no cover is given."
+            ),
+        ),
+    ]
+    assert _beside(s)[1][1] == "($0M − $0M − $0M) ÷ (100M + 0M) = $0.00"
+    assert revenue.NOT_BURNING["steps"]["burnState"] == "not burning"
+    assert _step(revenue.NOT_BURNING, 8)[2:] == [
+        ("", "The company did not burn cash in the last twelve months.")
+    ]
+    assert revenue.NO_TRAILING["steps"]["burnState"] == "unknown"
+    assert _step(revenue.NO_TRAILING, 8)[2:] == [
+        ("", "The cash flow of the last twelve months is not on file, so no burn is shown.")
+    ]
+    assert CASH_AS_ZERO not in json.dumps(_steps(revenue.START_UP), ensure_ascii=False)
+
+
+def test_a_start_up_s_terminal_return_on_a_wide_moat() -> None:
+    """START_UP_WIDE: the return on new capital at the target margin, at the peers' sales to
+    capital, then the Wide moat's rule, in step 4 after its opening."""
+    shown = revenue.START_UP_WIDE
+    s = shown["steps"]
+    r = pct(s["hurdleRate"])
+    assert s["moat"] == "Wide" and s["terminalReturn"] == 0.13
+    assert _step(shown, 4)[:5] == [
+        ("", PEERS_S2C),
+        (
+            "Formula",
+            (
+                "return on new capital at the target margin = target margin × (1 − tax rate) × sales "
+                "to capital"
+            ),
+        ),
+        (
+            "Numbers",
+            (
+                f"{pct(s['targetMargin'])} × (1 − {pct(s['taxRate'])}) × {_x(s['salesToCapital'])} "
+                f"= {pct(s['returnOnNewCapital'])}"
+            ),
+        ),
+        (
+            "Formula",
+            (
+                "terminal return, Wide moat = that return, at least the hurdle rate, at most the "
+                "hurdle rate + 4 points"
+            ),
+        ),
+        (
+            "Numbers",
+            (
+                f"{pct(s['returnOnNewCapital'])}, at least {r}, at most {r} + "
+                f"{pct(s['wideSpread'])} = 13.0%"
+            ),
+        ),
+    ]
+
+
+def test_a_start_up_s_committed_shares_and_minority_interest() -> None:
+    """START_UP_EXTRAS: the minority interest goes on what the price pays and comes off the net
+    cash, which divides by both share counts."""
+    shown = revenue.START_UP_EXTRAS
+    s = shown["steps"]
+    assert s["committedShares"] > 0 and s["minority"] > 0
+    assert _step(shown, 1) == _pays(s)
+    assert _pays(s)[1][1] == "$2,000M + $0M + $100M − $300M = $1,800M"
+    assert _step(shown, 8)[:2] == _beside(s)
+    assert _beside(s)[1][1] == "($300M − $0M − $100M) ÷ (100M + 10M) = $1.82"
+
+
+def test_a_start_up_in_another_currency_reads_in_it() -> None:
+    """START_UP_IN_SEK: what the price pays, the revenue needed, the net cash a share and the burn
+    in SEK, its code held to its digits; no figure in US dollars, a Start-up having no value."""
+    shown = revenue.START_UP_IN_SEK
+    s = shown["steps"]
+    assert s["currency"] == "SEK"
+    assert _step(shown, 1) == _pays(s, "SEK")
+    assert _step(shown, 2)[1] == (
+        "Year 10",
+        f"revenue needed = {total(s['requiredRevenue'], 'SEK')}",
+    )
+    assert _step(shown, 8) == [*_beside(s, "SEK"), ("", _burned(s, "SEK"))]
+    assert _beside(s, "SEK")[1][1].endswith(f"= SEK{NBSP}24.00")
+    for _, lines in _steps(shown):
+        for _, words in lines:
+            assert "SEK " not in words and "$" not in words, words
+
+
 # ---------------------------------------------------------------- every answer, every line
 
 
@@ -1637,8 +2212,15 @@ NAMES = [
 ]
 
 
-# the steps of each route's list
-COUNTS = {"revenue-growth": len(TITLES), "decline": len(DECLINE_TITLES)}
+def _count(s: dict[str, Any]) -> int:
+    """The steps of a record's list: ten on the revenue-growth route and eleven on Decline; on a
+    Start-up eight where its price needs a revenue, else what the price pays where it is on file
+    and the cash beside it."""
+    if s["route"] != "start-up":
+        return {"revenue-growth": len(TITLES), "decline": len(DECLINE_TITLES)}[s["route"]]
+    if s["years"]:
+        return len(START_UP_TITLES)
+    return 1 if s["pricePays"] is None else 2
 
 
 @pytest.mark.parametrize("year", [1, 4, 10])
@@ -1646,20 +2228,26 @@ COUNTS = {"revenue-growth": len(TITLES), "decline": len(DECLINE_TITLES)}
 def test_no_figure_reads_minus_zero_and_no_symbol_of_the_method_stands_in_a_line(
     name: str, year: int
 ) -> None:
-    """No "−$0M", "−0.0%" or "−0M" in any line of any answer's panel, no symbol of the method as
-    a word, no word of a missing figure, and a figure on each side of each sign; the panel holds
-    each step of its route's list, ten on the revenue-growth route and eleven on Decline."""
+    """No "−$0M", "−0.0%" or "−0M" in any line, sentence or cell of the table of any answer's
+    panel, no symbol of the method as a word, no word of a missing figure, and a figure on each
+    side of each sign; the panel holds each step of its record's list, ten on the revenue-growth
+    route, eleven on Decline and on a Start-up eight, or two or one with no years (``_count``)."""
     assert len(NAMES) == len(revenue.ALL)
     shown = getattr(revenue, name)
-    steps = _steps(shown, year)
-    assert len(steps) == COUNTS[shown["steps"]["route"]]
-    for _, lines in steps:
-        for _, words in lines:
-            assert not MINUS_ZERO.search(words), words
-            assert not SYMBOLS.search(words), words
-            for missing in ("None", "null", "NaN", "undefined", "Infinity", "—"):
-                assert missing not in words, words
-            assert not re.search(r"[(][ )]|[×÷+−=] [)=×÷]| [×÷+=]$", words), words
+    panel = _panel(shown, year)
+    steps = _read(panel)
+    assert len(steps) == _count(shown["steps"])
+    [listed] = classed(panel, "app-valuation__list")
+    said = [text(e) for e in listed["props"]["children"] if e and _is_said(e)]
+    cells = [text(e) for e in elements(panel) if e.get("type") == "td"]
+    assert (len(cells) > 0) == (len(shown["steps"]["years"]) > 0)
+    words_of = [words for _, lines in steps for _, words in lines] + said + cells
+    for words in words_of:
+        assert not MINUS_ZERO.search(words), words
+        assert not SYMBOLS.search(words), words
+        for missing in ("None", "null", "NaN", "undefined", "Infinity", "—"):
+            assert missing not in words, words
+        assert not re.search(r"[(][ )]|[×÷+−=] [)=×÷]| [×÷+=]$", words), words
 
 
 def test_the_minus_zero_check_reads_what_it_should() -> None:
@@ -1790,3 +2378,27 @@ def test_a_stage_change_with_year_12_picked_draws_year_10() -> None:
     assert landed["formulas"]["year"] == 10 and landed["formulas"]["picked"] == [10]
     assert landed["valuation"]["year"] == 10
     assert landed["formulas"]["labels"] == ["Year 10"]
+
+
+def test_a_panel_with_no_years_leaves_the_picked_year_alone() -> None:
+    """Review Focus 1: NO_PEERS, a panel with no years, shows no select, no table and no link, and
+    the tab's picked year stays 4; a trial of Mature Growth answering MATURE under its ticker
+    draws the select at year 4, not at year 0 or 1, and picks nothing."""
+    mature = copy.deepcopy(answers.MATURE)
+    mature["symbol"] = revenue.NO_PEERS["symbol"]
+    trace = _drive(
+        [
+            _open(revenue.NO_PEERS),
+            {"do": "choose", "tag": "phase", "value": "Mature Growth"},
+            _answer(mature),
+        ]
+    )
+    shown, out, landed = trace
+    for seen in (shown, out):
+        formulas = seen["formulas"]
+        assert formulas is not None and formulas["year"] is None
+        assert (formulas["picked"], formulas["table"], formulas["toggle"]) == ([], False, "")
+        assert formulas["labels"] == [] and seen["valuation"]["year"] == 4
+        assert any(words.startswith(CANNOT) for words in formulas["said"])
+    assert landed["formulas"]["year"] == 4 and landed["formulas"]["picked"] == [4]
+    assert landed["valuation"]["year"] == 4 and landed["formulas"]["table"] is True
