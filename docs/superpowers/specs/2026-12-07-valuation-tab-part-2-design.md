@@ -6,7 +6,8 @@ The founder said "start part 2" on 2026-12-06, looked at a mockup that works on 
 store, and approved the short design on 2026-12-07 ("approved"). This document is that design
 written out. His decisions are in section 2; every other choice is Claude's, marked *my call*
 where it is more than a reading of part 1's design, and can be overturned as any other. This
-design closes backlog row B-373.
+design closes backlog row B-373. Built and accepted on 2026-12-07: section 12 gives the
+build's rulings and the acceptance's readout.
 
 No value moves, no rule changes, no route changes and no policy value is added. The method
 stays `fairband-mechanical/1.11`, the review method `fairband-review/4`, the policy v20 and the
@@ -437,3 +438,87 @@ diluted share count 2.
 The store holds no company for some cases: a Wide moat on these routes, a Decline margin on the
 last twelve months, a Decline row with no rating or no floor figure, a decline rate of zero, a
 Start-up whose net cash covers the price. The tests draw those on made-up companies.
+
+## 12. The build and the acceptance
+
+**The build**, 7 December 2026, in nine tasks on the branch `worktree-valuation-tab-part-2`
+(e2da203 to ebcc477, then the commit of the documents and of this readout). No version moved:
+method 1.11, `fairband-review/4`, policy v20, schema 014. Each task passed a review of its own,
+and one review read the whole branch at the end: no critical and no important finding, and four
+minor ones. One commit repaired three of them (ebcc477, R8 to R10); the fourth is R12.
+
+The build ruled at these points, each for the founder to overturn:
+
+- R1 (5.2, 5.5): where the Start-up route leaves what the price pays uncomputed, for a missing
+  input of the ramp, the record works it out as market cap + debt + minority interest − cash
+  where the market cap is on file. So step 1 shows on a panel with a reason, as 5.5 draws it.
+  Method 14.6 says so.
+- R2 (5.5): a Start-up with no operating profit on file starts its ramp from zero, and step 3
+  says "no operating profit is on file" (the record's `operatingIncomeSource` is "none").
+- R3 (5.5): a price that net cash covers reads as such whatever input the route misses. The
+  record's `needs` is "net-cash" first, then "unknown" with the route's reason, then "nothing",
+  then "revenue".
+- R4 (5.1): a Start-up record has no `valued` field. A Start-up never has a value, and `needs`
+  names its case.
+- R5 (5.2): the record reads the return on new capital from the intermediates, which hold it;
+  it computes only what they do not hold.
+- R6 (5.6): a negative figure that stands first before × or ÷ is in brackets on every route,
+  the Decline fade's line included: "(−4.0%) × (10 − 6) ÷ (10 − 3)".
+- R7 (5.4): on the trend at a decline rate of zero, step 1 says "The decline rate is 0.0%, so
+  year 1 keeps the revenue of the last twelve months." and step 2 is one sentence, "The decline
+  rate is 0.0%, so the revenue stays as it is in every year."
+- R8 (5.3, 5.4): under an owner's setting of 3 high-growth years no year holds the growth, so
+  step 2 says where the figure in the fade's formula comes from: "The formula below reads the
+  growth held after year 3, which Fairband caps at …". A fade of one year reads "Year 4 grows
+  at the terminal growth." One year left on the run-off after the analysts' years reads "Year 5
+  neither grows nor shrinks."
+- R9 (5.4): the words of the median end "on file": "the median of the 4 fiscal years, of the
+  last five, that have a margin on file". A company with four fiscal years on file reaches the
+  route by a stage change.
+- R10 (7): method 14.6 states R1's figure.
+- R11 (5.6): a figure that rounds to zero prints with no minus sign in every format of the
+  panel. The words beside it still follow the sign of the figure in full. The copy held such a
+  figure, a year's free cash flow a little below zero, which read "−$0.0M".
+- R12: commit 9c218c0 rewrote two assertions of
+  `test_the_formulas_panel_draws_the_server_s_answers` and its message does not name the test;
+  the next commit's message does. The message stands as written.
+
+Found beside the build:
+
+- Part 1's `mature_steps` read a Wide moat's rule before it checked the route, and raised an
+  error on a valued Wide result of a route on revenue. On main a trial of a Wide moat on a High
+  Growth, Young Growth or Decline company answered an error. Commit fe69fa5 repaired it, with a
+  test in the engine and a test of the route.
+- The Screen's read slows far more than in proportion when several run at once: B-389.
+- A scratch server on a copy with no `logos` folder fetches logos from the vendor's image host,
+  which the first panel run of this acceptance did 62 times before it was stopped: B-390.
+- The leftovers of the reviews: B-386 (the engine), B-387 (the page), B-388 (a reason's words).
+
+**The acceptance**, 7 December 2026, on a copy of the founder's store made that day, on a
+scratch server of the built code with `--no-schedule`, an empty configuration folder and no key.
+Every step passed.
+
+1. Two revalues of the one copy, by main's code (7aabbaf) and by the built code (ebcc477):
+   1,599 snapshots compared and 1,599 equal; 181 reviews compared and 181 equal. No value, level,
+   route or refusal moved.
+2. The census read the 302 rows of the four stages. 271 carry steps on the three routes: 128 on
+   revenue-growth (92 valued, 36 refused for their value), 103 on Decline (86 valued, 17
+   refused) and 40 on Start-up (35 with the revenue the price needs, 5 with a reason and no
+   years). 30 carry none: no moat class 18, no sales-to-capital 3, incomplete NTM consensus 3,
+   no target margin 2, no trailing revenue 2, no diluted share count 2. These are the mockup's
+   counts of 6 Dec 2026. The 27,781 sums of the records hold, and the last step of each of the
+   178 valued rows equals its stored value.
+3. Every panel of the 271 companies drew in a headless browser at years 1, 4 and 10: 803 panels,
+   384 of ten steps, 309 of eleven, 105 of eight and 5 of two. No console error, no "undefined",
+   "NaN" or "null", no minus zero, no symbol of the method, and a figure on each side of each
+   sign.
+4. CRWD ($29.24), TGT ($82.36) and RVMD (net cash of $14.72 a share) open with the mockup's
+   figures, each row of the three tables equal. RIVN shows its ten steps to −$34.33 and the
+   sentence. LI ends in US dollars ($16.92). ABCL shows the dollar ramp ($0.71). GME takes the
+   floor ($1.56). ACHR shows two steps and its reason, "no revenue reaches the price".
+5. On RIVN a trial of a target margin of 25% in place of 5.2% gives $7.67. The sentence of a
+   value not above zero leaves, and the last step equals the Value panel's figure.
+6. GOOG's panel reads the same on main's code and on the built code at years 1, 4 and 10, text
+   for text.
+
+The founder then judges the tab in his browser before the merge.
