@@ -228,6 +228,14 @@ def start_up_no_trailing() -> CompanyInputs:
     return replace(start_up_inputs(), trailing=None)
 
 
+def start_up_no_operating_profit() -> CompanyInputs:
+    """Start-up Co with no trailing figures and no operating income in its last fiscal year: no
+    operating profit on file, so the ramp starts from nil."""
+    su = replace(start_up_inputs(), trailing=None)
+    last = replace(su.series[-1], operating_income=None)
+    return replace(su, series=(*su.series[:-1], last))
+
+
 def start_up_wide() -> CompanyInputs:
     """Start-up Co on a Wide moat: the return on new capital at the target margin, 28.125%, is
     capped at the hurdle rate plus the spread, 13%, and the revenue needed is 1,514.51."""

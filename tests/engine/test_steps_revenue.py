@@ -48,6 +48,7 @@ from support.revenue_cases import (
     start_up_net_cash,
     start_up_no_cash,
     start_up_no_market_cap,
+    start_up_no_operating_profit,
     start_up_no_peers,
     start_up_no_trailing,
     start_up_not_burning,
@@ -532,7 +533,9 @@ def test_the_price_needs_no_revenue() -> None:
 def test_a_requirement_the_route_cannot_work_out() -> None:
     """No peers give no target margin; no market cap gives no price for the business; a target
     margin below zero gives no revenue that reaches the price. Each record holds the route's
-    reason and no year."""
+    reason and no year, and what the price pays for the business wherever the market cap is on
+    file, though the route leaves it uncomputed with an input of the ramp missing (the design's
+    5.5)."""
     cases: list[tuple[CompanyInputs, list[Override], str]] = [
         (start_up_no_peers(), [], "no target margin: 0 mature peers"),
         (start_up_no_market_cap(), [], "no market cap"),
@@ -544,6 +547,8 @@ def test_a_requirement_the_route_cannot_work_out() -> None:
         assert s.required_revenue is None and s.firm_value is None
     no_peers = _start_up(start_up_no_peers())
     assert no_peers.target_margin is None and no_peers.return_on_new_capital is None
+    assert (no_peers.needs, no_peers.reason) == ("unknown", "no target margin: 0 mature peers")
+    assert no_peers.price_pays == 1700.0
     no_market_cap = _start_up(start_up_no_market_cap())
     assert no_market_cap.price_pays is None and no_market_cap.market_cap is None
     out_of_reach = _start_up(start_up_inputs(), OWNER("margin.target", -0.05))
@@ -568,6 +573,16 @@ def test_the_burn_and_the_cash() -> None:
     assert (no_trailing.revenue0_on_file, no_trailing.revenue0) == (False, 0.0)
     assert no_trailing.operating_income_source == "fiscal-year"
     assert no_trailing.operating_income0 == -50.0
+
+
+def test_a_ramp_with_no_operating_profit_on_file() -> None:
+    """No trailing figures and no operating income in the last fiscal year: the ramp starts from
+    an operating profit of nil, with no figure on file."""
+    result = reviewed(start_up_no_operating_profit())
+    assert result.refusal == "Start-up: no value by design"
+    s = start_up_steps(result, load_policy())
+    assert s is not None
+    assert (s.operating_income_source, s.operating_income0) == ("none", 0.0)
 
 
 def test_no_start_up_steps_without_a_requirement() -> None:

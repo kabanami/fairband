@@ -26,7 +26,8 @@ and it names its moat class in the input it cites alone, not in its intermediate
 Each reads the policy the route ran on, with the result's own rates restated into its reporting
 currency (``rates.local_policy``), and the inputs the result cites (``types.cited``), where the
 Decline route's floor finds the newest balance sheet's current assets and total liabilities and a
-Start-up result its revenue of the last twelve months. It computes only what they do not hold:
+Start-up result its revenue of the last twelve months and its last fiscal year's operating income.
+It computes only what they do not hold:
 
 - each year's value today, its free cash flow ÷ (1 + the hurdle rate) ^ year; the value today of
   the years after the last, the terminal value discounted over the last year's; and the years'
@@ -42,7 +43,10 @@ Start-up result its revenue of the last twelve months. It computes only what the
   × the trailing revenue, as the dollar ramp starts from it (``revenue_growth.ramp_ends``), and
   the year the ramp ends, the convergence year, at most the last year;
 - on a Start-up result, the return on new capital at the target margin, which its terminal return
-  reads (``revenue_growth.return_on_new_capital``, ``method.md`` 6b.2); what its price needs
+  reads (``revenue_growth.return_on_new_capital``, ``method.md`` 6b.2); what the price pays for
+  the business where the route leaves it uncomputed, an input of the ramp missing, the market cap
+  + debt + minority interest − cash on the intermediates' figures (``_price_pays``; the design's
+  5.5); where the ramp's operating profit starts (``_income_source``); what its price needs
   (``_needs``); and whether it burns cash (``_burn_state``);
 - where each year's growth comes from (``GrowthSource``), and on a revenue-growth result where the
   growth held after year 3 comes from;
@@ -88,6 +92,9 @@ GrowthSource = Literal["first", "analysts", "held", "hold", "trend", "fade"]
 # the ramp to no revenue worth it; or a figure the route cannot work out (the design's 5.5)
 Needs = Literal["revenue", "net-cash", "nothing", "unknown"]
 BurnState = Literal["burning", "not burning", "unknown"]
+# where a Start-up's ramp starts its operating profit: the last twelve months'; the last fiscal
+# year's; or nil, with neither figure on file (``method.md`` 6b.2)
+IncomeSource = Literal["trailing", "fiscal-year", "none"]
 
 
 @dataclass(frozen=True)
@@ -276,14 +283,14 @@ class StartUpSteps:
     runway: int  # the ramp's years
     market_cap: float | None
     cash_known: bool  # False: no cash figure on file, the cash counted as nil
-    price_pays: float | None  # for the business; None: no market cap, or a ramp's input missing
+    price_pays: float | None  # for the business; None: no market cap
     needs: Needs
     reason: str | None  # why the route cannot work out the revenue the price needs
     required_revenue: float | None  # in year 10; nil where the price needs none
     revenue0: float  # the revenue of the last twelve months, nil without one
-    operating_income0: float  # the ramp's start: the last twelve months', else the fiscal year's
+    operating_income0: float  # the ramp's start: the last twelve months', the fiscal year's, or nil
     revenue0_on_file: bool
-    operating_income_source: Literal["trailing", "fiscal-year"]
+    operating_income_source: IncomeSource
     target_margin: float | None
     sales_to_capital: float | None
     tax_rate: float | None
@@ -554,7 +561,6 @@ def start_up_steps(result: ValuationResult, policy: Policy) -> StartUpSteps | No
     assert moat is not None  # a Start-up row past the guards cites its class (method 6b.1)
     fx_rate, currency = money_of(result)
     diluted, committed = _count(im)
-    fiscal = any(x.name == "operating_income_fy" for x in result.inputs)
     cover = im["burn_cover_years"]  # a number, "not burning" or None
     return StartUpSteps(
         route="start-up",
@@ -570,14 +576,14 @@ def start_up_steps(result: ValuationResult, policy: Policy) -> StartUpSteps | No
         runway=RAMP_YEARS,
         market_cap=im["market_cap"],
         cash_known=im["cash_known"],
-        price_pays=requirement["ev_price"],
+        price_pays=_price_pays(requirement, im),
         needs=needs,
         reason=requirement["reason"],
         required_revenue=requirement["revenue_y10"],
         revenue0=requirement["revenue_0"],
         operating_income0=requirement["operating_income_0"],
         revenue0_on_file=cited(result, "revenue_ttm", "DATA") is not None,
-        operating_income_source="fiscal-year" if fiscal else "trailing",
+        operating_income_source=_income_source(result),
         target_margin=target,
         sales_to_capital=s2c,
         tax_rate=tax_rate,
@@ -600,6 +606,33 @@ def start_up_steps(result: ValuationResult, policy: Policy) -> StartUpSteps | No
         burn_cover_years=cover if isinstance(cover, int | float) else None,
         burn_state=_burn_state(im["burn"], cover),
     )
+
+
+def _price_pays(requirement: dict[str, Any], im: dict[str, Any]) -> float | None:
+    """What a Start-up's price pays for the business (``method.md`` 6b.2, the design's 5.5): the
+    ``requirement``'s EV_price; where the route leaves it uncomputed, an input of the ramp missing,
+    the market cap + debt + minority interest − cash on the intermediates' ``im`` figures, the
+    route's own expression (``route_start_up._requirement``); ``None`` without a market cap."""
+    found: float | None = requirement["ev_price"]
+    if found is not None:
+        return found
+    market_cap: float | None = im["market_cap"]
+    if market_cap is None:
+        return None
+    debt: float = im["debt"]
+    minority: float = im.get("minority_interest", 0.0)
+    cash: float = im["cash"]
+    return market_cap + debt + minority - cash
+
+
+def _income_source(result: ValuationResult) -> IncomeSource:
+    """Where a Start-up ``result``'s ramp starts its operating profit (``method.md`` 6b.2): the
+    last twelve months' where the result cites no ``operating_income_fy``; the last fiscal year's
+    where it cites that figure; nil where it cites the input with no figure."""
+    fiscal = next((x for x in result.inputs if x.name == "operating_income_fy"), None)
+    if fiscal is None:
+        return "trailing"
+    return "none" if fiscal.value is None else "fiscal-year"
 
 
 def _needs(requirement: dict[str, Any]) -> Needs:
