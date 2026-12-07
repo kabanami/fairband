@@ -7,13 +7,21 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
-from support.engine_companies import FIXTURES, SEK_DIFFERENTIAL, fx_inputs, mature_growth_inputs
+from support.engine_companies import (
+    ABOVE_BOUND,
+    FIXTURES,
+    SEK_DIFFERENTIAL,
+    ars_refused_inputs,
+    fx_inputs,
+    mature_growth_inputs,
+)
 from support.owner import OWNER
 
 from fairband.engine.classifier import Deciles
 from fairband.engine.overrides import Override, OverrideTag
 from fairband.engine.rates import (
     RATES_PAIR,
+    local_policy,
     pair_holds,
     policy_of,
     required_return_of,
@@ -213,3 +221,30 @@ def test_the_policy_a_result_was_valued_under(policy: Policy, deciles: Deciles) 
     growth = {"rate.terminal_growth": both["rate.terminal_growth"]}
     alone = value_company(inputs, deciles, policy, TODAY, growth)
     assert policy_of(alone, policy) == replace(policy, terminal_growth=0.02)
+
+
+def test_the_local_policy_is_the_result_s_own_restated(policy: Policy, deciles: Deciles) -> None:
+    """``local_policy`` is the policy a result was valued under (``policy_of``) restated into its
+    reporting currency by its inflation differential, the policy its route ran on: the policy
+    itself for a USD result under the settings; the owner's rates on a USD result; the settings
+    or the owner's rates restated on a company in SEK; and the policy itself for a row refused
+    for its currency's own reason, which carries no rate. Its hurdle rate is the one the route
+    read."""
+    both: dict[OverrideTag, Override] = {
+        "rate.required_return": OWNER("rate.required_return", 0.10, 1),
+        "rate.terminal_growth": OWNER("rate.terminal_growth", 0.02, 2),
+    }
+    own = replace(policy, required_return=0.10, terminal_growth=0.02)
+    usd = value_company(mature_growth_inputs(), deciles, policy, TODAY)
+    assert local_policy(usd, policy) is policy
+    usd_own = value_company(mature_growth_inputs(), deciles, policy, TODAY, both)
+    assert local_policy(usd_own, policy) == own
+    sek = value_company(fx_inputs(), deciles, policy, TODAY)
+    assert local_policy(sek, policy) == in_currency(policy, SEK_DIFFERENTIAL)
+    sek_own = value_company(fx_inputs(), deciles, policy, TODAY, both)
+    assert local_policy(sek_own, policy) == in_currency(own, SEK_DIFFERENTIAL)
+    for result in (usd, usd_own, sek, sek_own):
+        assert local_policy(result, policy).required_return == required_return_of(result)
+    refused = value_company(ars_refused_inputs(), deciles, policy, TODAY)
+    assert refused.refusal == ABOVE_BOUND
+    assert local_policy(refused, policy) is policy

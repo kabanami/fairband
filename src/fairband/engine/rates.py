@@ -18,8 +18,11 @@ A result valued under a company's rate cites it as the JUDGMENT entry named by i
 of the RULE entry of the setting (``route_steps.judged_inputs``), and so carries its rates. Every
 reader that rebuilds figures from a stored result takes them from the result, never from the
 policy in force (the design's 5.5): ``policy_of`` gives the policy the result was valued under,
-which ``route.reprice`` reads, and ``required_return_of`` the hurdle rate its route read, in its
-reporting currency, which what the price needs reads (``engine.price_needs``).
+which ``route.reprice`` reads; ``local_policy`` that policy restated into the result's reporting
+currency, the policy its route ran on, which the steps of the Valuation tab read
+(``engine.steps``, ``engine.steps_revenue``); and ``required_return_of`` the hurdle rate its
+route read, in its reporting currency, which what the price needs reads
+(``engine.price_needs``).
 """
 
 from dataclasses import replace
@@ -27,7 +30,7 @@ from typing import cast
 
 from fairband.engine.overrides import RATE_RANGES, Overrides, OverrideTag
 from fairband.engine.types import ValuationResult, rated
-from fairband.policy import Policy
+from fairband.policy import Policy, in_currency
 
 RATES_PAIR = "the hurdle rate must be above the terminal growth"
 
@@ -71,6 +74,15 @@ def policy_of(result: ValuationResult, policy: Policy) -> Policy:
         required_return=own.get("rate.required_return", policy.required_return),
         terminal_growth=own.get("rate.terminal_growth", policy.terminal_growth),
     )
+
+
+def local_policy(result: ValuationResult, policy: Policy) -> Policy:
+    """The policy ``result``'s route ran on: the policy it was valued under (``policy_of``)
+    restated into its reporting currency by its inflation differential where it carries a rate
+    (``types.rated``), as ``route.value_company`` restates it; that policy itself on any other
+    result."""
+    differential = result.intermediates["inflation_differential"] if rated(result) else 0.0
+    return in_currency(policy_of(result, policy), differential)
 
 
 def required_return_of(result: ValuationResult) -> float | None:

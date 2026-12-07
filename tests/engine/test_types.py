@@ -18,6 +18,7 @@ from fairband.engine.types import (
     Tag,
     TaggedInput,
     ValuationResult,
+    cited,
     result_from_json,
     result_to_json,
 )
@@ -117,6 +118,20 @@ def test_a_judgment_input_round_trips(sample_result: ValuationResult) -> None:
     assert result_from_json(result_to_json(result)) == result
     assert get_args(Tag) == ("DATA", "RULE", "JUDGMENT")
     assert get_args(Kind) == ("observed", "estimate", "rule", "judgment")
+
+
+def test_cited_reads_a_cited_input_by_name_and_tag(sample_result: ValuationResult) -> None:
+    """``cited`` gives the value of the input a result cites under a name and a tag, and ``None``
+    where it cites none: an override's JUDGMENT entry and a RULE entry of one name are two
+    inputs."""
+    rule = sample_result.inputs[1]
+    judged = replace(rule, value=0.12, tag="JUDGMENT", kind="judgment")
+    result = replace(sample_result, inputs=(*sample_result.inputs, judged))
+    assert cited(result, "diluted_shares", "DATA") == 7_430.0
+    assert cited(result, "growth_belief", "RULE") == 0.08
+    assert cited(result, "growth_belief", "JUDGMENT") == 0.12
+    assert cited(result, "diluted_shares", "JUDGMENT") is None
+    assert cited(result, "net_income_ttm", "DATA") is None
 
 
 def test_routes() -> None:

@@ -17,6 +17,10 @@ hash. A result classified before method 0.9 carries neither ``positive_years_las
 refused for its currency's own reason, which names the code alone, that code and 1.0; 1.0 and USD
 on any other, which carries neither. 1.0 there is a default, not a rate: ``rated`` says whether a
 result carries a rate, and every reader that needs one asks it.
+
+``cited`` reads the value of an input a result cites by its name and its tag: a reported figure
+by its DATA entry, a setting by its RULE entry, and a figure the owner or an agent set by its
+JUDGMENT entry, which is named by the override's tag (``route_steps.judgment_inputs``).
 """
 
 import json
@@ -141,6 +145,12 @@ def money_of(result: ValuationResult) -> tuple[float, str]:
     if rated(result):
         return float(result.intermediates["fx_rate"]), code
     return 1.0, code
+
+
+def cited(result: ValuationResult, name: str, tag: Tag) -> float | None:
+    """The value of the input ``name`` tagged ``tag`` that ``result`` cites; ``None`` where it
+    cites none."""
+    return next((x.value for x in result.inputs if x.name == name and x.tag == tag), None)
 
 
 def rated(result: ValuationResult) -> bool:

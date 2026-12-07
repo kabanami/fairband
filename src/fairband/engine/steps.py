@@ -3,8 +3,8 @@ number for each line of the route's arithmetic, so the Valuation tab shows each 
 company's figures and computes none.
 
 ``mature_steps`` rebuilds the path and the charge from the result's intermediates, as a price
-refresh does (``route.reprice``), at the result's own rates (``rates.policy_of``) restated into
-its reporting currency by its inflation differential: Mature Growth's by
+refresh does (``route.reprice``), at the result's own rates restated into its reporting currency
+by its inflation differential (``rates.local_policy``): Mature Growth's by
 ``route_mature_growth.rebuilt``, Mature Stable's as its route builds them, the terminal growth in
 every year and a hold of 0 (``method.md`` 6.1 to 6.3). It walks the years with the routes' own
 year function (``mature_growth.year_by_year``): each year's cash is
@@ -43,11 +43,11 @@ from fairband.engine.mature_growth import (
     value_at_belief,
     year_by_year,
 )
-from fairband.engine.rates import policy_of
+from fairband.engine.rates import local_policy
 from fairband.engine.route_mature_growth import rebuilt
 from fairband.engine.route_steps import charge_for, nil
-from fairband.engine.types import Tag, ValuationResult, money_of, rated
-from fairband.policy import Moat, Policy, in_currency
+from fairband.engine.types import ValuationResult, cited, money_of
+from fairband.policy import Moat, Policy
 
 Source = Literal["first", "analysts", "stand-in", "fade", "long-term", "terminal"]
 MatureRoute = Literal["mature-growth", "mature-stable"]
@@ -114,8 +114,7 @@ def mature_steps(result: ValuationResult, policy: Policy) -> Steps | None:
     if result.value is None:
         return None
     im = result.intermediates
-    differential = im["inflation_differential"] if rated(result) else 0.0
-    local = in_currency(policy_of(result, policy), differential)
+    local = local_policy(result, policy)
     diluted = _diluted(result)
     wide = _wide(result, local)
     if result.route == "mature-growth":
@@ -271,7 +270,7 @@ def _growth_year1(result: ValuationResult) -> Year1:
         "ntm_eps": im["anchor"]["ntm_eps_raw"],
         "stock_pay": im["anchor"]["sbc_adjustment_per_share"],
         "one_time": im.get("ntm_nri", 0.0),
-        "guided": _cited(result, "earnings.ntm", "JUDGMENT"),
+        "guided": cited(result, "earnings.ntm", "JUDGMENT"),
         "cycle_gap": im.get("cycle_gap", 0.0),
         "earnings": im["ntm_net_income"],
     }
@@ -284,7 +283,7 @@ def _stable_year1(result: ValuationResult, diluted: float) -> Year1:
     im = result.intermediates
     cycle: float = im.get("cycle_gap", 0.0)
     return {
-        "net_income": _cited(result, "net_income_ttm", "DATA"),
+        "net_income": cited(result, "net_income_ttm", "DATA"),
         "one_time": nil(im["nri_gap"]),
         "after_one_time": im["e_trailing"],
         "margin_scaled": im["margin_scaled"],
@@ -309,7 +308,7 @@ def _wide(result: ValuationResult, policy: Policy) -> tuple[float | None, float 
     if im["moat"] != "Wide":
         return None, None
     spread = policy.wide_terminal_roic_spread
-    judged = _cited(result, "return.runway", "JUDGMENT")
+    judged = cited(result, "return.runway", "JUDGMENT")
     if judged is not None:
         return spread, judged
     measured = im["runway_return"]
@@ -324,13 +323,7 @@ def _wide(result: ValuationResult, policy: Policy) -> tuple[float | None, float 
 def _diluted(result: ValuationResult) -> float:
     """The diluted share count the route read: the ``shares.diluted`` override's in place of the
     reported count (``route.value_company``)."""
-    judged = _cited(result, "shares.diluted", "JUDGMENT")
-    count = _cited(result, "shares_diluted", "DATA") if judged is None else judged
+    judged = cited(result, "shares.diluted", "JUDGMENT")
+    count = cited(result, "shares_diluted", "DATA") if judged is None else judged
     assert count is not None  # a valued result read a diluted count
     return count
-
-
-def _cited(result: ValuationResult, name: str, tag: Tag) -> float | None:
-    """The value of the input ``name`` tagged ``tag`` that ``result`` cites; ``None`` where it
-    cites none."""
-    return next((x.value for x in result.inputs if x.name == name and x.tag == tag), None)
