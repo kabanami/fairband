@@ -400,16 +400,18 @@
   }
 
   /* The years after the hold in words: they fall to the terminal growth from a growth held above
-     it, rise from one below it, and grow at it from one equal to it. */
+     it, rise from one below it, and grow at it from one equal to it; one year after the hold
+     grows at it whatever the growth held, the fade's formula giving the last year the terminal
+     growth exactly. */
   function faded(c) {
     var s = c.s;
     var growth = c.name('rate.terminal_growth');
     var first = s.holdYears + 1;
-    var one = first === s.runway;
     var to = ' in equal steps to the ' + growth + ' in year ' + s.runway + '.';
-    if (s.heldRate > s.terminalGrowth) return span(first, s.runway) + (one ? ' falls' : ' fall') + to;
-    if (s.heldRate < s.terminalGrowth) return span(first, s.runway) + (one ? ' rises' : ' rise') + to;
-    return span(first, s.runway) + (one ? ' grows' : ' grow') + ' at the ' + growth + '.';
+    if (first === s.runway) return span(first, s.runway) + ' grows at the ' + growth + '.';
+    if (s.heldRate > s.terminalGrowth) return span(first, s.runway) + ' fall' + to;
+    if (s.heldRate < s.terminalGrowth) return span(first, s.runway) + ' rise' + to;
+    return span(first, s.runway) + ' grow at the ' + growth + '.';
   }
 
   /* The picked year's revenue growth by its source in the record: step 1's or the analysts'
@@ -429,8 +431,9 @@
   }
 
   /* Each year's revenue growth (5.3, 2): one sentence of three parts, the analysts' years 2 and
-     3, where the years of the hold take their growth from and the fade; the fade's formula; the
-     picked year's line. */
+     3, where the years of the hold take their growth from and the fade; with no year of the hold,
+     under 3 high-growth years, where the growth the fade's formula reads comes from after the
+     fade, unless the inputs show it; the fade's formula; the picked year's line. */
   function revenueGrowth(c) {
     var s = c.s;
     var hold = c.name('path.hold');
@@ -441,6 +444,9 @@
         hold + heldFrom(c) + '.');
     }
     words.push(faded(c));
+    if (s.holdYears < 4 && heldFrom(c)) {
+      words.push('The formula below reads the ' + hold + heldFrom(c) + '.');
+    }
     return [
       said(words.join(' ')),
       formula(yearsOf(s.holdYears + 1, s.runway) + ': ' + growth + ' + (' + hold + ' − ' + growth +
@@ -623,9 +629,10 @@
 
   /* Each year's revenue growth on the run-off (5.4, 2; method 6a.2): one sentence of two parts,
      the years before the fade, on the trend or the analysts', and the decline rate's fade, a
-     decline rate of zero or the analysts reaching the last year; on the trend at a decline rate
-     of zero, one part, every year's revenue staying as it is; the fade's formula, absent where no
-     year fades; the picked year's line. */
+     decline rate of zero, the analysts reaching the last year, or their reaching the year before
+     it, which leaves one year to fade, at zero by the fade's formula; on the trend at a decline
+     rate of zero, one part, every year's revenue staying as it is; the fade's formula, absent
+     where no year fades; the picked year's line. */
   function declineGrowth(c) {
     var s = c.s;
     var f = c.f;
@@ -642,6 +649,8 @@
     } else if (s.declineRate === 0) {
       words.push('The ' + rate + ' is ' + f.pct(s.declineRate) + ', so the revenue stays as it ' +
         'is from year ' + (k + 1) + '.');
+    } else if (k === n - 1) {
+      words.push('Year ' + n + ' neither grows nor shrinks.');
     } else {
       words.push('From year ' + (k + 1) + ' the ' + rate + ', ' + f.pct(s.declineRate) +
         ', fades in equal steps to zero in year ' + n + '.');
@@ -655,15 +664,16 @@
   }
 
   /* Each year's operating profit and tax on the run-off (5.4, 4; method 6a.3): one margin in
-     every year, the median of the fiscal years of the last five that have one, or the margin of
-     the last twelve months; revenue × margin; then the tax. */
+     every year, the median of the fiscal years of the last five that have one on file, at least
+     three (route_decline._margin), or the margin of the last twelve months; revenue × margin;
+     then the tax. */
   function declineProfit(c) {
     var s = c.s;
     var y = c.yr;
     var f = c.f;
     var basis = s.marginBasis === 'trailing' ? 'the margin of the last twelve months'
       : s.marginYears < 5 ? 'the median of the ' + s.marginYears + ' fiscal years, of the last ' +
-        'five, that have a margin'
+        'five, that have a margin on file'
         : 'the median of the last ' + s.marginYears + ' fiscal years';
     return [
       said('The operating margin is the same in every year: ' + f.pct(s.margin) + ', ' + basis +

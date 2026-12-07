@@ -26,7 +26,11 @@ growth; ``DOLLAR_RAMP``, a trailing loss larger than the revenue, refused for it
 margin of −5%, refused for its value; ``MARGIN_AT_5``, ``DOLLAR_RAMP_AT_5`` and
 ``DOLLAR_RAMP_AT_12`` under the policies whose margin reaches the target in year 5 and in year 12
 (``AT_5``, ``AT_12``); ``EXTRAS`` under the owner's committed shares, value outside the business
-and minority interest; ``IN_SEK`` reporting in SEK at 8.0 a US dollar.
+and minority interest; ``IN_SEK`` reporting in SEK at 8.0 a US dollar. Under the owner's settings
+of the years: ``THREE_YEARS``, ``THREE_YEARS_FALLING`` and ``THREE_YEARS_INPUT``, 3 high-growth
+years and 7 fade years (``HOLD_3``), no year holding the growth, held at the cap, at year 3's and
+at the owner's 10%; ``ONE_FADE_YEAR``, 9 and 1 (``FADE_1``), and ``FOUR_YEARS``, 3 and 1
+(``HOLD_3_FADE_1``), four years in all, one year fading.
 
 The Decline answers, each a change of Decline Co (``DCCO``, ``decline_inputs``): ``DECLINE`` as it
 is, rated A- on a cover of 4.0, its floor below zero; ``NET_CASH``, whose cash covers its debt, a
@@ -40,7 +44,9 @@ every year, rated D and refused for its value at a distress-sale value of nil;
 ``LOSSES_NET_CASH``, the same with net cash, refused at a going-concern value below zero;
 ``TRAILING_MARGIN`` and ``FOUR_MARGINS``, the margin of the last twelve months and the median of
 four fiscal years; ``DECLINE_EXTRAS`` under the owner's committed shares, value outside the
-business and minority interest; ``DECLINE_IN_SEK`` reporting in SEK.
+business and minority interest; ``DECLINE_IN_SEK`` reporting in SEK; ``ONE_YEAR_RUN_OFF``,
+``YEAR_4_ALONE``'s company under a run-off of 5 years (``RUNOFF_5``), the analysts reaching year 4
+and one year fading.
 
 The Start-up answers, each a change of Start-up Co (``SUCO``, ``start_up_inputs``) at the size of
 a listed company (``in_millions``: its money and its shares × 1,000,000, so the page writes its
@@ -57,6 +63,7 @@ operating profit the last fiscal year's; ``NO_OPERATING_PROFIT``, none on file e
 
 Each is a new copy where a test takes ``copy.deepcopy``; the module's own are never changed."""
 
+from dataclasses import replace
 from typing import Any
 
 from fairband.engine.levels import standing_for
@@ -258,6 +265,25 @@ EXTRAS = answer(
 )
 IN_SEK = answer(reviewed(in_sek(HG)))
 
+# The owner's settings of the years (policy/settings.py: 3 to 9 high-growth years, 1 to 9 fade
+# years, together at most 10; a run-off of 5 to 20 years).
+HOLD_3 = replace(load_policy(), high_growth_years=3, fade_years=7)
+FADE_1 = replace(load_policy(), high_growth_years=9, fade_years=1)
+HOLD_3_FADE_1 = replace(load_policy(), high_growth_years=3, fade_years=1)
+RUNOFF_5 = replace(load_policy(), runoff_years=5)
+
+
+def _under(policy: Policy, inputs: CompanyInputs, *overrides: Any) -> dict[str, Any]:
+    """The answer of ``inputs`` under the owner's ``overrides`` and ``policy``."""
+    return answer(reviewed(inputs, *overrides, policy=policy), policy)
+
+
+THREE_YEARS = _under(HOLD_3, HG)
+THREE_YEARS_FALLING = _under(HOLD_3, growth_falling())
+THREE_YEARS_INPUT = _under(HOLD_3, HG, OWNER("path.hold", 0.10))
+ONE_FADE_YEAR = _under(FADE_1, HG)
+FOUR_YEARS = _under(HOLD_3_FADE_1, HG)
+
 DC = decline_inputs()
 
 DECLINE = answer(reviewed(DC))
@@ -285,6 +311,7 @@ DECLINE_EXTRAS = answer(
     )
 )
 DECLINE_IN_SEK = answer(reviewed(in_sek(DC)))
+ONE_YEAR_RUN_OFF = _under(RUNOFF_5, decline_year_4_alone())
 
 
 def _start_up(inputs: CompanyInputs, *overrides: Any) -> dict[str, Any]:
@@ -330,6 +357,11 @@ ALL = (
     DOLLAR_RAMP_AT_12,
     EXTRAS,
     IN_SEK,
+    THREE_YEARS,
+    THREE_YEARS_FALLING,
+    THREE_YEARS_INPUT,
+    ONE_FADE_YEAR,
+    FOUR_YEARS,
     DECLINE,
     NET_CASH,
     NO_INTEREST,
@@ -348,6 +380,7 @@ ALL = (
     FOUR_MARGINS,
     DECLINE_EXTRAS,
     DECLINE_IN_SEK,
+    ONE_YEAR_RUN_OFF,
     START_UP,
     START_UP_WIDE,
     NET_CASH_COVERS,

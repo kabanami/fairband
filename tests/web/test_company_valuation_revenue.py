@@ -149,20 +149,25 @@ REFUSALS = {
 }
 
 
+# the runway of each answer under the owner's settings of the years; every other answer's is 10
+RUNWAYS = {"FOUR_YEARS": 4, "ONE_YEAR_RUN_OFF": 5}
+
+
 def test_the_answers_are_the_engine_s_records() -> None:
     """Each answer carries its record as the server writes it: the route and its years in a list,
-    ten, or none on a Start-up whose price needs no revenue; the reviewed value the record's where
-    it is valued, else none with the route's refusal, which a Start-up's always is."""
-    for shown in revenue.ALL:
+    one a year of its runway, ten but under the owner's settings of the years (``RUNWAYS``), or
+    none on a Start-up whose price needs no revenue; the reviewed value the record's where it is
+    valued, else none with the route's refusal, which a Start-up's always is."""
+    for name, shown in ((name, getattr(revenue, name)) for name in NAMES):
         s = shown["steps"]
         assert s["route"] in REFUSALS
-        assert isinstance(s["years"], list) and s["runway"] == 10
+        assert isinstance(s["years"], list) and s["runway"] == RUNWAYS.get(name, 10)
         if s["route"] == "start-up":
             assert len(s["years"]) == (10 if s["needs"] == "revenue" else 0)
             assert "valued" not in s and shown["value"]["reviewed"] is None
             assert shown["value"]["refusal"] == REFUSALS["start-up"]
             continue
-        assert len(s["years"]) == 10
+        assert len(s["years"]) == s["runway"]
         if s["valued"]:
             assert shown["value"]["reviewed"] == s["value"] > 0
         else:
@@ -543,6 +548,125 @@ def test_step_2_held_at_the_terminal_growth() -> None:
         "Years 2 and 3 take the analysts’ growth. Years 4 and 5 grow at the growth held after "
         "year 3. Years 6 to 10 grow at the terminal growth."
     )
+
+
+# ------------------------------------------------- step 2 under the owner's settings of the years
+
+
+def _formula_reads(shown: dict[str, Any]) -> str:
+    """The sentence on where the growth held after year 3 comes from at Fairband's cap, which the
+    fade's formula reads where no year holds it."""
+    s = shown["steps"]
+    return (
+        f"The formula below reads the growth held after year 3, which Fairband caps at "
+        f"{pct(s['cap'])} for a company of this size: the growth of year 3 is "
+        f"{pct(_year(shown, 3)['growth'])}."
+    )
+
+
+def test_step_2_with_three_high_growth_years_held_at_the_cap() -> None:
+    """THREE_YEARS, 3 high-growth years and 7 fade years: no year holds the growth, so after the
+    fade's sentence one more says where the growth the formula reads comes from, Fairband's cap;
+    the formula over the seven years and year 4's line, the fade's first."""
+    shown = revenue.THREE_YEARS
+    s = shown["steps"]
+    assert (s["holdYears"], s["fadeYears"], s["holdSource"]) == (3, 7, "cap")
+    g = pct(s["terminalGrowth"])
+    assert _step(shown, 2) == [
+        (
+            "",
+            (
+                "Years 2 and 3 take the analysts’ growth. Years 4 to 10 fall in equal steps to the "
+                f"terminal growth in year 10. {_formula_reads(shown)}"
+            ),
+        ),
+        (
+            "Formula",
+            (
+                "years 4 to 10: terminal growth + (growth held after year 3 − terminal growth) × "
+                "(10 − year) ÷ 7"
+            ),
+        ),
+        (
+            "Year 4",
+            f"{g} + ({pct(s['heldRate'])} − {g}) × (10 − 4) ÷ 7 = {pct(_year(shown, 4)['growth'])}",
+        ),
+    ]
+
+
+def test_step_2_with_three_high_growth_years_held_at_year_3_s_growth() -> None:
+    """THREE_YEARS_FALLING: the growth the formula reads is year 3's, below the terminal growth."""
+    shown = revenue.THREE_YEARS_FALLING
+    assert shown["steps"]["holdSource"] == "year-3"
+    assert _sentence(shown) == (
+        "Years 2 and 3 take the analysts’ growth. Years 4 to 10 rise in equal steps to the "
+        "terminal growth in year 10. The formula below reads the growth held after year 3, which "
+        "is the growth of year 3."
+    )
+
+
+def test_step_2_with_three_high_growth_years_held_at_the_input() -> None:
+    """THREE_YEARS_INPUT: the owner's growth held after year 3, which the inputs show, so no
+    sentence is added."""
+    shown = revenue.THREE_YEARS_INPUT
+    assert shown["steps"]["holdSource"] == "input"
+    assert _sentence(shown) == (
+        "Years 2 and 3 take the analysts’ growth. Years 4 to 10 fall in equal steps to the "
+        "terminal growth in year 10."
+    )
+
+
+def test_step_2_with_one_fade_year() -> None:
+    """ONE_FADE_YEAR, 9 high-growth years and 1 fade year, and FOUR_YEARS, 3 and 1: the one year
+    grows at the terminal growth, whatever the growth held, above it, below it or equal to it as
+    the test sets it, and its line multiplies out to the terminal growth exactly."""
+    nine = revenue.ONE_FADE_YEAR
+    s = nine["steps"]
+    assert (s["holdYears"], s["fadeYears"], s["runway"]) == (9, 1, 10)
+    g = pct(s["terminalGrowth"])
+    held = (
+        "Years 4 to 9 grow at the growth held after year 3, which Fairband caps at "
+        f"{pct(s['cap'])} for a company of this size: the growth of year 3 is "
+        f"{pct(_year(nine, 3)['growth'])}."
+    )
+    assert _step(nine, 2, 10) == [
+        (
+            "",
+            f"Years 2 and 3 take the analysts’ growth. {held} Year 10 grows at the terminal growth.",
+        ),
+        (
+            "Formula",
+            (
+                "year 10: terminal growth + (growth held after year 3 − terminal growth) × "
+                "(10 − year) ÷ 1"
+            ),
+        ),
+        ("Year 10", f"{g} + ({pct(s['heldRate'])} − {g}) × (10 − 10) ÷ 1 = {g}"),
+    ]
+    assert _year(nine, 10)["growth"] == s["terminalGrowth"]
+    for rate in (s["terminalGrowth"] - 0.01, s["terminalGrowth"]):
+        assert _sentence(_with(nine, heldRate=rate)).endswith(
+            " Year 10 grows at the terminal growth."
+        )
+    four = revenue.FOUR_YEARS
+    s = four["steps"]
+    assert (s["holdYears"], s["fadeYears"], s["runway"]) == (3, 1, 4)
+    g = pct(s["terminalGrowth"])
+    assert _step(four, 2) == [
+        (
+            "",
+            (
+                "Years 2 and 3 take the analysts’ growth. Year 4 grows at the terminal growth. "
+                f"{_formula_reads(four)}"
+            ),
+        ),
+        (
+            "Formula",
+            "year 4: terminal growth + (growth held after year 3 − terminal growth) × (4 − year) ÷ 1",
+        ),
+        ("Year 4", f"{g} + ({pct(s['heldRate'])} − {g}) × (4 − 4) ÷ 1 = {g}"),
+    ]
+    assert _year(four, 4)["growth"] == s["terminalGrowth"]
 
 
 # ------------------------------------------------------------------- step 2, the year's line
@@ -1340,6 +1464,27 @@ def test_decline_step_2_s_second_part() -> None:
     ]
 
 
+def test_decline_step_2_with_one_year_to_fade() -> None:
+    """ONE_YEAR_RUN_OFF, a run-off of 5 years with the analysts reaching year 4: the one year left
+    takes no steps; the fade's formula gives it a growth of zero, which its line multiplies out to,
+    so the sentence says it neither grows nor shrinks."""
+    shown = revenue.ONE_YEAR_RUN_OFF
+    s = shown["steps"]
+    assert (s["runway"], s["consensusYears"]) == (5, 4)
+    assert _step(shown, 2, 5) == [
+        (
+            "",
+            (
+                "Year 4 takes the analysts’ growth. The analysts give no growth for years 2 and 3, "
+                "which hold the growth of year 1. Year 5 neither grows nor shrinks."
+            ),
+        ),
+        ("Formula", "year 5: decline rate × (5 − year) ÷ (5 − 4)"),
+        ("Year 5", f"{_par(pct(s['declineRate']))} × (5 − 5) ÷ (5 − 4) = 0.0%"),
+    ]
+    assert _year(shown, 5)["growth"] == 0.0
+
+
 def test_decline_step_2_s_year_line_of_each_source() -> None:
     """Year 1 step 1's; year 2 the analysts', the input's; a year 3 held, the growth of year 2; a
     year of the trend, the decline rate; a year after 3 the analysts give, their growth of the
@@ -1362,15 +1507,16 @@ def test_decline_step_2_s_year_line_of_each_source() -> None:
 
 
 def test_decline_the_margin_s_three_sentences() -> None:
-    """The median of the last five fiscal years; of the four of the last five that have a margin,
-    FOUR_MARGINS; the margin of the last twelve months, TRAILING_MARGIN."""
+    """The median of the last five fiscal years; of the four of the last five that have a margin
+    on file, FOUR_MARGINS, words that hold too where only four fiscal years are on file; the
+    margin of the last twelve months, TRAILING_MARGIN."""
     opening = "The operating margin is the same in every year: 8.0%, "
     assert _step(revenue.DECLINE, 4)[0] == ("", opening + "the median of the last 5 fiscal years.")
     four = revenue.FOUR_MARGINS
     assert (four["steps"]["marginBasis"], four["steps"]["marginYears"]) == ("median", 4)
     assert _step(four, 4)[0] == (
         "",
-        opening + "the median of the 4 fiscal years, of the last five, that have a margin.",
+        opening + "the median of the 4 fiscal years, of the last five, that have a margin on file.",
     )
     trailing = revenue.TRAILING_MARGIN
     assert trailing["steps"]["marginBasis"] == "trailing"

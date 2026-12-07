@@ -1212,7 +1212,9 @@ def test_the_method_states_the_steps_of_the_three_routes_on_revenue() -> None:
     intermediates (``engine.steps_revenue``): a valued result's last step is its value a share,
     a result refused for its value under either refusal keeps the steps to a figure at or below
     zero, a Start-up result's value of the business at the revenue needed equals what the price
-    pays, and a result refused before its arithmetic carries none."""
+    pays, which the record works out itself where the route leaves it uncomputed for a missing
+    input of the ramp and the market cap is on file (``steps_revenue._price_pays``), and a result
+    refused before its arithmetic carries none."""
     reviews = _section(14)
     held = " ".join(reviews[reviews.index("### 14.6") : reviews.index("### 14.7")].split())
     for words in (
@@ -1225,6 +1227,11 @@ def test_the_method_states_the_steps_of_the_three_routes_on_revenue() -> None:
         '"value not positive in the run-off"',
         "the same steps to a figure at or below zero",
         "equal to what the price pays",
+        (
+            "equal to what the price pays, which the record works out as market cap + debt +"
+            " minority interest − cash where the route gives no such figure for a missing input"
+            " of the ramp and the market cap is on file."
+        ),
         "A result refused before its arithmetic carries none.",
         "The steps move no figure.",
     ):
