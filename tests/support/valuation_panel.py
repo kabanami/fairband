@@ -75,7 +75,8 @@ def panel(
     )
 
 
-def _classes(e: dict[str, Any]) -> list[str]:
+def classes(e: dict[str, Any]) -> list[str]:
+    """The class list of ``e``, an element of a drawn tree."""
     return str(e["props"].get("className") or "").split()
 
 
@@ -87,9 +88,9 @@ def read(panel: Any) -> list[tuple[str, list[Line]]]:
         [title] = classed(step, "app-valuation__steptitle")
         lines: list[Line] = []
         for e in elements(step):
-            if "app-valuation__steptext" in _classes(e):
+            if "app-valuation__steptext" in classes(e):
                 lines.append(("", text(e)))
-            elif "app-valuation__line" in _classes(e):
+            elif "app-valuation__line" in classes(e):
                 [label] = classed(e, "app-valuation__linelabel")
                 words = classed(e, "app-valuation__formula") + classed(e, "app-valuation__numbers")
                 lines.append((text(label), text(words)))

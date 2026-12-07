@@ -58,12 +58,13 @@
 // (is-waiting); the line under the bridge (null for none); whether Save and Discard are off; the
 // sentence above the buttons and whether it is in the caution colour; the formulas panel, null
 // for none: the year its select holds, the years of the rows marked picked, the labels of its
-// yearly lines (Year n), those lines' words in order, whether the table is drawn, its link's words
-// and whether the panels wait (is-waiting); the Warnings panel's words, null for none; and the
-// tab's state (FairbandPage.companyPage.valuation) as JSON.
+// yearly lines (Year n), those lines' words in order, the steps' sentences in order, whether the
+// table is drawn, its link's words and whether the panels wait (is-waiting); the Warnings panel's
+// words, null for none; and the tab's state (FairbandPage.companyPage.valuation) as JSON.
 //
 //   node valuation.mjs <bundle.js> <app.js> <company.js> <company_valuation.js>
-//     <company_valuation_steps.js>  < steps.json  > trace.json
+//     <company_valuation_steps.js> [<a route's words, company_valuation_revenue.js>]
+//     < steps.json  > trace.json
 import { readFileSync } from 'node:fs';
 
 const [bundle, app, ...scripts] = process.argv.slice(2)
@@ -218,6 +219,7 @@ function formulasOf(tree) {
     picked: classed(panel, 'is-picked').map(yearOf),
     labels: [...new Set(lines.map(([label]) => label))],
     numbers: lines.map(([, words]) => words),
+    said: classed(panel, 'app-valuation__steptext').map(textOf),
     table: classed(panel, 'app-valuation__years').length > 0,
     toggle: textOf(classed(panel, 'app-valuation__toggle')),
     waiting: String(how.props.className).split(' ').includes('is-waiting'),

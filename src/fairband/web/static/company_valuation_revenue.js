@@ -1,0 +1,540 @@
+/* The words of the Valuation tab's formulas panel for the routes on revenue (spec 2026-12-07
+   valuation tab part 2, 5.3 to 5.6 and 6), loaded after company_valuation_steps.js, whose frame
+   draws them: the head, the select of the year, the table under the list and the last line on
+   rounding are the frame's, and this script registers each route's title, list and table in
+   `valuationRoutes`, built with the frame's line helpers (`valuationLines`).
+   The revenue-growth route, for High Growth and Young Growth (method 5a.2 to 5a.9): ten steps
+   from the revenue of year 1 to the value a share, then the table of the years. A result refused
+   because its value is not above zero shows the same steps and one sentence after the last (the
+   design's D2).
+   The pieces the routes share come first: the revenue of year 1 and of each year, the analysts'
+   years in words, the tax after the losses carried forward, the terminal return by the moat's
+   rule, the reinvestment, the free cash flow and its value today, the years after the last, the
+   value of the business, the share count, the value in US dollars, the sentence of a refused
+   value and the table. Then one section a route, then the registrations.
+   As part 1's words do, the script formats and never computes: each number it prints is a field
+   of the answer's steps record (engine/steps_revenue.py), and a step's result is the record's
+   figure. It chooses words by a field's sign or by comparing two fields, and its own arithmetic
+   is the words': a year's neighbour, the last year a straight line reads. A negative figure
+   after an operator, or before × or ÷, stands in brackets (5.6); an input is named by the
+   answer's row (`inputs`); no symbol of the method stands in a line. */
+(function () {
+  'use strict';
+
+  var h = React.createElement;
+  var P = FairbandPage;
+  var C = P.companyPage;
+  var L = C.valuationLines;
+  var formula = L.formula;
+  var numbers = L.numbers;
+  var said = L.said;
+  var step = L.step;
+  var par = L.par;
+  var span = L.span;
+
+  var TITLE = 'How the value is calculated';
+  var NOT_ABOVE_ZERO = 'The value is not above zero, so Fairband gives no value for this company.';
+  var LOSSES = 'A year with a loss pays no tax. The loss is carried forward and comes off later ' +
+    'profits before they are taxed.';
+  var RAMP = 'The loss of the last twelve months is larger than the revenue. So the operating ' +
+    'profit moves in money, in a straight line from ';
+
+  /* ----------------------------------------------------------------------- the shared words */
+
+  /* A sales to capital in a numbers line, to two decimals with its x, as the Inputs panel writes
+     the input: 2.50x. A sentence writes the figure alone (the formats' `times`). */
+  function multiple(x) { return P.inputFigure(x, 'multiple'); }
+
+  /* A run of years in lower case, as a formula opens on it: "years 6 to 10", "year 10". */
+  function yearsOf(first, last) { return span(first, last).toLowerCase(); }
+
+  /* Years in words with their verb: a run as span gives it ("Years 2 to 4", "Years 2 and 3",
+     "Year 2"); years that are no run joined by "and" ("Years 2 and 4"); `one` the verb for one
+     year and `more` for more. */
+  function yearsWith(years, one, more) {
+    var first = years[0];
+    var last = years[years.length - 1];
+    var run = last - first === years.length - 1;
+    var words = run ? span(first, last)
+      : 'Years ' + years.slice(0, -1).join(', ') + ' and ' + last;
+    return words + ' ' + (years.length === 1 ? one : more);
+  }
+
+  /* The years from 2 to `upTo` that take the analysts' growth and those that hold the year
+     before's, in sentences, by each year's source in the record: the years that take it first;
+     then each run of held years, one year holding the growth of the year before, a run of more
+     the growth of the year before the run. */
+  function analystsYears(c, upTo) {
+    var years = c.s.years.slice(1, upTo);
+    var taken = years.filter(function (y) { return y.growthSource === 'analysts'; })
+      .map(function (y) { return y.year; });
+    var held = years.filter(function (y) { return y.growthSource === 'held'; })
+      .map(function (y) { return y.year; });
+    var words = taken.length ? [yearsWith(taken, 'takes', 'take') + ' the analysts’ growth.'] : [];
+    var runs = [];
+    held.forEach(function (year) {
+      var run = runs[runs.length - 1];
+      if (run && run[run.length - 1] === year - 1) run.push(year);
+      else runs.push([year]);
+    });
+    runs.forEach(function (run) {
+      var first = run[0];
+      words.push(run.length === 1
+        ? 'The analysts give no growth for year ' + first + ', which holds the growth of the ' +
+          'year before.'
+        : 'The analysts give no growth for ' + yearsOf(first, run[run.length - 1]) +
+          ', which hold the growth of year ' + (first - 1) + '.');
+    });
+    return words;
+  }
+
+  /* The revenue of year 1 (5.3, 1): the NTM revenue of the inputs, and its growth over the
+     revenue of the last twelve months. */
+  function yearOne(c) {
+    var s = c.s;
+    var f = c.f;
+    var ntm = c.name('revenue.ntm');
+    return [
+      said('Year 1 is the next twelve months.'),
+      formula(ntm),
+      numbers('Numbers', [f.total(s.ntmRevenue) + ', the ' + ntm + ' in the inputs']),
+      formula('growth of year 1 = ' + ntm + ' ÷ revenue of the last twelve months − 1'),
+      numbers('Numbers', [f.total(s.ntmRevenue) + ' ÷ ' + par(f.total(s.revenue0)) + ' − 1',
+        f.pct(s.years[0].growth)])
+    ];
+  }
+
+  /* The picked year's revenue (5.3, 3): year 1's from step 1, a later year's the year before's
+     grown at its growth. */
+  function revenueOf(c) {
+    var y = c.yr;
+    var f = c.f;
+    var before = c.s.years[y.year - 2];
+    return [
+      formula('revenue of the year before × (1 + revenue growth)'),
+      numbers(c.label, y.year === 1 ? [f.total(y.revenue) + ', from step 1']
+        : [f.total(before.revenue) + ' × (1 + ' + par(f.pct(y.growth)) + ')',
+          f.total(y.revenue)])
+    ];
+  }
+
+  /* The picked year's tax and profit after tax (method 5a.6): where a year of the record has a
+     loss, the sentence on the loss carried forward and the formula with it; a loss year pays no
+     tax; a later year's tax is on its operating profit less the loss it uses, the record's
+     figure, so the page takes no minimum of two figures (5.6, 3). */
+  function taxed(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var losses = s.years.some(function (x) { return x.ebit < 0; });
+    var tax;
+    if (y.ebit < 0) {
+      tax = [f.total(y.tax) + ': year ' + y.year + ' makes a loss'];
+    } else if (losses) {
+      tax = ['(' + f.total(y.ebit) + ' − ' + par(f.total(y.lossUsed)) + ') × ' +
+        par(f.pct(s.taxRate)), f.total(y.tax)];
+    } else {
+      tax = [par(f.total(y.ebit)) + ' × ' + par(f.pct(s.taxRate)), f.total(y.tax)];
+    }
+    return [
+      losses ? said(LOSSES) : null,
+      formula(losses ? 'tax = (operating profit − losses carried forward) × tax rate'
+        : 'tax = operating profit × tax rate'),
+      numbers(c.label, tax),
+      formula('profit after tax = operating profit − tax'),
+      numbers(c.label, [f.total(y.ebit) + ' − ' + par(f.total(y.tax)), f.total(y.nopat)])
+    ];
+  }
+
+  /* The terminal return by the moat's rule (method 4.7, 5a.7): on a Narrow moat or none, the
+     hurdle rate, one sentence; on a Wide moat, the return on new capital at the target margin,
+     held at least the hurdle rate and at most the hurdle rate plus the record's spread.
+     `s2cName` names the sales to capital the return reads. */
+  function terminalOf(c, s2cName) {
+    var s = c.s;
+    var f = c.f;
+    var hurdle = c.name('rate.required_return');
+    if (s.moat !== 'Wide') {
+      return [said((s.moat === 'None' ? 'With no moat' : 'On a ' + s.moat + ' moat') +
+        ' the terminal return is the ' + hurdle + ', ' + f.pct(s.terminalReturn) + '.')];
+    }
+    return [
+      formula('return on new capital at the target margin = ' + c.name('margin.target') +
+        ' × (1 − tax rate) × ' + s2cName),
+      numbers('Numbers', [par(f.pct(s.targetMargin)) + ' × (1 − ' + par(f.pct(s.taxRate)) +
+        ') × ' + multiple(s.salesToCapital), f.pct(s.returnOnNewCapital)]),
+      formula('terminal return, Wide moat = that return, at least the ' + hurdle +
+        ', at most the ' + hurdle + ' + ' + L.points(s.wideSpread)),
+      numbers('Numbers', [f.pct(s.returnOnNewCapital) + ', at least ' + f.pct(s.hurdleRate) +
+        ', at most ' + f.pct(s.hurdleRate) + ' + ' + par(f.pct(s.wideSpread)),
+        f.pct(s.terminalReturn)])
+    ];
+  }
+
+  /* Each year's reinvestment (5.3, 6): `opening`, the sentence on what the company pays for, and
+     the last year's terminal growth; the terminal return; years 1 to the one before the last pay
+     for the revenue the next year adds at the sales to capital, `s2cName`, nil before a fall, and
+     the picked year's line where it is one of them; the last year pays for the terminal growth
+     on its profit after tax at the full tax rate, its own line. */
+  function reinvested(c, s2cName, opening) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var last = s.years[s.years.length - 1];
+    var n = last.year;
+    var growth = c.name('rate.terminal_growth');
+    var next = s.years[y.year];
+    var lines = [said(opening + ' Year ' + n + ' pays for the ' + growth + ' at the terminal ' +
+      'return.')].concat(terminalOf(c, s2cName));
+    lines.push(formula(yearsOf(1, n - 1) + ': (revenue of the next year − revenue) ÷ ' + s2cName));
+    if (y.year < n) {
+      lines.push(numbers(c.label, next.revenue <= y.revenue
+        ? [f.total(y.reinvestment) + ': the revenue of year ' + next.year + ' is not higher']
+        : ['(' + f.total(next.revenue) + ' − ' + f.total(y.revenue) + ') ÷ ' +
+          multiple(s.salesToCapital), f.total(y.reinvestment)]));
+    }
+    lines.push(formula('year ' + n + ': profit after tax of year ' + n + ' at the full tax rate × ' +
+      growth + ' ÷ terminal return'),
+      numbers('Year ' + n, [par(f.total(s.terminalNopat)) + ' × ' + par(f.pct(s.terminalGrowth)) +
+        ' ÷ ' + par(f.pct(s.terminalReturn)), f.total(last.reinvestment)]));
+    return lines;
+  }
+
+  /* The picked year's free cash flow and its value today (5.3, 7): `words` and `figures` are
+     what comes off the profit after tax, and what goes on, in words and in the year's figures;
+     a year below zero says that the value counts the shortfall. */
+  function flow(c, words, figures) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    return [
+      formula('free cash flow = profit after tax ' + words),
+      numbers(c.label, [f.total(y.nopat) + ' ' + figures, f.total(y.fcff)]),
+      y.fcff < 0 ? said('Year ' + y.year + ' spends more than it earns. The value counts the ' +
+        'shortfall.') : null,
+      formula('value today = free cash flow ÷ (1 + ' + c.name('rate.required_return') + ') ^ year'),
+      numbers(c.label, [par(f.total(y.fcff)) + ' ÷ (1 + ' + f.pct(s.hurdleRate) + ') ^ ' + y.year,
+        f.total(y.valueToday)])
+    ];
+  }
+
+  /* Why the years after the last read a profit after tax that is not the last year's own
+     (method 5a.6): a last year with no operating profit above zero pays no tax; a last year
+     that uses a loss carried into it pays less than the full tax rate, which the years after it
+     pay; else nothing to say. */
+  function fullRate(c) {
+    var s = c.s;
+    var f = c.f;
+    var last = s.years[s.years.length - 1];
+    var n = last.year;
+    if (last.ebit <= 0) {
+      return said('Year ' + n + ' makes no profit, so it pays no tax: ' + f.total(s.terminalNopat) +
+        '.');
+    }
+    if (last.lossUsed > 0) {
+      return said('Losses carried forward still lower the tax of year ' + n + '. The years after ' +
+        'it pay the full tax rate: ' + f.total(last.ebit) + ' × (1 − ' + par(f.pct(s.taxRate)) +
+        ') = ' + f.total(s.terminalNopat) + '.');
+    }
+    return null;
+  }
+
+  /* The value of the years after the last, which grow at the terminal growth (5.3, 8): the
+     sentence on the last year's tax, the value, and its value today. */
+  function afterGrowth(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = s.years[s.years.length - 1].year;
+    var growth = c.name('rate.terminal_growth');
+    var hurdle = c.name('rate.required_return');
+    var g = par(f.pct(s.terminalGrowth));
+    var r = f.pct(s.hurdleRate);
+    return [
+      fullRate(c),
+      formula('profit after tax of year ' + n + ' at the full tax rate × (1 + ' + growth +
+        ') × (1 − ' + growth + ' ÷ terminal return) ÷ (' + hurdle + ' − ' + growth + ')'),
+      numbers('Numbers', [par(f.total(s.terminalNopat)) + ' × (1 + ' + g + ') × (1 − ' + g + ' ÷ ' +
+        par(f.pct(s.terminalReturn)) + ') ÷ (' + r + ' − ' + g + ')', f.total(s.terminalValue)]),
+      formula('value today = that value ÷ (1 + ' + hurdle + ') ^ ' + n),
+      numbers('Numbers', [par(f.total(s.terminalValue)) + ' ÷ (1 + ' + r + ') ^ ' + n,
+        f.total(s.terminalToday)])
+    ];
+  }
+
+  /* The value of the business (5.3, 9): the years' value today and the value today of the years
+     after the last. */
+  function business(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = s.years[s.years.length - 1].year;
+    return [
+      formula('value of the business = value today of the ' + n + ' years + value today after ' +
+        'year ' + n),
+      numbers('Numbers', [f.total(s.yearsToday) + ' + ' + par(f.total(s.terminalToday)),
+        f.total(s.firmValue)])
+    ];
+  }
+
+  /* The share count a value is divided by, both figures (5.6, 1): "(100M + 0M)". */
+  function count(c) {
+    return '(' + c.f.shares(c.s.dilutedShares) + ' + ' + c.f.shares(c.s.committedShares) + ')';
+  }
+
+  /* The value a share in US dollars, for a company in another currency: the value a share over
+     the record's rate; none for a company in US dollars. */
+  function inDollars(c) {
+    var s = c.s;
+    var f = c.f;
+    if (s.currency === 'USD') return [];
+    return [
+      formula('value a share in US dollars = value a share ÷ exchange rate'),
+      numbers('Numbers', [par(f.each(s.valueInCurrency)) + ' ÷ ' + f.rate(s.fxRate),
+        f.usd(s.value)])
+    ];
+  }
+
+  /* The one sentence after the last step of a result refused because its value is not above
+     zero (the design's D2); null for a record that is valued. */
+  function refusedLine(s) { return s.valued ? null : said(NOT_ABOVE_ZERO); }
+
+  /* The table of the years (5.3, 6.4): a row a year with `columns`, each [its head, the year's
+     field, the format], the picked row marked and a click on a row picking its year; the row of
+     the years after the last, the terminal value and its value today under the last two
+     columns, the free cash flow and the value today; and the sum, `total`, the value of the
+     business. */
+  function table(c, pick, columns, total) {
+    var s = c.s;
+    var f = c.f;
+    var cell = function (words) { return h('td', { className: 'figure-sm' }, words); };
+    var rows = s.years.map(function (y) {
+      return h.apply(null, ['tr', {
+        key: y.year, className: 'is-year' + (y.year === c.y ? ' is-picked' : ''),
+        onClick: function () { pick(y.year); }
+      }].concat([String(y.year)].concat(columns.map(function (column) {
+        return f[column[2]](y[column[1]]);
+      })).map(cell)));
+    });
+    rows.push(
+      h('tr', { key: 'after', className: 'is-terminal' },
+        h('td', { className: 'caption', colSpan: columns.length - 1 }, 'After year ' + s.runway),
+        cell(f.total(s.terminalValue)), cell(f.total(s.terminalToday))),
+      h('tr', { key: 'sum', className: 'is-sum' },
+        h('td', { className: 'caption', colSpan: columns.length }, total),
+        h('td', { className: 'figure' }, f.total(s.firmValue))));
+    return h('div', { className: 'app-valuation__scroll' },
+      h('table', { className: 'app-valuation__years' },
+        h('thead', null, h.apply(null, ['tr', null].concat([['Year']].concat(columns)
+          .map(function (column) { return h('th', { className: 'caption' }, column[0]); })))),
+        h('tbody', null, rows)));
+  }
+
+  /* ------------------------------------------------------------- the revenue-growth route */
+
+  var GROWTH_COLUMNS = [
+    ['Revenue growth', 'growth', 'pct'], ['Revenue', 'revenue', 'total'],
+    ['Operating margin', 'margin', 'pct'], ['Operating profit', 'ebit', 'total'],
+    ['Profit after tax', 'nopat', 'total'], ['Reinvestment', 'reinvestment', 'total'],
+    ['Free cash flow', 'fcff', 'total'], ['Value today', 'valueToday', 'total']
+  ];
+
+  /* Where the years after year 3 hold their growth from, a clause of step 2's sentence: the
+     growth of year 3; Fairband's cap for the company's size, with the cap and year 3's growth;
+     or nothing for the owner's or an agent's figure, which the inputs show. */
+  function heldFrom(c) {
+    var s = c.s;
+    var f = c.f;
+    if (s.holdSource === 'year-3') return ', which is the growth of year 3';
+    if (s.holdSource === 'cap') {
+      return ', which Fairband caps at ' + f.pct(s.cap) + ' for a company of this size: the ' +
+        'growth of year 3 is ' + f.pct(s.years[2].growth);
+    }
+    return '';
+  }
+
+  /* The years after the hold in words: they fall to the terminal growth from a growth held above
+     it, rise from one below it, and grow at it from one equal to it. */
+  function faded(c) {
+    var s = c.s;
+    var growth = c.name('rate.terminal_growth');
+    var first = s.holdYears + 1;
+    var one = first === s.runway;
+    var to = ' in equal steps to the ' + growth + ' in year ' + s.runway + '.';
+    if (s.heldRate > s.terminalGrowth) return span(first, s.runway) + (one ? ' falls' : ' fall') + to;
+    if (s.heldRate < s.terminalGrowth) return span(first, s.runway) + (one ? ' rises' : ' rise') + to;
+    return span(first, s.runway) + (one ? ' grows' : ' grow') + ' at the ' + growth + '.';
+  }
+
+  /* The picked year's revenue growth by its source in the record. */
+  function grownBy(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    if (y.growthSource === 'first') return [f.pct(y.growth) + ', from step 1'];
+    if (y.growthSource === 'analysts') {
+      return [f.pct(y.growth) + ', the revenue growth of year ' + y.year + ' in the inputs'];
+    }
+    if (y.growthSource === 'held') {
+      return [f.pct(y.growth) + ', the growth of year ' + (y.year - 1) + ': the analysts give no ' +
+        'growth for year ' + y.year];
+    }
+    if (y.growthSource === 'hold') {
+      return [f.pct(y.growth) + ', the ' + c.name('path.hold') + ' in the inputs'];
+    }
+    return [f.pct(s.terminalGrowth) + ' + (' + f.pct(s.heldRate) + ' − ' +
+      par(f.pct(s.terminalGrowth)) + ') × (' + s.runway + ' − ' + y.year + ') ÷ ' + s.fadeYears,
+      f.pct(y.growth)];
+  }
+
+  /* Each year's revenue growth (5.3, 2): one sentence of three parts, the analysts' years 2 and
+     3, where the years of the hold take their growth from and the fade; the fade's formula; the
+     picked year's line. */
+  function revenueGrowth(c) {
+    var s = c.s;
+    var hold = c.name('path.hold');
+    var growth = c.name('rate.terminal_growth');
+    var words = analystsYears(c, 3);
+    if (s.holdYears >= 4) {
+      words.push(span(4, s.holdYears) + (s.holdYears === 4 ? ' grows' : ' grow') + ' at the ' +
+        hold + heldFrom(c) + '.');
+    }
+    words.push(faded(c));
+    return [
+      said(words.join(' ')),
+      formula(yearsOf(s.holdYears + 1, s.runway) + ': ' + growth + ' + (' + hold + ' − ' + growth +
+        ') × (' + s.runway + ' − year) ÷ ' + s.fadeYears),
+      numbers(c.label, grownBy(c))
+    ];
+  }
+
+  /* Each year's operating margin (5.3, 4; method 5a.4): a straight line from the margin of the
+     last twelve months to the target margin in the convergence year, which a later year keeps,
+     so its line reads the convergence year. */
+  function margin(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var target = c.name('margin.target');
+    var at = s.convergenceYear;
+    return [
+      said('The margin moves in a straight line from the margin of the last twelve months, ' +
+        f.pct(s.marginStart) + ', to the ' + target + ' in year ' + at + '.' +
+        (at < s.runway ? ' Later years keep the ' + target + '.' : '')),
+      formula('trailing margin + (' + target + ' − trailing margin) × year ÷ ' + at),
+      numbers(c.label, [f.pct(s.marginStart) + ' + (' + f.pct(s.targetMargin) + ' − ' +
+        par(f.pct(s.marginStart)) + ') × ' + Math.min(y.year, at) + ' ÷ ' + at, f.pct(y.margin)])
+    ];
+  }
+
+  /* Each year's operating profit on the dollar ramp (5.3; method 5a.4), a loss of the last
+     twelve months larger than the revenue: a straight line in money from that loss to the target
+     margin's share of the revenue of the year the ramp ends, the convergence year or the last
+     year, over the convergence year; with a convergence year before the last year, the target
+     margin on each later year's revenue; then the margin, operating profit over revenue. */
+  function ramp(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var target = c.name('margin.target');
+    var at = s.convergenceYear;
+    var end = s.rampYear;
+    var start = f.total(s.operatingIncome0);
+    var lines = [
+      said(RAMP + start + ' to the ' + target + '’s share of the revenue of year ' + end + '.'),
+      formula('operating profit = trailing operating profit + (' + target + ' × revenue of year ' +
+        end + ' − trailing operating profit) × year ÷ ' + at)
+    ];
+    if (y.year <= at) {
+      lines.push(numbers(c.label, [start + ' + (' + par(f.pct(s.targetMargin)) + ' × ' +
+        f.total(s.years[end - 1].revenue) + ' − ' + par(start) + ') × ' + y.year + ' ÷ ' + at,
+        f.total(y.ebit)]));
+    }
+    if (at < s.runway) {
+      lines.push(formula(yearsOf(at + 1, s.runway) + ': ' + target + ' × revenue'));
+    }
+    if (y.year > at) {
+      lines.push(numbers(c.label, [par(f.pct(s.targetMargin)) + ' × ' + f.total(y.revenue),
+        f.total(y.ebit)]));
+    }
+    return lines.concat([
+      formula('operating margin = operating profit ÷ revenue'),
+      numbers(c.label, [par(f.total(y.ebit)) + ' ÷ ' + f.total(y.revenue), f.pct(y.margin)])
+    ]);
+  }
+
+  /* Each year's operating profit, revenue × margin, then its tax (5.3, 5); on the dollar ramp,
+     whose step 4 gives the operating profit, the tax alone. */
+  function profit(c) {
+    var y = c.yr;
+    var f = c.f;
+    if (c.s.ramp === 'dollars') return taxed(c);
+    return [
+      formula('operating profit = revenue × operating margin'),
+      numbers(c.label, [f.total(y.revenue) + ' × ' + par(f.pct(y.margin)), f.total(y.ebit)])
+    ].concat(taxed(c));
+  }
+
+  /* The value of the business and the owners' part (5.3, 9): less the debt and the minority
+     interest, plus the cash. */
+  function ownersPart(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    return business(c).concat([
+      formula('owners’ part = value of the business − ' + n('balance.debt') + ' − ' +
+        n('balance.minority') + ' + ' + n('balance.cash')),
+      numbers('Numbers', [f.total(s.firmValue) + ' − ' + par(f.total(s.debt)) + ' − ' +
+        par(f.total(s.minority)) + ' + ' + par(f.total(s.cash)), f.total(s.equity)])
+    ]);
+  }
+
+  /* The value a share (5.3, 10): the owners' part over the diluted and the committed shares,
+     plus the value outside the business; in US dollars for a company in another currency; the
+     sentence of a value not above zero. */
+  function revenueShare(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    return [
+      formula('owners’ part ÷ (' + n('shares.diluted') + ' + ' + n('shares.committed') + ') + ' +
+        n('value.outside')),
+      numbers('Numbers', [par(f.total(s.equity)) + ' ÷ ' + count(c) + ' + ' +
+        par(f.each(s.outside)), f.each(s.valueInCurrency)])
+    ].concat(inDollars(c), [refusedLine(s)]);
+  }
+
+  /* The revenue-growth route's ten steps (5.3); on the dollar ramp steps 4 and 5 are the
+     operating profit with the margin, and the tax. */
+  function revenueList(c) {
+    var s = c.s;
+    var dollars = s.ramp === 'dollars';
+    var s2c = c.name('capital.sales_to_capital');
+    var n = s.years[s.years.length - 1].year;
+    return [
+      step(1, 'Revenue of year 1', yearOne(c)),
+      step(2, 'Revenue growth of each year', revenueGrowth(c)),
+      step(3, 'Revenue of each year', revenueOf(c)),
+      dollars ? step(4, 'Operating profit and margin of each year', ramp(c))
+        : step(4, 'Operating margin of each year', margin(c)),
+      step(5, dollars ? 'Tax of each year' : 'Operating profit and tax of each year', profit(c)),
+      step(6, 'Reinvestment of each year', reinvested(c, s2c, 'The company pays for the revenue ' +
+        'the next year adds, at the ' + s2c + ' in the inputs: ' + c.f.times(s.salesToCapital) +
+        ' of revenue for each 1 of new capital.')),
+      step(7, 'Free cash flow of each year, and its value today',
+        flow(c, '− reinvestment', '− ' + par(c.f.total(c.yr.reinvestment)))),
+      step(8, 'Value of the years after year ' + n, afterGrowth(c)),
+      step(9, 'Value of the business, and the owners’ part', ownersPart(c)),
+      step(10, 'Value a share', revenueShare(c))
+    ];
+  }
+
+  /* ------------------------------------------------------------------ the registrations */
+
+  /* The revenue-growth route's panel: its title, its ten steps and the table of its years. */
+  C.valuationRoutes['revenue-growth'] = function (c, pick) {
+    return {
+      title: TITLE,
+      lines: revenueList(c),
+      table: table(c, pick, GROWTH_COLUMNS, 'Value of the business')
+    };
+  };
+})();

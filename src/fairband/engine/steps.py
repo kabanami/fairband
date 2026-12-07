@@ -138,8 +138,10 @@ def steps_of(result: ValuationResult, policy: Policy) -> AnySteps | None:
 
 def mature_steps(result: ValuationResult, policy: Policy) -> Steps | None:
     """The steps of a valued Mature Growth or Mature Stable ``result`` under ``policy``, the
-    policy in force; ``None`` for a result with no value or of another route."""
-    if result.value is None:
+    policy in force; ``None`` for a result with no value or of another route, before any
+    intermediate of the two routes is read: a Wide moat's rule (``_wide``) reads one that a
+    route on revenue does not keep."""
+    if result.value is None or result.route not in ("mature-growth", "mature-stable"):
         return None
     im = result.intermediates
     local = local_policy(result, policy)
@@ -152,18 +154,16 @@ def mature_steps(result: ValuationResult, policy: Policy) -> Steps | None:
         hold: int = im["charge"]["hold_years"]
         route: MatureRoute = "mature-growth"
         return _steps(result, route, path, charge, hold, year1, sources, diluted, None, wide)
-    if result.route == "mature-stable":
-        g_t = local.terminal_growth
-        path = GrowthPath(im["e_normalized"], (g_t, g_t), g_t, im["runway"])
-        runway_return = im["runway_return"]["value"]
-        charge = charge_for(runway_return, im["terminal_roic"], im["charge_off"], local, 0)
-        stable: Source = "terminal"  # grown at and paid for in every year
-        n = path.runway
-        sources = ((stable,) * (n - 1), (stable,) * n)
-        year1 = _stable_year1(result, diluted)
-        epv = im["epv"]
-        return _steps(result, "mature-stable", path, charge, 0, year1, sources, diluted, epv, wide)
-    return None
+    g_t = local.terminal_growth
+    path = GrowthPath(im["e_normalized"], (g_t, g_t), g_t, im["runway"])
+    runway_return = im["runway_return"]["value"]
+    charge = charge_for(runway_return, im["terminal_roic"], im["charge_off"], local, 0)
+    stable: Source = "terminal"  # grown at and paid for in every year
+    n = path.runway
+    sources = ((stable,) * (n - 1), (stable,) * n)
+    year1 = _stable_year1(result, diluted)
+    epv = im["epv"]
+    return _steps(result, "mature-stable", path, charge, 0, year1, sources, diluted, epv, wide)
 
 
 def _steps(

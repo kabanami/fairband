@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from support import valuation_answers as answers
 from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
-from support.valuation_panel import NBSP, SCRIPTS, dec2, money, pct, shares, total
+from support.valuation_panel import NBSP, SCRIPTS, classes, dec2, money, pct, shares, total
 from support.valuation_panel import panel as _panel
 from support.valuation_panel import read as _read
 from support.valuation_panel import step as _step
@@ -74,10 +74,6 @@ CASH = "cash to owners = earnings × (1 − kept for growth)"
 
 
 # --------------------------------------------------------------------------------- reading
-
-
-def _classes(e: dict[str, Any]) -> list[str]:
-    return str(e["props"].get("className") or "").split()
 
 
 def _years(shown: dict[str, Any]) -> list[dict[str, Any]]:
@@ -240,7 +236,7 @@ def test_the_head_the_pick_and_the_last_line() -> None:
     of the line; and the last line on rounding."""
     panel = _panel(answers.MATURE)
     [section] = [e for e in elements(panel) if e.get("type") == "section"]
-    assert "app-company__panel" in _classes(section)
+    assert "app-company__panel" in classes(section)
     [title] = classed(panel, "app-company__paneltitle")
     assert text(title) == "How the value is calculated"
     [link] = classed(panel, "app-valuation__toggle")
@@ -899,7 +895,7 @@ def test_the_warnings_panel() -> None:
         ["Value spread", "The value ranges widely."],
         ["New shares", "New shares were issued."],
     ]
-    assert [_classes(p)[0] for p in elements(items[0]) if p.get("type") == "p"] == [
+    assert [classes(p)[0] for p in elements(items[0]) if p.get("type") == "p"] == [
         "body",
         "caption",
     ]
@@ -974,14 +970,14 @@ def test_a_registered_route_draws_in_the_panel_s_frame(tmp_path: Path) -> None:
     scripts = _stub(tmp_path)
     drawn = _panel(_stubbed(10), scripts=scripts)
     [section] = [e for e in elements(drawn) if e.get("type") == "section"]
-    assert _classes(section) == ["app-company__panel", "app-valuation__formulas"]
+    assert classes(section) == ["app-company__panel", "app-valuation__formulas"]
     [title] = classed(drawn, "app-company__paneltitle")
     assert text(title) == "What the stub needs"
     [listed] = classed(drawn, "app-valuation__list")
     sentence, stepped = listed["props"]["children"]
-    assert "app-valuation__steptext" in _classes(sentence)
+    assert "app-valuation__steptext" in classes(sentence)
     assert text(sentence) == "Year 4 picked: year 4 of the record."
-    assert "app-valuation__step" in _classes(stepped)
+    assert "app-valuation__step" in classes(stepped)
     assert _read(drawn) == [(STUB_STEP, [STUB_FORMULA, ("Year 4", STUB_NUMBERS)])]
     [pick] = classed(drawn, "app-valuation__pick")
     assert text(pick).startswith("Each formula shows the numbers of year")
@@ -1195,3 +1191,5 @@ def test_the_panels_styles() -> None:
     page = css.index('<script src="/static/company_valuation.js"></script>')
     steps = css.index('<script src="/static/company_valuation_steps.js"></script>')
     assert steps > page
+    revenue = css.index('<script src="/static/company_valuation_revenue.js"></script>')
+    assert revenue > steps

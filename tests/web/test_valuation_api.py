@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from pydantic.alias_generators import to_camel
 from support import revenue_cases
 from support import valuation_answers as answers
+from support import valuation_answers_revenue as revenue_answers
 from support.engine_companies import (
     decline_inputs,
     fx_inputs,
@@ -31,6 +32,7 @@ from support.engine_companies import (
 from support.owner import OWNER
 from support.page import NODE, STATIC, classed, elements, node, text
 from support.share_classes import PRICE_B, add_linked_ticker
+from support.valuation_panel import money
 from support.web import CREATED, HEADER, NOW, TODAY
 from support.web_app import owners_override, record_review
 
@@ -694,6 +696,44 @@ def test_a_trial_that_refuses_the_value_keeps_the_steps(client: TestClient, db_p
     assert _dump(db_path) == before
 
 
+def test_a_trial_that_turns_a_refused_value_positive_carries_valued(
+    client: TestClient, db_path: Path
+) -> None:
+    """HGCO under the owner's stored target margin of −5%: the read is refused for its value and
+    its steps end at or below zero, not valued; a trial of 30% values it, and its steps carry
+    valued and the reviewed value."""
+    owners_override(db_path, "HGCO", "margin.target", -0.05)
+    read = _read(client, "HGCO")
+    assert (read["value"]["reviewed"], read["value"]["refusal"]) == (
+        None,
+        "value not positive under the reinvestment charge",
+    )
+    assert read["steps"]["valued"] is False and read["steps"]["value"] <= 0
+    rich = _trial(client, {"set": [{"tag": "margin.target", "value": 0.30}]}, "HGCO")
+    assert rich["value"]["reviewed"] is not None
+    assert rich["steps"]["valued"] is True
+    assert rich["steps"]["value"] == rich["value"]["reviewed"]
+
+
+def test_a_trial_of_a_wide_moat_on_a_route_on_revenue_carries_its_steps(
+    client: TestClient,
+    db_path: Path,
+    stored_inputs: dict[str, CompanyInputs],
+    policy: Policy,
+) -> None:
+    """HGCO and Decline Co (``DCCO``) tried on a Wide moat, as the owner's class on the tab: the
+    answer carries the route's own steps, its last step the reviewed value, and HGCO's record is
+    on the Wide moat; a Wide moat's rule of the mature routes reads nothing of theirs."""
+    _store(db_path, stored_inputs, policy, decline_inputs())
+    for symbol, route in (("HGCO", "revenue-growth"), ("DCCO", "decline")):
+        wide = _trial(client, {"moat": "Wide"}, symbol)
+        steps = wide["steps"]
+        assert wide["moat"]["class"] == "Wide", symbol
+        assert (steps["route"], steps["valued"]) == (route, True), symbol
+        assert steps["value"] == wide["value"]["reviewed"], symbol
+    assert _trial(client, {"moat": "Wide"}, "HGCO")["steps"]["moat"] == "Wide"
+
+
 def test_a_value_of_any_kind_is_judged_by_the_rules(client: TestClient) -> None:
     """Review Focus 5: a value the parser takes, of any kind, is judged by the input's rule and
     refused with its sentence, 200; the same input twice in ``set``, or in ``set`` and ``reset``,
@@ -884,9 +924,9 @@ def test_the_page_s_answers_have_the_server_s_keys(
     stored_inputs: dict[str, CompanyInputs],
     policy: Policy,
 ) -> None:
-    """The page's tests draw the tab on ``support.valuation_answers``' answers, each of them
-    (``answers.ALL``): each object in them has exactly the keys the server's answer gives at its
-    place, so the two cannot drift.
+    """The page's tests draw the tab on ``support.valuation_answers``' answers and on
+    ``support.valuation_answers_revenue``'s, each of them (each module's ``ALL``): each object in
+    them has exactly the keys the server's answer gives at its place, so the two cannot drift.
     The server's answers hold each part: an agent's override and its bridge line, a held review, a
     refused value and the inputs a stage change leaves out, what ended since the review was made,
     a refusal with no steps, the Mature Stable route's steps, a company in another currency, and
@@ -926,7 +966,7 @@ def test_the_page_s_answers_have_the_server_s_keys(
     assert server["steps"] and server[""] and len(server["steps.year1"]) == 2
     # a record and a year of each kind: the two mature routes' one and those of the three on revenue
     assert (len(server["steps"]), len(server["steps.years[]"])) == (4, 4)
-    for answer in answers.ALL:
+    for answer in (*answers.ALL, *revenue_answers.ALL):
         mine = _shapes(answer, "", {})
         assert set(mine) <= set(server), set(mine) - set(server)
         for place, keys in mine.items():
@@ -937,6 +977,7 @@ STEPS_SCRIPTS = (
     STATIC / "company.js",
     STATIC / "company_valuation.js",
     STATIC / "company_valuation_steps.js",
+    STATIC / "company_valuation_revenue.js",
 )
 
 
@@ -958,11 +999,13 @@ def test_the_formulas_panel_draws_the_server_s_answers(
     stored_inputs: dict[str, CompanyInputs],
     policy: Policy,
 ) -> None:
-    """The formulas panel (company_valuation_steps.js) on the server's own answers, not the page
-    tests' made-up ones: AAPL on a Wide moat, again under an agent's override, the Mature Stable
-    trial and a company in another currency. At year 1, 4 and the last year, each formula and
-    numbers line holds a figure on each side of each sign and no word of a missing figure, and
-    step 8's value a share in US dollars is the answer's reviewed value as the page writes it."""
+    """The formulas panel (company_valuation_steps.js, and company_valuation_revenue.js for the
+    revenue-growth route) on the server's own answers, not the page tests' made-up ones: AAPL on a
+    Wide moat, again under an agent's override, the Mature Stable trial, a company in another
+    currency, and HGCO, read and tried at a target margin of −5%, which refuses its value. At
+    year 1, 4 and the last year, each formula and numbers line holds a figure on each side of
+    each sign and no word of a missing figure, and the last step's value a share in US dollars is
+    the record's as the page writes it, the answer's reviewed value where there is one."""
     shown = [_read(client)]
     _post(client, BELIEF_8)
     shown.append(_read(client))
@@ -972,9 +1015,12 @@ def test_the_formulas_panel_draws_the_server_s_answers(
     _snapshot(db_path, value_company(inputs, universe_deciles(), policy, TODAY))
     stored_inputs["FXCO"] = inputs
     shown.append(_read(client, "FXCO"))
+    shown.append(_read(client, "HGCO"))
+    shown.append(_trial(client, {"set": [{"tag": "margin.target", "value": -0.05}]}, "HGCO"))
     routes = ["mature-growth", "mature-growth", "mature-stable", "mature-growth"]
-    assert [a["steps"]["route"] for a in shown] == routes
-    assert shown[-1]["steps"]["currency"] != "USD"
+    assert [a["steps"]["route"] for a in shown] == [*routes, "revenue-growth", "revenue-growth"]
+    assert shown[3]["steps"]["currency"] != "USD"
+    assert shown[-1]["value"]["reviewed"] is None and shown[-1]["steps"]["valued"] is False
     for answer in shown:
         s = answer["steps"]
         for year in (1, 4, s["runway"]):
@@ -990,10 +1036,12 @@ def test_the_formulas_panel_draws_the_server_s_answers(
                 assert _bare(words) == [], words
                 for missing in ("—", "NaN", "undefined", "null", "Infinity"):
                     assert missing not in words, words
-            eight = classed(classed(panel, "app-valuation__step")[7], "app-valuation__numbers")
-            in_usd = eight[0 if s["currency"] == "USD" else 1]
+            last = classed(classed(panel, "app-valuation__step")[-1], "app-valuation__numbers")
+            in_usd = last[0 if s["currency"] == "USD" else 1]
             [result] = [e for e in elements(in_usd) if e.get("type") == "b"]
-            assert text(result) == f"${answer['value']['reviewed']:.2f}"
+            assert text(result) == money(s["value"])
+            if answer["value"]["reviewed"] is not None:
+                assert text(result) == f"${answer['value']['reviewed']:.2f}"
 
 
 def _stood_on(client: TestClient, symbol: str = "AAPL") -> list[int]:

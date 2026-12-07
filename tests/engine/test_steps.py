@@ -529,3 +529,18 @@ def test_the_steps_of_any_result(policy: Policy, deciles: Deciles) -> None:
     for inputs in before:
         refused = value_company(inputs, deciles, policy, TODAY)
         assert refused.value is None and steps_of(refused, policy) is None, inputs.symbol
+
+
+def test_a_wide_moat_on_a_route_on_revenue_gives_that_route_s_steps(
+    policy: Policy, deciles: Deciles
+) -> None:
+    """A valued High Growth or Decline result on a Wide moat, as the owner's class on the
+    Valuation tab gives one: ``mature_steps`` reads no Wide moat's rule of a route that is not
+    mature, so it gives no record and ``steps_of`` gives the route's own."""
+    for symbol, route in (("HGCO", "revenue-growth"), ("DCCO", "decline")):
+        inputs = replace(FIXTURES[symbol](), moat_class="Wide")
+        result = value_company(inputs, deciles, policy, TODAY)
+        assert result.value is not None and result.intermediates["moat"] == "Wide", symbol
+        assert mature_steps(result, policy) is None, symbol
+        steps = steps_of(result, policy)
+        assert steps is not None and steps.route == route, symbol
