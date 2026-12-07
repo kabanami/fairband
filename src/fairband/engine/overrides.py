@@ -698,7 +698,7 @@ def _reading(result: ValuationResult, tag: OverrideTag) -> Any:
         case "moat.class":
             # a Start-up row's intermediates hold no moat: the word leading the class's note, the
             # file's RULE entry or the owner's or an agent's JUDGMENT (spec 2026-11-19 8.5)
-            return im.get("moat", _class_word(result))
+            return im.get("moat", class_word(result))
         case "margin.target":
             return _first(
                 _at(im, "target_margin", "value"), _at(im, "requirement", "target_margin", "value")
@@ -778,7 +778,7 @@ def _cited(result: ValuationResult, name: str, tag: str) -> Any:
     return None
 
 
-def _class_word(result: ValuationResult) -> str | None:
+def class_word(result: ValuationResult) -> str | None:
     """The word leading the note of the input ``moat_class``, whatever its tag: the moat table's
     class, "Wide" of "Wide: <reason>"; ``None`` where the result cites none."""
     note = next((x.note for x in result.inputs if x.name == "moat_class"), None)

@@ -23,7 +23,7 @@ from fairband.engine.overrides import Override
 from fairband.engine.review import review_company
 from fairband.engine.roic import CapitalYear
 from fairband.engine.route import CompanyInputs, value_company
-from fairband.engine.steps import Steps, mature_steps
+from fairband.engine.steps import Steps, mature_steps, steps_of
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy, in_currency
 
@@ -501,3 +501,31 @@ def test_no_steps_for_a_refusal_or_another_route(policy: Policy, deciles: Decile
         assert result.route in {"revenue-growth", "decline", "start-up"}, symbol
         assert (result.value is not None) is valued, symbol
         assert mature_steps(result, policy) is None
+
+
+def test_the_steps_of_any_result(policy: Policy, deciles: Deciles) -> None:
+    """Spec 2026-12-07 valuation tab part 2, 5.1: each route's test company gives the record of
+    its route; a result refused before its arithmetic gives none."""
+    routes = {
+        "MGCO": "mature-growth",
+        "MSCO": "mature-stable",
+        "HGCO": "revenue-growth",
+        "YGCO": "revenue-growth",
+        "DCCO": "decline",
+        "SUCO": "start-up",
+    }
+    for symbol, route in routes.items():
+        steps = steps_of(value_company(FIXTURES[symbol](), deciles, policy, TODAY), policy)
+        assert steps is not None and steps.route == route, symbol
+    stable = mature_stable_inputs()
+    assert stable.trailing is not None
+    loss = replace(stable, trailing=replace(stable.trailing, net_income=-500e6, eps_diluted=-0.5))
+    before = [
+        loss,
+        replace(FIXTURES["HGCO"](), peers=()),
+        replace(FIXTURES["DCCO"](), peers=(), capital_years=()),
+        replace(FIXTURES["SUCO"](), moat_class=None),
+    ]
+    for inputs in before:
+        refused = value_company(inputs, deciles, policy, TODAY)
+        assert refused.value is None and steps_of(refused, policy) is None, inputs.symbol

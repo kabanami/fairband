@@ -1,4 +1,4 @@
-"""The steps of a result on revenue (spec 2026-12-07 valuation tab part 2, 5.2 to 5.4): the
+"""The steps of a result on revenue (spec 2026-12-07 valuation tab part 2, 5.2 to 5.5): the
 engine's own number for each line of the route's arithmetic, so the Valuation tab shows each
 formula with the company's figures and computes none.
 
@@ -14,23 +14,36 @@ the tables of revenue, operating profit, tax, profit after tax, reinvestment, ca
 free cash flow, the terminal value, the firm value, the going-concern value, the floor, the
 rating with its cover and its chance of distress, and the distress-sale value.
 
+``start_up_steps`` gives the eight steps of a Start-up result, what its price needs (``method.md``
+6b.2 to 6b.4), read from its intermediates (``route_start_up``): what the price pays for the
+business; the revenue it needs in year 10, with the ramp's ten years at that revenue, the years
+after the last and the value of the business, which is what the price pays; or why the price
+needs no revenue, or the route's reason it cannot work one out (``needs``); and the net cash a
+share and the burn beside them. The result is always the refusal "Start-up: no value by design",
+and it names its moat class in the input it cites alone, not in its intermediates
+(``overrides.class_word``; the design's 5.2).
+
 Each reads the policy the route ran on, with the result's own rates restated into its reporting
 currency (``rates.local_policy``), and the inputs the result cites (``types.cited``), where the
-Decline route's floor finds the newest balance sheet's current assets and total liabilities. It
-computes only what they do not hold:
+Decline route's floor finds the newest balance sheet's current assets and total liabilities and a
+Start-up result its revenue of the last twelve months. It computes only what they do not hold:
 
 - each year's value today, its free cash flow ÷ (1 + the hurdle rate) ^ year; the value today of
   the years after the last, the terminal value discounted over the last year's; and the years'
   sum, added in year order as the route adds them, so the two values today add up to the firm
-  value (``_discounted``);
+  value (``_discounted``), on a Start-up result the value of the business at the revenue needed;
 - the loss each year uses of the losses carried into it, the carried loss walked as the route's
   tax rule walks it (``revenue_growth.tax_and_nopat``, ``method.md`` 5a.6; ``_losses_used``);
-- on a Decline result, the last year's profit after tax at the full tax rate
-  (``revenue_growth.terminal_nopat``), which the result does not store, and whether the floor
-  applies, above zero and above the going-concern value, as ``runoff.runoff_equity`` floors it;
+- on a Decline or a Start-up result, the last year's profit after tax at the full tax rate
+  (``revenue_growth.terminal_nopat``), which the result does not store;
+- on a Decline result, whether the floor applies, above zero and above the going-concern value,
+  as ``runoff.runoff_equity`` floors it;
 - on a revenue-growth result, the operating profit of the last twelve months, the trailing margin
   × the trailing revenue, as the dollar ramp starts from it (``revenue_growth.ramp_ends``), and
   the year the ramp ends, the convergence year, at most the last year;
+- on a Start-up result, the return on new capital at the target margin, which its terminal return
+  reads (``revenue_growth.return_on_new_capital``, ``method.md`` 6b.2); what its price needs
+  (``_needs``); and whether it burns cash (``_burn_state``);
 - where each year's growth comes from (``GrowthSource``), and on a revenue-growth result where the
   growth held after year 3 comes from;
 - the diluted shares, the count in force less the committed shares (``_count``);
@@ -41,7 +54,8 @@ A result refused before its arithmetic keeps no year and has no steps. A result 
 value ("value not positive under the reinvestment charge", "value not positive in the run-off")
 names no route and keeps every figure, so the route is told by what the intermediates keep,
 ``revenue_path`` or ``runoff_path`` with ``fcff_by_year`` (the plan's ruling 2), and the record
-says whether its result has a value (``valued``; the design's 5.1 and D2).
+says whether its result has a value (``valued``; the design's 5.1 and D2). A Start-up result is
+told by its ``requirement``, which a Start-up row refused before its route does not hold.
 
 Each year names where its growth comes from (``GrowthSource``): ``"first"``, year 1, the NTM
 revenue over the revenue of the last twelve months; ``"analysts"``, the analysts' growth of year 2
@@ -49,8 +63,9 @@ or 3, an agent's or the owner's step in its place, and on the run-off of a later
 analysts' last; ``"held"``, a year 2 or 3 with no analysts' growth, which holds the year before's;
 ``"hold"``, years 4 to the last high-growth year, at the growth held after year 3; ``"fade"``, the
 years after, in equal steps to the terminal growth, or on the run-off the years after the
-analysts' last, the decline rate in equal steps to zero; and ``"trend"``, a run-off year 1 to 3
-with no usable consensus, which shrinks at the decline rate.
+analysts' last year, 3 on the trend, the decline rate in equal steps to zero; and ``"trend"``, a
+run-off year 1 to 3 with no usable consensus, which shrinks at the decline rate. The ramp of a
+Start-up's revenue is a straight line and names no source.
 
 The growth held after year 3 comes from the owner's or an agent's ``path.hold`` (``"input"``),
 else from Fairband's cap for a company of the size, where year 3's growth is above it (``"cap"``),
@@ -59,14 +74,20 @@ else from year 3's growth (``"year-3"``).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+from fairband.engine.overrides import class_word
 from fairband.engine.rates import local_policy
-from fairband.engine.revenue_growth import terminal_nopat
+from fairband.engine.requirement import RAMP_YEARS
+from fairband.engine.revenue_growth import return_on_new_capital, terminal_nopat
 from fairband.engine.types import ValuationResult, cited, money_of
 from fairband.policy import Moat, Policy
 
 GrowthSource = Literal["first", "analysts", "held", "hold", "trend", "fade"]
+# what a Start-up's price needs: a revenue in year 10; none, the net cash covering the price or
+# the ramp to no revenue worth it; or a figure the route cannot work out (the design's 5.5)
+Needs = Literal["revenue", "net-cash", "nothing", "unknown"]
+BurnState = Literal["burning", "not burning", "unknown"]
 
 
 @dataclass(frozen=True)
@@ -177,7 +198,8 @@ class DeclineSteps:
     runway: int
     revenue0: float  # the revenue of the last twelve months
     ntm_revenue: float | None  # None: no usable consensus, the path on the trend
-    consensus_years: int  # the last year before the fade, 3 at least; the analysts' last
+    # the last year before the fade, 3 at least: the analysts' last year, 3 on the trend
+    consensus_years: int
     decline_rate: float
     margin: float  # the operating margin of every year and of the years after the last
     margin_basis: Literal["median", "trailing"]
@@ -213,6 +235,86 @@ class DeclineSteps:
     outside: float  # a share, in the reporting currency
     value_in_currency: float
     value: float  # in USD: the result's value a share; at or below zero where not valued
+
+
+@dataclass(frozen=True)
+class StartUpYear:
+    """One year of the ramp to the revenue a Start-up's price needs, in the reporting currency: its
+    revenue and operating profit, the loss carried into it that it uses, its tax and profit after
+    tax, its reinvestment, its free cash flow and that cash's value today."""
+
+    year: int
+    revenue: float
+    ebit: float
+    loss_used: float  # of the losses carried into the year; nil in a loss year
+    tax: float
+    nopat: float
+    reinvestment: float
+    fcff: float
+    value_today: float
+
+
+@dataclass(frozen=True)
+class StartUpSteps:
+    """The steps of a Start-up result, what its price needs (``method.md`` 6b.2 to 6b.4): the rates
+    and the currency, what the price pays for the business and what it needs, the ramp's terms,
+    the terminal return by the moat's rule, the years at the revenue needed, the years after the
+    last and the value of the business, and the cash beside them. Money is in the reporting
+    currency. A figure the route does not work out is ``None``; the years and the figures after
+    them are there only where the price needs a revenue."""
+
+    route: Literal["start-up"]
+    currency: str
+    fx_rate: float  # units of the currency per USD; 1.0 for a USD row
+    hurdle_rate: float  # in the reporting currency, the result's own
+    terminal_growth: float
+    debt: float
+    minority: float
+    cash: float  # nil where no cash figure is on file
+    diluted_shares: float
+    committed_shares: float
+    runway: int  # the ramp's years
+    market_cap: float | None
+    cash_known: bool  # False: no cash figure on file, the cash counted as nil
+    price_pays: float | None  # for the business; None: no market cap, or a ramp's input missing
+    needs: Needs
+    reason: str | None  # why the route cannot work out the revenue the price needs
+    required_revenue: float | None  # in year 10; nil where the price needs none
+    revenue0: float  # the revenue of the last twelve months, nil without one
+    operating_income0: float  # the ramp's start: the last twelve months', else the fiscal year's
+    revenue0_on_file: bool
+    operating_income_source: Literal["trailing", "fiscal-year"]
+    target_margin: float | None
+    sales_to_capital: float | None
+    tax_rate: float | None
+    moat: Moat
+    wide_spread: float | None  # a Wide moat's cap above the hurdle rate; None on another moat
+    return_on_new_capital: float | None  # at the target margin; None: one of its terms missing
+    terminal_return: float | None
+    years: tuple[StartUpYear, ...]
+    terminal_nopat: float | None  # the last year's operating profit at the full tax rate
+    terminal_value: float | None
+    terminal_today: float | None
+    years_today: float | None
+    firm_value: float | None  # the value of the business at the revenue needed
+    net_cash_per_share: float  # (cash − debt − minority) ÷ (diluted + committed shares)
+    burn: float | None  # the cash burned in the last twelve months; None: not burning, or unknown
+    burn_cover_years: float | None
+    burn_state: BurnState
+
+
+@dataclass(frozen=True)
+class _Ramp:
+    """The ramp at the revenue a Start-up's price needs: its years, the last year's profit after
+    tax at the full tax rate, the terminal value, the two values today and their sum, the value of
+    the business."""
+
+    years: tuple[StartUpYear, ...]
+    terminal_nopat: float
+    terminal_value: float
+    terminal_today: float
+    years_today: float
+    firm_value: float
 
 
 @dataclass(frozen=True)
@@ -432,6 +534,135 @@ def _runoff_source(t: int, path: dict[str, Any]) -> GrowthSource:
     if t == 1:
         return "first"
     return "held" if path["steps"][t - 2] is None else "analysts"
+
+
+def start_up_steps(result: ValuationResult, policy: Policy) -> StartUpSteps | None:
+    """The steps of a Start-up ``result``, what its price needs, under ``policy``, the policy in
+    force; ``None`` for a result that holds no requirement: a Start-up row refused before its
+    route, or a result of another route."""
+    im = result.intermediates
+    if "requirement" not in im:
+        return None
+    local = local_policy(result, policy)
+    requirement = im["requirement"]
+    needs = _needs(requirement)
+    ramp = _ramp(requirement, local.required_return) if needs == "revenue" else None
+    target = _value_of(requirement["target_margin"])
+    s2c = _value_of(requirement["sales_to_capital"])
+    tax_rate: float | None = requirement["tax_rate"]
+    moat = class_word(result)
+    assert moat is not None  # a Start-up row past the guards cites its class (method 6b.1)
+    fx_rate, currency = money_of(result)
+    diluted, committed = _count(im)
+    fiscal = any(x.name == "operating_income_fy" for x in result.inputs)
+    cover = im["burn_cover_years"]  # a number, "not burning" or None
+    return StartUpSteps(
+        route="start-up",
+        currency=currency,
+        fx_rate=fx_rate,
+        hurdle_rate=local.required_return,
+        terminal_growth=local.terminal_growth,
+        debt=im["debt"],
+        minority=im.get("minority_interest", 0.0),
+        cash=im["cash"],
+        diluted_shares=diluted,
+        committed_shares=committed,
+        runway=RAMP_YEARS,
+        market_cap=im["market_cap"],
+        cash_known=im["cash_known"],
+        price_pays=requirement["ev_price"],
+        needs=needs,
+        reason=requirement["reason"],
+        required_revenue=requirement["revenue_y10"],
+        revenue0=requirement["revenue_0"],
+        operating_income0=requirement["operating_income_0"],
+        revenue0_on_file=cited(result, "revenue_ttm", "DATA") is not None,
+        operating_income_source="fiscal-year" if fiscal else "trailing",
+        target_margin=target,
+        sales_to_capital=s2c,
+        tax_rate=tax_rate,
+        moat=cast(Moat, moat),
+        wide_spread=local.wide_terminal_roic_spread if moat == "Wide" else None,
+        return_on_new_capital=(
+            None
+            if target is None or s2c is None or tax_rate is None
+            else return_on_new_capital(target, tax_rate, s2c)
+        ),
+        terminal_return=requirement["terminal_roic"],
+        years=() if ramp is None else ramp.years,
+        terminal_nopat=None if ramp is None else ramp.terminal_nopat,
+        terminal_value=None if ramp is None else ramp.terminal_value,
+        terminal_today=None if ramp is None else ramp.terminal_today,
+        years_today=None if ramp is None else ramp.years_today,
+        firm_value=None if ramp is None else ramp.firm_value,
+        net_cash_per_share=im["cash_floor"],
+        burn=im["burn"],
+        burn_cover_years=cover if isinstance(cover, int | float) else None,
+        burn_state=_burn_state(im["burn"], cover),
+    )
+
+
+def _needs(requirement: dict[str, Any]) -> Needs:
+    """What a Start-up's price needs (the design's 5.5), from its ``requirement``: ``"unknown"``
+    where the route gives its reason it cannot work the revenue out; ``"net-cash"`` where the price
+    pays nothing or less for the business, the net cash covering it; ``"nothing"`` where the ramp
+    to no revenue in year 10 is already worth what it pays; else ``"revenue"``."""
+    if requirement["reason"] is not None:
+        return "unknown"
+    if requirement["ev_price"] <= 0:
+        return "net-cash"
+    if requirement["revenue_y10"] == 0:
+        return "nothing"
+    return "revenue"
+
+
+def _ramp(requirement: dict[str, Any], r: float) -> _Ramp:
+    """The ramp of ``requirement``'s ``path`` to the revenue the price needs, at the hurdle rate
+    ``r``: each year with the loss it uses (``_losses_used``) and its value today, and the values
+    today of the years and of the years after the last (``_discounted``), whose sum is the value of
+    the business, what the price pays within the search's tolerance (``method.md`` 6b.2)."""
+    path = requirement["path"]
+    ebit: list[float] = path["ebit"]
+    terminal_value: float = requirement["terminal_value"]
+    today, years_today, terminal_today = _discounted(path["fcff"], terminal_value, r)
+    used = _losses_used(ebit)
+    years = tuple(
+        StartUpYear(
+            year=k + 1,
+            revenue=path["revenue"][k],
+            ebit=ebit[k],
+            loss_used=used[k],
+            tax=path["tax"][k],
+            nopat=path["nopat"][k],
+            reinvestment=path["reinvestment"][k],
+            fcff=path["fcff"][k],
+            value_today=today[k],
+        )
+        for k in range(len(ebit))  # year k + 1
+    )
+    return _Ramp(
+        years=years,
+        terminal_nopat=terminal_nopat(ebit[-1], requirement["tax_rate"]),
+        terminal_value=terminal_value,
+        terminal_today=terminal_today,
+        years_today=years_today,
+        firm_value=years_today + terminal_today,
+    )
+
+
+def _value_of(record: dict[str, Any] | None) -> float | None:
+    """The ``value`` of a requirement's record of the peers' target margin or sales to capital;
+    ``None`` where the route found none."""
+    return None if record is None else record["value"]
+
+
+def _burn_state(burn: float | None, cover: float | str | None) -> BurnState:
+    """Whether a Start-up burns cash (``method.md`` 6b.4): ``"burning"`` with a ``burn``; ``"not
+    burning"`` where the route's ``cover`` says so, the trailing free cash flow at zero or above;
+    ``"unknown"`` without both trailing cash figures."""
+    if burn is not None:
+        return "burning"
+    return "not burning" if cover == "not burning" else "unknown"
 
 
 def _losses_used(ebit: Sequence[float]) -> tuple[float, ...]:

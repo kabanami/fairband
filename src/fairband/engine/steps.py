@@ -27,6 +27,11 @@ A Wide moat's terminal return is the return its rule reads, at least the hurdle 
 the hurdle rate plus the policy's spread (``method.md`` 4.7): the record holds the spread, a
 setting, and that return (``_wide``), which under the floor is the measure below the hurdle rate
 and not the runway return, so the page writes the rule with the figures it ran on.
+
+``steps_of`` gives the record of any result (spec 2026-12-07 valuation tab part 2, 5.1): a
+valued mature result's, else a revenue-growth result's, a Decline result's or a Start-up result's
+(``steps_revenue``), the first that gives one; ``None`` for a result refused before its
+arithmetic, and for a mature result with no value.
 """
 
 import math
@@ -46,6 +51,14 @@ from fairband.engine.mature_growth import (
 from fairband.engine.rates import local_policy
 from fairband.engine.route_mature_growth import rebuilt
 from fairband.engine.route_steps import charge_for, nil
+from fairband.engine.steps_revenue import (
+    DeclineSteps,
+    RevenueGrowthSteps,
+    StartUpSteps,
+    decline_steps,
+    revenue_growth_steps,
+    start_up_steps,
+)
 from fairband.engine.types import ValuationResult, cited, money_of
 from fairband.policy import Moat, Policy
 
@@ -106,6 +119,21 @@ class Steps:
     value_in_currency: float
     value: float  # in USD: the result's value a share
     no_growth_value: float | None  # Mature Stable alone: earnings ÷ the hurdle rate, a share
+
+
+AnySteps = Steps | RevenueGrowthSteps | DeclineSteps | StartUpSteps
+
+
+def steps_of(result: ValuationResult, policy: Policy) -> AnySteps | None:
+    """The steps of any ``result`` under ``policy``, the policy in force: ``mature_steps``, then
+    the revenue-growth route's, the Decline route's and the Start-up route's, the first that gives
+    a record (a record is never false); ``None`` where none does."""
+    return (
+        mature_steps(result, policy)
+        or revenue_growth_steps(result, policy)
+        or decline_steps(result, policy)
+        or start_up_steps(result, policy)
+    )
 
 
 def mature_steps(result: ValuationResult, policy: Policy) -> Steps | None:

@@ -16,6 +16,11 @@ of $1,000 m, an NTM revenue of $970 m and the annual revenue consensus of fiscal
 $1,000 m, $970 m and $940.9 m, falling 3% a year; fiscal margins of 7%, 8%, 8%, 9% and 8%; debt
 $200 m, cash $100 m and interest $20 m; current assets $300 m and total liabilities $500 m. It is
 valued at $4.9533 a share.
+
+The Start-up cases change Start-up Co (``start_up_inputs``), method 6b.7's row: no revenue and a
+trailing operating loss of 50; a market cap of 2,000, debt 0 and cash 300, so the price pays
+1,700 for the business and needs a revenue of 1,725.73 in year 10; 100 diluted shares, a cash
+floor of 3.00 a share; a trailing burn of 75 a year, which the cash covers 4.0 years.
 """
 
 from collections.abc import Sequence
@@ -27,7 +32,12 @@ from fairband.engine.review import review_company
 from fairband.engine.route import CompanyInputs, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy, load_policy
-from support.engine_companies import decline_inputs, high_growth_inputs, universe_deciles
+from support.engine_companies import (
+    decline_inputs,
+    high_growth_inputs,
+    start_up_inputs,
+    universe_deciles,
+)
 
 TODAY = date(2026, 10, 31)  # the day the engine's test companies are valued
 AT_5 = replace(load_policy(), margin_convergence_year=5)  # the target margin before year 10
@@ -171,6 +181,57 @@ def decline_four_margins() -> CompanyInputs:
     """Decline Co with no operating income in its first fiscal year: the margin is the median of
     the four fiscal years that have one, 8%."""
     return _with_fiscal_margins(decline_inputs(), [None, 0.08, 0.08, 0.09, 0.08])
+
+
+def start_up_net_cash() -> CompanyInputs:
+    """Start-up Co at a market cap of 250 against its net cash of 300: the price pays −50 for the
+    business, so the net cash covers the price and it needs no revenue."""
+    return replace(start_up_inputs(), market_cap=250.0)
+
+
+def start_up_worth_it() -> CompanyInputs:
+    """Start-up Co at a market cap of 310 with a trailing operating profit of 50: the price pays 10
+    for the business, which the ramp to no revenue in year 10 is already worth."""
+    su = start_up_inputs()
+    assert su.trailing is not None
+    return replace(su, market_cap=310.0, trailing=replace(su.trailing, operating_income=50.0))
+
+
+def start_up_no_peers() -> CompanyInputs:
+    """Start-up Co with no peers: no target margin, so the route cannot work out the revenue the
+    price needs."""
+    return replace(start_up_inputs(), peers=())
+
+
+def start_up_no_market_cap() -> CompanyInputs:
+    """Start-up Co with no market cap: no price for the business, so no revenue it needs."""
+    return replace(start_up_inputs(), market_cap=None)
+
+
+def start_up_not_burning() -> CompanyInputs:
+    """Start-up Co with a trailing operating cash flow of 15 against its capital spending of 15:
+    it is not burning cash."""
+    su = start_up_inputs()
+    assert su.trailing is not None
+    return replace(su, trailing=replace(su.trailing, cfo=15.0))
+
+
+def start_up_no_cash() -> CompanyInputs:
+    """Start-up Co with no cash figure on file: the burn of 75 a year with no cover, the cash
+    counted as nil."""
+    return replace(start_up_inputs(), cash=None)
+
+
+def start_up_no_trailing() -> CompanyInputs:
+    """Start-up Co with no trailing figures: the revenue starts from nil with none on file, the
+    operating profit from the last fiscal year's loss of 50, and the burn is unknown."""
+    return replace(start_up_inputs(), trailing=None)
+
+
+def start_up_wide() -> CompanyInputs:
+    """Start-up Co on a Wide moat: the return on new capital at the target margin, 28.125%, is
+    capped at the hurdle rate plus the spread, 13%, and the revenue needed is 1,514.51."""
+    return replace(start_up_inputs(), moat_class="Wide")
 
 
 def _with_annual_revenue(i: CompanyInputs, k: int, revenue: float | None) -> CompanyInputs:

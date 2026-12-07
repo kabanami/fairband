@@ -1,7 +1,9 @@
-"""The steps of a revenue-growth result and of a Decline result (spec 2026-12-07 valuation tab part
-2, 5.2 to 5.4): the engine's own numbers for each of the route's steps, read from the result's
-intermediates, the last step the result's value a share; a result refused for its value keeps its
-steps, and one refused before its arithmetic has none."""
+"""The steps of a revenue-growth result, of a Decline result and of a Start-up result (spec
+2026-12-07 valuation tab part 2, 5.2 to 5.5): the engine's own numbers for each of the route's
+steps, read from the result's intermediates, the last step the result's value a share; a result
+refused for its value keeps its steps, and one refused before its arithmetic has none. A Start-up
+result's steps are what its price needs, the business at the revenue needed worth what the price
+pays."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -9,12 +11,14 @@ from dataclasses import replace
 import pytest
 from support.engine_companies import (
     SEK_DIFFERENTIAL,
+    SEK_RATE,
     decline_inputs,
     high_growth_inputs,
     in_sek,
     mature_growth_inputs,
     mature_stable_inputs,
     start_up_inputs,
+    with_minority,
     young_growth_inputs,
 )
 from support.owner import OWNER
@@ -41,6 +45,14 @@ from support.revenue_cases import (
     growth_wide,
     growth_year_3_held,
     reviewed,
+    start_up_net_cash,
+    start_up_no_cash,
+    start_up_no_market_cap,
+    start_up_no_peers,
+    start_up_no_trailing,
+    start_up_not_burning,
+    start_up_wide,
+    start_up_worth_it,
 )
 
 from fairband.engine.overrides import Override
@@ -48,8 +60,10 @@ from fairband.engine.route import CompanyInputs
 from fairband.engine.steps_revenue import (
     DeclineSteps,
     RevenueGrowthSteps,
+    StartUpSteps,
     decline_steps,
     revenue_growth_steps,
+    start_up_steps,
 )
 from fairband.policy import in_currency, load_policy
 
@@ -362,7 +376,7 @@ def test_the_chance_of_distress() -> None:
     """Cash that covers the debt gives a chance of nil; net debt with no interest expense on file,
     or no debt line on file, gives no rating and no chance, the note saying why."""
     net_cash = _decline(decline_net_cash())
-    assert (net_cash.rating_note, net_cash.chance) == ("no net debt", 0.0)
+    assert (net_cash.rating_note, net_cash.chance, net_cash.rating) == ("no net debt", 0.0, "—")
     no_interest = _decline(decline_no_interest())
     assert no_interest.rating_note == "no interest expense on file"
     assert no_interest.chance is None and no_interest.rating is None
@@ -411,3 +425,163 @@ def test_no_decline_steps_without_the_years() -> None:
     )
     for build in others:
         assert decline_steps(reviewed(build()), load_policy()) is None
+
+
+START_UP: list[tuple[str, Callable[[], CompanyInputs], list[Override]]] = [
+    ("mechanical", start_up_inputs, []),
+    ("wide", start_up_wide, []),
+    ("foreign", lambda: in_sek(start_up_inputs()), []),
+    ("minority", lambda: with_minority(start_up_inputs(), 100.0), []),
+    ("committed shares", start_up_inputs, [OWNER("shares.committed", 10.0)]),
+    ("own rate", start_up_inputs, [OWNER("rate.required_return", 0.10)]),
+]
+
+
+def _start_up(inputs: CompanyInputs, *overrides: Override) -> StartUpSteps:
+    """The Start-up steps of the review of ``inputs`` under the owner's ``overrides``, on the
+    default policy."""
+    s = start_up_steps(reviewed(inputs, *overrides), load_policy())
+    assert s is not None
+    return s
+
+
+@pytest.mark.parametrize("name,build,overrides", START_UP)
+def test_the_business_at_the_revenue_needed_is_worth_what_the_price_pays(
+    name: str, build: Callable[[], CompanyInputs], overrides: list[Override]
+) -> None:
+    result = reviewed(build(), *overrides)
+    s = start_up_steps(result, load_policy())
+    requirement = result.intermediates["requirement"]
+    assert s is not None and s.needs == "revenue" and s.route == "start-up"
+    assert s.price_pays is not None and s.market_cap is not None
+    assert s.price_pays == pytest.approx(s.market_cap + s.debt + s.minority - s.cash, rel=1e-12)
+    assert s.firm_value == pytest.approx(s.price_pays, rel=1e-8)
+    assert s.years_today is not None and s.terminal_today is not None
+    assert s.years_today + s.terminal_today == s.firm_value
+    assert len(s.years) == s.runway == 10
+    assert [y.tax for y in s.years] == requirement["path"]["tax"]
+    assert s.tax_rate is not None
+    for y in s.years:
+        taxed = 0.0 if y.ebit < 0 else (y.ebit - y.loss_used) * s.tax_rate
+        assert y.tax == pytest.approx(taxed, abs=1e-6) and y.fcff == y.nopat - y.reinvestment
+        assert y.value_today == pytest.approx(y.fcff / (1 + s.hurdle_rate) ** y.year, rel=1e-12)
+    assert s.years[-1].revenue == pytest.approx(s.required_revenue)
+    assert s.terminal_value == requirement["terminal_value"]
+    count = s.diluted_shares + s.committed_shares
+    net_cash = (s.cash - s.debt - s.minority) / count
+    assert s.net_cash_per_share == pytest.approx(net_cash, rel=1e-12)
+
+
+def test_the_start_up_route_s_worked_numbers() -> None:
+    """Method 6b.7: the price pays 1,700 for the business and needs a revenue of 1,725.73 in year
+    10; a cash floor of 3.00 a share; a burn of 75 a year, which the cash covers 4.0 years. On a
+    Wide moat the terminal return is the 13% cap and the revenue needed 1,514.51."""
+    s = _start_up(start_up_inputs())
+    assert s.price_pays == pytest.approx(1_700, abs=0.01)
+    assert s.required_revenue == pytest.approx(1_725.73, abs=0.01)
+    assert s.net_cash_per_share == pytest.approx(3.00, abs=0.01)
+    assert s.burn == pytest.approx(75, abs=0.01)
+    assert s.burn_cover_years == pytest.approx(4.0, abs=0.01)
+    assert (s.burn_state, s.moat, s.wide_spread) == ("burning", "None", None)
+    assert s.revenue0_on_file is True and s.operating_income_source == "trailing"
+    assert (s.revenue0, s.operating_income0) == (0.0, -50.0)
+    assert (s.target_margin, s.sales_to_capital, s.tax_rate) == (0.25, 1.5, 0.25)
+    assert s.terminal_return == s.hurdle_rate == 0.09
+    wide = _start_up(start_up_wide())
+    assert (wide.moat, wide.wide_spread, wide.terminal_return) == ("Wide", 0.04, 0.13)
+    assert wide.return_on_new_capital == pytest.approx(0.28125)
+    assert wide.required_revenue == pytest.approx(1_514.51, abs=0.01)
+
+
+def test_the_terms_of_what_the_price_pays() -> None:
+    """A minority interest is paid for with the business and comes off the net cash; committed
+    shares divide it with the diluted shares; a company in SEK reads its market cap and its
+    figures in SEK, at the hurdle rate restated into SEK; the owner's hurdle rate raises the
+    revenue the price needs."""
+    minority = _start_up(with_minority(start_up_inputs(), 100.0))
+    assert (minority.minority, minority.price_pays) == (100.0, pytest.approx(1_800))
+    assert minority.net_cash_per_share == pytest.approx(2.0)
+    assert minority.required_revenue == pytest.approx(1_820.2429, abs=1e-4)
+    committed = _start_up(start_up_inputs(), OWNER("shares.committed", 10.0))
+    assert (committed.diluted_shares, committed.committed_shares) == (100.0, 10.0)
+    assert committed.net_cash_per_share == pytest.approx(300 / 110)
+    sek = _start_up(in_sek(start_up_inputs()))
+    assert (sek.currency, sek.fx_rate) == ("SEK", SEK_RATE)
+    assert sek.price_pays == pytest.approx(13_600)
+    local = in_currency(load_policy(), SEK_DIFFERENTIAL)
+    assert (sek.hurdle_rate, sek.terminal_growth) == (local.required_return, local.terminal_growth)
+    own = _start_up(start_up_inputs(), OWNER("rate.required_return", 0.10))
+    assert (own.hurdle_rate, own.currency, own.fx_rate) == (0.10, "USD", 1.0)
+    assert own.required_revenue == pytest.approx(2_062.0032, abs=1e-4)
+
+
+def test_the_price_needs_no_revenue() -> None:
+    """Net cash that covers the price needs no revenue, and nor does a price the ramp to no revenue
+    in year 10 is already worth: neither record holds a year or a figure after the last year."""
+    for build, needs, pays in (
+        (start_up_net_cash, "net-cash", -50.0),
+        (start_up_worth_it, "nothing", 10.0),
+    ):
+        s = _start_up(build())
+        assert (s.needs, s.years, s.required_revenue) == (needs, (), 0.0)
+        assert s.price_pays == pytest.approx(pays)
+        after = (s.terminal_nopat, s.terminal_value, s.terminal_today, s.years_today, s.firm_value)
+        assert after == (None,) * 5
+
+
+def test_a_requirement_the_route_cannot_work_out() -> None:
+    """No peers give no target margin; no market cap gives no price for the business; a target
+    margin below zero gives no revenue that reaches the price. Each record holds the route's
+    reason and no year."""
+    cases: list[tuple[CompanyInputs, list[Override], str]] = [
+        (start_up_no_peers(), [], "no target margin: 0 mature peers"),
+        (start_up_no_market_cap(), [], "no market cap"),
+        (start_up_inputs(), [OWNER("margin.target", -0.05)], "no revenue reaches the price"),
+    ]
+    for inputs, overrides, reason in cases:
+        s = _start_up(inputs, *overrides)
+        assert (s.needs, s.reason, s.years) == ("unknown", reason, ())
+        assert s.required_revenue is None and s.firm_value is None
+    no_peers = _start_up(start_up_no_peers())
+    assert no_peers.target_margin is None and no_peers.return_on_new_capital is None
+    no_market_cap = _start_up(start_up_no_market_cap())
+    assert no_market_cap.price_pays is None and no_market_cap.market_cap is None
+    out_of_reach = _start_up(start_up_inputs(), OWNER("margin.target", -0.05))
+    assert out_of_reach.price_pays == pytest.approx(1_700)
+
+
+def test_the_burn_and_the_cash() -> None:
+    """A trailing free cash flow at zero or above is not burning; with no cash figure on file the
+    burn has no cover and the cash counts as nil; with no trailing figures the burn is unknown,
+    the revenue starts from nil with none on file and the operating profit from the last fiscal
+    year's."""
+    not_burning = _start_up(start_up_not_burning())
+    burn = (not_burning.burn_state, not_burning.burn, not_burning.burn_cover_years)
+    assert burn == ("not burning", None, None) and not_burning.cash_known is True
+    no_cash = _start_up(start_up_no_cash())
+    assert (no_cash.burn_state, no_cash.burn_cover_years) == ("burning", None)
+    assert no_cash.burn == pytest.approx(75)
+    assert (no_cash.cash_known, no_cash.cash) == (False, 0.0)
+    no_trailing = _start_up(start_up_no_trailing())
+    burn = (no_trailing.burn_state, no_trailing.burn, no_trailing.burn_cover_years)
+    assert burn == ("unknown", None, None) and no_trailing.cash_known is True
+    assert (no_trailing.revenue0_on_file, no_trailing.revenue0) == (False, 0.0)
+    assert no_trailing.operating_income_source == "fiscal-year"
+    assert no_trailing.operating_income0 == -50.0
+
+
+def test_no_start_up_steps_without_a_requirement() -> None:
+    """A Start-up row refused before its route holds no requirement, and a result of another route
+    holds none: neither has the Start-up route's steps."""
+    no_class = reviewed(replace(start_up_inputs(), moat_class=None))
+    assert no_class.refusal == "no moat class"
+    assert start_up_steps(no_class, load_policy()) is None
+    others = (
+        high_growth_inputs,
+        young_growth_inputs,
+        mature_growth_inputs,
+        mature_stable_inputs,
+        decline_inputs,
+    )
+    for build in others:
+        assert start_up_steps(reviewed(build()), load_policy()) is None
