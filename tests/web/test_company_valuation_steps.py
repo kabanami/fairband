@@ -7,8 +7,13 @@ through ``valuation.mjs``.
 Each line is a step's sentence, or a label, Formula, Numbers or Year n, with its words; every
 number in it is a field of the answer's steps record, written as the tab writes it. The expected
 lines below are built from the same record with the page's formats, so a test reads the words
-exactly and the figures from the record. The answers are ``support.valuation_answers``' made-up
-companies, one for each case the words cover. Every company, figure and sentence is invented."""
+exactly and the figures from the record; the formats and the panel's readers are
+``support.valuation_panel``'s, which the tests of the other routes' words share. The answers are
+``support.valuation_answers``' made-up companies, one for each case the words cover. Every
+company, figure and sentence is invented.
+
+The panel's frame also draws a route a second script registers (spec 2026-12-07 valuation tab
+part 2, 6): a stub route, which a test writes as one more script, holds the frame's part."""
 
 import copy
 import json
@@ -20,14 +25,13 @@ from typing import Any
 import pytest
 from support import valuation_answers as answers
 from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
+from support.valuation_panel import NBSP, SCRIPTS, dec2, money, pct, shares, total
+from support.valuation_panel import panel as _panel
+from support.valuation_panel import read as _read
+from support.valuation_panel import step as _step
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
-SCRIPTS = (
-    STATIC / "company.js",
-    STATIC / "company_valuation.js",
-    STATIC / "company_valuation_steps.js",
-)
 DRIVER = Path(__file__).parent / "valuation.mjs"
 TRIAL = "/api/companies/CRVN/valuation/trial"
 TITLES = [
@@ -67,83 +71,13 @@ WIDE_RULE = (
 )
 KEPT = "kept for growth = revenue growth of the next year ÷ return on new capital"
 CASH = "cash to owners = earnings × (1 − kept for growth)"
-Line = tuple[str, str]  # (label, words): the label "" for a step's sentence
-
-
-# --------------------------------------------------------------------- the page's formats
-
-
-def _sign(words: str, x: float) -> str:
-    """A minus before ``words`` where ``x`` is below zero and the words are not zero."""
-    return "−" + words if x < 0 and re.search("[1-9]", words) else words
-
-
-def pct(x: float) -> str:
-    return _sign(f"{abs(x) * 100:,.1f}%", x)
-
-
-NBSP = " "  # between a currency's code and its digits, which never break apart
-
-
-def money(x: float, code: str = "USD") -> str:
-    mark = "$" if code == "USD" else code + NBSP
-    return _sign(f"{mark}{abs(x):.2f}", x)
-
-
-def total(x: float, code: str = "USD") -> str:
-    """A total in millions as the tab writes one (company_valuation.js, figure)."""
-    m = x / 1e6
-    mark = "$" if code == "USD" else code + NBSP
-    places = 0 if m.is_integer() else 1
-    return ("−" if m < 0 else "") + mark + f"{abs(m):,.{places}f}M"
-
-
-def shares(x: float) -> str:
-    m = x / 1e6
-    return f"{m:,.{0 if m.is_integer() else 1}f}M"
-
-
-def dec2(x: float) -> str:
-    return _sign(f"{abs(x):,.2f}", x)
 
 
 # --------------------------------------------------------------------------------- reading
 
 
-def _panel(shown: dict[str, Any], year: int = 4, opened: bool = True) -> Any:
-    """The formulas panel of ``shown`` with ``year`` picked and the table ``opened``."""
-    return node(
-        "companyPage.valuationSteps",
-        [shown["steps"], year, opened, None, shown["inputs"]],
-        *SCRIPTS,
-    )
-
-
 def _classes(e: dict[str, Any]) -> list[str]:
     return str(e["props"].get("className") or "").split()
-
-
-def _read(panel: Any) -> list[tuple[str, list[Line]]]:
-    """Each step of ``panel``: its title and its lines in order, a sentence as ``("", words)``
-    and a pair's line as ``(label, words)``."""
-    found = []
-    for step in classed(panel, "app-valuation__step"):
-        [title] = classed(step, "app-valuation__steptitle")
-        lines: list[Line] = []
-        for e in elements(step):
-            if "app-valuation__steptext" in _classes(e):
-                lines.append(("", text(e)))
-            elif "app-valuation__line" in _classes(e):
-                [label] = classed(e, "app-valuation__linelabel")
-                words = classed(e, "app-valuation__formula") + classed(e, "app-valuation__numbers")
-                lines.append((text(label), text(words)))
-        found.append((text(title), lines))
-    return found
-
-
-def _step(shown: dict[str, Any], n: int, year: int = 4) -> list[Line]:
-    """The lines of step ``n`` of ``shown``'s panel with ``year`` picked."""
-    return _read(_panel(shown, year))[n - 1][1]
 
 
 def _years(shown: dict[str, Any]) -> list[dict[str, Any]]:
@@ -971,6 +905,143 @@ def test_the_warnings_panel() -> None:
     ]
     assert node("companyPage.valuationWarnings", [[]], *SCRIPTS) is None
     assert node("companyPage.valuationWarnings", [None], *SCRIPTS) is None
+
+
+# ------------------------------------------------------------ a route a second script registers
+
+# A route's words as a second script registers them (spec 2026-12-07 valuation tab part 2, 6),
+# built with the first script's line helpers: a sentence on the context the frame hands it, one
+# step whose numbers bracket a negative figure, and a table, which it gives in every case so a
+# test sees the frame leave it out.
+STUB = """(function () {
+  'use strict';
+  var h = React.createElement;
+  var C = FairbandPage.companyPage;
+  var L = C.valuationLines;
+  C.valuationRoutes.stub = function (c) {
+    var s = c.s;
+    return {
+      title: 'What the stub needs',
+      lines: [
+        L.said('Year ' + c.y + ' picked: ' +
+          (c.yr === null ? 'no year' : 'year ' + c.yr.year + ' of the record') + '.'),
+        L.step(1, 'The stub’s step', [
+          L.formula('revenue × ' + c.name('margin.target')),
+          L.numbers(c.label, [c.f.total(s.revenue) + ' × ' + L.par(c.f.pct(s.margin)),
+            c.f.total(s.profit)])
+        ])
+      ],
+      table: h('table', { className: 'stub-years' })
+    };
+  };
+})();
+"""
+STUB_STEP = "1. The stub’s step"
+STUB_FORMULA = ("Formula", "revenue × target margin")
+STUB_NUMBERS = "$12,400M × (−5.0%) = −$620M"
+
+
+def _stub(tmp_path: Path) -> tuple[Path, ...]:
+    """The panel's scripts and, after them, the stub route's, written to ``tmp_path``."""
+    script = tmp_path / "stub_route.js"
+    script.write_text(STUB, encoding="utf-8")
+    return (*SCRIPTS, script)
+
+
+def _stubbed(years: int) -> dict[str, Any]:
+    """An answer whose record is the stub route's with ``years`` years, and the row that names
+    its input."""
+    return {
+        "steps": {
+            "route": "stub",
+            "years": [{"year": n} for n in range(1, years + 1)],
+            "runway": 10,
+            "currency": "USD",
+            "fxRate": 1,
+            "revenue": 12_400e6,
+            "margin": -0.05,
+            "profit": -620e6,
+        },
+        "inputs": [{"tag": "margin.target", "name": "Target margin"}],
+    }
+
+
+def test_a_registered_route_draws_in_the_panel_s_frame(tmp_path: Path) -> None:
+    """The stub's title in the head, its lines in the list in order, on the context the frame
+    builds with year 4 picked; the select above them with the record's ten years, year 4 picked;
+    the link "Hide the years" and the stub's table, which the closed panel leaves out; the last
+    line on rounding."""
+    scripts = _stub(tmp_path)
+    drawn = _panel(_stubbed(10), scripts=scripts)
+    [section] = [e for e in elements(drawn) if e.get("type") == "section"]
+    assert _classes(section) == ["app-company__panel", "app-valuation__formulas"]
+    [title] = classed(drawn, "app-company__paneltitle")
+    assert text(title) == "What the stub needs"
+    [listed] = classed(drawn, "app-valuation__list")
+    sentence, stepped = listed["props"]["children"]
+    assert "app-valuation__steptext" in _classes(sentence)
+    assert text(sentence) == "Year 4 picked: year 4 of the record."
+    assert "app-valuation__step" in _classes(stepped)
+    assert _read(drawn) == [(STUB_STEP, [STUB_FORMULA, ("Year 4", STUB_NUMBERS)])]
+    [pick] = classed(drawn, "app-valuation__pick")
+    assert text(pick).startswith("Each formula shows the numbers of year")
+    assert text(pick).endswith("Click a year in the table to change it.")
+    [select] = [e for e in elements(pick) if e.get("type") == "select"]
+    assert select["props"]["value"] == 4 and select["props"]["aria-label"] == "Year of the numbers"
+    options = [e for e in elements(select) if e.get("type") == "option"]
+    assert [o["props"]["value"] for o in options] == list(range(1, 11))
+    [link] = classed(drawn, "app-valuation__toggle")
+    assert text(link) == "Hide the years" and link["props"]["aria-expanded"] == "true"
+    [table] = classed(drawn, "stub-years")
+    [rounded] = classed(drawn, "app-valuation__rounded")
+    assert text(rounded) == ROUNDED
+    [body] = classed(drawn, "app-valuation__calc")
+    assert body["props"]["children"] == [pick, listed, table, rounded]
+    closed = _panel(_stubbed(10), opened=False, scripts=scripts)
+    assert classed(closed, "stub-years") == []
+    [link] = classed(closed, "app-valuation__toggle")
+    assert text(link) == "Show the years" and link["props"]["aria-expanded"] == "false"
+
+
+def test_a_record_with_no_years_has_no_year_line_no_table_and_no_link(tmp_path: Path) -> None:
+    """A record with no years, such as a Start-up's that needs no revenue (spec 2026-12-07
+    valuation tab part 2, 6): the title alone in the head, no year select, no table though the
+    panel is open and the route gives one; the lines on year 1 with no year's record; the last
+    line on rounding."""
+    drawn = _panel(_stubbed(0), scripts=_stub(tmp_path))
+    [head] = classed(drawn, "app-company__panelhead")
+    assert text(head) == "What the stub needs"
+    assert classed(drawn, "app-valuation__toggle") == []
+    assert classed(drawn, "app-valuation__pick") == []
+    assert [e for e in elements(drawn) if e.get("type") == "select"] == []
+    assert classed(drawn, "stub-years") == []
+    [listed] = classed(drawn, "app-valuation__list")
+    assert text(listed["props"]["children"][0]) == "Year 1 picked: no year."
+    assert _read(drawn) == [(STUB_STEP, [STUB_FORMULA, ("Year 1", STUB_NUMBERS)])]
+    [rounded] = classed(drawn, "app-valuation__rounded")
+    assert text(rounded) == ROUNDED
+    [body] = classed(drawn, "app-valuation__calc")
+    assert [e for e in body["props"]["children"] if e is not None] == [listed, rounded]
+
+
+@pytest.mark.parametrize("route", ["decline", "constructor"])
+def test_a_record_of_an_unknown_route_draws_no_panel(tmp_path: Path, route: str) -> None:
+    """A record of a route no script has words for, the Decline route's before its words or a
+    name every object answers to, draws no panel and throws nothing, a route registered beside
+    it."""
+    shown = _stubbed(10)
+    shown["steps"]["route"] = route
+    assert _panel(shown, scripts=_stub(tmp_path)) is None
+
+
+@pytest.mark.parametrize(
+    ("words", "bracketed"),
+    [("−$620M", "(−$620M)"), ("−5.0%", "(−5.0%)"), ("-1.5", "(-1.5)"), ("9.0%", "9.0%")],
+)
+def test_par_puts_a_figure_that_starts_with_a_minus_in_brackets(words: str, bracketed: str) -> None:
+    """A negative figure after an operator stands in brackets, "20.0% − (−9.0%)" (spec
+    2026-12-07 valuation tab part 2, 5.6); a figure with no minus stands as it is."""
+    assert node("companyPage.valuationLines.par", [words], *SCRIPTS) == bracketed
 
 
 # ------------------------------------------------------------------------------- the driver

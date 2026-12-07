@@ -18,7 +18,12 @@
    and the fade's are the record's labels; a step with no fade, a hold of 0, one return in every
    year, a line of returns that rises, a return that is null, the charge off and the Wide moat's
    rule each have their own (the controller's rulings on Task 10). A currency's code never
-   breaks from its digits. No symbol of the method stands in a line. */
+   breaks from its digits. No symbol of the method stands in a line.
+   The panel's frame is every route's (spec 2026-12-07 valuation tab part 2, 6): the two mature
+   routes' words are this script's; another route's words a second script registers in
+   `valuationRoutes`, built with the line helpers this script shares (`valuationLines`), and the
+   frame draws them in the same head, select, table and last line. A record of a route with no
+   words draws no panel, and a record with no years no select, no table and no link. */
 (function () {
   'use strict';
 
@@ -26,7 +31,9 @@
   var P = FairbandPage;
   var C = P.companyPage;
 
+  var GROWTH = 'mature-growth';
   var STABLE = 'mature-stable';
+  var TITLE = 'How the value is calculated';
   var ROUNDED = 'The page rounds each figure it shows. The calculation uses the figures in full.';
   var KEEPS = 'The company keeps the part of the earnings that pays for the next year’s revenue ' +
     'growth. The revenue growth takes the path of step 2 from its own year-3 figure. The owners ' +
@@ -76,6 +83,11 @@
     if (first === last) return 'Year ' + first;
     return 'Years ' + first + (last === first + 1 ? ' and ' : ' to ') + last;
   }
+
+  /* A figure in brackets where it starts with a minus, as a negative figure stands after an
+     operator (spec 2026-12-07 valuation tab part 2, 5.6): "20.0% − (−9.0%)". The page's formats
+     write the minus sign; a hyphen is taken as one too. */
+  function par(text) { return /^[−-]/.test(text) ? '(' + text + ')' : text; }
 
   /* ---------------------------------------------------------------------------- the lines */
 
@@ -487,51 +499,90 @@
         h('tbody', null, rows)));
   }
 
+  /* -------------------------------------------------------------------- the routes' words */
+
+  /* The two mature routes' words (5.10): the panel's title, the eight steps, Mature Stable's
+     earnings and growth its own, and the table of the years. They stand outside the registry,
+     which holds the routes a second script adds, and the frame draws them as it draws those. */
+  function matureWords(c, pick) {
+    var stable = c.s.route === STABLE;
+    return {
+      title: TITLE,
+      lines: [
+        stable ? step(1, 'Earnings', stableYear1(c))
+          : step(1, 'Earnings of year 1', growthYear1(c)),
+        step(2, 'Earnings growth of each year', stable
+          ? [said('Year 1 is the earnings as they are. Every later year grows at the ' +
+            c.name('rate.terminal_growth') + '.')]
+          : growthPath(c)),
+        step(3, 'Earnings of each year', earnings(c)),
+        step(4, 'Return on new capital of each year', returns(c)),
+        step(5, 'Cash to owners of each year', cash(c)),
+        step(6, 'Value today of each year’s cash', today(c)),
+        step(7, 'Value of the years after the runway', after(c)),
+        step(8, 'Value a share', share(c))
+      ],
+      table: years(c, pick)
+    };
+  }
+
+  /* The routes a second script adds (spec 2026-12-07 valuation tab part 2, 6), by the record's
+     route: `routes['<route>'] = function (c, pick) { return { title, lines, table }; }`. `c` is
+     the context the frame builds: `s` the record, `y` the picked year, `yr` that year's record
+     or null without years, `f` the formats, `name` the names, `label` "Year n"; `pick(year)`
+     picks a year, for the rows of the route's table. The answer's `title` heads the panel, its
+     `lines`, the steps and sentences `step` and `said` give, make the list in order, and its
+     `table` is the table of the years, or null. */
+  var routes = {};
+
+  /* The words of `route`: the mature routes' own, a registered route's, or null where the page
+     has none. A name the registry holds of its own alone, not one every object answers to
+     ("constructor"). */
+  function wordsOf(route) {
+    if (route === GROWTH || route === STABLE) return matureWords;
+    return Object.prototype.hasOwnProperty.call(routes, route) ? routes[route] : null;
+  }
+
   /* --------------------------------------------------------------------------- the panels */
 
-  /* The formulas panel (6.4) of `steps`, the answer's record, null without one, with `year`
-     picked, the last year where the runway is shorter, and the table `open`; `pick(year)` picks
-     a year, and sends nothing; `inputs`, the answer's rows, name the inputs. The head's link
-     writes the tab's state, as the rare rows' line does. */
+  /* The formulas panel (6.4) of `steps`, the answer's record, null without one or for a route
+     the page has no words for, with `year` picked, the last year where the runway is shorter,
+     and the table `open`; `pick(year)` picks a year, and sends nothing; `inputs`, the answer's
+     rows, name the inputs. The frame is every route's: the route's title in the head, the
+     select of the year above its list, the table of the years under it, which the head's link
+     closes and opens, and the last line on rounding. A record with no years, a Start-up's whose
+     price needs no revenue (spec 2026-12-07 valuation tab part 2, 6), has no select, no table
+     and no link, and its words read year 1 with no year's record; the tab's picked year stays as
+     it is. The head's link writes the tab's state, as the rare rows' line does. */
   function valuationSteps(steps, year, open, pick, inputs) {
-    if (!steps) return null;
-    var at = Math.min(Math.max(year, 1), steps.years.length);
+    var words = steps ? wordsOf(steps.route) : null;
+    if (!words) return null;
+    var has = steps.years.length > 0;
+    var at = has ? Math.min(Math.max(year, 1), steps.years.length) : 1;
     var c = {
-      s: steps, y: at, yr: steps.years[at - 1], f: formatsOf(steps), name: namesOf(inputs),
-      label: 'Year ' + at
+      s: steps, y: at, yr: has ? steps.years[at - 1] : null, f: formatsOf(steps),
+      name: namesOf(inputs), label: 'Year ' + at
     };
-    var stable = steps.route === STABLE;
-    var list = h('div', { className: 'app-valuation__list' },
-      stable ? step(1, 'Earnings', stableYear1(c)) : step(1, 'Earnings of year 1', growthYear1(c)),
-      step(2, 'Earnings growth of each year', stable
-        ? [said('Year 1 is the earnings as they are. Every later year grows at the ' +
-          c.name('rate.terminal_growth') + '.')]
-        : growthPath(c)),
-      step(3, 'Earnings of each year', earnings(c)),
-      step(4, 'Return on new capital of each year', returns(c)),
-      step(5, 'Cash to owners of each year', cash(c)),
-      step(6, 'Value today of each year’s cash', today(c)),
-      step(7, 'Value of the years after the runway', after(c)),
-      step(8, 'Value a share', share(c)));
-    var choice = h('select', {
+    var drawn = words(c, pick);
+    var choice = has ? h('select', {
       className: 'app-valuation__field app-valuation__year', value: at,
       'aria-label': 'Year of the numbers',
       onChange: function (ev) { pick(Number(ev.target.value)); }
     }, steps.years.map(function (y) {
       return h('option', { key: y.year, value: y.year }, y.year);
-    }));
-    var toggle = h('button', {
+    })) : null;
+    var toggle = has ? h('button', {
       type: 'button', className: 'caption app-valuation__link app-valuation__toggle',
       'aria-expanded': open ? 'true' : 'false',
       onClick: function () { C.valuation.open = !C.valuation.open; C.redraw(); }
-    }, open ? 'Hide the years' : 'Show the years');
-    return C.panel('How the value is calculated', toggle,
+    }, open ? 'Hide the years' : 'Show the years') : null;
+    return C.panel(drawn.title, toggle,
       h('div', { className: 'app-valuation__calc' },
-        h('p', { className: 'caption app-valuation__pick' },
+        has ? h('p', { className: 'caption app-valuation__pick' },
           'Each formula shows the numbers of year', choice,
-          open ? 'Click a year in the table to change it.' : null),
-        list,
-        open ? years(c, pick) : null,
+          open ? 'Click a year in the table to change it.' : null) : null,
+        h.apply(null, ['div', { className: 'app-valuation__list' }].concat(drawn.lines)),
+        has && open ? drawn.table || null : null,
         h('p', { className: 'caption app-valuation__rounded' }, ROUNDED)),
       'app-valuation__formulas');
   }
@@ -549,4 +600,9 @@
 
   C.valuationSteps = valuationSteps;
   C.valuationWarnings = valuationWarnings;
+  C.valuationLines = {
+    namesOf: namesOf, formatsOf: formatsOf, points: points, span: span, formula: formula,
+    numbers: numbers, said: said, step: step, par: par
+  };
+  C.valuationRoutes = routes;
 })();
