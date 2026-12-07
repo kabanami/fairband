@@ -7,11 +7,16 @@
    from the revenue of year 1 to the value a share, then the table of the years. A result refused
    because its value is not above zero shows the same steps and one sentence after the last (the
    design's D2).
-   The pieces the routes share come first: the revenue of year 1 and of each year, the analysts'
-   years in words, the tax after the losses carried forward, the terminal return by the moat's
-   rule, the reinvestment, the free cash flow and its value today, the years after the last, the
-   value of the business, the share count, the value in US dollars, the sentence of a refused
-   value and the table. Then one section a route, then the registrations.
+   The Decline route (method 6a.2 to 6a.7): eleven steps from the run-off's revenue to the
+   going-concern value, the floor of the net current assets, the chance of distress and the value
+   a share, then the table of the years with the capital each releases; a refused value as on the
+   revenue-growth route.
+   The pieces the routes share come first: the revenue of year 1 and of each year, a year's growth
+   from step 1 or the analysts, the analysts' years in words, the tax after the losses carried
+   forward, the terminal return by the moat's rule, the reinvestment, the free cash flow and its
+   value today, the years after the last and their value today, the value of the business, the
+   share count, the value in US dollars, the sentence of a refused value and the table. Then one
+   section a route, then the registrations.
    As part 1's words do, the script formats and never computes: each number it prints is a field
    of the answer's steps record (engine/steps_revenue.py), and a step's result is the record's
    figure. It chooses words by a field's sign or by comparing two fields, and its own arithmetic
@@ -86,6 +91,26 @@
           ', which hold the growth of year ' + (first - 1) + '.');
     });
     return words;
+  }
+
+  /* The picked year's revenue growth where step 1 or the analysts give it (5.3, 2; 5.4, 2): year
+     1's from step 1; a year 2 or 3 the analysts give, the input's; a later year they give, on
+     the run-off, their growth of that year; a year the analysts give none, the year before's.
+     Null for a year of another source, whose line is the route's. */
+  function givenGrowth(c) {
+    var y = c.yr;
+    var f = c.f;
+    if (y.growthSource === 'first') return [f.pct(y.growth) + ', from step 1'];
+    if (y.growthSource === 'analysts') {
+      return [f.pct(y.growth) + (y.year <= 3
+        ? ', the revenue growth of year ' + y.year + ' in the inputs'
+        : ', the analysts’ growth of year ' + y.year)];
+    }
+    if (y.growthSource === 'held') {
+      return [f.pct(y.growth) + ', the growth of year ' + (y.year - 1) + ': the analysts give no ' +
+        'growth for year ' + y.year];
+    }
+    return null;
   }
 
   /* The revenue of year 1 (5.3, 1): the NTM revenue of the inputs, and its growth over the
@@ -239,6 +264,21 @@
     return null;
   }
 
+  /* The value today of the years after the last (5.3, 8; 5.4, 7): their value, discounted over
+     the last year's. */
+  function afterToday(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = s.years[s.years.length - 1].year;
+    var hurdle = c.name('rate.required_return');
+    var r = f.pct(s.hurdleRate);
+    return [
+      formula('value today = that value ÷ (1 + ' + hurdle + ') ^ ' + n),
+      numbers('Numbers', [par(f.total(s.terminalValue)) + ' ÷ (1 + ' + r + ') ^ ' + n,
+        f.total(s.terminalToday)])
+    ];
+  }
+
   /* The value of the years after the last, which grow at the terminal growth (5.3, 8): the
      sentence on the last year's tax, the value, and its value today. */
   function afterGrowth(c) {
@@ -254,11 +294,8 @@
       formula('profit after tax of year ' + n + ' at the full tax rate × (1 + ' + growth +
         ') × (1 − ' + growth + ' ÷ terminal return) ÷ (' + hurdle + ' − ' + growth + ')'),
       numbers('Numbers', [par(f.total(s.terminalNopat)) + ' × (1 + ' + g + ') × (1 − ' + g + ' ÷ ' +
-        par(f.pct(s.terminalReturn)) + ') ÷ (' + r + ' − ' + g + ')', f.total(s.terminalValue)]),
-      formula('value today = that value ÷ (1 + ' + hurdle + ') ^ ' + n),
-      numbers('Numbers', [par(f.total(s.terminalValue)) + ' ÷ (1 + ' + r + ') ^ ' + n,
-        f.total(s.terminalToday)])
-    ];
+        par(f.pct(s.terminalReturn)) + ') ÷ (' + r + ' − ' + g + ')', f.total(s.terminalValue)])
+    ].concat(afterToday(c));
   }
 
   /* The value of the business (5.3, 9): the years' value today and the value today of the years
@@ -364,19 +401,14 @@
     return span(first, s.runway) + (one ? ' grows' : ' grow') + ' at the ' + growth + '.';
   }
 
-  /* The picked year's revenue growth by its source in the record. */
+  /* The picked year's revenue growth by its source in the record: step 1's or the analysts'
+     (givenGrowth), the growth held, or the fade's arithmetic. */
   function grownBy(c) {
     var s = c.s;
     var y = c.yr;
     var f = c.f;
-    if (y.growthSource === 'first') return [f.pct(y.growth) + ', from step 1'];
-    if (y.growthSource === 'analysts') {
-      return [f.pct(y.growth) + ', the revenue growth of year ' + y.year + ' in the inputs'];
-    }
-    if (y.growthSource === 'held') {
-      return [f.pct(y.growth) + ', the growth of year ' + (y.year - 1) + ': the analysts give no ' +
-        'growth for year ' + y.year];
-    }
+    var given = givenGrowth(c);
+    if (given) return given;
     if (y.growthSource === 'hold') {
       return [f.pct(y.growth) + ', the ' + c.name('path.hold') + ' in the inputs'];
     }
@@ -527,6 +559,276 @@
     ];
   }
 
+  /* ---------------------------------------------------------------- the Decline route */
+
+  var DECLINE_COLUMNS = [
+    ['Revenue growth', 'growth', 'pct'], ['Revenue', 'revenue', 'total'],
+    ['Operating profit', 'ebit', 'total'], ['Profit after tax', 'nopat', 'total'],
+    ['Reinvestment', 'reinvestment', 'total'], ['Capital released', 'release', 'total'],
+    ['Free cash flow', 'fcff', 'total'], ['Value today', 'valueToday', 'total']
+  ];
+
+  /* A share of the capital or of the business, as the run-off's recovery and the distress sale's
+     part: a percent with no decimal where its one decimal is zero, 60%, as the method writes
+     them. */
+  function part(c, x) { return c.f.pct(x).replace(/\.0%$/, '%'); }
+
+  /* A chance of distress: to two decimals under 1% and above zero, 0.07%, which one decimal would
+     round far off or write as nil; to one, any other, 5.0%. */
+  function chanceOf(x) { return C.percent(x, x > 0 && x < 0.01 ? 2 : 1); }
+
+  /* The revenue of year 1 on the run-off (5.4, 1): the NTM revenue as on the revenue-growth
+     route; with no usable consensus, the revenue of the last twelve months shrunk at the decline
+     rate (method 6a.2). */
+  function declineYearOne(c) {
+    var s = c.s;
+    var f = c.f;
+    var rate = c.name('decline.rate');
+    if (s.ntmRevenue !== null) return yearOne(c);
+    return [
+      said('The analysts give no usable revenue. Year 1 shrinks at the ' + rate + ' from the ' +
+        'revenue of the last twelve months.'),
+      formula('revenue of the last twelve months × (1 + ' + rate + ')'),
+      numbers('Numbers', [f.total(s.revenue0) + ' × (1 + ' + par(f.pct(s.declineRate)) + ')',
+        f.total(s.years[0].revenue)])
+    ];
+  }
+
+  /* The picked year's revenue growth on the run-off by its source in the record: step 1's or the
+     analysts' (givenGrowth); the decline rate on the trend; the fade's arithmetic, the decline
+     rate in equal steps from the year after the analysts' last to zero in the last year. */
+  function declineGrownBy(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var n = s.runway;
+    var given = givenGrowth(c);
+    if (given) return given;
+    if (y.growthSource === 'trend') return [f.pct(y.growth) + ', the ' + c.name('decline.rate')];
+    return [par(f.pct(s.declineRate)) + ' × (' + n + ' − ' + y.year + ') ÷ (' + n + ' − ' +
+      s.consensusYears + ')', f.pct(y.growth)];
+  }
+
+  /* Each year's revenue growth on the run-off (5.4, 2; method 6a.2): one sentence of two parts,
+     the years before the fade, on the trend or the analysts', and the decline rate's fade, a
+     decline rate of zero or the analysts reaching the last year; the fade's formula, absent
+     where no year fades; the picked year's line. */
+  function declineGrowth(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = s.runway;
+    var k = s.consensusYears;
+    var rate = c.name('decline.rate');
+    var words = s.ntmRevenue === null ? [span(1, k) + ' shrink at the ' + rate + '.']
+      : analystsYears(c, k);
+    if (k >= n) {
+      words.push('The analysts reach year ' + n + ', so no year takes the ' + rate + '.');
+    } else if (s.declineRate === 0) {
+      words.push('The ' + rate + ' is ' + f.pct(s.declineRate) + ', so the revenue stays as it ' +
+        'is from year ' + (k + 1) + '.');
+    } else {
+      words.push('From year ' + (k + 1) + ' the ' + rate + ', ' + f.pct(s.declineRate) +
+        ', fades in equal steps to zero in year ' + n + '.');
+    }
+    return [
+      said(words.join(' ')),
+      k < n ? formula(yearsOf(k + 1, n) + ': ' + rate + ' × (' + n + ' − year) ÷ (' + n + ' − ' +
+        k + ')') : null,
+      numbers(c.label, declineGrownBy(c))
+    ];
+  }
+
+  /* Each year's operating profit and tax on the run-off (5.4, 4; method 6a.3): one margin in
+     every year, the median of the fiscal years of the last five that have one, or the margin of
+     the last twelve months; revenue × margin; then the tax. */
+  function declineProfit(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var basis = s.marginBasis === 'trailing' ? 'the margin of the last twelve months'
+      : s.marginYears < 5 ? 'the median of the ' + s.marginYears + ' fiscal years, of the last ' +
+        'five, that have a margin'
+        : 'the median of the last ' + s.marginYears + ' fiscal years';
+    return [
+      said('The operating margin is the same in every year: ' + f.pct(s.margin) + ', ' + basis +
+        '.'),
+      formula('operating profit = revenue × operating margin'),
+      numbers(c.label, [f.total(y.revenue) + ' × ' + par(f.pct(s.margin)), f.total(y.ebit)])
+    ].concat(taxed(c));
+  }
+
+  /* The capital the picked year releases and reinvests (5.4, 5; method 6a.4): a fall in revenue
+     from the year before, the last twelve months for year 1, releases the capital it no longer
+     needs at the record's recovery; a rise pays for the added revenue; each line says nil and
+     why where its revenue does not move its way. */
+  function capital(c) {
+    var s = c.s;
+    var y = c.yr;
+    var f = c.f;
+    var s2c = c.name('capital.sales_to_capital');
+    var before = y.year === 1 ? s.revenue0 : s.years[y.year - 2].revenue;
+    var back = part(c, s.recovery);
+    return [
+      said('A year whose revenue falls needs less capital, and the company gets back ' + back +
+        ' of it. A year whose revenue grows pays for the added revenue.'),
+      formula('capital released = (revenue of the year before − revenue) ÷ ' + s2c + ' × ' + back),
+      numbers(c.label, y.revenue < before
+        ? ['(' + f.total(before) + ' − ' + f.total(y.revenue) + ') ÷ ' +
+          multiple(s.salesToCapital) + ' × ' + back, f.total(y.release)]
+        : [f.total(y.release) + ': the revenue of year ' + y.year + ' does not fall']),
+      formula('reinvestment = (revenue − revenue of the year before) ÷ ' + s2c),
+      numbers(c.label, y.revenue > before
+        ? ['(' + f.total(y.revenue) + ' − ' + f.total(before) + ') ÷ ' +
+          multiple(s.salesToCapital), f.total(y.reinvestment)]
+        : [f.total(y.reinvestment) + ': the revenue of year ' + y.year + ' does not grow'])
+    ];
+  }
+
+  /* The value of the years after the last on the run-off (5.4, 7; method 6a.5): the business
+     neither grows nor shrinks, so the last year's profit after tax at the full tax rate, over
+     the hurdle rate; the sentence on that year's tax; and its value today. */
+  function afterFlat(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = s.runway;
+    var hurdle = c.name('rate.required_return');
+    return [
+      said('After year ' + n + ' the business neither grows nor shrinks.'),
+      fullRate(c),
+      formula('profit after tax of year ' + n + ' at the full tax rate ÷ ' + hurdle),
+      numbers('Numbers', [par(f.total(s.terminalNopat)) + ' ÷ ' + f.pct(s.hurdleRate),
+        f.total(s.terminalValue)])
+    ].concat(afterToday(c));
+  }
+
+  /* The value as a going concern (5.4, 8): the value of the business, then less the debt and the
+     minority interest, plus the cash, over the diluted and the committed shares. */
+  function goingConcern(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    return business(c).concat([
+      formula('going-concern value a share = (value of the business − ' + n('balance.debt') +
+        ' − ' + n('balance.minority') + ' + ' + n('balance.cash') + ') ÷ (' +
+        n('shares.diluted') + ' + ' + n('shares.committed') + ')'),
+      numbers('Numbers', ['(' + f.total(s.firmValue) + ' − ' + par(f.total(s.debt)) + ' − ' +
+        par(f.total(s.minority)) + ' + ' + par(f.total(s.cash)) + ') ÷ ' + count(c),
+        f.each(s.goingConcern)])
+    ]);
+  }
+
+  /* The floor, the net current assets a share (5.4, 9; method 6a.6): none without the newest
+     balance sheet's figures; else the current assets less every liability and the minority
+     interest, over the share count, and whether it applies, above zero and above the
+     going-concern value, by the record's word. */
+  function floorOf(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    if (s.floor === null) {
+      return [said('The newest balance sheet does not give the net current assets, so no floor ' +
+        'applies.')];
+    }
+    var verdict = s.floorApplies
+      ? 'The floor is above the going-concern value, so the value takes the floor, ' +
+        f.each(s.floored) + '.'
+      : s.floor <= 0 ? 'The floor is not above zero, so it does not apply.'
+        : 'The floor is not above the going-concern value, so it does not apply.';
+    return [
+      said('What the owners would keep if the company sold its current assets and paid every ' +
+        'liability.'),
+      formula('floor a share = (current assets − total liabilities − ' + n('balance.minority') +
+        ') ÷ (' + n('shares.diluted') + ' + ' + n('shares.committed') + ')'),
+      numbers('Numbers', ['(' + f.total(s.currentAssets) + ' − ' +
+        par(f.total(s.totalLiabilities)) + ' − ' + par(f.total(s.minority)) + ') ÷ ' + count(c),
+        f.each(s.floor)]),
+      said(verdict)
+    ];
+  }
+
+  /* The chance of distress (5.4, 10; method 6a.7): with no rating, one sentence with the record's
+     note and no chance charged; with no net debt, a chance of nil; else the interest cover and
+     the rating it gives, an operating profit not above zero rated D whatever the cover; then,
+     wherever a chance is charged, the value a share in a distress sale, which the line marks
+     where it stops at zero. */
+  function distress(c) {
+    var s = c.s;
+    var f = c.f;
+    var n = c.name;
+    if (s.chance === null) {
+      return [said('Fairband cannot rate the company’s debt (' + s.ratingNote + '), so it ' +
+        'charges no chance of distress.')];
+    }
+    var lines = s.ratingNote === 'no net debt'
+      ? [said('The cash covers the debt, so the chance of distress is ' + chanceOf(s.chance) + '.')]
+      : [
+        formula('interest cover = revenue of the last twelve months × operating margin ÷ ' +
+          'interest expense of the last twelve months'),
+        numbers('Numbers', [f.total(s.revenue0) + ' × ' + par(f.pct(s.margin)) + ' ÷ ' +
+          par(f.total(s.interest)), f.times(s.coverage)]),
+        said((s.ratingEbit <= 0 ? 'An operating profit that is not above zero'
+          : 'A cover of ' + f.times(s.coverage)) + ' rates ' + s.rating + ': a ' +
+          chanceOf(s.chance) + ' chance of distress in ten years.')
+      ];
+    var sale = part(c, s.distressFraction);
+    return lines.concat([
+      formula('value a share in a distress sale = (' + sale + ' × value of the business + ' +
+        n('balance.cash') + ' − ' + n('balance.debt') + ' − ' + n('balance.minority') + ') ÷ (' +
+        n('shares.diluted') + ' + ' + n('shares.committed') + '), not below zero'),
+      numbers('Numbers', ['(' + sale + ' × ' + par(f.total(s.firmValue)) + ' + ' +
+        par(f.total(s.cash)) + ' − ' + par(f.total(s.debt)) + ' − ' + par(f.total(s.minority)) +
+        ') ÷ ' + count(c) + (s.distress === 0 ? ', not below zero' : ''), f.each(s.distress)])
+    ]);
+  }
+
+  /* The value a share on the run-off (5.4, 11; method 6a.7): the value before distress, the
+     going-concern value or the floor where it applies, weighted by the chance of distress
+     against the distress-sale value, with no weighting where no chance is charged, plus the
+     value outside the business; in US dollars for a company in another currency; the sentence of
+     a value not above zero. */
+  function declineShare(c) {
+    var s = c.s;
+    var f = c.f;
+    var outside = c.name('value.outside');
+    var before = f.each(s.floored);
+    var p = s.chance === null ? null : chanceOf(s.chance);
+    var lines = p === null
+      ? [
+        formula('value before distress + ' + outside),
+        numbers('Numbers', [before + ' + ' + par(f.each(s.outside)), f.each(s.valueInCurrency)])
+      ]
+      : [
+        formula('value before distress × (1 − chance of distress) + distress-sale value × ' +
+          'chance of distress + ' + outside),
+        numbers('Numbers', [par(before) + ' × (1 − ' + p + ') + ' + par(f.each(s.distress)) +
+          ' × ' + p + ' + ' + par(f.each(s.outside)), f.each(s.valueInCurrency)])
+      ];
+    return [said('The value before distress is ' + (s.floorApplies ? 'the floor'
+      : 'the going-concern value') + ', ' + before + '.')]
+      .concat(lines, inDollars(c), [refusedLine(s)]);
+  }
+
+  /* The Decline route's eleven steps (5.4). */
+  function declineList(c) {
+    var y = c.yr;
+    var f = c.f;
+    return [
+      step(1, 'Revenue of year 1', declineYearOne(c)),
+      step(2, 'Revenue growth of each year', declineGrowth(c)),
+      step(3, 'Revenue of each year', revenueOf(c)),
+      step(4, 'Operating profit and tax of each year', declineProfit(c)),
+      step(5, 'Capital released and reinvested in each year', capital(c)),
+      step(6, 'Free cash flow of each year, and its value today',
+        flow(c, '− reinvestment + capital released', '− ' + par(f.total(y.reinvestment)) + ' + ' +
+          par(f.total(y.release)))),
+      step(7, 'Value of the years after year ' + c.s.runway, afterFlat(c)),
+      step(8, 'Value as a going concern', goingConcern(c)),
+      step(9, 'The floor: net current assets', floorOf(c)),
+      step(10, 'The chance of distress', distress(c)),
+      step(11, 'Value a share', declineShare(c))
+    ];
+  }
+
   /* ------------------------------------------------------------------ the registrations */
 
   /* The revenue-growth route's panel: its title, its ten steps and the table of its years. */
@@ -535,6 +837,16 @@
       title: TITLE,
       lines: revenueList(c),
       table: table(c, pick, GROWTH_COLUMNS, 'Value of the business')
+    };
+  };
+
+  /* The Decline route's panel: its title, its eleven steps and the table of its years, the
+     capital released beside the reinvestment. */
+  C.valuationRoutes.decline = function (c, pick) {
+    return {
+      title: TITLE,
+      lines: declineList(c),
+      table: table(c, pick, DECLINE_COLUMNS, 'Value of the business')
     };
   };
 })();

@@ -723,7 +723,8 @@ def test_a_trial_of_a_wide_moat_on_a_route_on_revenue_carries_its_steps(
 ) -> None:
     """HGCO and Decline Co (``DCCO``) tried on a Wide moat, as the owner's class on the tab: the
     answer carries the route's own steps, its last step the reviewed value, and HGCO's record is
-    on the Wide moat; a Wide moat's rule of the mature routes reads nothing of theirs."""
+    on the Wide moat; the run-off reads no moat, and its record names none. A Wide moat's rule of
+    the mature routes reads nothing of theirs."""
     _store(db_path, stored_inputs, policy, decline_inputs())
     for symbol, route in (("HGCO", "revenue-growth"), ("DCCO", "decline")):
         wide = _trial(client, {"moat": "Wide"}, symbol)
@@ -731,7 +732,7 @@ def test_a_trial_of_a_wide_moat_on_a_route_on_revenue_carries_its_steps(
         assert wide["moat"]["class"] == "Wide", symbol
         assert (steps["route"], steps["valued"]) == (route, True), symbol
         assert steps["value"] == wide["value"]["reviewed"], symbol
-    assert _trial(client, {"moat": "Wide"}, "HGCO")["steps"]["moat"] == "Wide"
+        assert steps.get("moat") == ("Wide" if route == "revenue-growth" else None), symbol
 
 
 def test_a_value_of_any_kind_is_judged_by_the_rules(client: TestClient) -> None:
@@ -1000,12 +1001,13 @@ def test_the_formulas_panel_draws_the_server_s_answers(
     policy: Policy,
 ) -> None:
     """The formulas panel (company_valuation_steps.js, and company_valuation_revenue.js for the
-    revenue-growth route) on the server's own answers, not the page tests' made-up ones: AAPL on a
-    Wide moat, again under an agent's override, the Mature Stable trial, a company in another
-    currency, and HGCO, read and tried at a target margin of −5%, which refuses its value. At
-    year 1, 4 and the last year, each formula and numbers line holds a figure on each side of
-    each sign and no word of a missing figure, and the last step's value a share in US dollars is
-    the record's as the page writes it, the answer's reviewed value where there is one."""
+    revenue-growth and Decline routes) on the server's own answers, not the page tests' made-up
+    ones: AAPL on a Wide moat, again under an agent's override, the Mature Stable trial, a company
+    in another currency, HGCO, read and tried at a target margin of −5%, which refuses its value,
+    and Decline Co (``DCCO``). At year 1, 4 and the last year, each formula and numbers line holds
+    a figure on each side of each sign and no word of a missing figure, and the last step's value
+    a share in US dollars is the record's as the page writes it, the answer's reviewed value where
+    there is one."""
     shown = [_read(client)]
     _post(client, BELIEF_8)
     shown.append(_read(client))
@@ -1017,10 +1019,17 @@ def test_the_formulas_panel_draws_the_server_s_answers(
     shown.append(_read(client, "FXCO"))
     shown.append(_read(client, "HGCO"))
     shown.append(_trial(client, {"set": [{"tag": "margin.target", "value": -0.05}]}, "HGCO"))
+    _store(db_path, stored_inputs, policy, decline_inputs())
+    shown.append(_read(client, "DCCO"))
     routes = ["mature-growth", "mature-growth", "mature-stable", "mature-growth"]
-    assert [a["steps"]["route"] for a in shown] == [*routes, "revenue-growth", "revenue-growth"]
+    assert [a["steps"]["route"] for a in shown] == [
+        *routes,
+        "revenue-growth",
+        "revenue-growth",
+        "decline",
+    ]
     assert shown[3]["steps"]["currency"] != "USD"
-    assert shown[-1]["value"]["reviewed"] is None and shown[-1]["steps"]["valued"] is False
+    assert shown[5]["value"]["reviewed"] is None and shown[5]["steps"]["valued"] is False
     for answer in shown:
         s = answer["steps"]
         for year in (1, 4, s["runway"]):

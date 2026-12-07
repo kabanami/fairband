@@ -1,7 +1,9 @@
-"""The Valuation tab's formulas panel on the revenue-growth route, for High Growth and Young Growth
-(spec 2026-12-07 valuation tab part 2, 5.3, 5.6 and 6): the ten steps from the revenue of year 1
-to the value a share and the table of the years, which company_valuation_revenue.js registers in
-the frame of company_valuation_steps.js. Read as the tree ``companyPage.valuationSteps`` returns
+"""The Valuation tab's formulas panel on the revenue-growth route, for High Growth and Young Growth,
+and on the Decline route (spec 2026-12-07 valuation tab part 2, 5.3, 5.4, 5.6 and 6): the ten
+steps from the revenue of year 1 to the value a share, the eleven steps from the run-off's revenue
+to the going-concern value, the floor, the chance of distress and the value a share, and the table
+of each route's years, which company_valuation_revenue.js registers in the frame of
+company_valuation_steps.js. Read as the tree ``companyPage.valuationSteps`` returns
 (the scripts run in node after the bundle and app.js, ``support.page``), and the picked year and a
 trial driven through ``valuation.mjs``.
 
@@ -116,19 +118,31 @@ def _with(shown: dict[str, Any], **changes: Any) -> dict[str, Any]:
 # ------------------------------------------------------------------------ the answers' records
 
 
+# the refusal of a value not above zero on each route on revenue with a list of steps
+REFUSALS = {
+    "revenue-growth": "value not positive under the reinvestment charge",
+    "decline": "value not positive in the run-off",
+}
+
+
 def test_the_answers_are_the_engine_s_records() -> None:
     """Each answer carries its record as the server writes it: the route, the ten years in a list,
-    and the reviewed value the record's where it is valued, else none with the refusal."""
+    and the reviewed value the record's where it is valued, else none with the route's refusal."""
     for shown in revenue.ALL:
         s = shown["steps"]
-        assert s["route"] == "revenue-growth"
+        assert s["route"] in REFUSALS
         assert isinstance(s["years"], list) and len(s["years"]) == s["runway"] == 10
         if s["valued"]:
             assert shown["value"]["reviewed"] == s["value"] > 0
         else:
             assert shown["value"]["reviewed"] is None and s["value"] <= 0
-            assert shown["value"]["refusal"] == "value not positive under the reinvestment charge"
+            assert shown["value"]["refusal"] == REFUSALS[s["route"]]
     assert revenue.IN_SEK["steps"]["currency"] == "SEK"
+    assert revenue.DECLINE_IN_SEK["steps"]["currency"] == "SEK"
+    assert [shown["steps"]["route"] for shown in (revenue.HIGH_GROWTH, revenue.DECLINE)] == [
+        "revenue-growth",
+        "decline",
+    ]
 
 
 # ----------------------------------------------------------------------- the ten steps, whole
@@ -493,8 +507,9 @@ def test_step_2_held_at_the_terminal_growth() -> None:
 
 
 def test_step_2_s_year_line_of_each_source() -> None:
-    """Year 1 step 1's; year 2 the analysts'; year 3 held, the growth of year 2; year 4 the growth
-    held after year 3; year 7 on the fade, its arithmetic."""
+    """Year 2 the analysts'; year 3 held, the growth of year 2; year 5 the growth held after year
+    3; year 7 on the fade, its arithmetic; and the source of each year of the record. Year 1's
+    line, step 1's, is test_year_1_and_year_10's."""
     shown = revenue.HIGH_GROWTH
     s = shown["steps"]
     y2, y7 = _year(shown, 2), _year(shown, 7)
@@ -850,6 +865,733 @@ def test_a_company_in_another_currency_ends_in_us_dollars() -> None:
             assert "SEK " not in words and "$" not in words.replace(money(s["value"]), ""), words
 
 
+# =================================================================== the Decline route
+
+DECLINE_TITLES = [
+    "1. Revenue of year 1",
+    "2. Revenue growth of each year",
+    "3. Revenue of each year",
+    "4. Operating profit and tax of each year",
+    "5. Capital released and reinvested in each year",
+    "6. Free cash flow of each year, and its value today",
+    "7. Value of the years after year 10",
+    "8. Value as a going concern",
+    "9. The floor: net current assets",
+    "10. The chance of distress",
+    "11. Value a share",
+]
+DECLINE_COLUMNS = [
+    "Year",
+    "Revenue growth",
+    "Revenue",
+    "Operating profit",
+    "Profit after tax",
+    "Reinvestment",
+    "Capital released",
+    "Free cash flow",
+    "Value today",
+]
+FADES = "From year 4 the decline rate, −4.0%, fades in equal steps to zero in year 10."
+DECLINE_FADE = "years 4 to 10: decline rate × (10 − year) ÷ (10 − 3)"
+FLAT = "After year 10 the business neither grows nor shrinks."
+GOING_CONCERN = (
+    "going-concern value a share = (value of the business − debt − minority interest + cash) ÷ "
+    "(diluted shares + committed shares)"
+)
+NCAV = "What the owners would keep if the company sold its current assets and paid every liability."
+FLOOR_FORMULA = (
+    "floor a share = (current assets − total liabilities − minority interest) ÷ (diluted shares + "
+    "committed shares)"
+)
+COVER = (
+    "interest cover = revenue of the last twelve months × operating margin ÷ interest expense of "
+    "the last twelve months"
+)
+DISTRESS_SALE = (
+    "value a share in a distress sale = (60% × value of the business + cash − debt − minority "
+    "interest) ÷ (diluted shares + committed shares), not below zero"
+)
+WEIGHTED = (
+    "value before distress × (1 − chance of distress) + distress-sale value × chance of distress "
+    "+ value outside the business"
+)
+UNWEIGHTED = "value before distress + value outside the business"
+RELEASED = "capital released = (revenue of the year before − revenue) ÷ sales to capital × 60%"
+REINVESTED = "reinvestment = (revenue − revenue of the year before) ÷ sales to capital"
+
+
+def test_the_eleven_steps_with_year_4_picked() -> None:
+    """DECLINE: the analysts' years 2 and 3, the decline rate fading from year 4, the median of
+    five fiscal margins, a floor below zero, a cover of 4.00 rated A-: the eleven titles in
+    order, every line of every step with year 4's figures from the record, each result in its own
+    element, and the last step's result the Value panel's headline figure."""
+    shown = revenue.DECLINE
+    s = shown["steps"]
+    y1, y3, y4, y10 = (_year(shown, n) for n in (1, 3, 4, 10))
+    tax, r, m, s2c = s["taxRate"], s["hurdleRate"], s["margin"], s["salesToCapital"]
+    d, gc, chance = shares(s["dilutedShares"]), s["goingConcern"], s["chance"]
+    assert (s["consensusYears"], s["declineRate"], s["marginYears"]) == (3, -0.04, 5)
+    assert (s["recovery"], s["distressFraction"], s["rating"]) == (0.6, 0.6, "A-")
+    assert s["floor"] < 0 and not s["floorApplies"] and s["floored"] == gc
+    assert y4["revenue"] < y3["revenue"] and y4["reinvestment"] == 0 and y4["release"] > 0
+    assert y10["lossUsed"] == 0 and s["minority"] == 0 and s["committedShares"] == 0
+    expected = [
+        (
+            "1. Revenue of year 1",
+            [
+                ("", "Year 1 is the next twelve months."),
+                ("Formula", "NTM revenue"),
+                ("Numbers", f"{total(s['ntmRevenue'])}, the NTM revenue in the inputs"),
+                (
+                    "Formula",
+                    "growth of year 1 = NTM revenue ÷ revenue of the last twelve months − 1",
+                ),
+                (
+                    "Numbers",
+                    f"{total(s['ntmRevenue'])} ÷ {total(s['revenue0'])} − 1 = {pct(y1['growth'])}",
+                ),
+            ],
+        ),
+        (
+            "2. Revenue growth of each year",
+            [
+                ("", f"Years 2 and 3 take the analysts’ growth. {FADES}"),
+                ("Formula", DECLINE_FADE),
+                ("Year 4", f"(−4.0%) × (10 − 4) ÷ (10 − 3) = {pct(y4['growth'])}"),
+            ],
+        ),
+        (
+            "3. Revenue of each year",
+            [
+                ("Formula", "revenue of the year before × (1 + revenue growth)"),
+                (
+                    "Year 4",
+                    f"{total(y3['revenue'])} × (1 + ({pct(y4['growth'])})) = "
+                    + total(y4["revenue"]),
+                ),
+            ],
+        ),
+        (
+            "4. Operating profit and tax of each year",
+            [
+                (
+                    "",
+                    (
+                        "The operating margin is the same in every year: 8.0%, the median of the last 5 "
+                        "fiscal years."
+                    ),
+                ),
+                ("Formula", "operating profit = revenue × operating margin"),
+                ("Year 4", f"{total(y4['revenue'])} × {pct(m)} = {total(y4['ebit'])}"),
+                ("Formula", "tax = operating profit × tax rate"),
+                ("Year 4", f"{total(y4['ebit'])} × {pct(tax)} = {total(y4['tax'])}"),
+                ("Formula", AFTER_TAX),
+                ("Year 4", f"{total(y4['ebit'])} − {total(y4['tax'])} = {total(y4['nopat'])}"),
+            ],
+        ),
+        (
+            "5. Capital released and reinvested in each year",
+            [
+                (
+                    "",
+                    (
+                        "A year whose revenue falls needs less capital, and the company gets back 60% "
+                        "of it. A year whose revenue grows pays for the added revenue."
+                    ),
+                ),
+                ("Formula", RELEASED),
+                (
+                    "Year 4",
+                    f"({total(y3['revenue'])} − {total(y4['revenue'])}) ÷ {_x(s2c)} × 60% = "
+                    + total(y4["release"]),
+                ),
+                ("Formula", REINVESTED),
+                ("Year 4", "$0M: the revenue of year 4 does not grow"),
+            ],
+        ),
+        (
+            "6. Free cash flow of each year, and its value today",
+            [
+                (
+                    "Formula",
+                    "free cash flow = profit after tax − reinvestment + capital released",
+                ),
+                (
+                    "Year 4",
+                    f"{total(y4['nopat'])} − $0M + {total(y4['release'])} = {total(y4['fcff'])}",
+                ),
+                ("Formula", "value today = free cash flow ÷ (1 + hurdle rate) ^ year"),
+                (
+                    "Year 4",
+                    f"{total(y4['fcff'])} ÷ (1 + {pct(r)}) ^ 4 = {total(y4['valueToday'])}",
+                ),
+            ],
+        ),
+        (
+            "7. Value of the years after year 10",
+            [
+                ("", FLAT),
+                ("Formula", "profit after tax of year 10 at the full tax rate ÷ hurdle rate"),
+                (
+                    "Numbers",
+                    f"{total(s['terminalNopat'])} ÷ {pct(r)} = {total(s['terminalValue'])}",
+                ),
+                ("Formula", "value today = that value ÷ (1 + hurdle rate) ^ 10"),
+                (
+                    "Numbers",
+                    f"{total(s['terminalValue'])} ÷ (1 + {pct(r)}) ^ 10 = "
+                    + total(s["terminalToday"]),
+                ),
+            ],
+        ),
+        (
+            "8. Value as a going concern",
+            [
+                (
+                    "Formula",
+                    (
+                        "value of the business = value today of the 10 years + value today after "
+                        "year 10"
+                    ),
+                ),
+                (
+                    "Numbers",
+                    f"{total(s['yearsToday'])} + {total(s['terminalToday'])} = "
+                    + total(s["firmValue"]),
+                ),
+                ("Formula", GOING_CONCERN),
+                (
+                    "Numbers",
+                    (
+                        f"({total(s['firmValue'])} − {total(s['debt'])} − $0M + {total(s['cash'])}) "
+                        f"÷ ({d} + 0M) = {money(gc)}"
+                    ),
+                ),
+            ],
+        ),
+        (
+            "9. The floor: net current assets",
+            [
+                ("", NCAV),
+                ("Formula", FLOOR_FORMULA),
+                (
+                    "Numbers",
+                    (
+                        f"({total(s['currentAssets'])} − {total(s['totalLiabilities'])} − $0M) ÷ "
+                        f"({d} + 0M) = {money(s['floor'])}"
+                    ),
+                ),
+                ("", "The floor is not above zero, so it does not apply."),
+            ],
+        ),
+        (
+            "10. The chance of distress",
+            [
+                ("Formula", COVER),
+                (
+                    "Numbers",
+                    f"{total(s['revenue0'])} × {pct(m)} ÷ {total(s['interest'])} = "
+                    + dec2(s["coverage"]),
+                ),
+                ("", "A cover of 4.00 rates A-: a 5.0% chance of distress in ten years."),
+                ("Formula", DISTRESS_SALE),
+                (
+                    "Numbers",
+                    (
+                        f"(60% × {total(s['firmValue'])} + {total(s['cash'])} − {total(s['debt'])} − "
+                        f"$0M) ÷ ({d} + 0M) = {money(s['distress'])}"
+                    ),
+                ),
+            ],
+        ),
+        (
+            "11. Value a share",
+            [
+                ("", f"The value before distress is the going-concern value, {money(gc)}."),
+                ("Formula", WEIGHTED),
+                (
+                    "Numbers",
+                    (
+                        f"{money(gc)} × (1 − {pct(chance)}) + {money(s['distress'])} × {pct(chance)} "
+                        f"+ $0.00 = {money(s['valueInCurrency'])}"
+                    ),
+                ),
+            ],
+        ),
+    ]
+    panel = _panel(shown)
+    assert _read(panel) == expected
+    assert [title for title, _ in expected] == DECLINE_TITLES
+    [title] = classed(panel, "app-company__paneltitle")
+    assert text(title) == "How the value is calculated"
+    results = [text(b) for b in elements(panel) if b.get("type") == "b"]
+    assert results[0] == pct(y1["growth"])
+    assert results[-1] == money(shown["value"]["reviewed"]) == "$4.95"
+    for line in classed(panel, "app-valuation__numbers"):
+        [result] = [b for b in elements(line) if b.get("type") == "b"] or [None]
+        assert result is None or text(line).endswith(" = " + text(result))
+
+
+def test_the_table_of_the_decline_years() -> None:
+    """The table: the nine heads, a row a year with the record's figures, the capital released
+    beside the reinvestment, the picked year's row marked, the row after year 10 under its last
+    two columns, and the total, the value of the business."""
+    shown = revenue.DECLINE
+    s = shown["steps"]
+    [table] = classed(_panel(shown, 6), "app-valuation__years")
+    assert [text(e) for e in elements(table) if e.get("type") == "th"] == DECLINE_COLUMNS
+    rows = classed(table, "is-year")
+    assert len(rows) == 10
+    for row, y in zip(rows, s["years"], strict=True):
+        assert [text(e) for e in elements(row) if e.get("type") == "td"] == [
+            str(y["year"]),
+            pct(y["growth"]),
+            total(y["revenue"]),
+            total(y["ebit"]),
+            total(y["nopat"]),
+            total(y["reinvestment"]),
+            total(y["release"]),
+            total(y["fcff"]),
+            total(y["valueToday"]),
+        ]
+    assert [text(row["props"]["children"][0]) for row in classed(table, "is-picked")] == ["6"]
+    [after] = classed(table, "is-terminal")
+    cells = [e for e in elements(after) if e.get("type") == "td"]
+    assert [text(e) for e in cells] == [
+        "After year 10",
+        total(s["terminalValue"]),
+        total(s["terminalToday"]),
+    ]
+    assert cells[0]["props"]["colSpan"] == 7
+    [summed] = classed(table, "is-sum")
+    cells = [e for e in elements(summed) if e.get("type") == "td"]
+    assert [text(e) for e in cells] == ["Value of the business", total(s["firmValue"])]
+    assert cells[0]["props"]["colSpan"] == 8
+
+
+# ------------------------------------------------------------ Decline, the revenue's years
+
+
+def test_decline_year_1_on_the_trend() -> None:
+    """ON_TREND: no usable consensus, so year 1 shrinks at the decline rate from the revenue of
+    the last twelve months, and years 1 to 3 shrink at it."""
+    shown = revenue.ON_TREND
+    s = shown["steps"]
+    y1 = _year(shown, 1)
+    assert s["ntmRevenue"] is None and s["declineRate"] == -0.04
+    assert _step(shown, 1) == [
+        (
+            "",
+            (
+                "The analysts give no usable revenue. Year 1 shrinks at the decline rate from the "
+                "revenue of the last twelve months."
+            ),
+        ),
+        ("Formula", "revenue of the last twelve months × (1 + decline rate)"),
+        ("Numbers", f"{total(s['revenue0'])} × (1 + (−4.0%)) = {total(y1['revenue'])}"),
+    ]
+    assert total(y1["revenue"]) == "$960M"
+    two = _step(shown, 2, 2)
+    assert two[0] == ("", f"Years 1 to 3 shrink at the decline rate. {FADES}")
+    assert two[1:] == [("Formula", DECLINE_FADE), ("Year 2", "−4.0%, the decline rate")]
+    assert _step(shown, 2, 1)[-1] == ("Year 1", "−4.0%, the decline rate")
+    assert _step(shown, 3, 1)[-1] == ("Year 1", f"{total(y1['revenue'])}, from step 1")
+
+
+def _decline_sentence(shown: dict[str, Any]) -> str:
+    [(_label, words)] = [line for line in _step(shown, 2) if line[0] == ""]
+    return words
+
+
+def test_decline_step_2_s_first_part() -> None:
+    """The years from 2 to the analysts' last that take their growth, a run or single years, then
+    each held year: DECLINE's years 2 and 3; YEAR_5's years 2 to 5; YEAR_3_HELD's year 2, its
+    year 3 held; YEAR_4_ALONE's year 4, its years 2 and 3 held; and years 2 and 4 that are no run,
+    on YEAR_4_ALONE with year 2's source set to the analysts' by the test."""
+    assert _decline_sentence(revenue.DECLINE) == f"Years 2 and 3 take the analysts’ growth. {FADES}"
+    assert _decline_sentence(revenue.YEAR_5) == (
+        "Years 2 to 5 take the analysts’ growth. From year 6 the decline rate, −4.0%, fades in "
+        "equal steps to zero in year 10."
+    )
+    assert _decline_sentence(revenue.YEAR_3_HELD) == (
+        "Year 2 takes the analysts’ growth. The analysts give no growth for year 3, which holds "
+        f"the growth of the year before. {FADES}"
+    )
+    alone = revenue.YEAR_4_ALONE
+    assert alone["steps"]["consensusYears"] == 4
+    later = "From year 5 the decline rate, −4.0%, fades in equal steps to zero in year 10."
+    assert _decline_sentence(alone) == (
+        "Year 4 takes the analysts’ growth. The analysts give no growth for years 2 and 3, which "
+        f"hold the growth of year 1. {later}"
+    )
+    apart = copy.deepcopy(alone)
+    apart["steps"]["years"][1]["growthSource"] = "analysts"
+    assert _decline_sentence(apart) == (
+        "Years 2 and 4 take the analysts’ growth. The analysts give no growth for year 3, which "
+        f"holds the growth of the year before. {later}"
+    )
+
+
+def test_decline_step_2_s_second_part() -> None:
+    """The decline rate fading from the year after the analysts' last, with its formula; a decline
+    rate of zero, ZERO_RATE, under which the revenue stays as it is; and the analysts reaching
+    year 10, YEAR_5 with its consensus years and every later year's source set to the analysts'
+    by the test: no year takes the decline rate and the step has no formula."""
+    assert _step(revenue.YEAR_5, 2)[1] == (
+        "Formula",
+        "years 6 to 10: decline rate × (10 − year) ÷ (10 − 5)",
+    )
+    zero = revenue.ZERO_RATE
+    assert zero["steps"]["declineRate"] == 0.0
+    assert _decline_sentence(zero) == (
+        "Years 2 and 3 take the analysts’ growth. The decline rate is 0.0%, so the revenue stays as "
+        "it is from year 4."
+    )
+    assert _step(zero, 2, 6)[1:] == [
+        ("Formula", DECLINE_FADE),
+        ("Year 6", "0.0% × (10 − 6) ÷ (10 − 3) = 0.0%"),
+    ]
+    reached = copy.deepcopy(revenue.YEAR_5)
+    reached["steps"]["consensusYears"] = 10
+    for y in reached["steps"]["years"][5:]:
+        y["growthSource"] = "analysts"
+    two = _step(reached, 2)
+    assert two == [
+        (
+            "",
+            (
+                "Years 2 to 10 take the analysts’ growth. The analysts reach year 10, so no year takes "
+                "the decline rate."
+            ),
+        ),
+        ("Year 4", f"{pct(_year(reached, 4)['growth'])}, the analysts’ growth of year 4"),
+    ]
+
+
+def test_decline_step_2_s_year_line_of_each_source() -> None:
+    """Year 1 step 1's; year 2 the analysts', the input's; a year 3 held, the growth of year 2; a
+    year of the trend, the decline rate; a year after 3 the analysts give, their growth of the
+    year; a year of the fade, its arithmetic with the decline rate in brackets."""
+    shown = revenue.DECLINE
+    assert _step(shown, 2, 1)[-1] == ("Year 1", "−3.0%, from step 1")
+    assert _step(shown, 2, 2)[-1] == ("Year 2", "−3.0%, the revenue growth of year 2 in the inputs")
+    assert _step(revenue.YEAR_3_HELD, 2, 3)[-1] == (
+        "Year 3",
+        "−3.0%, the growth of year 2: the analysts give no growth for year 3",
+    )
+    assert _step(revenue.ON_TREND, 2, 3)[-1] == ("Year 3", "−4.0%, the decline rate")
+    assert _step(revenue.YEAR_5, 2)[-1] == ("Year 4", "1.0%, the analysts’ growth of year 4")
+    assert _step(revenue.YEAR_5, 2, 5)[-1] == ("Year 5", "2.0%, the analysts’ growth of year 5")
+    assert _step(shown, 2, 6)[-1] == ("Year 6", "(−4.0%) × (10 − 6) ÷ (10 − 3) = −2.3%")
+    assert _step(revenue.YEAR_5, 2, 7)[-1] == ("Year 7", "(−4.0%) × (10 − 7) ÷ (10 − 5) = −2.4%")
+
+
+# ------------------------------------------------------------ Decline, profit and capital
+
+
+def test_decline_the_margin_s_three_sentences() -> None:
+    """The median of the last five fiscal years; of the four of the last five that have a margin,
+    FOUR_MARGINS; the margin of the last twelve months, TRAILING_MARGIN."""
+    opening = "The operating margin is the same in every year: 8.0%, "
+    assert _step(revenue.DECLINE, 4)[0] == ("", opening + "the median of the last 5 fiscal years.")
+    four = revenue.FOUR_MARGINS
+    assert (four["steps"]["marginBasis"], four["steps"]["marginYears"]) == ("median", 4)
+    assert _step(four, 4)[0] == (
+        "",
+        opening + "the median of the 4 fiscal years, of the last five, that have a margin.",
+    )
+    trailing = revenue.TRAILING_MARGIN
+    assert trailing["steps"]["marginBasis"] == "trailing"
+    assert _step(trailing, 4)[0] == ("", opening + "the margin of the last twelve months.")
+
+
+def test_decline_a_year_that_grows_and_a_year_that_falls() -> None:
+    """YEAR_5's year 4 grows: it releases nothing and pays for the added revenue. DECLINE's year
+    1 falls from the last twelve months; its year 10 neither falls nor grows, so both lines say
+    nothing and why."""
+    grows = revenue.YEAR_5
+    y3, y4 = _year(grows, 3), _year(grows, 4)
+    s2c = _x(grows["steps"]["salesToCapital"])
+    assert y4["revenue"] > y3["revenue"] and y4["release"] == 0
+    assert _step(grows, 5)[2:] == [
+        ("Year 4", "$0M: the revenue of year 4 does not fall"),
+        ("Formula", REINVESTED),
+        (
+            "Year 4",
+            f"({total(y4['revenue'])} − {total(y3['revenue'])}) ÷ {s2c} = "
+            + total(y4["reinvestment"]),
+        ),
+    ]
+    assert _step(grows, 6)[1] == (
+        "Year 4",
+        f"{total(y4['nopat'])} − {total(y4['reinvestment'])} + $0M = {total(y4['fcff'])}",
+    )
+    shown = revenue.DECLINE
+    s = shown["steps"]
+    y1 = _year(shown, 1)
+    assert _step(shown, 5, 1)[2] == (
+        "Year 1",
+        f"({total(s['revenue0'])} − {total(y1['revenue'])}) ÷ {_x(s['salesToCapital'])} × 60% = "
+        + total(y1["release"]),
+    )
+    assert _step(shown, 5, 1)[2][1] == "($1,000M − $970M) ÷ 2.00x × 60% = $9M"
+    ten = _step(shown, 5, 10)
+    assert [ten[2], ten[4]] == [
+        ("Year 10", "$0M: the revenue of year 10 does not fall"),
+        ("Year 10", "$0M: the revenue of year 10 does not grow"),
+    ]
+
+
+def test_decline_a_year_that_spends_more_than_it_earns() -> None:
+    """LOSSES' year 4 loses money: its free cash flow is below zero, and one sentence says that
+    the value counts the shortfall."""
+    shown = revenue.LOSSES
+    y4 = _year(shown, 4)
+    assert y4["fcff"] < 0
+    assert _step(shown, 6)[2] == (
+        "",
+        "Year 4 spends more than it earns. The value counts the shortfall.",
+    )
+
+
+# ---------------------------------------------------------------- Decline, the floor
+
+
+def test_decline_the_floor_s_four_forms() -> None:
+    """NO_FLOOR: no net current assets, one sentence. FLOOR: above the going-concern value, so the
+    value takes it. DECLINE: not above zero. And above zero but not above the going-concern
+    value, DECLINE with current assets of $900M set by the test, a floor of $4.00."""
+    assert _step(revenue.NO_FLOOR, 9) == [
+        (
+            "",
+            "The newest balance sheet does not give the net current assets, so no floor applies.",
+        )
+    ]
+    floor = revenue.FLOOR
+    s = floor["steps"]
+    assert s["floorApplies"] and s["floor"] == s["floored"] == 6.0
+    assert _step(floor, 9) == [
+        ("", NCAV),
+        ("Formula", FLOOR_FORMULA),
+        (
+            "Numbers",
+            (
+                f"({total(s['currentAssets'])} − {total(s['totalLiabilities'])} − $0M) ÷ "
+                f"({shares(s['dilutedShares'])} + 0M) = $6.00"
+            ),
+        ),
+        ("", "The floor is above the going-concern value, so the value takes the floor, $6.00."),
+    ]
+    assert _step(revenue.DECLINE, 9)[-1] == (
+        "",
+        "The floor is not above zero, so it does not apply.",
+    )
+    below = _with(revenue.DECLINE, currentAssets=900e6, floor=4.0)
+    assert 0 < below["steps"]["floor"] < below["steps"]["goingConcern"]
+    nine = _step(below, 9)
+    assert nine[2] == ("Numbers", "($900M − $500M − $0M) ÷ (100M + 0M) = $4.00")
+    assert nine[-1] == (
+        "",
+        "The floor is not above the going-concern value, so it does not apply.",
+    )
+
+
+# ------------------------------------------------------- Decline, the chance of distress
+
+
+def test_decline_the_chance_of_distress_s_four_forms() -> None:
+    """No chance: one sentence with the record's note, NO_INTEREST and NO_DEBT_LINE. The cash
+    covers the debt, NET_CASH: a chance of 0.0% and the distress sale. A cover rates the debt,
+    DECLINE (test_the_eleven_steps_with_year_4_picked). An operating profit not above zero rates
+    D whatever the cover, LOSSES: the cover's lines, then the rating's sentence."""
+    for shown, note in (
+        (revenue.NO_INTEREST, "no interest expense on file"),
+        (revenue.NO_DEBT_LINE, "no debt line on file"),
+    ):
+        assert shown["steps"]["chance"] is None and shown["steps"]["ratingNote"] == note
+        assert _step(shown, 10) == [
+            (
+                "",
+                (
+                    f"Fairband cannot rate the company’s debt ({note}), so it charges no chance of "
+                    "distress."
+                ),
+            )
+        ]
+    cash = revenue.NET_CASH
+    s = cash["steps"]
+    assert (s["ratingNote"], s["chance"], s["rating"]) == ("no net debt", 0.0, "—")
+    assert _step(cash, 10) == [
+        ("", "The cash covers the debt, so the chance of distress is 0.0%."),
+        ("Formula", DISTRESS_SALE),
+        (
+            "Numbers",
+            (
+                f"(60% × {total(s['firmValue'])} + {total(s['cash'])} − {total(s['debt'])} − $0M) ÷ "
+                f"({shares(s['dilutedShares'])} + 0M) = {money(s['distress'])}"
+            ),
+        ),
+    ]
+    losses = revenue.LOSSES
+    s = losses["steps"]
+    assert (s["rating"], s["chance"]) == ("D", 1.0) and s["ratingEbit"] < 0
+    assert _step(losses, 10)[:3] == [
+        ("Formula", COVER),
+        (
+            "Numbers",
+            f"{total(s['revenue0'])} × (−3.0%) ÷ {total(s['interest'])} = {dec2(s['coverage'])}",
+        ),
+        (
+            "",
+            (
+                "An operating profit that is not above zero rates D: a 100.0% chance of distress in "
+                "ten years."
+            ),
+        ),
+    ]
+
+
+def test_a_chance_under_one_percent_reads_with_two_decimals() -> None:
+    """DECLINE with a chance of 0.07% set by the test: two decimals in step 10's sentence and in
+    step 11's numbers; a chance of 1% or more, or of nil, one."""
+    small = _with(revenue.DECLINE, chance=0.0007)
+    assert _step(small, 10)[2] == (
+        "",
+        "A cover of 4.00 rates A-: a 0.07% chance of distress in ten years.",
+    )
+    assert "× (1 − 0.07%) + " in _step(small, 11)[2][1]
+    assert " × 0.07% + " in _step(small, 11)[2][1]
+
+
+# ---------------------------------------------------------------- Decline, the value a share
+
+
+def test_decline_the_value_a_share_s_two_forms() -> None:
+    """With a chance, DECLINE (test_the_eleven_steps_with_year_4_picked); with none, NO_INTEREST:
+    the value before distress plus the value outside the business. The value before distress is
+    the going-concern value, or the floor where it applies, FLOOR."""
+    shown = revenue.NO_INTEREST
+    s = shown["steps"]
+    gc = money(s["goingConcern"])
+    assert _step(shown, 11) == [
+        ("", f"The value before distress is the going-concern value, {gc}."),
+        ("Formula", UNWEIGHTED),
+        ("Numbers", f"{gc} + $0.00 = {money(s['valueInCurrency'])}"),
+    ]
+    assert money(s["valueInCurrency"]) == money(shown["value"]["reviewed"]) == "$5.07"
+    floor = revenue.FLOOR
+    s = floor["steps"]
+    eleven = _step(floor, 11)
+    assert eleven[0] == ("", "The value before distress is the floor, $6.00.")
+    assert eleven[2] == (
+        "Numbers",
+        f"$6.00 × (1 − 5.0%) + {money(s['distress'])} × 5.0% + $0.00 = "
+        + money(floor["value"]["reviewed"]),
+    )
+
+
+def test_a_decline_value_refused_shows_its_steps_and_one_sentence() -> None:
+    """LOSSES, refused: the eleven steps stand; year 10 makes no profit, so it pays no tax; the
+    distress sale is worth nothing, not below zero; and one sentence after the last line.
+    LOSSES_NET_CASH, refused: the value before distress below zero stands in brackets before ×."""
+    shown = revenue.LOSSES
+    s = shown["steps"]
+    assert not s["valued"] and shown["value"]["reviewed"] is None and s["distress"] == 0
+    assert s["firmValue"] < 0
+    steps = _steps(shown)
+    assert [title for title, _ in steps] == DECLINE_TITLES
+    nopat = total(s["terminalNopat"])
+    assert steps[6][1][:3] == [
+        ("", FLAT),
+        ("", f"Year 10 makes no profit, so it pays no tax: {nopat}."),
+        ("Formula", "profit after tax of year 10 at the full tax rate ÷ hurdle rate"),
+    ]
+    assert steps[6][1][3] == (
+        "Numbers",
+        f"({nopat}) ÷ {pct(s['hurdleRate'])} = {total(s['terminalValue'])}",
+    )
+    assert steps[9][1][-1] == (
+        "Numbers",
+        (
+            f"(60% × ({total(s['firmValue'])}) + {total(s['cash'])} − {total(s['debt'])} − $0M) ÷ "
+            f"({shares(s['dilutedShares'])} + 0M), not below zero = $0.00"
+        ),
+    )
+    assert steps[10][1][-1] == ("", NOT_ABOVE_ZERO)
+    cash = revenue.LOSSES_NET_CASH
+    s = cash["steps"]
+    before = money(s["floored"])
+    assert not s["valued"] and s["floored"] < 0 and s["chance"] == 0.0
+    assert _step(cash, 11) == [
+        ("", f"The value before distress is the going-concern value, {before}."),
+        ("Formula", WEIGHTED),
+        (
+            "Numbers",
+            f"({before}) × (1 − 0.0%) + $0.00 × 0.0% + $0.00 = {money(s['valueInCurrency'])}",
+        ),
+        ("", NOT_ABOVE_ZERO),
+    ]
+    assert NOT_ABOVE_ZERO not in json.dumps(_steps(revenue.DECLINE), ensure_ascii=False)
+
+
+def test_decline_committed_shares_a_value_outside_and_a_minority_interest() -> None:
+    """DECLINE_EXTRAS: each division by the share count names both figures, and the minority
+    interest comes off the going-concern value, the floor and the distress sale; the value
+    outside the business is added last."""
+    shown = revenue.DECLINE_EXTRAS
+    s = shown["steps"]
+    assert s["committedShares"] > 0 and s["outside"] > 0 and s["minority"] > 0
+    count = f"({shares(s['dilutedShares'])} + {shares(s['committedShares'])})"
+    firm, debt, cash, minority = (total(s[k]) for k in ("firmValue", "debt", "cash", "minority"))
+    assert _step(shown, 8)[-1] == (
+        "Numbers",
+        f"({firm} − {debt} − {minority} + {cash}) ÷ {count} = {money(s['goingConcern'])}",
+    )
+    assert _step(shown, 9)[2] == (
+        "Numbers",
+        f"({total(s['currentAssets'])} − {total(s['totalLiabilities'])} − {minority}) ÷ {count} = "
+        + money(s["floor"]),
+    )
+    assert _step(shown, 10)[-1] == (
+        "Numbers",
+        f"(60% × {firm} + {cash} − {debt} − {minority}) ÷ {count} = {money(s['distress'])}",
+    )
+    gc = money(s["goingConcern"])
+    assert _step(shown, 11)[2] == (
+        "Numbers",
+        f"{gc} × (1 − 5.0%) + {money(s['distress'])} × 5.0% + {money(s['outside'])} = "
+        + money(shown["value"]["reviewed"]),
+    )
+
+
+def test_a_decline_company_in_another_currency_ends_in_us_dollars() -> None:
+    """DECLINE_IN_SEK: each figure in SEK, its code held to its digits, then the value a share in
+    US dollars at the record's rate."""
+    shown = revenue.DECLINE_IN_SEK
+    s = shown["steps"]
+    assert s["currency"] == "SEK" and s["fxRate"] == 8.0
+    assert _step(shown, 10)[1] == (
+        "Numbers",
+        f"{total(s['revenue0'], 'SEK')} × 8.0% ÷ {total(s['interest'], 'SEK')} = 4.00",
+    )
+    each = money(s["valueInCurrency"], "SEK")
+    gc = money(s["goingConcern"], "SEK")
+    assert _step(shown, 11) == [
+        ("", f"The value before distress is the going-concern value, {gc}."),
+        ("Formula", WEIGHTED),
+        (
+            "Numbers",
+            f"{gc} × (1 − 5.0%) + {money(s['distress'], 'SEK')} × 5.0% + SEK{NBSP}0.00 = {each}",
+        ),
+        ("Formula", "value a share in US dollars = value a share ÷ exchange rate"),
+        ("Numbers", f"{each} ÷ 8.00 = {money(s['value'])}"),
+    ]
+    assert money(s["value"]) == money(shown["value"]["reviewed"])
+    for _, lines in _steps(shown):
+        for _, words in lines:
+            assert "SEK " not in words and "$" not in words.replace(money(s["value"]), ""), words
+
+
 # ---------------------------------------------------------------- every answer, every line
 
 
@@ -865,16 +1607,22 @@ NAMES = [
 ]
 
 
+# the steps of each route's list
+COUNTS = {"revenue-growth": len(TITLES), "decline": len(DECLINE_TITLES)}
+
+
 @pytest.mark.parametrize("year", [1, 4, 10])
 @pytest.mark.parametrize("name", NAMES)
 def test_no_figure_reads_minus_zero_and_no_symbol_of_the_method_stands_in_a_line(
     name: str, year: int
 ) -> None:
     """No "−$0M", "−0.0%" or "−0M" in any line of any answer's panel, no symbol of the method as
-    a word, no word of a missing figure, and a figure on each side of each sign."""
+    a word, no word of a missing figure, and a figure on each side of each sign; the panel holds
+    each step of its route's list, ten on the revenue-growth route and eleven on Decline."""
     assert len(NAMES) == len(revenue.ALL)
-    steps = _steps(getattr(revenue, name), year)
-    assert len(steps) == 10
+    shown = getattr(revenue, name)
+    steps = _steps(shown, year)
+    assert len(steps) == COUNTS[shown["steps"]["route"]]
     for _, lines in steps:
         for _, words in lines:
             assert not MINUS_ZERO.search(words), words
