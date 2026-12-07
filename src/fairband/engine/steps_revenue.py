@@ -88,8 +88,9 @@ from fairband.engine.types import ValuationResult, cited, money_of
 from fairband.policy import Moat, Policy
 
 GrowthSource = Literal["first", "analysts", "held", "hold", "trend", "fade"]
-# what a Start-up's price needs: a revenue in year 10; none, the net cash covering the price or
-# the ramp to no revenue worth it; or a figure the route cannot work out (the design's 5.5)
+# what a Start-up's price needs, in the order ``_needs`` reads them: none, the net cash covering
+# the price; a figure the route cannot work out; none, the ramp to no revenue worth the price; or
+# a revenue in year 10 (the design's 5.5)
 Needs = Literal["revenue", "net-cash", "nothing", "unknown"]
 BurnState = Literal["burning", "not burning", "unknown"]
 # where a Start-up's ramp starts its operating profit: the last twelve months'; the last fiscal
@@ -267,8 +268,10 @@ class StartUpSteps:
     and the currency, what the price pays for the business and what it needs, the ramp's terms,
     the terminal return by the moat's rule, the years at the revenue needed, the years after the
     last and the value of the business, and the cash beside them. Money is in the reporting
-    currency. A figure the route does not work out is ``None``; the years and the figures after
-    them are there only where the price needs a revenue."""
+    currency. A figure of the requirement the route does not work out is ``None``, but what the
+    price pays, which the record works out from the market cap where the route does not
+    (``_price_pays``) and is ``None`` without one; the years and the figures after them are there
+    only where the price needs a revenue."""
 
     route: Literal["start-up"]
     currency: str
@@ -552,7 +555,8 @@ def start_up_steps(result: ValuationResult, policy: Policy) -> StartUpSteps | No
         return None
     local = local_policy(result, policy)
     requirement = im["requirement"]
-    needs = _needs(requirement)
+    price_pays = _price_pays(requirement, im)
+    needs = _needs(requirement, price_pays)
     ramp = _ramp(requirement, local.required_return) if needs == "revenue" else None
     target = _value_of(requirement["target_margin"])
     s2c = _value_of(requirement["sales_to_capital"])
@@ -576,7 +580,7 @@ def start_up_steps(result: ValuationResult, policy: Policy) -> StartUpSteps | No
         runway=RAMP_YEARS,
         market_cap=im["market_cap"],
         cash_known=im["cash_known"],
-        price_pays=_price_pays(requirement, im),
+        price_pays=price_pays,
         needs=needs,
         reason=requirement["reason"],
         required_revenue=requirement["revenue_y10"],
@@ -635,15 +639,17 @@ def _income_source(result: ValuationResult) -> IncomeSource:
     return "none" if fiscal.value is None else "fiscal-year"
 
 
-def _needs(requirement: dict[str, Any]) -> Needs:
-    """What a Start-up's price needs (the design's 5.5), from its ``requirement``: ``"unknown"``
-    where the route gives its reason it cannot work the revenue out; ``"net-cash"`` where the price
-    pays nothing or less for the business, the net cash covering it; ``"nothing"`` where the ramp
-    to no revenue in year 10 is already worth what it pays; else ``"revenue"``."""
+def _needs(requirement: dict[str, Any], price_pays: float | None) -> Needs:
+    """What a Start-up's price needs (the design's 5.5), in this order: ``"net-cash"`` where
+    ``price_pays``, what the price pays for the business, is a figure at or below zero, the net
+    cash covering it, which needs no revenue (``method.md`` 6b.2) even where the route cannot work
+    one out; ``"unknown"`` where the ``requirement`` gives the route's reason it cannot work the
+    revenue out; ``"nothing"`` where the ramp to no revenue in year 10 is already worth what the
+    price pays; else ``"revenue"``."""
+    if price_pays is not None and price_pays <= 0:
+        return "net-cash"
     if requirement["reason"] is not None:
         return "unknown"
-    if requirement["ev_price"] <= 0:
-        return "net-cash"
     if requirement["revenue_y10"] == 0:
         return "nothing"
     return "revenue"

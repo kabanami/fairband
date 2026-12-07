@@ -203,6 +203,12 @@ def start_up_no_peers() -> CompanyInputs:
     return replace(start_up_inputs(), peers=())
 
 
+def start_up_no_peers_net_cash() -> CompanyInputs:
+    """``start_up_no_peers`` at a market cap of 250 against its net cash of 300: the route cannot
+    work out the revenue, but the price pays −50 for the business, so the net cash covers it."""
+    return replace(start_up_no_peers(), market_cap=250.0)
+
+
 def start_up_no_market_cap() -> CompanyInputs:
     """Start-up Co with no market cap: no price for the business, so no revenue it needs."""
     return replace(start_up_inputs(), market_cap=None)

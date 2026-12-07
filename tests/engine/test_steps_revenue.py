@@ -50,6 +50,7 @@ from support.revenue_cases import (
     start_up_no_market_cap,
     start_up_no_operating_profit,
     start_up_no_peers,
+    start_up_no_peers_net_cash,
     start_up_no_trailing,
     start_up_not_burning,
     start_up_wide,
@@ -518,7 +519,9 @@ def test_the_terms_of_what_the_price_pays() -> None:
 
 def test_the_price_needs_no_revenue() -> None:
     """Net cash that covers the price needs no revenue, and nor does a price the ramp to no revenue
-    in year 10 is already worth: neither record holds a year or a figure after the last year."""
+    in year 10 is already worth: neither record holds a year or a figure after the last year. Net
+    cash that covers the price needs no revenue where the route cannot work one out too (method
+    6b.2), and the record keeps the route's reason."""
     for build, needs, pays in (
         (start_up_net_cash, "net-cash", -50.0),
         (start_up_worth_it, "nothing", 10.0),
@@ -528,6 +531,9 @@ def test_the_price_needs_no_revenue() -> None:
         assert s.price_pays == pytest.approx(pays)
         after = (s.terminal_nopat, s.terminal_value, s.terminal_today, s.years_today, s.firm_value)
         assert after == (None,) * 5
+    covered = _start_up(start_up_no_peers_net_cash())
+    assert (covered.needs, covered.price_pays, covered.years) == ("net-cash", -50.0, ())
+    assert covered.reason == "no target margin: 0 mature peers"
 
 
 def test_a_requirement_the_route_cannot_work_out() -> None:
@@ -549,6 +555,8 @@ def test_a_requirement_the_route_cannot_work_out() -> None:
     assert no_peers.target_margin is None and no_peers.return_on_new_capital is None
     assert (no_peers.needs, no_peers.reason) == ("unknown", "no target margin: 0 mature peers")
     assert no_peers.price_pays == 1700.0
+    minority = _start_up(with_minority(start_up_no_peers(), 100.0))
+    assert (minority.needs, minority.minority, minority.price_pays) == ("unknown", 100.0, 1800.0)
     no_market_cap = _start_up(start_up_no_market_cap())
     assert no_market_cap.price_pays is None and no_market_cap.market_cap is None
     out_of_reach = _start_up(start_up_inputs(), OWNER("margin.target", -0.05))
