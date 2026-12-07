@@ -1206,6 +1206,32 @@ def test_the_method_states_the_valuation_tab_and_its_steps() -> None:
         assert words in rows[-1], words
 
 
+def test_the_method_states_the_steps_of_the_three_routes_on_revenue() -> None:
+    """Spec 2026-12-07 valuation tab part 2, 5.1, 5.2 and 7: 14.6 says that a result of the
+    revenue-growth, Decline or Start-up route carries its steps too, read from the result's
+    intermediates (``engine.steps_revenue``): a valued result's last step is its value a share,
+    a result refused for its value under either refusal keeps the steps to a figure at or below
+    zero, a Start-up result's value of the business at the revenue needed equals what the price
+    pays, and a result refused before its arithmetic carries none."""
+    reviews = _section(14)
+    held = " ".join(reviews[reviews.index("### 14.6") : reviews.index("### 14.7")].split())
+    for words in (
+        (
+            "A result of the revenue-growth route, the Decline route or the Start-up route"
+            " carries its steps too (spec 2026-12-07 valuation tab part 2, 5.1 and 5.2;"
+            " `engine.steps_revenue`)"
+        ),
+        '"value not positive under the reinvestment charge"',
+        '"value not positive in the run-off"',
+        "the same steps to a figure at or below zero",
+        "equal to what the price pays",
+        "A result refused before its arithmetic carries none.",
+        "The steps move no figure.",
+    ):
+        assert words in held, words
+    assert "a result of another route carries none" not in held
+
+
 def test_the_method_states_how_an_override_ends() -> None:
     """The whole-branch review of the Valuation tab, Finding 2: 14.6 states once the ways an
     override ends, an agent's or the owner's: replaced by an agent's write or the owner's Save,

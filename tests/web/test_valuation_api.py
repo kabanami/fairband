@@ -11,15 +11,23 @@ revalue build the inputs on the company's row of the moat table (``on_the_table_
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic.alias_generators import to_camel
+from support import revenue_cases
 from support import valuation_answers as answers
-from support.engine_companies import fx_inputs, judged_moat, start_up_inputs, universe_deciles
+from support.engine_companies import (
+    decline_inputs,
+    fx_inputs,
+    judged_moat,
+    start_up_inputs,
+    universe_deciles,
+)
 from support.owner import OWNER
 from support.page import NODE, STATIC, classed, elements, node, text
 from support.share_classes import PRICE_B, add_linked_ticker
@@ -33,6 +41,14 @@ from fairband.engine.levels import levels_for, standing_for
 from fairband.engine.overrides import PHASES, TAGS, current_reading, range_text
 from fairband.engine.review import review_company
 from fairband.engine.route import CompanyInputs, value_company
+from fairband.engine.steps_revenue import (
+    DeclineSteps,
+    DeclineYear,
+    RevenueGrowthSteps,
+    RevenueGrowthYear,
+    StartUpSteps,
+    StartUpYear,
+)
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy
 from fairband.policy.tax import TaxTable
@@ -549,15 +565,17 @@ def test_a_step_read_in_another_meaning_is_read_under_the_stage(
         assert row["inForce"] == row["fairband"]
 
 
-def test_a_refusal_reads_with_its_sentence_and_no_steps(
+def test_a_refusal_before_the_arithmetic_reads_with_no_steps(
     client: TestClient,
     db_path: Path,
     stored_inputs: dict[str, CompanyInputs],
     policy: Policy,
 ) -> None:
-    """Review Focus 4: HGCO put in Mature Growth by the owner's stored stage, which the route
-    refuses; AAL, refused; and a Start-up company: each reads 200 with no reviewed value, the
-    refusal's sentence and no steps. An unclassified company lists the Stage row alone."""
+    """Review Focus 4 and spec 2026-12-07 valuation tab part 2, 5.1: HGCO put in Mature Growth by
+    the owner's stored stage, which the route refuses; AAL, refused; an unclassified company; and
+    a Start-up company: each reads 200 with no reviewed value, no levels and the refusal's
+    sentence. The first three are refused before their arithmetic and carry no steps; the
+    Start-up's carry what its price needs. An unclassified company lists the Stage row alone."""
     owners_override(db_path, "HGCO", "phase", "Mature Growth")
     start_up = start_up_inputs()
     _snapshot(db_path, value_company(start_up, universe_deciles(), policy, TODAY))
@@ -566,6 +584,7 @@ def test_a_refusal_reads_with_its_sentence_and_no_steps(
     unclassified = replace(aapl, symbol="UNCL", series=aapl.series[:1])
     _snapshot(db_path, value_company(unclassified, universe_deciles(), policy, TODAY))
     stored_inputs["UNCL"] = unclassified
+    routes: dict[str, str | None] = {}
     for symbol, refusal in (
         ("HGCO", "no positive forward anchor"),
         ("AAL", "no target margin: 0 mature peers"),
@@ -574,9 +593,11 @@ def test_a_refusal_reads_with_its_sentence_and_no_steps(
     ):
         shown = _read(client, symbol)
         value = shown["value"]
-        assert (value["reviewed"], value["refusal"], shown["steps"]) == (None, refusal, None)
+        assert (value["reviewed"], value["refusal"]) == (None, refusal)
         assert value["levels"] == dict.fromkeys(("buy", "fairLow", "fairHigh", "trim"))
         assert (value["priceToValue"], value["designation"]) == (None, None)
+        routes[symbol] = None if shown["steps"] is None else shown["steps"]["route"]
+    assert routes == {"HGCO": None, "AAL": None, "SUCO": "start-up", "UNCL": None}
     hgco = _read(client, "HGCO")
     assert (hgco["stage"]["inForce"], hgco["stage"]["route"]) == ("Mature Growth", "mature-growth")
     assert [row["tag"] for row in hgco["inputs"]] == _route_tags("mature-growth")
@@ -587,6 +608,90 @@ def test_a_refusal_reads_with_its_sentence_and_no_steps(
         None,
         None,
     )
+
+
+def _store(
+    db_path: Path, stored_inputs: dict[str, CompanyInputs], policy: Policy, inputs: CompanyInputs
+) -> None:
+    """Store ``inputs``' company: its snapshot, valued on the universe deciles, and the inputs the
+    routes build for it."""
+    _snapshot(db_path, value_company(inputs, universe_deciles(), policy, TODAY))
+    stored_inputs[inputs.symbol] = inputs
+
+
+# The record of each route on revenue and the record of one of its years (``engine.steps_revenue``).
+RECORDS: dict[str, tuple[type, type]] = {
+    "revenue-growth": (RevenueGrowthSteps, RevenueGrowthYear),
+    "decline": (DeclineSteps, DeclineYear),
+    "start-up": (StartUpSteps, StartUpYear),
+}
+
+
+def _camel(kind: type) -> set[str]:
+    """The keys the answer gives a record of ``kind``: its fields' names, camelCase."""
+    names = {to_camel(f.name) for f in fields(kind)}
+    assert all(re.fullmatch("[a-z][A-Za-z0-9]*", name) for name in names), names
+    return names
+
+
+def test_the_answer_carries_the_steps_of_each_route(
+    client: TestClient,
+    db_path: Path,
+    stored_inputs: dict[str, CompanyInputs],
+    policy: Policy,
+) -> None:
+    """Spec 2026-12-07 valuation tab part 2, 5.1: HGCO's revenue-growth result, Decline Co's
+    (``DCCO``) and Start-up Co's (``SUCO``) carry the steps of their route: a valued record whose
+    last step is the reviewed value, and what the Start-up's price needs, a revenue. Every key of
+    each record, of each of its years too, is camelCase, and ``years`` is a list: an empty one
+    for a Start-up whose net cash covers its price (``SUNC``), which needs no revenue."""
+    net_cash = replace(revenue_cases.start_up_net_cash(), symbol="SUNC")
+    for inputs in (decline_inputs(), start_up_inputs(), net_cash):
+        _store(db_path, stored_inputs, policy, inputs)
+    found = {symbol: _read(client, symbol) for symbol in ("HGCO", "DCCO", "SUCO")}
+    assert {symbol: a["steps"]["route"] for symbol, a in found.items()} == {
+        "HGCO": "revenue-growth",
+        "DCCO": "decline",
+        "SUCO": "start-up",
+    }
+    sunc = _read(client, "SUNC")["steps"]
+    assert (sunc["route"], sunc["needs"], sunc["years"]) == ("start-up", "net-cash", [])
+    for symbol in ("HGCO", "DCCO"):
+        steps, value = found[symbol]["steps"], found[symbol]["value"]
+        assert value["reviewed"] is not None, symbol
+        assert (steps["valued"], steps["value"]) == (True, value["reviewed"]), symbol
+    suco = found["SUCO"]
+    assert (suco["value"]["reviewed"], suco["steps"]["needs"]) == (None, "revenue")
+    for answer in found.values():
+        steps = answer["steps"]
+        record, year = RECORDS[steps["route"]]
+        assert set(steps) == _camel(record)
+        assert isinstance(steps["years"], list) and steps["years"]
+        for each in steps["years"]:
+            assert set(each) == _camel(year)
+
+
+def test_a_trial_that_refuses_the_value_keeps_the_steps(client: TestClient, db_path: Path) -> None:
+    """Spec 2026-12-07 valuation tab part 2, 5.1 (D2): on HGCO a trial of a target margin of −5%
+    is refused for its value, and the answer keeps the steps to a figure at or below zero, not
+    valued; a trial of 30% after it values again, its last step the reviewed value. Neither
+    writes: the read after both is the read before, valued."""
+    before, read = _dump(db_path), _read(client, "HGCO")
+    loss = _trial(client, {"set": [{"tag": "margin.target", "value": -0.05}]}, "HGCO")
+    value, steps = loss["value"], loss["steps"]
+    assert (value["reviewed"], value["refusal"]) == (
+        None,
+        "value not positive under the reinvestment charge",
+    )
+    assert (steps["route"], steps["valued"]) == ("revenue-growth", False)
+    assert steps["value"] <= 0
+    rich = _trial(client, {"set": [{"tag": "margin.target", "value": 0.30}]}, "HGCO")
+    assert rich["value"]["reviewed"] is not None
+    assert (rich["steps"]["valued"], rich["steps"]["value"]) == (True, rich["value"]["reviewed"])
+    after = _read(client, "HGCO")
+    assert after == read and after["steps"]["valued"] is True
+    assert after["steps"]["value"] == after["value"]["reviewed"]
+    assert _dump(db_path) == before
 
 
 def test_a_value_of_any_kind_is_judged_by_the_rules(client: TestClient) -> None:
@@ -784,7 +889,9 @@ def test_the_page_s_answers_have_the_server_s_keys(
     place, so the two cannot drift.
     The server's answers hold each part: an agent's override and its bridge line, a held review, a
     refused value and the inputs a stage change leaves out, what ended since the review was made,
-    a refusal with no steps, the Mature Stable route's steps and a company in another currency."""
+    a refusal with no steps, the Mature Stable route's steps, a company in another currency, and
+    the steps of the revenue-growth, Decline and Start-up routes (HGCO, DCCO and SUCO), which the
+    page's tests of those routes draw (spec 2026-12-07 valuation tab part 2, 8)."""
     server: dict[str, set[frozenset[str]]] = {}
     made = _post(client, BELIEF_8)
     _shapes(_read(client), "", server)
@@ -810,9 +917,15 @@ def test_the_page_s_answers_have_the_server_s_keys(
     _snapshot(db_path, value_company(inputs, universe_deciles(), policy, TODAY))
     stored_inputs["FXCO"] = inputs
     _shapes(_read(client, "FXCO"), "", server)
+    for revenue in (decline_inputs(), start_up_inputs()):
+        _store(db_path, stored_inputs, policy, revenue)
+    for symbol in ("HGCO", "DCCO", "SUCO"):
+        _shapes(_read(client, symbol), "", server)
     for place in ("inputs[].override", "bridge[]", "held", "ended[]", "refused[]", "leftOut[]"):
         assert place in server, place
     assert server["steps"] and server[""] and len(server["steps.year1"]) == 2
+    # a record and a year of each kind: the two mature routes' one and those of the three on revenue
+    assert (len(server["steps"]), len(server["steps.years[]"])) == (4, 4)
     for answer in answers.ALL:
         mine = _shapes(answer, "", {})
         assert set(mine) <= set(server), set(mine) - set(server)

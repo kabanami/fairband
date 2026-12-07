@@ -39,9 +39,13 @@ revenue route; 5.8 and ruling R5).
 (``valuation_api``), every key camelCase, a date or a time as ISO text: the company and its
 snapshot, with the overrides the calculation stood on, the stage, the moat class in force, the
 inputs of the route in force in the page's order (``valuation_words.ROWS``), the value and its
-levels on the class in force at the snapshot's price, the bridge, the steps of a mature route that
-values (``engine.steps.mature_steps``), the result's flags, the held review, the overrides the
-system dropped since it was made, and the refused and left-out changes. The route adds ``quote``,
+levels on the class in force at the snapshot's price, the bridge, the steps of the review's result
+(``steps_json``; ``engine.steps.steps_of``), the result's flags, the held review, the overrides the
+system dropped since it was made, and the refused and left-out changes. A result carries steps
+where it holds its route's years (spec 2026-12-07 valuation tab part 2, 5.1): a Mature Growth or
+Mature Stable result that values; a revenue-growth or Decline result, valued or refused for its
+value, whose record says which (``valued``); and a Start-up result, what its price needs. A result
+refused before its arithmetic carries none. The route adds ``quote``,
 the page's own ticker's. Asked under another ticker of the company, a linked share class, the
 price, its date, and price ÷ value with its word are that ticker's: at its latest snapshot's
 price, as the Screen's row of that ticker reads them (ruling R10); the snapshot's id, the symbol,
@@ -76,7 +80,7 @@ from fairband.engine.overrides import (
 from fairband.engine.rates import pair_holds, setting_of
 from fairband.engine.review import Review, review_company
 from fairband.engine.route import value_company
-from fairband.engine.steps import mature_steps
+from fairband.engine.steps import steps_of
 from fairband.engine.types import Phase, Provenance, Route, ValuationResult, money_of
 from fairband.policy import Moat, Policy
 from fairband.policy.tax import TaxTable
@@ -520,9 +524,16 @@ def _value(found: Calculation, price: float | None) -> dict[str, Any]:
 
 
 def _steps(found: Calculation) -> dict[str, Any] | None:
-    """The steps of a mature route that values, every key camelCase (ruling R1), ``years`` a
-    list; ``None`` otherwise."""
-    steps = mature_steps(found.review.result, found.policy)
+    """The steps of the review's result: the result under the overrides in force (spec
+    2026-12-07 valuation tab part 2, 5.1)."""
+    return steps_json(found.review.result, found.policy)
+
+
+def steps_json(result: ValuationResult, policy: Policy) -> dict[str, Any] | None:
+    """The record of ``result``'s steps under ``policy``, the policy in force (``steps_of``), every
+    key camelCase (ruling R1), ``years`` a list, an empty one for a Start-up record with no years;
+    ``None`` for a result refused before its arithmetic, or a mature result with no value."""
+    steps = steps_of(result, policy)
     return None if steps is None else cast(dict[str, Any], _camel_keys(asdict(steps)))
 
 
