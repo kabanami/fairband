@@ -1599,6 +1599,90 @@
       cell: function (r) { return figureCell(percent(r.impliedDeclineRate)); } }
   ];
 
+  // fairband: what each column holds, one or two short sentences for an equity investor, by the
+  // column's key in the catalog's order (the founder, 2026-12-08). The column's head carries them
+  // as its title, and the Columns menu's row for the column does too. A figure a setting can
+  // change is stated at its default and says so.
+  var COLUMN_HELP = {
+    ticker: 'Ticker symbol.',
+    name: 'Company name.',
+    phase: 'Stage in the corporate life cycle, from Start-up to Decline. It determines which ' +
+      'valuation model applies.',
+    band: 'The price range considered fairly valued: fair value ±10% at the default settings.',
+    fairValue: 'Intrinsic value per share: the reviewed value where there is one, otherwise the ' +
+      'mechanical value.',
+    buyLevel: 'Fair value less the margin of safety. By default the margin is 20% for a Wide ' +
+      'moat, 30% for Narrow and 40% for None.',
+    trimLevel: 'The price at which the share is well above fair value: 1.35 × fair value at the ' +
+      'default settings.',
+    mechanical: 'Model estimate of intrinsic value per share, computed from reported financials ' +
+      'and consensus estimates. Its inputs are not reviewed.',
+    reviewed: 'Intrinsic value per share after research: an agent or you reviewed the model\'s ' +
+      'inputs and confirmed or adjusted them.',
+    price: 'Share price in US dollars. Live during the regular session, otherwise the last close.',
+    dayChange: 'Price change from the previous close.',
+    designation: 'Price ÷ fair value. Below 1.00x the share trades at a discount to fair value, ' +
+      'above it at a premium.',
+    agentStance: 'Conclusion of the latest research report: buy, hold, trim or avoid.',
+    overrides: 'Number of model inputs the review changed.',
+    entered: 'Date Fairband last updated the row. A mark beside it shows a value that is aging ' +
+      'or expired.',
+    sector: 'The company\'s sector.',
+    industry: 'The company\'s industry within its sector.',
+    capBand: 'Size by market capitalisation. By default Mega starts at $200B, Large at $10B and ' +
+      'Mid at $2B.',
+    marketCap: 'Market capitalisation in US dollars.',
+    moat: 'Durability of the competitive advantage: Wide, Narrow or None. A wider moat earns a ' +
+      'longer forecast period and a smaller margin of safety.',
+    impliedGrowth: 'Long-run earnings growth the current price implies, solved by reverse DCF.',
+    expectedReturn: 'Estimated annual return over three years by default: net shareholder ' +
+      'yield, plus growth, plus the convergence of price to fair value.',
+    epv: 'Earnings power value per share: trailing EPS ÷ the required return. The value of ' +
+      'current earnings with no growth.',
+    peReported: 'Price ÷ trailing twelve-month GAAP diluted EPS.',
+    peForward: 'Price ÷ consensus EPS for the next twelve months.',
+    high52w: 'Highest close of the past 52 weeks.',
+    low52w: 'Lowest close of the past 52 weeks.',
+    fromHigh52w: 'How far the price is below its 52-week high.',
+    fromLow52w: 'How far the price is above its 52-week low.',
+    change1y: 'Price change over one year, excluding dividends.',
+    change3y: 'Cumulative price change over three years, excluding dividends.',
+    change5y: 'Cumulative price change over five years, excluding dividends.',
+    drawdown: 'Decline from the highest close of the past five years.',
+    watchlists: 'Your watchlists that hold the company.',
+    refusal: 'Why the model gives no value for the company.',
+    priceDate: 'Date of the stored price.',
+    dataDate: 'Date Fairband last read the company\'s financial statements.',
+    validUntil: 'Date the value expires: the next earnings date, or 91 days after the data date ' +
+      'if none is known.',
+    growthRouteValue: 'Value per share under the Mature Growth model. For a company valued with ' +
+      'another model, it serves as a cross-check.',
+    targetMargin: 'Operating margin assumed at maturity: the median of mature peers. Shown for ' +
+      'High Growth, Young Growth and Start-up companies.',
+    impliedMargin: 'Operating margin at maturity that the current price implies. Shown for High ' +
+      'Growth and Young Growth companies.',
+    requiredRevenue: 'Year-10 revenue the current price implies. Shown for Start-up companies, ' +
+      'which receive no value.',
+    burnCover: 'Years of cash left at the trailing burn rate. Shown for Start-up companies.',
+    rating: 'Synthetic credit rating from interest coverage. Shown for Decline companies.',
+    distressProbability: 'Probability of distress within ten years, from the synthetic rating. ' +
+      'Shown for Decline companies.',
+    altmanZ: 'Altman Z″ score of bankruptcy risk: below 1.1 is distress, above 2.6 is safe. ' +
+      'Shown for Decline companies.',
+    piotroskiF: 'Piotroski F-score: points scored on nine tests of financial strength. Shown ' +
+      'for Decline companies.',
+    impliedDeclineRate: 'Annual revenue decline the current price implies. Shown for Decline ' +
+      'companies.'
+  };
+
+  // fairband: the title of a column's head: its sentences (COLUMN_HELP), then, after a space,
+  // the column's own title where it has one, the Mechanical column's note (spec 2026-11-19 7.5).
+  function headTitle(c, p) {
+    var own = c.title ? c.title(p) : null;
+    var words = COLUMN_HELP[c.key] || null;
+    return words && own ? words + ' ' + own : words || own;
+  }
+
   // fairband: the designation column ends the default list (classifier-designation spec 7.3).
   // fairband: the Day column follows the price, so the default is nine columns (spec 2026-11-27
   // automatic refresh, 4.6 point 4).
@@ -1939,7 +2023,9 @@
             shown.concat(COLUMNS.filter(function (c) { return shown.indexOf(c) === -1; }))
             .map(function (c) {
               var on = c.locked || visible.indexOf(c.key) !== -1;
-              return h('label', { key: c.key, className: cx('fb-menu__row control', c.locked && 'is-locked') },
+              // fairband: the row's title says what its column holds, as the column's head
+              // does (COLUMN_HELP; the founder, 2026-12-08).
+              return h('label', { key: c.key, title: COLUMN_HELP[c.key], className: cx('fb-menu__row control', c.locked && 'is-locked') },
                 h('input', {
                   type: 'checkbox', checked: on, disabled: !!c.locked,
                   onChange: function () { toggle(c.key); }
@@ -1967,9 +2053,10 @@
             className: cx('label', c.num && 'fb-num', sorted && 'is-sorted',
               over[0] && over[0].key === c.key &&
                 (over[0].after ? 'is-drop-after' : 'is-drop-before')),
-            // fairband: a column may carry a title for its head, the Mechanical column's note
-            // (spec 2026-11-19 7.5).
-            title: c.title ? c.title(p) : null,
+            // fairband: the head's title says what the column holds (COLUMN_HELP; the founder,
+            // 2026-12-08); a column may carry a title of its own after it, the Mechanical
+            // column's note (spec 2026-11-19 7.5).
+            title: headTitle(c, p),
             'aria-sort': sorted ? (p.sort.direction === 'desc' ? 'descending' : 'ascending') : null,
             // fairband: the cell names its column; given onSort, a click, Enter or Space asks
             // the consumer to sort by it. The component still sorts nothing itself. The click
@@ -2681,6 +2768,9 @@
     // fairband: every column's key in catalog order, so a page can drop a saved key it no
     // longer knows.
     COLUMN_KEYS: COLUMNS.map(function (c) { return c.key; }),
+    // fairband: what each column holds, by its key, the words of its head's title (the founder,
+    // 2026-12-08).
+    COLUMN_HELP: COLUMN_HELP,
     CAPS: CAPS,
     SECTORS: SECTORS,
     EMPTY_FILTERS: EMPTY_FILTERS,

@@ -2,8 +2,8 @@
 part: in the Mechanical column, a cell with a value carries the hover, the count of the row's
 quality warnings and their plain words, then the note, or the note alone; the mark, the bullet of
 IBM Plex Mono enlarged (form A of the look), stands before the figure of a marked row, as an image
-whose name is the hover's first sentence; the column's head carries the note. A refused row's em
-dash has neither. The hover, the mark and the head's note are ``fairband:`` patches of the vendored
+whose name is the hover's first sentence; the column's head ends with the note, after what the
+column holds (``tests/web/test_column_help.py``). A refused row's em dash has neither. The hover, the mark and the head's note are ``fairband:`` patches of the vendored
 bundle, ScreenTable's ``mechanicalNote``; without it the cell is drawn as it was. The Flags and
 the Warnings columns have left the catalog, so a saved list that names them loses them. The
 drawer's and the company page's part: BandMeter takes the hover as the title of its fair value's
@@ -164,14 +164,16 @@ def test_a_refused_row_s_dash_has_no_hover_and_no_mark() -> None:
 
 
 def test_the_mechanical_head_carries_the_note() -> None:
-    """Given the note, the Mechanical head's title is the note; no other head has one. Without the
-    note no head has a title."""
+    """Given the note, the Mechanical head's title ends with the note, a space after what the
+    column holds (``tests/web/test_column_help.py``); no other head's title holds it. Without
+    the note no head's title holds it."""
     noted = _screen([ROW])
-    assert _head(noted, "mechanical")["props"]["title"] == NOTE
+    title = _head(noted, "mechanical")["props"]["title"]
+    assert title.endswith(". " + NOTE) and title != NOTE
     heads = [e for e in elements(noted) if e.get("type") == "th"]
-    assert [h["props"]["data-key"] for h in heads if h["props"].get("title")] == ["mechanical"]
+    assert [h["props"]["data-key"] for h in heads if NOTE in h["props"]["title"]] == ["mechanical"]
     plain = [e for e in elements(_table([ROW])) if e.get("type") == "th"]
-    assert plain and all(h["props"].get("title") is None for h in plain)
+    assert plain and all(NOTE not in h["props"]["title"] for h in plain)
 
 
 def test_without_the_prop_the_cell_is_as_before() -> None:

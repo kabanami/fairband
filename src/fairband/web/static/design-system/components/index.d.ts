@@ -956,6 +956,13 @@ export declare const DESIGNATION: Record<Designation, string>;
 export declare const DEFAULT_COLUMNS: string[];
 /** fairband: every column's key, in catalog order. */
 export declare const COLUMN_KEYS: string[];
+/**
+ * fairband: what each column holds, one or two short sentences for an equity investor, by the
+ * column's key in catalog order. ScreenTable sets them as the title of the column's head, before
+ * the Mechanical column's note where `mechanicalNote` is given, and of the column's row in the
+ * Columns menu (the founder, 2026-12-08).
+ */
+export declare const COLUMN_HELP: Record<string, string>;
 /** The four cap buckets, each with its word and the range it covers. */
 export declare const CAPS: { id: CapSize; word: string; note: string }[];
 /** The eleven GICS sectors, in GICS order. */
