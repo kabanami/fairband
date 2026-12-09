@@ -70,8 +70,8 @@
 
   /* `rows` in `sort`'s order, the page's for every column (the portfolio plan's ruling 2), on the
      rule of the server's sort_rows and app.js's liveOrder: by the figure the Screen's sort reads
-     for the column (figure), a row with none last either way, equal figures by ticker, strings
-     compared as the server compares them; then the holdings whose company left the Screen, by
+     for the column (figure), compared as the server compares it (compare), a row with none last
+     either way, equal figures by ticker; then the holdings whose company left the Screen, by
      ticker, whatever the sort (10.5). Pure: the order is a copy. */
   function order(rows, sort) {
     var key = P.SORT_KEYS[sort.column] || sort.column;
@@ -85,14 +85,15 @@
         if (x == null && y == null) return byTicker(a, b);
         return x == null ? 1 : -1;
       }
-      if (x !== y) return (x < y) !== down ? -1 : 1;
+      var by = compare(x, y);
+      if (by !== 0) return down ? -by : by;
       return byTicker(a, b);
     }).concat(off.sort(byTicker));
   }
 
   /* What `row` sorts by under the key `key`: the agent's stance by its word's place among
-     STANCES, a word outside them after them; the watchlists by the number of lists; every other
-     key by its value. Null where the row has none. */
+     STANCES, a word outside them after them; every other key by its value, the watchlists by the
+     list of their ids, an empty list a figure. Null where the row has none. */
   function figure(row, key) {
     var value = row[key];
     if (value == null) return null;
@@ -100,7 +101,21 @@
       var at = STANCES.indexOf(value);
       return at === -1 ? STANCES.length : at;
     }
-    return key === 'watchlists' ? value.length : value;
+    return value;
+  }
+
+  /* Two figures' order, -1, 0 or 1, as the server's sort_rows compares them: two lists (the
+     watchlists' ids) element by element, the first differing element deciding and a list that is
+     the start of the other first, as Python compares lists, so a Screen column orders the same
+     companies alike on both views (10.3); strings and numbers by < and >. */
+  function compare(x, y) {
+    if (Array.isArray(x)) {
+      for (var i = 0; i < x.length && i < y.length; i++) {
+        if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+      }
+      return x.length < y.length ? -1 : x.length > y.length ? 1 : 0;
+    }
+    return x < y ? -1 : x > y ? 1 : 0;
   }
 
   /* Two rows in the order of their tickers, compared as plain strings, as the server's are. */

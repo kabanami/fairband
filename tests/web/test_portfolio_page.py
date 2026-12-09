@@ -79,6 +79,15 @@ FOUR = [
         "agentStance": "hold",
     },
 ]
+# Five holdings' rows for the Watchlists column: the ids of the lists each is on, one on none
+# (null), their tickers in an order that is neither the lists' nor their number's.
+LISTS = [
+    {"ticker": "AAA", "watchlists": [1]},
+    {"ticker": "BBB", "watchlists": [1, 2]},
+    {"ticker": "CCC", "watchlists": [2]},
+    {"ticker": "DDD", "watchlists": []},
+    {"ticker": "EEE", "watchlists": None},
+]
 
 
 def _function(script: str, name: str) -> str:
@@ -138,20 +147,25 @@ def test_a_holding_with_no_row_is_old_and_last() -> None:
 
 
 @pytest.mark.parametrize(
-    ("column", "direction", "expected"),
+    ("rows", "column", "direction", "expected"),
     [
-        ("weight", "desc", ["BBB", "CCC", "DDD", "AAA"]),  # equal figures by ticker
-        ("weight", "asc", ["AAA", "CCC", "DDD", "BBB"]),
-        ("name", "asc", ["BBB", "DDD", "CCC", "AAA"]),
-        ("designation", "asc", ["CCC", "DDD", "AAA", "BBB"]),  # by price ÷ value, none last
-        ("designation", "desc", ["AAA", "DDD", "CCC", "BBB"]),
-        ("agentStance", "asc", ["BBB", "DDD", "AAA", "CCC"]),  # buy, hold, trim, avoid
-        ("agentStance", "desc", ["CCC", "AAA", "DDD", "BBB"]),
+        (FOUR, "weight", "desc", ["BBB", "CCC", "DDD", "AAA"]),  # equal figures by ticker
+        (FOUR, "weight", "asc", ["AAA", "CCC", "DDD", "BBB"]),
+        (FOUR, "name", "asc", ["BBB", "DDD", "CCC", "AAA"]),
+        (FOUR, "designation", "asc", ["CCC", "DDD", "AAA", "BBB"]),  # by price ÷ value, none last
+        (FOUR, "designation", "desc", ["AAA", "DDD", "CCC", "BBB"]),
+        (FOUR, "agentStance", "asc", ["BBB", "DDD", "AAA", "CCC"]),  # buy, hold, trim, avoid
+        (FOUR, "agentStance", "desc", ["CCC", "AAA", "DDD", "BBB"]),
+        # the lists of ids as the server's sort_rows compares them, [] a figure, none last
+        (LISTS, "watchlists", "asc", ["DDD", "AAA", "BBB", "CCC", "EEE"]),
+        (LISTS, "watchlists", "desc", ["CCC", "BBB", "AAA", "DDD", "EEE"]),
     ],
 )
-def test_the_page_s_sort(column: str, direction: str, expected: list[str]) -> None:
+def test_the_page_s_sort(
+    rows: list[dict[str, Any]], column: str, direction: str, expected: list[str]
+) -> None:
     sort = {"column": column, "direction": direction}
-    assert _tickers(node("portfolio.order", [FOUR, sort], PORTFOLIO)) == expected
+    assert _tickers(node("portfolio.order", [rows, sort], PORTFOLIO)) == expected
 
 
 def test_held_waits_for_the_book_and_the_rows() -> None:
