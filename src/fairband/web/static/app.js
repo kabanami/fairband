@@ -103,7 +103,8 @@
     list: { id: null, query: '', filters: F.EMPTY_FILTERS,
             sort: { column: 'ticker', direction: 'asc' }, rows: null, error: null },
     /* The portfolio's own sort, which starts on Weight, largest first, and is not saved; its
-       columns (loadPortfolioColumns); and the ticker of the row under the pointer, or null (spec
+       columns (loadPortfolioColumns); and the ticker of the holding pointed, its row or its part
+       of the strip under the pointer, 'cash' for the strip's cash, or null (point; spec
        2026-12-09 portfolio, 10.3 and 10.4). Its FIND and filters stay empty: the table hands it
        neither. */
     portfolio: { sort: { column: 'weight', direction: 'desc' }, query: '',
@@ -351,7 +352,9 @@
      run ends; tableView, which turns the one table to the view that shows of the three: the
      watchlist page's list, the portfolio's holdings or the screen, and selectList, by which the
      page's head names the list it draws (spec 2026-11-22 7.1); SORT_KEYS, the keys a column
-     sorts by, which the portfolio's sort reads (portfolio.js; spec 2026-12-09 portfolio, 10.3).
+     sorts by, which the portfolio's sort reads (portfolio.js; spec 2026-12-09 portfolio, 10.3);
+     point and pointed, by which the portfolio's strip points a holding and reads the one pointed,
+     a part or a row under the pointer (10.4).
      prices.js lays each answer of /api/prices on the rows the
      page holds through applyPrices and adds prices, the last answer's state and the next ask, and
      calls onPrices after each answer, which controls.js sets (spec 2026-11-27 automatic refresh,
@@ -361,7 +364,8 @@
      by which the Screen with no snapshot says the server holds no FMP key (4.6 point 15), and
      countInbox,
      inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox,
-     portfolio.js portfolio, the holdings' rows, their sort and the view's read, and
+     portfolio.js portfolio, the holdings' rows, their sort, the head's figures, the strip's
+     parts, the list's cells, the view's read and keep, a write's answer kept as the book, and
      agents.js adds agents, the Settings view's Agents section; a view
      drawn from the rows or the lists sets onRender, which runs after each draw of the screen, so it
      draws again as they load and change (the company page's runs the Watchlists view's, set before
@@ -407,6 +411,7 @@
     find: find, finds: finds, filterScreen: filterScreen,
     narrow: narrow, industriesOf: industriesOf, listedFilters: listedFilters,
     listRows: listRows, tableView: tableView, selectList: selectList, SORT_KEYS: SORT_KEYS,
+    point: point, pointed: function () { return state.portfolio.pointed; },
     watchlists: function () { return state.watchlists; },
     reloadWatchlists: reloadWatchlists,
     watch: watch, closePopups: closePopups,
@@ -1105,6 +1110,16 @@
     render();
   }
 
+  /* The holding pointed on the portfolio, by its ticker, 'cash' for the strip's cash part, or
+     null (spec 2026-12-09 portfolio, 10.4): the row under the pointer (the table's onPoint) or
+     the part of the strip under it (portfolio.js). Kept, the page draws again: the table marks
+     the holding's row and the strip dims every other part. No change, no draw. */
+  function point(ticker) {
+    if (ticker === state.portfolio.pointed) return;
+    state.portfolio.pointed = ticker;
+    render();
+  }
+
   /* The list the watchlist page draws, by its id, or null for none (watchlists.js, its head).
      Another list clears the list's FIND and filters, keeps its sort and starts its table at the
      top; the id already selected changes nothing and draws nothing, since the head names its list
@@ -1416,7 +1431,8 @@
      on the Screen the screen's, on the watchlist page the selected list's (listed), whose Filters
      menu has no WATCHLISTS section, since the page's selector chooses the list (spec 2026-11-22
      7.1), and on the portfolio the holdings, under the portfolio's scope and with its own
-     columns, no FIND and no Filters (spec 2026-12-09 portfolio, 10.3). The list draws nothing
+     columns, no FIND and no Filters, the row under the pointer pointed (point; spec 2026-12-09
+     portfolio, 10.3 and 10.4). The list draws nothing
      while the lists or the rows are out or no list is selected, and a sentence of its own where
      it holds no company. The portfolio draws nothing while the portfolio or the rows are out, or
      while it holds no holding (the portfolio plan's ruling 13). The Screen draws one sentence and
@@ -1464,6 +1480,7 @@
         sort: view.sort,
         onSort: sortBy,
         onOpen: open,
+        onPoint: portfolio ? function (r) { point(r ? r.ticker : null); } : undefined,
         onWatch: watch,
         companyHref: companyHref,
         mechanicalNote: SCREEN_NOTE,

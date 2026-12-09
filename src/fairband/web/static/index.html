@@ -261,6 +261,57 @@
     justify-content: center; padding: 15vh var(--space-4) var(--space-4);
     background: color-mix(in srgb, var(--surface) 60%, transparent);
   }
+  /* The portfolio's head (spec 2026-12-09 portfolio, 10.2 and 10.4): six figures, each a label
+     over its figure, the button at the row's end, the strip under them, and the two tabs; on the
+     Transactions tab the panel fills the page and scrolls with the list. */
+  #portfolio.app-pf--list {
+    flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--space-4);
+  }
+  .app-pf {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-8);
+  }
+  .app-pf__facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-8); margin: 0; }
+  .app-pf__fact { margin: 0; }
+  .app-pf__fact dt { color: var(--ink-muted); text-transform: uppercase; }
+  .app-pf__fact dd { margin: 2px 0 0; color: var(--ink); white-space: nowrap; }
+  .app-pf__sub { margin-left: var(--space-2); color: var(--ink-muted); }
+  .app-pf__fact dd.app-pf__up, .app-pf__up .app-pf__sub { color: var(--move-up); }
+  .app-pf__fact dd.app-pf__down, .app-pf__down .app-pf__sub { color: var(--move-down); }
+  .app-pf__fact dd.app-pf__flat, .app-pf__flat .app-pf__sub { color: var(--ink-muted); }
+  .app-pf__actions {
+    display: flex; gap: var(--space-2); margin-left: auto; align-self: flex-start;
+  }
+  .app-pf-strip { display: flex; gap: 2px; width: 100%; height: 24px; margin-top: var(--space-3); }
+  .app-pf-seg {
+    min-width: 0; overflow: hidden; display: flex; align-items: center; padding: 0 6px;
+    box-sizing: border-box; background: var(--chart-pos-3); color: var(--ink-inverse);
+    white-space: nowrap; font: 600 11px/1 var(--font-mono); letter-spacing: 0.04em;
+  }
+  .app-pf-seg:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+  .app-pf-seg:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .app-pf-seg--cash { background: var(--chart-context); color: var(--surface); }
+  .app-pf-seg--loss { background: var(--chart-neg-3); }
+  .app-pf-seg.is-dim { opacity: 0.3; }
+  .app-pf-seg__p { margin-left: 6px; font-weight: 400; }
+  .app-pf-seg--bare { padding: 0; }
+  /* The portfolio's two tabs, Holdings and Transactions, drawn as the Inbox's (spec 2026-12-09
+     portfolio, 10.1). */
+  .app-pf__tabs {
+    display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .app-pf__tab {
+    appearance: none; margin: 0 0 -1px; padding: var(--space-2) var(--space-3); background: none;
+    border: 0; border-bottom: 2px solid transparent; color: var(--ink-muted); cursor: pointer;
+  }
+  .app-pf__tab:hover { color: var(--ink); }
+  .app-pf__tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .app-pf__tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  /* The list of transactions (11.2), a plain table as the Inbox's, its header cells not sticky;
+     a reversed row in ink-faint, its ticker's link too; a refused reversal under it in caution. */
+  .app-pf__list .fb-table thead th { position: static; }
+  .app-pf__reversed td, .app-pf__reversed .app-pf__ticker { color: var(--ink-faint); }
+  .app-pf__error { margin: var(--space-2) 0 0; color: var(--caution); }
   /* The Inbox view's tables (spec 2026-11-06 Tier 2, 18.5; spec 2026-11-25 owner's inbox, 7.4),
      the work items' and the messages', each the panel's width, its header cells not sticky. A
      note, the state word with a declined item's reason under it and a message's summary wrap
