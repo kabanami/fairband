@@ -346,8 +346,9 @@ def test_a_write_s_first_words_leave_the_head_its_name() -> None:
 
 
 def test_the_page_s_scripts_keep_their_lines_to_a_hundred() -> None:
-    """The scripts the watchlist page rewrote keep every line to 100 characters at most."""
-    for name in ("app.js", "controls.js", "watchlists.js"):
+    """The scripts the watchlist page rewrote and the portfolio's two keep every line to 100
+    characters at most."""
+    for name in ("app.js", "controls.js", "watchlists.js", "portfolio.js", "portfolio_form.js"):
         long = [n for n, line in enumerate(_static_file(name).splitlines(), 1) if len(line) > 100]
         assert long == [], name
 

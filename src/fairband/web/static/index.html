@@ -312,6 +312,35 @@
   .app-pf__list .fb-table thead th { position: static; }
   .app-pf__reversed td, .app-pf__reversed .app-pf__ticker { color: var(--ink-faint); }
   .app-pf__error { margin: var(--space-2) 0 0; color: var(--caution); }
+  /* Record a transaction (11.1): a dialog over the page, which scrolls where it is taller than
+     the window. The form: rows of a label and a field, as the Settings page's, each hint under
+     its field; the fields in the Settings fields' look, mono but the select and the note, the
+     note and the holdings' text area the column's width; the ticker's matches in the finder's
+     list under its field; Cancel and Continue at the foot, the form's sentence under them in
+     caution. The confirmation as wide as its dialog, the sentence of an answer that did not come
+     under it on the dialog's surface, so the page under the backdrop does not show through it. */
+  .app-pf-dialog { overflow-y: auto; }
+  .app-pf-form {
+    box-sizing: border-box; width: min(560px, 100%); padding: var(--space-4);
+    background: var(--surface-raised); border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .app-pf-form .title { margin: 0 0 var(--space-3); }
+  .app-pf-form__row {
+    display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-1) var(--space-4);
+    align-items: baseline; margin-bottom: var(--space-2);
+  }
+  .app-pf-form__row .caption { grid-column: 2; color: var(--ink-muted); }
+  .app-pf-form__field { font-family: var(--font-mono); }
+  .app-pf-form__wide { width: 100%; resize: vertical; }
+  .app-pf-form__ticker { position: relative; justify-self: start; max-width: 100%; }
+  .app-pf-form__error { margin: var(--space-2) 0 0; color: var(--caution); }
+  .app-pf-form__foot { display: flex; justify-content: flex-end; gap: var(--space-2); }
+  .app-pf-form__confirm { width: min(460px, 100%); }
+  .app-pf-form__confirm .app-pf-form__error {
+    padding: var(--space-2) var(--space-3); background: var(--surface-raised);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+  }
   /* The Inbox view's tables (spec 2026-11-06 Tier 2, 18.5; spec 2026-11-25 owner's inbox, 7.4),
      the work items' and the messages', each the panel's width, its header cells not sticky. A
      note, the state word with a declined item's reason under it and a message's summary wrap
@@ -2037,6 +2066,7 @@
 <script src="/static/prices.js"></script>
 <script src="/static/watchlists.js"></script>
 <script src="/static/portfolio.js"></script>
+<script src="/static/portfolio_form.js"></script>
 <script src="/static/inbox_messages.js"></script>
 <script src="/static/inbox.js"></script>
 <script src="/static/agents.js"></script>

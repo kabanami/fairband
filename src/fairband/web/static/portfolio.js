@@ -565,7 +565,8 @@
   }
 
   /* The panel: the head, a failed read's sentence, the tabs, and on the Transactions tab the
-     list; Reverse's dialog over the page while it is open. Nothing draws before the book or its
+     list; Reverse's dialog over the page while it is open, and last Record a transaction's
+     (portfolio_form.js, the controller's ruling R15). Nothing draws before the book or its
      failure is in. The head's figures are the view's on the book and the Screen's rows the page
      holds, at their live prices, and wait for both. */
   function View() {
@@ -587,7 +588,8 @@
       state.error ? h('p', { className: 'body app-note' }, state.error) : null,
       tabs(tab),
       tab === 'transactions' ? list() : null,
-      state.reversing ? dialog(state.reversing) : null);
+      state.reversing ? dialog(state.reversing) : null,
+      P.portfolioForm ? P.portfolioForm.view() : null);
   }
 
   /* The panel drawn while it shows, its class app-pf--list on the Transactions tab, where it
@@ -601,15 +603,15 @@
   /* The view reads the portfolio each time it opens and as its tab turns (controls.js, show),
      and at a run's end while it shows (followRuns), and draws at once on the tab the address
      names with what it holds. The rows of a holding, their order, the figures, the view, the
-     list's cells and the reads are here for the table (held), Record a transaction (keep) and
-     the tests. */
+     list's cells and the reads are here for the table (held), Record a transaction (held, keep
+     and draw, by which it draws its dialog in this panel) and the tests. */
   P.onShow.portfolio = function () {
     load();
     draw();
   };
   P.portfolio = {
     rowsOf: rowsOf, order: order, held: held, view: view, load: load, keep: keep,
-    totals: totals, parts: parts, facts: facts, cells: cells
+    totals: totals, parts: parts, facts: facts, cells: cells, draw: draw
   };
 
   /* The panel draws again after each draw of the screen, so the head follows the rows, the

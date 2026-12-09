@@ -1323,6 +1323,7 @@ def test_static_design_system_served_offline(client: TestClient) -> None:
         "/static/prices.js",
         "/static/watchlists.js",
         "/static/portfolio.js",
+        "/static/portfolio_form.js",
         "/static/inbox_messages.js",
         "/static/inbox.js",
         "/static/agents.js",
