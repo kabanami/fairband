@@ -1,0 +1,45 @@
+/* The mockup's own rules. The bar at the top is not part of the page. */
+html, body { height: 100%; }
+#mock-ctl { flex: none; }
+.mock-wrap { height: 100%; display: flex; flex-direction: column; }
+.mock-wrap .app-page { flex: 1 1 auto; min-height: 0; height: auto; }
+.mock-ctl { background: #1d2733; color: #e8edf2; font: 12px/1.4 var(--font-sans); padding: 8px 16px;
+  border-bottom: 2px solid #e0a12c; }
+.mock-ctl__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.mock-ctl__name { font-weight: 600; letter-spacing: 0.08em; color: #e0a12c; }
+.mock-ctl__group { display: inline-flex; align-items: center; gap: 4px; }
+.mock-ctl__label { color: #a9b4c0; margin-right: 4px; }
+.mock-ctl__note { margin-top: 6px; color: #c5ced8; max-width: 120ch; }
+.mock-pick { font: inherit; color: #e8edf2; background: #2b3948; border: 1px solid #46586b;
+  border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+.mock-pick:hover { background: #35475a; }
+.mock-pick.is-on { background: #e0a12c; border-color: #e0a12c; color: #1d2733; font-weight: 600; }
+
+/* The portfolio's head: a panel of its own height above the table, as the watchlist page's. */
+#portfolio { flex: none; padding: var(--space-3) var(--space-6) var(--space-2); }
+.pf { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-8); }
+.pf__facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-8); margin: 0; }
+.pf__fact { margin: 0; }
+.pf__fact dt { color: var(--ink-muted); text-transform: uppercase; }
+.pf__fact dd { margin: 2px 0 0; color: var(--ink); white-space: nowrap; }
+.pf__sub { margin-left: var(--space-2); color: var(--ink-muted); }
+.pf__fact dd.pf__up, .pf__up .pf__sub { color: var(--move-up); }
+.pf__fact dd.pf__down, .pf__down .pf__sub { color: var(--move-down); }
+.pf__actions { display: flex; gap: var(--space-2); margin-left: auto; align-self: flex-start; }
+
+/* The strip: a gain in chart-pos-3, a loss in chart-neg-3, cash in the de-emphasis grey, a 2px gap
+   in the surface. Step 3 of each arm carries the inverse ink. */
+.pf-strip { display: flex; gap: 2px; width: 100%; height: 24px; margin-top: var(--space-3); }
+.pf-seg { min-width: 0; overflow: hidden; display: flex; align-items: center; padding: 0 6px;
+  box-sizing: border-box; background: var(--chart-pos-3); color: var(--ink-inverse); white-space: nowrap;
+  font: 600 11px/1 var(--font-mono); letter-spacing: 0.04em; }
+.pf-seg:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.pf-seg:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.pf-seg--cash { background: var(--chart-context); color: var(--surface); }
+.pf-seg--loss { background: var(--chart-neg-3); }
+.pf-seg.is-dim { opacity: 0.3; }
+.pf-seg__p { margin-left: 6px; font-weight: 400; }
+.pf-seg--bare { padding: 0; }
+
+/* The row of the part under the pointer in the chart. */
+.fb-table tbody tr.mock-row-on, .fb-table tbody tr.mock-row-on td { background: var(--surface-hover); }
