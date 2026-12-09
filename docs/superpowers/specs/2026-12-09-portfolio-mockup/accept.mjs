@@ -30,8 +30,8 @@
 // 5 (the live price, laid in the browser alone), 1 (the form and its confirmation in the window,
 // cancelled), 3 (a block refused by the page) and 4 (the reversed rows' mark). From here on the
 // store does not change: 6 (the two tools); 7 (the browser's storage, in a page of its own) and
-// the reach of the portfolio's Columns menu; 8 (the breakpoints); 9; and last, no script error in
-// any page.
+// the reach of the Columns menu of the Screen, a watchlist and the portfolio at both sizes; 8 (the
+// breakpoints); 9; and last, no script error in any page.
 // Run it again on a new copy of the store: check 0 refuses a store that holds a transaction.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -1012,16 +1012,22 @@ for (const [width, theme] of LOOKS) {
     const e = expect();
     await tab(page, 'Transactions');
     const seen = await view(page);
+    // The colour of every cell of every reversed line, and of the ticker's link in it.
     const faint = await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.style.color = 'var(--ink-faint)';
       document.body.appendChild(probe);
       const colour = getComputedStyle(probe).color;
       probe.remove();
-      const ink = (tr) => tr && getComputedStyle(tr.cells[0]).color;
+      const ink = (el) => getComputedStyle(el).color;
       const rows = [...document.querySelectorAll('#portfolio .app-pf__list tbody tr[data-id]')];
-      return { faint: colour, reversed: ink(rows.find((r) => r.matches('.app-pf__reversed'))),
-        standing: ink(rows.find((r) => !r.matches('.app-pf__reversed'))) };
+      const marked = rows.filter((r) => r.matches('.app-pf__reversed'));
+      const cells = marked.flatMap((r) => [...r.cells]);
+      const links = marked.flatMap((r) => [...r.querySelectorAll('a')]);
+      const standing = rows.find((r) => !r.matches('.app-pf__reversed'));
+      return { faint: colour, cells: cells.length, links: links.length,
+        other: cells.concat(links).map(ink).filter((c) => c !== colour),
+        standing: standing && ink(standing.cells[0]) };
     });
     if (look === '1366 light') widths.list = seen;
     const on = 'reversed ' + readable(TODAY);
@@ -1036,12 +1042,14 @@ for (const [width, theme] of LOOKS) {
     e.same('the lines in force', standing.length, HOLDINGS.length + 1);
     e.ok('a line in force has no Reverse', standing.every((l) => l.button &&
       l.cells[9] === 'Reverse'));
-    e.same('a reversed line\'s colour, the ink-faint', faint.reversed, faint.faint);
+    e.same('the reversed lines\' cells', faint.cells, reversed.length * 10);
+    e.same('the reversed lines\' cells and links not in the ink-faint', faint.other.join(' '), '');
     e.ok('a line in force is in the ink-faint too', faint.standing !== faint.faint);
     await shot(page, `4-${name}-transactions`);
     e.end();
-    return `${reversed.length} lines read "${on}" with no button, in the ink-faint; ` +
-      `${standing.length} in force carry Reverse`;
+    return `${reversed.length} lines read "${on}" with no button, each of their ${faint.cells} ` +
+      `cells and ${faint.links} ticker links in the ink-faint; ${standing.length} in force ` +
+      'carry Reverse';
   });
   await L.context.close();
 }
@@ -1163,8 +1171,9 @@ await check('6 GET /api/portfolio/transactions and the tool portfolio_transactio
 
 // ------------------------------------------------------------------ the Screen's columns
 
-// Where each view's Columns menu ends, scrolled to its last line, its reset, against the
-// visible bottom of the table's frame, which clips it, and the window: by view and size.
+// Where each view's Columns menu ends, its own bottom and, scrolled to its last line, its reset's,
+// against the visible bottom of the table's frame, which clips it, and the window; and whether
+// the reset is what the browser finds under its middle, there: by view and size.
 const reach = {};
 
 await check('7 the Screen and a watchlist offer no portfolio column, and their saved columns stay',
@@ -1192,14 +1201,17 @@ await check('7 the Screen and a watchlist offer no portfolio column, and their s
         const main = document.querySelector('#screen .app-main');
         const top = box.scrollTop;
         box.scrollTop = box.scrollHeight;
-        const end = box.querySelector('.fb-menu__reset').getBoundingClientRect().bottom;
+        const reset = box.querySelector('.fb-menu__reset');
+        const r = reset.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         box.scrollTop = top;
+        const b = box.getBoundingClientRect();
         return {
           heads: [...box.querySelectorAll('.fb-menu__row span')].map((s) => s.textContent),
-          reset: box.querySelector('.fb-menu__reset').textContent,
+          reset: reset.textContent,
           keys: [...document.querySelectorAll('#screen thead th')].map((t) => t.dataset.key),
-          reach: { top: Math.round(box.getBoundingClientRect().top), end: Math.round(end),
-            window: innerHeight, size: innerWidth + ' x ' + innerHeight,
+          reach: { top: Math.round(b.top), bottom: Math.round(b.bottom), end: Math.round(r.bottom),
+            reached: hit === reset, window: innerHeight, size: innerWidth + ' x ' + innerHeight,
             frame: Math.round(main.getBoundingClientRect().top + main.clientTop +
             main.clientHeight) },
         };
@@ -1232,23 +1244,34 @@ await check('7 the Screen and a watchlist offer no portfolio column, and their s
     e.same('the portfolio\'s reset', m.reset, 'Reset to the default fourteen');
     e.same('the portfolio\'s columns drawn', m.keys.length, 14);
     // A column turned off and the default brought back, under the portfolio's own key. The reset
-    // is pressed through the page's own click: where it lies is check 7's next line.
+    // is pressed as the owner presses it, the menu scrolled to it: the browser's click lands only
+    // where the reset lies inside the table's frame (where it lies is check 7's next line).
     await columns.click();
     await page.locator('#screen .fb-menu .fb-menu__row')
       .filter({ has: page.locator('span', { hasText: /^Weight$/ }) }).locator('input').click();
     const off = await page.evaluate(() => [...document.querySelectorAll('#screen thead th')]
       .map((t) => t.dataset.key));
     e.ok('Weight is still drawn after it was turned off', !off.includes('weight'));
-    await page.$eval('#screen .fb-menu .fb-menu__reset', (b) => b.click());
+    await page.locator('#screen .fb-menu .fb-menu__reset').click();
     await settle(page);
     const back = await page.evaluate(() => [...document.querySelectorAll('#screen thead th')]
       .map((t) => t.dataset.key).join(' '));
     e.same('the portfolio\'s columns after the reset', back,
       await page.evaluate(() => Fairband.PORTFOLIO_COLUMNS.join(' ')));
     await columns.click();
+    // The three menus again at 1920 x 1080: the portfolio's, the Screen's and a watchlist's.
     await page.setViewportSize({ width: 1920, height: 1080 });
     await settle(page);
     await menu('portfolio');
+    await page.locator('.fb-hdr__view', { hasText: 'Screen' }).click();
+    await page.waitForSelector('#screen tbody tr');
+    await settle(page);
+    await menu('screen');
+    await page.locator('.fb-hdr__view', { hasText: 'Watchlists' }).click();
+    await until(page, () => location.hash.startsWith('#watchlists') &&
+      document.querySelectorAll('#screen tbody tr').length > 0, null, 'a watchlist\'s rows');
+    await settle(page);
+    await menu('watchlists');
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.locator('.fb-hdr__view', { hasText: 'Screen' }).click();
     await page.waitForSelector('#screen tbody tr');
@@ -1270,22 +1293,25 @@ await check('7 the Screen and a watchlist offer no portfolio column, and their s
   });
 
 // 10.3: the portfolio's menu offers every column and its reset; the rows and the reset at its
-// foot must stand inside the table's frame, which clips the menu, to be reached.
-await check('7 the portfolio\'s Columns menu ends inside the table\'s frame', async () => {
-  const say = ([where, r]) => `${where}: the menu opens at ${r.top}px, its reset ends at ` +
-    `${r.end}px, the frame at ${r.frame}px` +
-    (r.end > r.frame ? `, ${r.end - r.frame}px below it` : '');
-  const all = Object.entries(reach);
-  const others = all.filter(([where]) => !where.startsWith('portfolio'));
-  console.log('note: the other Columns menus, ' + others.map(say).join('; '));
-  const ours = all.filter(([where]) => where.startsWith('portfolio'));
-  if (ours.length !== 2) throw new Error('check 7 measured no portfolio menu');
-  const cut = ours.filter(([, r]) => r.end > r.frame);
+// foot must stand inside the table's frame, which clips the menu, to be reached. So must the
+// Screen's and a watchlist's, whose menus share the rule (spec 2026-11-04 9.4).
+await check('7 the Columns menu of the Screen, a watchlist and the portfolio ends inside the ' +
+  'table\'s frame', async () => {
+  const say = ([where, r]) => `${where}: the menu opens at ${r.top}px and ends at ${r.bottom}px, ` +
+    `its reset at ${r.end}px, the frame at ${r.frame}px` +
+    (Math.max(r.bottom, r.end) > r.frame ? `, ${Math.max(r.bottom, r.end) - r.frame}px below it`
+      : '') + (r.reached ? '' : ', the reset not under its own middle');
+  const want = ['screen', 'watchlists', 'portfolio'].flatMap((where) =>
+    ['1366 x 768', '1920 x 1080'].map((size) => `${where} ${size}`));
+  const missing = want.filter((key) => !reach[key]);
+  if (missing.length) throw new Error(`check 7 measured no menu at ${missing.join(', ')}`);
+  const all = want.map((key) => [key, reach[key]]);
+  const cut = all.filter(([, r]) => r.bottom > r.frame || r.end > r.frame || !r.reached);
   if (cut.length) {
-    throw new Error(`the menu runs below the frame, so its last rows and Reset to the default ` +
-      `fourteen cannot be reached: ${ours.map(say).join('; ')}`);
+    throw new Error(`a menu runs below the frame, so its last rows and its reset cannot be ` +
+      `reached: ${all.map(say).join('; ')}`);
   }
-  return ours.map(say).join('; ');
+  return all.map(say).join('; ');
 });
 
 // ------------------------------------------------------------------ the header's widths

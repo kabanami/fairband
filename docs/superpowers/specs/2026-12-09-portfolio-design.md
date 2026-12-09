@@ -694,13 +694,13 @@ does not read them.
 
 ## Acceptance readout
 
-Run on 9 Dec 2026 by `2026-12-09-portfolio-mockup/accept.mjs`, on the build's code at `1c4e20c`
-(no file under `src/` or `tests/` has changed since). The server ran from the worktree with
-`--no-schedule` and no keys file, on port 8471, on a new copy of the live store: 12.9 GB, copied
-in 43 seconds by sqlite's backup, which only reads the live file, its logos beside it. The browser
-was the cached Chromium, with the scrollbars shown and reduced motion. The run took 83 seconds:
-35 lines pass and one fails, a fault of the page for the fix wave (check 7, the menu's reach).
-The full check of 16.1 passes on that code: 7,497 tests pass and 8 are skipped.
+Run on 9 Dec 2026 by `2026-12-09-portfolio-mockup/accept.mjs`, on the build's code after the fix
+wave, at `83a92bc` (no file under `src/` or `tests/` has changed since). The server ran from the
+worktree with `--no-schedule` and no keys file, on port 8471, on a new copy of the live store:
+12.9 GB, copied in 46 seconds by sqlite's backup, which only reads the live file, its logos beside
+it. The browser was the cached Chromium, with the scrollbars shown and reduced motion. The run
+took 84 seconds, and all 36 lines pass. The full check of 16.1 passes on that code: 7,500 tests
+pass and 8 are skipped.
 
 **The dates.** The server refuses a date after today, and 8.4 dates its rows in 2027. The script
 enters the example one year earlier, in the same order and with the same amounts: the two opening
@@ -712,8 +712,9 @@ checks 0, 1, 4, 2 and 3, in that order. Check 4 runs before 2 because it reverse
 rows: the example and the mockup's block both hold MSFT and the cash, so they cannot stand in one
 portfolio. Then a page of each look (1366 × 768 and 1920 × 1080, light and dark) runs, with no
 write: 6 (the page's figures), 8 (the header), 5 (a live price), 1 (the form and its confirmation,
-cancelled), 3 (a refused block) and 4 (the reversed rows' mark). Last come the two tools, 7, the
-breakpoints and 9. Check 0 refuses a store that holds a transaction, so each run needs a new copy.
+cancelled), 3 (a refused block) and 4 (the reversed rows' mark). Last come the two tools, 7 (with
+the Columns menu of the three views at both sizes), the breakpoints and 9. Check 0 refuses a store
+that holds a transaction, so each run needs a new copy.
 
 **1. The worked example, through the form, at 1366 light: passes.** After each row the head, the
 table, the list and the route agree with 8.4:
@@ -749,16 +750,18 @@ head is the sentence of an empty portfolio again. Each reversed line stays in th
 "reversed 9 Dec 2026" and has no button.
 
 **4. The reversed rows at each look: passes, in all four.** On the Transactions tab, the four
-reversed lines read "reversed 9 Dec 2026", carry no button, and are drawn in the theme's
-ink-faint. The 14 lines in force carry Reverse.
+reversed lines read "reversed 9 Dec 2026" and carry no button. Each of their 40 cells, and the
+link of each of their 3 tickers, is drawn in the theme's ink-faint. The 14 lines in force carry
+Reverse.
 
 **2. The mockup's opening positions as one block, at 1366 light: passes.** Every row of the
 example was reversed, so the form opened on Opening positions again. The 13 lines were entered as
 a spreadsheet gives them: a head line, then tabs between the cells. Cash was typed `$24,500` and the
 Date left at today's. The confirmation's 15 pairs, compared one by one, were today's date, the
-cash `24500`, and lines 2 to 14, each `ticker shares at cost` as typed. The page shows 13 rows,
-"13 rows" in the bar and the fourteen default columns. Each row's shares, average cost and cost
-basis are the mockup's. The head reads Cash $24,500 and Cost basis $288,460.
+cash `24500`, and lines 2 to 14, each `ticker shares at cost` as the server will store it: ASML's
+cost was typed `1,012.00` and its pair reads `1012.00`; every other line reads as typed. The page
+shows 13 rows, "13 rows" in the bar and the fourteen default columns. Each row's shares, average
+cost and cost basis are the mockup's. The head reads Cash $24,500 and Cost basis $288,460.
 
 **3. A refused line, at 1366 light: passes.** A line of two parts showed "Not recorded: line 2: a
 line is a ticker, its shares and its average cost." under the form, and no request was sent. A
@@ -788,18 +791,29 @@ reversed. Its lines, in their order, are the cells of the list of 1366 light, it
 columns, none of the seven, and keeps "Reset to the default nine". A saved column list was set
 before the visit. The Screen and a watchlist drew it, and it read the same after the visit, in
 which the portfolio's Weight was turned off and the default brought back. The portfolio's menu
-offers all 55 columns and resets to the fourteen, under its own key.
+offers all 55 columns and resets to the fourteen, under its own key. Its "Reset to the default
+fourteen" was pressed with the browser's own click, the menu scrolled to it.
 
-**7. The reach of the portfolio's Columns menu: fails, for the fix wave.** The menu runs below
-the table's frame, which clips it. So its last rows and "Reset to the default fourteen" cannot be
-reached. Scrolled to its end, its reset ends 108px below the frame at 1366 × 768 (845px against
-737px), and 93px below at 1920 × 1080 (1157px against 1064px). The menu's height,
-`calc(100vh - 12rem)` in `bundle.css`, suits the Screen, whose menu opens at 122px and ends
-inside its frame (707px against 752px). The portfolio's opens at 260px, under the head, the strip
-and the tabs. A watchlist's menu opens at 201px and also ends 34px below its frame at 1366 × 768
-(786px against 752px). This build changes neither the watchlist page's layout nor that rule, so
-that part is older than the portfolio. The screenshots are `7-portfolio-1366x768-columns.png` and
-`7-portfolio-1920x1080-columns.png`.
+**7. The reach of the Columns menu, on the Screen, a watchlist and the portfolio at both sizes:
+passes.** Each menu ends 10px above the visible bottom of the table's frame. Scrolled to its end,
+its last row and its reset stand inside the frame, and the reset is what the browser finds under
+its own middle. The menu takes its scroller's height less the bar's and 24px (`--scroller-height`,
+which the page measures), wherever the scroller starts:
+
+| View | Window | The menu opens | It ends | Its reset ends | The frame ends |
+|---|---|---|---|---|---|
+| Screen | 1366 × 768 | 122px | 742px | 733px | 752px |
+| Screen | 1920 × 1080 | 122px | 1054px | 1045px | 1064px |
+| A watchlist | 1366 × 768 | 201px | 742px | 733px | 752px |
+| A watchlist | 1920 × 1080 | 201px | 1054px | 1045px | 1064px |
+| Portfolio | 1366 × 768 | 260px | 727px | 718px | 737px |
+| Portfolio | 1920 × 1080 | 260px | 1054px | 1045px | 1064px |
+
+At 1366 the portfolio's frame ends 15px higher, above the sideways scrollbar of its fourteen
+columns. In the run before the fix wave, on `1c4e20c`, the portfolio's reset ended 108px below
+its frame at 1366 × 768 and 93px below at 1920 × 1080, and a watchlist's 34px below at
+1366 × 768. The screenshots are `7-<view>-<width>x<height>-columns.png`, one for each line of the
+table.
 
 **8. The header: passes, in all four looks.** The header is one line, 45px high, with the finder
 at 220px, and the page does not scroll sideways. The breakpoints of Task 7 hold, measured on the
@@ -817,7 +831,7 @@ Nothing scrolls sideways at any of these widths. At 1366, the fourteen columns m
 1436px wide in a frame of 1303px: the table scrolls sideways inside its frame, and the page does
 not. At 1920 the table fills its frame, 1872px.
 
-**9. The route's time: 0.52 s for `GET /api/portfolio`, 0.55 s for
+**9. The route's time: 0.51 s for `GET /api/portfolio`, 0.55 s for
 `GET /api/portfolio/transactions`.** Each is the second of two calls, with 13 holdings, 18 lines
 and the 1,599 rows of the Screen.
 
@@ -825,11 +839,12 @@ No page raised a script error. No request was stopped, and no answer of 400 or a
 refusal of check 3.
 
 **The screenshots** are in `/tmp/claude-1000/s/708848813400/scratchpad/t11/shots`, outside the
-repository: 57 files. At 1366 light: the empty head, each form and confirmation of the writes, the
+repository: 59 files. At 1366 light: the empty head, each form and confirmation of the writes, the
 head, the table and the list after them, each reversal's dialog, and both refusals. At each of the
 four looks: the Holdings tab, the live price, the strip under the pointer, the buy's form and its
-confirmation, the refused block and the Transactions tab. Then the Columns menus by view and size,
-and the header at 1059 and 529. They show real companies and are not committed.
+confirmation, the refused block and the Transactions tab. Then the Columns menus of the three
+views at both sizes, and the header at 1059 and 529. They show real companies and are not
+committed.
 
 **For the founder's look**, what a script cannot judge:
 
@@ -842,3 +857,5 @@ and the header at 1059 and 529. They show real companies and are not committed.
   read.
 - Avg cost and Price have no thousands separator ($1012.00 for ASML's invented cost), as the
   Screen's Price has none; Cost basis, Market value and Gain have one.
+- The Screen's Columns menu reaches 26px lower than before, to 10px above the table's frame, as
+  every view's menu now does.
