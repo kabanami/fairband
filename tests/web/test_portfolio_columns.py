@@ -146,3 +146,14 @@ def test_a_pointed_row_is_marked() -> None:
     bundle = BUNDLE.read_text(encoding="utf-8")
     assert "onMouseEnter: p.onPoint ? function () { p.onPoint(r); } : null," in bundle
     assert "onMouseLeave: p.onPoint ? function () { p.onPoint(null); } : null," in bundle
+
+
+def test_a_pointed_row_is_painted_as_the_hover_and_an_open_row_keeps_its_mark() -> None:
+    """The pointed row takes the hover's ground on the row, as the pointer's hover does, and its
+    rule stands before the open row's, so an open row that is pointed keeps its colour and its
+    accent line (10.4; the controller's ruling R10)."""
+    css = (BUNDLE.parent / "bundle.css").read_text(encoding="utf-8")
+    rule = ".fb-table tbody tr.is-pointed { background: var(--surface-hover); }"
+    assert css.count(rule) == 1
+    assert "tr.is-pointed td" not in css
+    assert css.index(rule) < css.index(".fb-table tbody tr.is-selected")
