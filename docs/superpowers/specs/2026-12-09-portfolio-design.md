@@ -691,6 +691,62 @@ does not read them.
   Two rules changed with it: an opening position is refused before a split that counts alone
   (8.6), and every column of the portfolio sorts in the page (10.3). One cost is accepted: each
   portfolio route builds the Screen's rows of the whole universe, about 1.7 s on the live store.
+- 2026-12-09, the build: eleven tasks by subagents, each with its review, then one review of the
+  whole branch and one round of corrections. Where the plan, this document and the code did not
+  agree, Claude ruled as the build's controller. Each ruling stands until the founder overturns
+  it:
+  1. The work ran in the harness's own worktree, `.claude/worktrees/portfolio`, not the plan's
+     `../fairband-portfolio`.
+  2. The worked example's fixtures stand once, in `tests/support/portfolio.py`.
+  3. The tool `portfolio_transactions` sends no `limit` where its argument is none.
+  4. A write's answer is the page's book (`FairbandPage.portfolio.keep`), with no second read
+     of the portfolio; the head's button opens the form on Opening positions while the
+     portfolio holds no transaction, and on Buy after.
+  5. The mockup's README row for the acceptance script was written with the script.
+  6. The backlog's rows for what this document leaves out are B-391 to B-396; the build's own
+     leftovers are B-397 to B-400.
+  7. A test that pins a line of the page's source is the house's way for page code, not a fault.
+  8. The route reads a request's field that is empty, or spaces alone, as absent.
+  9. A day change of −100% or below counts as no day change, on the server and on the page: the
+     previous close would divide by zero.
+  10. The row under the pointer is painted as the hover paints it, on the row and before the
+      open row's rule. The plan's rule painted the cells, which hid an open row's colour and its
+      accent line.
+  11. With no holding the Holdings tab draws nothing in the table's place, with cash or
+      without. The plan asked for the table's bar with "0 rows".
+  12. The header's three widths stand 10px above their measures: it wraps below 1060px, the
+      finder hides below 1180px and the views wrap below 530px.
+  13. On the page a holding whose Screen row has no price takes the stored price and its date
+      from the server's answer.
+  14. The Watchlists column sorts on the portfolio as it does on the Screen, by each row's list
+      of ids. The plan said by their number.
+  15. The form is drawn inside the portfolio panel, by the panel's own draw.
+  16. Where a write's answer does not come, or the server answers 500 or above, the
+      confirmation stays open with the same key and says "Not recorded yet". Confirm sends the
+      same request, which is recorded once.
+  17. In that state Cancel and Escape close the dialog and read the portfolio again. They do
+      not go back to the form, so no changed request is sent under a key whose first write may
+      stand. The owner loses what he typed in that one case.
+  18. The acceptance entered 8.4's example with its dates one year back, since the server
+      refuses a date after today.
+  19. A fault the acceptance showed was corrected in the round of corrections, and the script
+      ran again after it.
+  20. The acceptance's writes happen once, at 1366px in the light theme. At each of the four
+      looks the form, a refusal and a reversed row's mark are driven with no write.
+  21. The review of the whole branch started beside the last task's second review.
+  22. The round of corrections took the whole-branch review's four findings: the Columns
+      menu's reach, an open form pressed again, an answer of 200 with no portfolio, and a test
+      that failed east of UTC+12. It took four small ones too: the strip's hover says "of the
+      holdings" where cash is at zero or below, the README says a connected agent can read the
+      portfolio, the pointed holding is cleared as the view shows, and one comment. The other
+      points are B-397 to B-400.
+
+  Three of the builders' own choices stand with them: a press beside the form does not close
+  it, so a typed block is not lost to a stray click; cash alone passes as opening positions;
+  and the Columns menu's height reads its own scroller on every view, so the Screen's menu and
+  a watchlist's changed with the portfolio's (the Screen's reaches 26px lower, a watchlist's no
+  longer runs 34px below its frame). The routes' cost measured 0.51 s and 0.55 s on a copy of
+  the live store (B-396).
 
 ## Acceptance readout
 
