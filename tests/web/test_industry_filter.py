@@ -161,8 +161,5 @@ def test_the_page_hands_the_table_the_industries_and_keeps_the_listed_filters() 
     script = (BUNDLE.parent.parent.parent / "app.js").read_text(encoding="utf-8")
     # the rows and the filters of the view that shows: the Screen's, or the watchlist page's list
     assert "industries: industriesOf(all, view.filters.sector)," in script
-    assert (
-        "shown().filters = listedFilters(filters, (state.onList ? listed() : state.rows) || []);"
-        in script
-    )
+    assert "shown().filters = listedFilters(filters, tableRows() || []);" in script
     assert "within(filters.industry, r.industry) &&" in script

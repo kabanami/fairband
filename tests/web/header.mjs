@@ -2,8 +2,8 @@
 // log of 2026-11-17), for tests/web/test_header.py, tests/web/test_messages.py and
 // tests/web/test_inbox_messages_page.py: the bundle, app.js, finder.js, messages.js and
 // controls.js are loaded in the page's order, then the scripts named after them, as index.html
-// loads them (prices.js, the live prices', which asks /api/prices as it loads; inbox_messages.js
-// and inbox.js, the Inbox view's), with a stub React, a stub
+// loads them (prices.js, the live prices', which asks /api/prices as it loads; portfolio.js, the
+// Portfolio view's; inbox_messages.js and inbox.js, the Inbox view's), with a stub React, a stub
 // ReactDOM whose roots keep what they last drew, the few browser objects the scripts touch (each
 // view's panel one object whose `hidden` controls.js sets, hidden as index.html writes it but the
 // Screen's, a query that finds no
@@ -219,7 +219,8 @@ function classList() {
 }
 const panels = {}; // the page's elements by id, each made once
 // The views' panels index.html writes hidden: every one but the Screen's.
-const HIDDEN = ['watchlists', 'statistics', 'methodology', 'settings', 'inbox', 'company'];
+const HIDDEN = ['watchlists', 'portfolio', 'statistics', 'methodology', 'settings', 'inbox',
+  'company'];
 const documentListeners = {}; // the document's listeners by event
 const captured = new Set(); // those of them registered for the capture phase
 const scroller = { scrollTop: 0 }; // the table's scroller, .app-main

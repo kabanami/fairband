@@ -213,13 +213,13 @@ def test_the_page_loads_the_finder_before_the_script_that_draws_the_header() -> 
 
 def test_the_finder_alone_gives_way_in_a_tight_header_and_hides_where_it_has_no_room() -> None:
     """The field is 220px and may shrink to 96px; the refresh controls beside it do not shrink,
-    so their words stay on one line; under 1100px of window, where the one-line header has no
+    so their words stay on one line; under 1170px of window, where the one-line header has no
     room for the field, it is not drawn. Its list opens under its left edge."""
     assert _rule(".app-finder") == (
         "position: relative; flex: 0 1 auto; width: 220px; min-width: 96px;"
     )
     page = " ".join(_static_file("index.html").split())
-    assert "@media (width < 1100px) { .app-finder { display: none; } }" in page
+    assert "@media (width < 1170px) { .app-finder { display: none; } }" in page
     assert "flex: none;" in _rule(".app-actions")
     field = _rule(".app-finder__q")
     assert "width: 100%;" in field and "box-sizing: border-box;" in field

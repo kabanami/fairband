@@ -86,11 +86,11 @@ def test_find_reaches_a_symbol_with_no_row_and_no_filter_does() -> None:
 def test_the_table_draws_a_list_with_its_own_find_filters_and_sort() -> None:
     app = _static_file("app.js")
     for pin in (
-        "listRows: listRows, onList: onList, selectList: selectList,",
-        "function shown() { return state.onList ? state.list : state; }",
-        "key: state.onList ? 'list' : 'screen',",
-        "listFilter: state.onList ? false : undefined,",
-        "top: state.onList ? 0 : state.screenTop,",  # the Screen's place comes back with it
+        "listRows: listRows, tableView: tableView, selectList: selectList,",
+        "function shown() { return state.table === 'screen' ? state : state[state.table]; }",
+        "key: state.table,",
+        "listFilter: state.table === 'list' ? false : undefined,",
+        "top: state.table === 'screen' ? state.screenTop : 0,",  # the Screen's place comes back
         "note('No companies on this list yet.')",
     ):
         assert pin in app, pin
@@ -116,7 +116,7 @@ def test_a_failed_read_of_the_list_leaves_the_screen_its_table() -> None:
     render = render[: render.index("\n  }\n")]
     # the Screen's own failed load still shows on both views, the list's on the list alone
     assert render.index("if (state.error) {") < render.index(
-        "} else if (state.onList && state.list.error) {\n      main = note(state.list.error);"
+        "} else if (state.table === 'list' && state.list.error) {\n      main = note(state.list.error);"
     )
 
 
@@ -188,8 +188,8 @@ def test_show_reads_the_lists_id() -> None:
     for pin in (
         "var id = /^\\d+$/.test(String(word)) ? Number(word) : null;",
         "var listed = tab === 'watchlists' && keepList(section);",
-        "panels[id].hidden = id !== tab && !(id === 'screen' && tab === 'watchlists');",
-        "if (tab === 'screen' || tab === 'watchlists') P.onList(tab === 'watchlists');",
+        "panels[id].hidden = id !== tab && !(id === 'screen' && table !== null);",
+        "if (table) P.tableView(table);",
         "P.listId = null;",
     ):
         assert pin in js, pin
@@ -197,7 +197,7 @@ def test_show_reads_the_lists_id() -> None:
     # scroller as it turns to the list, and before the view's loader runs
     show = _function(js, "show")
     hidden = show.index("panels[id].hidden = ")
-    on_list = show.index("P.onList(tab === 'watchlists');")
+    on_list = show.index("P.tableView(table);")
     loader = show.index("if (P.onShow[tab]) P.onShow[tab]();")
     assert hidden < on_list < loader
 
@@ -240,10 +240,10 @@ def test_a_steady_view_draws_nothing_more_and_the_screen_s_place_is_used_once() 
     the Screen takes it, whatever view the page shows by the time the effect runs."""
     app = _static_file("app.js")
     assert "if (id === list.id) return;" in _function(app, "selectList")
-    assert "if (on === state.onList) return;" in _function(app, "onList")
+    assert "if (table === state.table) return;" in _function(app, "tableView")
     assert "if (!props.list) state.screenTop = 0;" in _function(app, "Screen")
     assert "if (!state.onList) state.screenTop = 0;" not in app
-    assert "list: state.onList," in _function(app, "render")
+    assert "list: state.table !== 'screen'," in _function(app, "render")
 
 
 def _flat(text: str) -> str:
@@ -364,7 +364,7 @@ def test_the_page_hands_on_no_export_nothing_reads() -> None:
 
 
 def test_an_address_the_page_did_not_write_decides_the_list() -> None:
-    """Showing the page turns the table to the list (P.onList), whose draw runs follow before the
+    """Showing the page turns the table to the list (P.tableView), whose draw runs follow before the
     view's loader forgets the selection, with the list of the last visit still selected. A
     selection the address no longer names is forgotten there first, so the header's link,
     #watchlists, opens the default, not the list last shown, and #watchlists/<id> opens its

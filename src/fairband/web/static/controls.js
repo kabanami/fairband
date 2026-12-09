@@ -1,10 +1,12 @@
 /* The page's header, its status line and the Statistics view, loaded after app.js, finder.js and
-   messages.js. The header is the design system's AppHeader: the six views in the founder's order
-   (Screen, Watchlists, Statistics, Methodology, Settings, Inbox; spec 2026-11-23 refresh
-   experience, 4.6), then in its right slot the finder (finder.js) on every view but the Screen,
-   the refresh controls and the engine stamp; the URL hash names the open view, and on the
-   Watchlists view its list, whose table is the Screen's, shown under the list's head (spec
-   2026-11-22 7.3), and on the Inbox view its tab, #inbox for Messages and #inbox/queue for the
+   messages.js. The header is the design system's AppHeader: the seven views in the founder's
+   order (Screen, Watchlists, Portfolio, Statistics, Methodology, Settings, Inbox; spec 2026-11-23
+   refresh experience, 4.6; spec 2026-12-09 portfolio, 10.1), then in its right slot the finder
+   (finder.js) on every view but the Screen, the refresh controls and the engine stamp; the URL
+   hash names the open view, and on the Watchlists view its list, whose table is the Screen's,
+   shown under the list's head (spec 2026-11-22 7.3), on the Portfolio view its tab, #portfolio
+   for Holdings, whose table is the Screen's too, and #portfolio/transactions for Transactions,
+   and on the Inbox view its tab, #inbox for Messages and #inbox/queue for the
    Work queue. Inbox carries the count of the unread messages, as messages.js counts them on the
    work items read every thirty seconds, the page hidden or shown (spec 2026-11-25 owner's inbox,
    7.4, 7.5 and 7.7). Under the header, the status line: the running refresh's one run bar
@@ -82,7 +84,8 @@
   /* The views in the header's order, each with its panel, a section of the page; then the company
      page's panel, which no header view names: the drawer's Company page and a ticker's link open
      it. */
-  var VIEWS = ['screen', 'watchlists', 'statistics', 'methodology', 'settings', 'inbox', 'company'];
+  var VIEWS = ['screen', 'watchlists', 'portfolio', 'statistics', 'methodology', 'settings',
+    'inbox', 'company'];
   /* The company page's tabs in the row's order, the Overview first: the tab of a hash that names
      none, or one the page does not know. */
   var COMPANY_TABS =
@@ -231,7 +234,8 @@
      state.seen, runs are missing: they are followed as one run of the whole screen. The first
      answer follows none, since the rows the page read as it loaded hold them. Runs are followed
      where there are some, or a run was alive at the answer before (`alive`), or the page started
-     one: the rows are read again, the open drawer, the statistics where that view shows, and the
+     one: the rows are read again, the open drawer, the statistics where that view shows, the
+     portfolio where it shows (spec 2026-12-09 portfolio, 10.1), and the
      company page where a run covered its company (covers); a company page no run covered is left
      as it is, so its reader is not moved. state.ended is the newest whole run among them, else
      null. state.seen then stops before the oldest run still running, else at the last run. */
@@ -256,6 +260,7 @@
     P.reload(true);
     P.reloadDrawer(); /* its review, secondary valuation and item may have moved */
     if (state.tab === 'statistics') loadGroups();
+    if (state.tab === 'portfolio' && P.onShow.portfolio) P.onShow.portfolio();
     if (state.tab === 'company' && (missing || runs.some(covers))) P.onShow.company(true);
   }
 
@@ -441,10 +446,14 @@
      in P.listId for its script, #watchlists/<id>; another id, or none, while it is open runs its
      loader again, which opens the list the id names, else the default or the first by name
      (watchlists.js; spec 2026-11-22 7.3). Its table and drawer are the Screen's (spec 2026-11-22
-     6, approach A), so the Screen's panel shows under the page's own head there too, and the
-     table is told which of the two views it draws (P.onList) once the panels show, since it reads
-     the Screen's place from the scroller as it turns to the list and a hidden scroller reads
-     none; no other view tells it, so it keeps its mode while hidden.
+     6, approach A), so the Screen's panel shows under the page's own head there too, as it does
+     under the Portfolio view's on its Holdings tab (spec 2026-12-09 portfolio, 10.1), and the
+     table is told which of the three views it draws (tableOf, P.tableView) once the panels show,
+     since it reads the Screen's place from the scroller as it leaves the Screen and a hidden
+     scroller reads none; no other view or tab tells it, so it keeps its mode while hidden.
+     The Portfolio view takes its tab (keepPortfolioTab), kept in P.portfolioTab for its script:
+     Transactions, #portfolio/transactions, or Holdings, #portfolio, for any other word or none;
+     another tab while it is open runs its loader again.
      The Inbox view takes its tab (keepInboxTab), kept in P.inboxTab for its script: the Work
      queue, #inbox/queue, or Messages, #inbox, for any other word or none; another tab while it is
      open runs its loader again, which tells messages.js whether the Messages tab shows. Any
@@ -464,20 +473,23 @@
     var moved = tab === 'company' && keepCompany(section, id, report);
     var listed = tab === 'watchlists' && keepList(section);
     var turned = tab === 'inbox' && keepInboxTab(section);
+    var paged = tab === 'portfolio' && keepPortfolioTab(section);
     history.replaceState(null, '', tab === 'screen' ? location.pathname
       : '#' + tab + (P.section ? '/' + P.section : '') + (tab === 'company' ? companyPath() : '') +
         (tab === 'inbox' && P.inboxTab === 'queue' ? '/queue' : '') +
+        (tab === 'portfolio' && P.portfolioTab === 'transactions' ? '/transactions' : '') +
         (tab === 'watchlists' && P.listId != null ? '/' + P.listId : ''));
-    if (!opened && !P.section && !moved && !listed && !turned) return;
+    if (!opened && !P.section && !moved && !listed && !turned && !paged) return;
     if (tab !== 'inbox') P.messages.watch(false);
     if (opened && P.onLeave[state.tab]) P.onLeave[state.tab]();
     state.tab = tab;
     state.detailsOpen = false; /* a view opened with no press, by Back or Forward, shuts it too */
     P.closePopups();
+    var table = tableOf(tab);
     VIEWS.forEach(function (id) {
-      panels[id].hidden = id !== tab && !(id === 'screen' && tab === 'watchlists');
+      panels[id].hidden = id !== tab && !(id === 'screen' && table !== null);
     });
-    if (tab === 'screen' || tab === 'watchlists') P.onList(tab === 'watchlists');
+    if (table) P.tableView(table);
     if (tab === 'statistics') loadGroups();
     if (P.onShow[tab]) P.onShow[tab]();
     render();
@@ -491,6 +503,25 @@
     var kept = P.inboxTab;
     P.inboxTab = tab;
     return kept !== tab;
+  }
+
+  /* The Portfolio view's tab a hash names, kept in P.portfolioTab: 'transactions', the list of
+     transactions, for the word transactions, else 'holdings', the Holdings tab (spec 2026-12-09
+     portfolio, 10.1). True when it is not the tab already kept. */
+  function keepPortfolioTab(word) {
+    var tab = word === 'transactions' ? 'transactions' : 'holdings';
+    var kept = P.portfolioTab;
+    P.portfolioTab = tab;
+    return kept !== tab;
+  }
+
+  /* The view the one table draws on the view `tab` (app.js, tableView): 'screen' on the Screen,
+     'list' on the watchlist page and 'portfolio' on the Portfolio view's Holdings tab; null on
+     every other view and tab, where the Screen's panel hides. */
+  function tableOf(tab) {
+    if (tab === 'screen') return 'screen';
+    if (tab === 'watchlists') return 'list';
+    return tab === 'portfolio' && P.portfolioTab === 'holdings' ? 'portfolio' : null;
   }
 
   /* The list a hash names, kept in P.listId: the whole number its word spells, else null, the
@@ -745,6 +776,7 @@
     var ran = alive || !state.last ? null : state.last.finishedAt;
     header.render(h(F.AppHeader, {
       views: [{ id: 'screen', label: 'Screen' }, { id: 'watchlists', label: 'Watchlists' },
+        { id: 'portfolio', label: 'Portfolio' },
         { id: 'statistics', label: 'Statistics' }, { id: 'methodology', label: 'Methodology' },
         { id: 'settings', label: 'Settings' },
         { id: 'inbox', label: 'Inbox', count: state.unread }],
@@ -1021,7 +1053,8 @@
      { symbol, tab, id }, the id null but on a report of the Research tab and on a word of the
      Investor relations tab; listId is the list's id the address names, a number or null, which
      the watchlist page sets too as the reader chooses a list; inboxTab is the Inbox view's tab
-     the address names, 'messages' or 'queue'; running() is true
+     the address names, 'messages' or 'queue'; portfolioTab is the Portfolio view's,
+     'holdings' or 'transactions'; running() is true
      while a refresh runs, and runningKind() is its kind, or null (spec 2026-11-27 automatic
      refresh, 4.6 point 15); fmpKey() is whether the server holds an FMP key, as the last answer
      of the refresh's state said, true before any answer (the same point); followRefresh(id)
@@ -1043,6 +1076,7 @@
   P.onLeave = {};
   P.listId = null;
   P.inboxTab = 'messages';
+  P.portfolioTab = 'holdings';
   P.section = null;
   P.company = null;
   P.running = function () { return state.running !== null; };

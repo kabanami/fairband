@@ -1322,6 +1322,7 @@ def test_static_design_system_served_offline(client: TestClient) -> None:
         "/static/controls.js",
         "/static/prices.js",
         "/static/watchlists.js",
+        "/static/portfolio.js",
         "/static/inbox_messages.js",
         "/static/inbox.js",
         "/static/agents.js",
@@ -1365,14 +1366,16 @@ def test_controls_js_mounts_app_header() -> None:
     assert "engineRanAt:" in script and "onViewChange: show" in script
 
 
-def test_header_has_the_six_views() -> None:
+def test_header_has_the_seven_views() -> None:
     """Spec 2026-11-06 Tier 2, 18.5: a sixth header view, Inbox, after Settings, its count the
-    unread messages (spec 2026-11-25 owner's inbox, 7.5); the company page stays a panel no header
-    view names. The views stand in the founder's order, Groups under its name Statistics (spec
-    2026-11-23 refresh experience, 4.6)."""
+    unread messages (spec 2026-11-25 owner's inbox, 7.5); a seventh, Portfolio, after Watchlists
+    (spec 2026-12-09 portfolio, 10.1); the company page stays a panel no header view names. The
+    views stand in the founder's order, Groups under its name Statistics (spec 2026-11-23 refresh
+    experience, 4.6)."""
     js = _static_file("controls.js")
     assert (
         "views: [{ id: 'screen', label: 'Screen' }, { id: 'watchlists', label: 'Watchlists' },\n"
+        "        { id: 'portfolio', label: 'Portfolio' },\n"
         "        { id: 'statistics', label: 'Statistics' }, "
         "{ id: 'methodology', label: 'Methodology' },\n"
         "        { id: 'settings', label: 'Settings' },\n"
@@ -1381,7 +1384,7 @@ def test_header_has_the_six_views() -> None:
     assert "view: state.tab === 'company' ? '' : state.tab," in js
     assert "location.hash" in js and "history.replaceState" in js
     html = _static_file("index.html")
-    for panel in ("watchlists", "statistics", "methodology", "settings", "inbox"):
+    for panel in ("watchlists", "portfolio", "statistics", "methodology", "settings", "inbox"):
         assert f'<section id="{panel}" hidden' in html
     _in_order(html, '<section id="settings" hidden>', '<section id="inbox" hidden>')
 
@@ -1502,8 +1505,8 @@ def test_page_opens_the_view_the_hash_names() -> None:
     tests/web/test_watchlist_page.py's."""
     js = _static_file("controls.js")
     assert (
-        "var VIEWS = ['screen', 'watchlists', 'statistics', 'methodology', 'settings', 'inbox',"
-        " 'company'];"
+        "var VIEWS = ['screen', 'watchlists', 'portfolio', 'statistics', 'methodology', 'settings',\n"
+        "    'inbox', 'company'];"
     ) in js
     show = js[js.index("function show(tab, section, id, report) {") :]
     show = show[: show.index("\n  }\n")]
@@ -1516,7 +1519,7 @@ def test_page_opens_the_view_the_hash_names() -> None:
         ": '#' + tab + (P.section ? '/' + P.section : '') + (tab === 'company' ? companyPath() : '') +"
     ) in show
     assert "(tab === 'watchlists' && P.listId != null ? '/' + P.listId : ''));" in show
-    assert "panels[id].hidden = id !== tab && !(id === 'screen' && tab === 'watchlists');" in show
+    assert "panels[id].hidden = id !== tab && !(id === 'screen' && table !== null);" in show
     assert "if (P.onShow[tab]) P.onShow[tab]();" in show
     assert "var parts = location.hash.slice(1).split('/');" in js
     assert "else show(parts[0], parts[1], parts[2], parts[3]);" in js
@@ -1551,27 +1554,28 @@ def test_page_opens_the_view_the_hash_names() -> None:
 
 
 def test_index_scrolls_the_new_panels_and_the_header_wraps_at_phone_width() -> None:
-    """The new panels scroll as the statistics' does; under 980px, where the one-line header with
-    the six views and the Inbox count no longer fits (measured in a browser: about 970px with a
-    two-figure count before the refresh buttons' words wrap), the views take a line of their own
-    under the lockup and the header grows by it, so the page never scrolls sideways (spec
-    2026-11-04 6; 2026-11-06 Tier 2, 18.5)."""
+    """The new panels scroll as the statistics' does; under 1050px, where the one-line header with
+    the seven views and the Inbox count no longer fits (measured in a browser: 1050px with a
+    two-figure count and the widest date of the engine stamp, before the refresh controls no
+    longer fit), the views take a line of their own under the lockup and the header grows by it,
+    so the page never scrolls sideways (spec 2026-11-04 6; 2026-11-06 Tier 2, 18.5; 2026-12-09
+    portfolio, 10.1)."""
     page = _static_file("index.html")
     assert "#screen, #statistics, #methodology, #settings, #inbox {" in page
     assert "#statistics, #methodology, #settings, #inbox { overflow: auto; }" in page
     # the watchlist page's head, its own height, over the Screen's panel (spec 2026-11-22)
     assert "#watchlists { flex: none; padding: var(--space-2) var(--space-6); }" in page
     css = _component_file("bundle.css")
-    patch = css[css.index("/* fairband: below 980px, where the one-line header") :]
+    patch = css[css.index("/* fairband: below 1050px, where the one-line header") :]
     comment = patch[: patch.index("*/")]
     assert "(spec 2026-11-04 6)" in comment and "spec 2026-11-06 Tier 2, 18.5" in comment
     patch = patch[: patch.index("\n}\n")]
-    assert "@media (width < 980px) {" in patch
+    assert "@media (width < 1050px) {" in patch
     assert ".fb-hdr { flex-wrap: wrap; height: auto; row-gap: 0; }" in patch
     assert ".fb-hdr__nav { order: 1; flex-basis: 100%;" in patch
     # B-82: the refresh controls stay beside the lockup at phone width (the stamp gives way below
-    # 560px, the buttons shorten below 400px), and the six views wrap below 450px, where they and
-    # the count no longer fit inside the page's margins.
+    # 560px, the buttons shorten below 400px), and the seven views wrap below 520px, where they
+    # and the count no longer fit inside the page's margins.
     for text in (
         ".app-actions__short { display: none; }",
         "@media (width < 560px) {\n    .fb-hdr__ran { display: none; }",
@@ -1580,7 +1584,7 @@ def test_index_scrolls_the_new_panels_and_the_header_wraps_at_phone_width() -> N
             "    .app-actions__short { display: inline; }"
         ),
         (
-            "@media (width < 450px) {\n    .fb-hdr__nav { flex-wrap: wrap; height: auto;"
+            "@media (width < 520px) {\n    .fb-hdr__nav { flex-wrap: wrap; height: auto;"
             " min-height: var(--header-height); row-gap: 0; }"
         ),
     ):
@@ -1708,7 +1712,7 @@ def test_app_js_find_and_filters() -> None:
         assert prop in script, prop
     # the view that shows, the Screen's FIND and filters on the Screen's loaded rows, or the
     # watchlist page's on its list's (tests/web/test_watchlist_page.py)
-    assert "var all = state.onList ? listed() : state.rows;" in script
+    assert "var all = tableRows();" in script
     assert "var rows = narrow(all, view.query, view.filters);" in script
     # the screen's script draws no footnote of its own: ReportReader numbers a cite from the
     # footnotes its caller hands it (spec 2026-11-06 Tier 2, 13.1)
@@ -4642,7 +4646,8 @@ def test_app_js_back_to_top() -> None:
     handler = script[script.index("function toTop() {") :]
     handler = handler[: handler.index("\n  }\n")]
     assert "main.scrollTop = 0;" in handler
-    assert "document.getElementById('fb-q').focus();" in handler
+    assert "var q = document.getElementById('fb-q');" in handler
+    assert "if (q) q.focus();" in handler
     assert handler.index("main.scrollTop = 0;") < handler.index("focus()")
     assert "behavior" not in script and "scrollTo(" not in script  # no smooth scrolling
     # The design system's Button passes the name through to the button element.

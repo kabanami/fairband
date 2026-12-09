@@ -21,9 +21,12 @@
    (spec 2026-11-19 8.8); the drawer's head draws neither (the founder, 2026-11-26). The same
    table and drawer draw the
    watchlist page's one list (spec 2026-11-22 7.1 and 7.2), with a FIND, filters and a sort of
-   its own: controls.js says which of the two views shows (onList), watchlists.js which list
-   (selectList). The header, the status line and the Statistics view are controls.js, loaded after
-   this script; it reaches the screen through window.FairbandPage. */
+   its own, and the portfolio's holdings (spec 2026-12-09 portfolio, 10.3), with a sort and a
+   column list of their own and no FIND and no Filters: controls.js says which of the three views
+   shows (tableView), watchlists.js which list (selectList) and portfolio.js which rows the
+   holdings are (FairbandPage.portfolio.held). The header, the status line and the Statistics
+   view are controls.js, loaded after this script; it reaches the screen through
+   window.FairbandPage. */
 (function () {
   'use strict';
 
@@ -32,6 +35,9 @@
   var COLUMNS_KEY = 'fairband.columns';
   /* The mark that the saved columns have had the Day column, '1' (loadColumns). */
   var DAY_KEY = 'fairband.columns.day';
+  /* Where the browser keeps the portfolio's own column list (loadPortfolioColumns; spec
+     2026-12-09 portfolio, 10.3). */
+  var PORTFOLIO_COLUMNS_KEY = 'fairband.portfolio.columns';
 
   /* The columns that draw a row key under another name sort by that key; the agent's stance
      names its own, which the server orders by the words (spec 2026-11-06 Tier 2, 18.1). */
@@ -88,13 +94,21 @@
        with the whole screen (screen-controls spec 4.4). */
     query: '',
     filters: F.EMPTY_FILTERS,
-    onList: false, /* the table draws the watchlist page's list, not the screen (onList) */
+    /* The view the table draws (tableView): 'screen', the Screen's rows; 'list', the watchlist
+       page's list; or 'portfolio', the owner's holdings. */
+    table: 'screen',
     /* The watchlist page's own FIND, filters and sort, and the list it shows (spec 2026-11-22,
        7.1); rows holds the screen's rows in this sort where it differs from the Screen's, and
        error the sentence of a read of them that failed, which the list alone shows. */
     list: { id: null, query: '', filters: F.EMPTY_FILTERS,
             sort: { column: 'ticker', direction: 'asc' }, rows: null, error: null },
-    screenTop: 0, /* where the Screen's scroller stood when the list took the table */
+    /* The portfolio's own sort, which starts on Weight, largest first, and is not saved; its
+       columns (loadPortfolioColumns); and the ticker of the row under the pointer, or null (spec
+       2026-12-09 portfolio, 10.3 and 10.4). Its FIND and filters stay empty: the table hands it
+       neither. */
+    portfolio: { sort: { column: 'weight', direction: 'desc' }, query: '',
+                 filters: F.EMPTY_FILTERS, columns: loadPortfolioColumns(), pointed: null },
+    screenTop: 0, /* where the Screen's scroller stood when another view took the table */
     drawer: null, /* { symbol, body, loading, error } while open */
     watchlists: null, /* the reader's lists, by name, once loaded: [{ id, name, symbols, … }] */
     watchlistsError: null,
@@ -159,10 +173,29 @@
     return kept;
   }
 
-  /* The reader's choice in the table's chooser: drawn at once and kept (keepColumns). */
+  /* The portfolio's columns as the page loads (spec 2026-12-09 portfolio, 10.3): the list the
+     reader saved under its own key (normalise), else the bundle's default of fourteen. */
+  function loadPortfolioColumns() {
+    try {
+      var saved = JSON.parse(window.localStorage.getItem(PORTFOLIO_COLUMNS_KEY));
+      if (Array.isArray(saved)) return normalise(saved);
+    } catch (e) { /* no storage, or not a list: the default */ }
+    return F.PORTFOLIO_COLUMNS.slice();
+  }
+
+  /* The reader's choice in the table's chooser: drawn at once and kept, the portfolio's under
+     its own key while the portfolio shows (spec 2026-12-09 portfolio, 10.3), else the list the
+     Screen and the watchlist page share (keepColumns). */
   function setColumns(columns) {
-    state.columns = columns;
-    keepColumns(columns);
+    if (state.table === 'portfolio') {
+      state.portfolio.columns = columns;
+      try {
+        window.localStorage.setItem(PORTFOLIO_COLUMNS_KEY, JSON.stringify(columns));
+      } catch (e) { /* no storage: the choice lasts until the page reloads */ }
+    } else {
+      state.columns = columns;
+      keepColumns(columns);
+    }
     render();
   }
 
@@ -177,8 +210,9 @@
   }
 
   /* The view the table draws, whose FIND, filters and sort the table's controls write: the
-     watchlist page's own (state.list) while it shows, else the Screen's, held on state itself. */
-  function shown() { return state.onList ? state.list : state; }
+     watchlist page's own (state.list) or the portfolio's (state.portfolio) while it shows, else
+     the Screen's, held on state itself. */
+  function shown() { return state.table === 'screen' ? state : state[state.table]; }
 
   function setQuery(query) {
     shown().query = query;
@@ -186,9 +220,9 @@
   }
 
   /* The filters of the view that shows, keeping the industries its menu still lists, which it
-     reads from that view's rows: the selected list's or the Screen's. */
+     reads from that view's rows (tableRows): the selected list's or the Screen's. */
   function setFilters(filters) {
-    shown().filters = listedFilters(filters, (state.onList ? listed() : state.rows) || []);
+    shown().filters = listedFilters(filters, tableRows() || []);
     render();
   }
 
@@ -314,16 +348,20 @@
      automatic refresh, 4.2 "One company in full"), reloadDetail, which reads the drawer's
      company again after another view's write about it (the Inbox view's decline, spec 2026-11-06
      Tier 2, 18.5), and reloadDrawer, which reads whichever company the drawer shows again when a
-     run ends; onList, which turns the one table to the watchlist page's list as that view shows and
-     back to the screen as the Screen shows, and selectList, by which the page's head names the list
-     it draws (spec 2026-11-22 7.1). prices.js lays each answer of /api/prices on the rows the
+     run ends; tableView, which turns the one table to the view that shows of the three: the
+     watchlist page's list, the portfolio's holdings or the screen, and selectList, by which the
+     page's head names the list it draws (spec 2026-11-22 7.1); SORT_KEYS, the keys a column
+     sorts by, which the portfolio's sort reads (portfolio.js; spec 2026-12-09 portfolio, 10.3).
+     prices.js lays each answer of /api/prices on the rows the
      page holds through applyPrices and adds prices, the last answer's state and the next ask, and
      calls onPrices after each answer, which controls.js sets (spec 2026-11-27 automatic refresh,
      4.2). messages.js adds messages, the owner's messages as the page
-     keeps them; controls.js adds show, onShow, section, inboxTab, running, runningKind, fmpKey,
+     keeps them; controls.js adds show, onShow, section, inboxTab, portfolioTab, running,
+     runningKind, fmpKey,
      by which the Screen with no snapshot says the server holds no FMP key (4.6 point 15), and
      countInbox,
-     inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox, and
+     inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox,
+     portfolio.js portfolio, the holdings' rows, their sort and the view's read, and
      agents.js adds agents, the Settings view's Agents section; a view
      drawn from the rows or the lists sets onRender, which runs after each draw of the screen, so it
      draws again as they load and change (the company page's runs the Watchlists view's, set before
@@ -368,7 +406,7 @@
     PHASE_NUMBER: PHASE_NUMBER, OPEN_STATES: OPEN_STATES,
     find: find, finds: finds, filterScreen: filterScreen,
     narrow: narrow, industriesOf: industriesOf, listedFilters: listedFilters,
-    listRows: listRows, onList: onList, selectList: selectList,
+    listRows: listRows, tableView: tableView, selectList: selectList, SORT_KEYS: SORT_KEYS,
     watchlists: function () { return state.watchlists; },
     reloadWatchlists: reloadWatchlists,
     watch: watch, closePopups: closePopups,
@@ -441,7 +479,8 @@
      one's sentence goes. The newest read lands in list.rows, with the last price answer laid on
      it and its quoted rows on the live box as on the Screen's (atLastPrices, boxed); a failed
      one's sentence stands in list.error, which the list shows in its table's place and the
-     Screen never does, until a later read lands (onList reads again as the page shows again).
+     Screen never does, until a later read lands (tableView reads again as the page shows
+     again).
      With `mark` true, a run's end, the rows that land are marked against the baseline's list
      rows, else the list's rows held, as the Screen's are (load), and a marked read overtaken
      hands its mark on. Where no read of its own goes, the list drawn from the Screen's rows or
@@ -455,7 +494,7 @@
       if (marking.list) against('list', null);
       return;
     }
-    if (!state.onList) {
+    if (state.table !== 'list') {
       if (marking.list) against('list', null);
       return;
     }
@@ -603,14 +642,15 @@
   /* A header click, or Enter or Space on a focused header: the sorted column turns its
      direction; another column sorts ascending. The sort is the view's that shows (shown()): the
      Screen's reads the screen again in its order (load), the list's reads its own rows only
-     where it then differs from the Screen's (loadList). */
+     where it then differs from the Screen's (loadList), and the portfolio's reads nothing, since
+     the page orders the holdings itself (portfolio.js; spec 2026-12-09 portfolio, 10.3). */
   function sortBy(column) {
     var view = shown();
     var turn = view.sort.column === column && view.sort.direction === 'asc';
     view.sort = { column: column, direction: turn ? 'desc' : 'asc' };
     render();
-    if (state.onList) loadList();
-    else load();
+    if (state.table === 'list') loadList();
+    else if (state.table === 'screen') load();
   }
 
   /* A row click, or Enter or Space on a focused row. The previous company stays in the drawer,
@@ -667,11 +707,12 @@
   }
 
   /* Escape closes the drawer, unless a menu is open: then Escape closes the menu first. Only while
-     its panel shows, on the Screen and on the watchlist page: in another view the drawer is
-     hidden, and Escape belongs to that view. An Escape a control has acted on, which says so by
-     preventDefault, is that control's alone, so Escape closes the innermost thing: on the
-     watchlist page the Rename field, Delete's dialog, Add a company's text (watchlists.js) and
-     the header's finder's open list (finder.js); a second Escape closes the drawer. */
+     its panel shows, on the Screen, on the watchlist page and on the portfolio's Holdings tab: in
+     another view the drawer is hidden, and Escape belongs to that view. An Escape a control has
+     acted on, which says so by preventDefault, is that control's alone, so Escape closes the
+     innermost thing: on the watchlist page the Rename field, Delete's dialog, Add a company's
+     text (watchlists.js) and the header's finder's open list (finder.js); a second Escape closes
+     the drawer. */
   document.addEventListener('keydown', function (event) {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape' && state.drawer && !mount.hidden &&
@@ -1034,19 +1075,33 @@
     return listRows(source, chosen.symbols.map(function (s) { return s.symbol; }));
   }
 
-  /* The watchlist page shows (on) or the Screen does (controls.js, as it shows either view): the
-     one table draws the selected list or the screen. Turning to the list keeps the place the
-     Screen's scroller stood at, which the Screen's table takes back as it mounts again (Screen,
-     top), and reads the list's rows where its sort needs a read of its own (loadList). No change,
-     no work. */
-  function onList(on) {
-    if (on === state.onList) return;
-    state.onList = on;
-    if (on) {
+  /* The rows the table draws, before FIND and the filters narrow them: on the watchlist page the
+     selected list's (listed), on the portfolio the holdings in the portfolio's sort, the row under
+     the pointer marked (portfolio.js, held; spec 2026-12-09 portfolio, 10.3), else the Screen's.
+     Null while what they are drawn from is not loaded. */
+  function tableRows() {
+    if (state.table === 'list') return listed();
+    if (state.table === 'portfolio') {
+      var page = window.FairbandPage;
+      return page.portfolio.held(state.rows, state.portfolio.sort, state.portfolio.pointed);
+    }
+    return state.rows;
+  }
+
+  /* The view the one table draws, `table`, of the three (controls.js, as it shows the Screen,
+     the watchlist page or the portfolio's Holdings tab): 'screen', 'list' or 'portfolio'.
+     Leaving the Screen keeps the place its scroller stood at, which the Screen's table takes back
+     as it mounts again (Screen, top), and only then, so a turn from the list to the portfolio
+     keeps the Screen's; turning to the list reads its rows where its sort needs a read of its own
+     (loadList). No change, no work. */
+  function tableView(table) {
+    if (table === state.table) return;
+    if (state.table === 'screen') {
       var main = document.querySelector('.app-main');
       state.screenTop = main ? main.scrollTop : 0; /* none before the first draw lands */
-      loadList();
     }
+    state.table = table;
+    if (table === 'list') loadList();
     render();
   }
 
@@ -1061,7 +1116,7 @@
     list.query = '';
     list.filters = F.EMPTY_FILTERS;
     var main = document.querySelector('.app-main');
-    if (main && state.onList) main.scrollTop = 0; /* the Screen's place is the Screen's */
+    if (main && state.table === 'list') main.scrollTop = 0; /* the Screen's place is the Screen's */
     render();
   }
 
@@ -1307,13 +1362,14 @@
      observer asks again. The observer lives as long as the table; without ResizeObserver the
      header takes the bar's one-line height and the bar the screen's width. The Statistics view
      hides the screen, whose scroller then measures 0 wide: the observer keeps the last measures,
-     and takes new ones when the screen shows again. The Screen and the watchlist page share the
-     scroller, and the table mounts afresh as the view changes (its key): mounted, it puts the
-     scroller at `top`, the list's top or the place the Screen's was left at (onList). The root
-     draws after render returns, so onList cannot set the place itself; the effect runs with the
-     new rows in the document. The Screen's place is used once, so a later mount of its table
-     (after a failed load) starts at the top: the table mounted for the Screen (`list` false)
-     clears it, whichever view shows by the time its effect runs. */
+     and takes new ones when the screen shows again. The Screen, the watchlist page and the
+     portfolio share the scroller, and the table mounts afresh as the view changes (its key):
+     mounted, it puts the scroller at `top`, the top on the list and the portfolio or the place
+     the Screen's was left at (tableView). The root draws after render returns, so tableView
+     cannot set the place itself; the effect runs with the new rows in the document. The Screen's
+     place is used once, so a later mount of its table (after a failed load) starts at the top:
+     the table mounted for the Screen (`list` false) clears it, whichever view shows by the time
+     its effect runs. */
   function Screen(props) {
     React.useEffect(function () {
       var scroller = document.querySelector('.app-main');
@@ -1346,56 +1402,64 @@
     render();
   }
 
-  /* Back to the top at once, no smooth scrolling, and focus to FIND, since Top goes there. */
+  /* Back to the top at once, no smooth scrolling, and focus to FIND, since Top goes there, where
+     the table has one: the portfolio's has none (spec 2026-12-09 portfolio, 10.3). */
   function toTop() {
     var main = document.querySelector('.app-main');
     main.scrollTop = 0;
-    document.getElementById('fb-q').focus();
+    var q = document.getElementById('fb-q');
+    if (q) q.focus();
   }
 
-  /* The table, Top and the drawer, which draw alike on the two views. The table is the view's
-     that shows (shown()), on `all`, its rows before its FIND and filters narrow them: on the
-     Screen the screen's, on the watchlist page the selected list's (listed), whose Filters menu
-     has no WATCHLISTS section, since the page's selector chooses the list (spec 2026-11-22 7.1).
-     The list draws nothing while the lists or the rows are out or no list is selected, and a
-     sentence of its own where it holds no company. The Screen draws one sentence and no table
-     where its rows hold no snapshot (noSnapshot, emptySentence). A failed load of the Screen's
-     rows shows its sentence on both views; a failed read of the list's own, on the list alone
-     (loadList). The key mounts the table afresh as the view changes, which puts it at its place
-     in the one scroller (Screen): the list at its top, the Screen where the list found it. */
+  /* The table, Top and the drawer, which draw alike on the three views. The table is the view's
+     that shows (shown()), on `all`, its rows before its FIND and filters narrow them (tableRows):
+     on the Screen the screen's, on the watchlist page the selected list's (listed), whose Filters
+     menu has no WATCHLISTS section, since the page's selector chooses the list (spec 2026-11-22
+     7.1), and on the portfolio the holdings, under the portfolio's scope and with its own
+     columns, no FIND and no Filters (spec 2026-12-09 portfolio, 10.3). The list draws nothing
+     while the lists or the rows are out or no list is selected, and a sentence of its own where
+     it holds no company. The portfolio draws nothing while the portfolio or the rows are out, or
+     while it holds no holding (the portfolio plan's ruling 13). The Screen draws one sentence and
+     no table where its rows hold no snapshot (noSnapshot, emptySentence). A failed load of the
+     Screen's rows shows its sentence on every view; a failed read of the list's own, on the list
+     alone (loadList). The key mounts the table afresh as the view changes, which puts it at its
+     place in the one scroller (Screen): the list and the portfolio at their top, the Screen
+     where another view found it. */
   function render() {
     var d = state.drawer;
     var view = shown();
-    var all = state.onList ? listed() : state.rows;
+    var portfolio = state.table === 'portfolio';
+    var all = tableRows();
     var main = null;
     if (state.error) {
       main = note(state.error);
-    } else if (state.onList && state.list.error) {
+    } else if (state.table === 'list' && state.list.error) {
       main = note(state.list.error);
-    } else if (state.onList && all && all.length === 0) {
+    } else if (state.table === 'list' && all && all.length === 0) {
       main = note('No companies on this list yet.');
-    } else if (!state.onList && all && noSnapshot(all)) {
+    } else if (state.table === 'screen' && all && noSnapshot(all)) {
       main = note(emptySentence());
-    } else if (all) {
+    } else if (all && (all.length > 0 || !portfolio)) {
       /* A narrowing that leaves no row still draws the table: its bar says 0 of the total and
          offers Clear. The drawer stays open when its row is narrowed away. */
       var rows = narrow(all, view.query, view.filters);
       main = h(Screen, {
-        key: state.onList ? 'list' : 'screen',
-        list: state.onList,
-        listFilter: state.onList ? false : undefined,
-        top: state.onList ? 0 : state.screenTop,
+        key: state.table,
+        list: state.table !== 'screen',
+        listFilter: state.table === 'list' ? false : undefined,
+        top: state.table === 'screen' ? state.screenTop : 0,
+        scope: portfolio ? 'portfolio' : undefined,
         rows: d ? rows.map(function (r) {
           return r.ticker === d.symbol ? Object.assign({}, r, { selected: true }) : r;
         }) : rows,
         total: all.length,
         query: view.query,
-        onQueryChange: setQuery,
+        onQueryChange: portfolio ? undefined : setQuery,
         filters: view.filters,
-        onFiltersChange: setFilters,
+        onFiltersChange: portfolio ? undefined : setFilters,
         sectors: sectorsOf(all),
         industries: industriesOf(all, view.filters.sector),
-        columns: state.columns,
+        columns: portfolio ? state.portfolio.columns : state.columns,
         onColumnsChange: setColumns,
         sort: view.sort,
         onSort: sortBy,

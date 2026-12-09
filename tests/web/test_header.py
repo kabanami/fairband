@@ -337,11 +337,13 @@ def test_after_a_moat_write_the_line_details_and_the_stamp_stay_the_run_before()
 
 def test_the_menu_is_in_the_founders_order() -> None:
     """Spec 2026-11-23 refresh experience, 4.6: Screen, Watchlists, Statistics, Methodology,
-    Settings, Inbox. Statistics is the view Groups was, at its own address (4.5)."""
+    Settings, Inbox, with Portfolio after Watchlists (spec 2026-12-09 portfolio, 10.1). Statistics
+    is the view Groups was, at its own address (4.5)."""
     _, shown = _trace([LANDED, _show("statistics")])
     assert shown["views"] == [
         ["screen", "Screen"],
         ["watchlists", "Watchlists"],
+        ["portfolio", "Portfolio"],
         ["statistics", "Statistics"],
         ["methodology", "Methodology"],
         ["settings", "Settings"],
