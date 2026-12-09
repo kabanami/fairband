@@ -691,7 +691,7 @@ def test_the_migration_keeps_the_records_of_a_company_whose_ticker_changed(
     with closing(at_013(path, tmp_path, monkeypatch)) as conn:
         copy_rows(env.db_path, conn)
         give_ciks(conn)
-        assert migrate(conn) == ["014_share_classes.sql"]
+        assert migrate(conn) == ["014_share_classes.sql", "015_transactions.sql"]
     old = replace(env, db_path=path, progress=[])
     revalue_id = old.refresh().run("revalue")
 
