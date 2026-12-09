@@ -34,13 +34,19 @@ Fairband is made up of four parts:
 - **SQLite database:** A single database file on your disk storing raw FMP data, valuation
   snapshots, and everything you or your agent writes.
 - **Web interface:** A screener across all companies, a page for each company (overview,
-  financials, estimates, investor relations, research, and valuation), plus pages for watchlists,
-  methodology, settings, and the inbox. The valuation tab shows how a company's value is
-  calculated and lets you change its inputs, such as the growth rate or a hurdle rate for that
-  company, and save the result as the reviewed valuation.
+  financials, estimates, investor relations, research, and valuation), a portfolio page, plus
+  pages for watchlists, methodology, settings, and the inbox. The valuation tab shows how a
+  company's value is calculated and lets you change its inputs, such as the growth rate or a
+  hurdle rate for that company, and save the result as the reviewed valuation.
 - **MCP server:** Exposes 58 tools so your agent can query stored data, request additional data
   from FMP through the server, and save notes, findings, moat classes, updated valuations, and
   full reports.
+
+**Portfolio:** Record your transactions (opening positions, buys, sells, dividends, deposits and
+withdrawals) and Fairband computes your holdings and cash from them. The portfolio page shows each
+holding in the screener's table with its cost basis, market value, gain and weight beside its
+fair value, and a strip that splits the portfolio by holding. The transactions stay in your local
+database; nothing is sent anywhere.
 
 ## Screenshots
 

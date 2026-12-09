@@ -11,7 +11,12 @@ The two text colours of a price's move (spec 2026-11-27 automatic refresh, 4.6 p
 three grounds in both themes, and on the live box over each of them, the ink at 10% (4.6 point
 11; the founder, 2026-11-28), as the price's ``ink`` and a flat change's ``ink-muted`` do; the
 brand book, ``ScreenTable.md``, ``ValueCell.md`` and the archive's README say what changed with
-them."""
+them.
+
+The portfolio's strip (spec 2026-12-09 portfolio, 14): the archive's ``charts.md`` names it as
+the one chart off a company report and gives it a section; the brand book names it in its Charts
+paragraph and adds ``holding`` and ``transaction`` to its words; ``ScreenTable.md`` says what a
+column's scope is; and the archive's README notes the patch."""
 
 import json
 import re
@@ -337,6 +342,84 @@ def test_the_archive_s_readme_notes_the_patch() -> None:
         "`docs/brand-book.md`",
         "`docs/components/ScreenTable.md`",
         "`docs/components/ValueCell.md`",
+        "B-221",
+    ):
+        assert named in paragraph, named
+
+
+def test_the_chart_rules_name_the_portfolio_s_strip() -> None:
+    """charts.md names the strip in its first paragraph and has its section between Polarity and
+    Marks; the polarity pair, the context grey and the label rule stand in it (spec 2026-12-09
+    portfolio, 14)."""
+    charts = _member("docs/charts.md").decode("utf-8")
+    first = charts[: charts.index("\n## ")]
+    assert "One chart stands off a report: the portfolio's strip" in first
+    heading = "\n## The portfolio's strip\n"
+    assert charts.count(heading) == 1
+    assert (
+        charts.index("\n## Polarity uses the status pair\n")
+        < charts.index(heading)
+        < charts.index("\n## Marks\n")
+    )
+    start = charts.index(heading) + 1
+    section = charts[start : charts.index("\n## ", start)]
+    for words in (
+        "`chart-pos-3`",
+        "`chart-neg-3`",
+        "`chart-context`",
+        "`ink-inverse`",
+        "5.5% or more",
+        "3% or more",
+        "24px",
+    ):
+        assert words in section, words
+
+
+def test_the_brand_book_names_the_strip_and_the_two_words() -> None:
+    """The brand book's Charts paragraph names the portfolio's strip as the one chart off a
+    report, the sentence after it as it was, and its words gain ``holding`` and ``transaction``
+    after the screen's row, each row whole (spec 2026-12-09 portfolio, 14)."""
+    book = _member("docs/brand-book.md").decode("utf-8")
+    charts = next(line for line in book.splitlines() if line.startswith("**Charts.**"))
+    assert charts.startswith(
+        "**Charts.** Charts live on a company report, never on the screen; one chart stands off a "
+        "report, the portfolio's strip ([Charts](charts.md)). Fairband has one series hue"
+    )
+    assert (
+        '| the screen | watchlist, list | the one row-per-company view; "screen" is never the '
+        "verb |\n"
+        "| holding | position | a company the owner holds shares of, computed from his "
+        "transactions |\n"
+        "| transaction | trade, ledger row | a dated row the owner records: an opening position, "
+        "a buy, a sale, a dividend, a deposit or a withdrawal; never changed, and corrected by a "
+        "reversal |\n" in book
+    )
+
+
+def test_screen_table_says_what_a_scope_is() -> None:
+    """``ScreenTable.md`` says, in the paragraph after the one on ``dense``, what a column's scope
+    is (spec 2026-12-09 portfolio, 14)."""
+    table = _member("docs/components/ScreenTable.md").decode("utf-8")
+    assert (
+        "`chooser: false` hides the column chooser.\n\n`scope` names the view that draws the "
+        "table. A catalog column may carry a scope: it is drawn, and offered in the Columns menu, "
+        "only under that scope." in table
+    )
+
+
+def test_the_archive_s_readme_notes_the_portfolio_s_patch() -> None:
+    """The README's note on the repository's patches gains the portfolio's, under the note of
+    2026-11-27 and before "New in this build", and names the three documents it patched and
+    B-221 (spec 2026-12-09 portfolio, 14)."""
+    readme = _member("README.md").decode("utf-8")
+    earlier = readme.index("**Patched in the repository on 2026-11-27**")
+    note = readme.index("**Patched in the repository on 2026-12-09**")
+    assert earlier < note < readme.index("\n## New in this build\n")
+    paragraph = readme[note : readme.index("\n\n", note)]
+    for named in (
+        "`docs/charts.md`",
+        "`docs/brand-book.md`",
+        "`docs/components/ScreenTable.md`",
         "B-221",
     ):
         assert named in paragraph, named
