@@ -67,9 +67,10 @@ cannot find `uv`, give its absolute path (`which uv`) as the command.
 
 Identity: the agent's first call is `identify`, with the model identifier it runs as, such as
 `claude-opus-5-5` or `gpt-5`. Fairband records every write under that name, with the host's name
-and version from the MCP handshake. A write before `identify` is refused.
+and version from the MCP handshake; a watchlist keeps no author, so the four watchlist writes are
+the exception. A write before `identify` is refused.
 
-The tools: 58, listed with their arguments in
+The tools: 62, listed with their arguments in
 `playbook/fairband-research/reference/tools.md`. Twenty-eight read the store (the screen, a
 company's snapshot, its statements, its stored quarters, tables, consensus, closes, multiples
 history and peers, the research on file, the policy, the Methodology page and the owner's
@@ -86,10 +87,16 @@ that day and `transcript` of a call the reader opened may answer from the tab's 
 place of the list of calls is answered as it came, stored as an error and never reused, so the
 next call asks FMP again. On a key that states FMP's Premium plan (below), `transcript` and
 `transcript_dates` answer `refused`, "FMP's Premium plan does not serve earnings calls", with no
-call to FMP, and the other seven answer as on Ultimate. Twenty-one write: the identity, the work inbox, notes, findings,
+call to FMP, and the other seven answer as on Ultimate. Twenty-five write: the identity, the work inbox, notes, findings,
 guidance records, the moat class, overrides, a review made again, the secondary valuation, the
-sensitivity reading, derivations, reports, kill criteria, news items and refreshes. The newest
-is `review_again`, which makes a company's review again on its latest snapshot with no change of
+sensitivity reading, derivations, reports, kill criteria, news items, refreshes and the owner's
+watchlists. The newest are the four watchlist writes, `watchlist_create`, `watchlist_rename`,
+`watchlist_add` and `watchlist_remove`: an agent makes a list and changes one when the owner
+asks, such as a list of the largest companies of an industry. A create or an add refuses a
+ticker with no row on the Screen, a removal a ticker the list does not hold, each all or none.
+No tool deletes a list, which the owner does on the Watchlists page, and a list keeps no
+author, so these four are the writes Fairband records under no name. Before them came
+`review_again`, which makes a company's review again on its latest snapshot with no change of
 an input; before it came `moat_set`, the agent's verdict on the company's moat class, which
 every review records, and before that `quarters`, `filings`, `filing_report` and
 `filing_search`, and `secondary_valuation` took the standard discounted cash flow's `drivers`

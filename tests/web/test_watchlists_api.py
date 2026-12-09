@@ -102,6 +102,75 @@ def test_memberships_set_a_companys_lists_in_one_write(client: TestClient) -> No
     assert r.json() == {"symbol": "AAPL", "watchlists": []}
 
 
+def test_create_with_symbols_puts_them_on_the_list(client: TestClient) -> None:
+    """The writes of several symbols, an agent's tools' (B-402): a list made with its first
+    companies in one write."""
+    body = {"name": "Airlines", "symbols": ["aal", "HGCO", "AAL"]}
+    r = client.post("/api/watchlists", json=body, headers=HEADER)
+    assert r.status_code == 201, r.text
+    made = r.json()
+    assert (made["name"], made["count"]) == ("Airlines", 2)
+    assert made["symbols"] == [{"symbol": s, "addedAt": AT} for s in ("AAL", "HGCO")]
+    assert client.get("/api/watchlists").json() == [made]
+
+
+def test_create_refuses_a_symbol_that_is_not_on_the_screen(client: TestClient) -> None:
+    """All or none: no list is made, and the sentence names each symbol with no Screen row."""
+    body = {"name": "Mixed", "symbols": ["AAPL", "zzzz", "BRK.B"]}
+    r = client.post("/api/watchlists", json=body, headers=HEADER)
+    assert (r.status_code, r.json()) == (400, {"detail": "not on Fairband's Screen: BRK.B, ZZZZ"})
+    r = client.post(
+        "/api/watchlists", json={"name": "Mixed", "symbols": ["bad symbol"]}, headers=HEADER
+    )
+    assert (r.status_code, r.json()) == (400, {"detail": "'bad symbol' is not a symbol"})
+    assert client.get("/api/watchlists").json() == []
+
+
+def test_add_several_symbols(client: TestClient) -> None:
+    core = _create(client, "Core")
+    url = f"/api/watchlists/{core['id']}/symbols"
+    client.put(f"{url}/AAPL", headers=HEADER)
+    r = client.post(url, json={"symbols": ["hgco", "AAPL", "AAL"]}, headers=HEADER)
+    assert r.status_code == 200, r.text
+    assert [s["symbol"] for s in r.json()["symbols"]] == ["AAL", "AAPL", "HGCO"]
+    assert r.json() == client.get("/api/watchlists").json()[0]
+    assert client.post(url, json={"symbols": ["AAL"]}).status_code == 403  # no header
+
+
+def test_add_several_symbols_is_all_or_none(client: TestClient) -> None:
+    core = _create(client, "Core")
+    url = f"/api/watchlists/{core['id']}/symbols"
+    r = client.post(url, json={"symbols": ["AAPL", "ZZZZ"]}, headers=HEADER)
+    assert (r.status_code, r.json()) == (400, {"detail": "not on Fairband's Screen: ZZZZ"})
+    r = client.post(url, json={"symbols": []}, headers=HEADER)
+    assert r.status_code == 400 and r.json()["detail"].startswith("symbols: ")
+    r = client.post("/api/watchlists/99/symbols", json={"symbols": ["AAPL"]}, headers=HEADER)
+    assert (r.status_code, r.json()) == (404, {"detail": "no watchlist 99"})
+    assert client.get("/api/watchlists").json()[0]["symbols"] == []
+
+
+def test_remove_several_symbols(client: TestClient) -> None:
+    """A company that left the Screen comes off a list as any other; a symbol the list does not
+    hold refuses the whole removal."""
+    core = _create(client, "Core")
+    url = f"/api/watchlists/{core['id']}/symbols"
+    for symbol in ("AAPL", "AAL", "BRK.B"):  # BRK.B has no Screen row
+        client.put(f"{url}/{symbol}", headers=HEADER)
+    r = client.request("DELETE", url, json={"symbols": ["AAL", "HGCO"]}, headers=HEADER)
+    assert (r.status_code, r.json()) == (400, {"detail": "not on the watchlist 'Core': HGCO"})
+    assert client.get("/api/watchlists").json()[0]["count"] == 3
+    r = client.request("DELETE", url, json={"symbols": ["brk.b", "AAL"]}, headers=HEADER)
+    assert r.status_code == 200, r.text
+    assert [s["symbol"] for s in r.json()["symbols"]] == ["AAPL"]
+    r = client.request("DELETE", url, json={"symbols": []}, headers=HEADER)
+    assert r.status_code == 400 and r.json()["detail"].startswith("symbols: ")
+    r = client.request(
+        "DELETE", "/api/watchlists/99/symbols", json={"symbols": ["AAPL"]}, headers=HEADER
+    )
+    assert (r.status_code, r.json()) == (404, {"detail": "no watchlist 99"})
+    assert client.request("DELETE", url, json={"symbols": ["AAPL"]}).status_code == 403
+
+
 def test_screen_rows_carry_the_watchlists_and_the_flag_count(
     client: TestClient, results: dict[str, ValuationResult]
 ) -> None:

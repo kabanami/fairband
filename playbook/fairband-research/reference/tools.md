@@ -134,7 +134,8 @@ be left out.
   gives a very large P/E: the median is the safe statistic.
 - `peers(symbol)`: the company's mature peers with their figures, each with its `peer:` ref, and
   where the list of peers came from.
-- `watchlists()`: the watchlists with their companies.
+- `watchlists()`: the watchlists with their companies, each list with the `id` the four watchlist
+  writes name it by.
 - `inbox_list(state?)`: the work items, newest first, or those in one state: `pending`, `claimed`,
   `done`, `declined` or `dropped`. An open item's `launch` is the window the page last opened for
   it, if any, and `launchReady` says whether the page can open one; neither changes what you do.
@@ -515,6 +516,23 @@ and store nothing:
   the user resets it. A server with no refresh worker answers "no refresh worker" (503). Step 3 of
   `SKILL.md` says what to do on each.
 - `refresh_cancel()`: ask the running refresh to stop after the companies in flight.
+- `watchlist_create(name, symbols?)`: make a watchlist with the tickers given on it, and answer
+  the list: its `id`, `name`, `createdAt`, `count` and `symbols`, each with its `addedAt`. A
+  company's report makes no list: call the four watchlist writes only when the owner asks for a
+  list or a change to one. Refused whole, with no list made: "a watchlist named '<name>' exists"
+  (409), whatever the case of the letters; "a name is 1 to 60 characters" (400); "'<text>' is not
+  a symbol" (400); and "not on Fairband's Screen: <symbols>" (400), which names each ticker with
+  no row on the Screen, so read the tickers from `screen` before the call. A list keeps no
+  author, and no tool deletes a list: the owner deletes one on the Watchlists page.
+- `watchlist_rename(watchlist_id, name)`: rename a list, named by its `id` as `watchlists` gives
+  it, and answer the list. A name's two refusals are a create's; an id no list has answers "no
+  watchlist <id>" (404), to this tool and the next two.
+- `watchlist_add(watchlist_id, symbols)`: put the tickers on a list, all or none, and answer the
+  list. A ticker already on the list stays as it is, with its first `addedAt`. Refused whole: a
+  symbol's two refusals, as a create's.
+- `watchlist_remove(watchlist_id, symbols)`: take the tickers off a list, all or none, and answer
+  the list. A company that left the Screen comes off as any other. Refused whole: "not on the
+  watchlist '<name>': <symbols>" (400), which names each ticker the list does not hold.
 
 ## The records inside the arguments
 

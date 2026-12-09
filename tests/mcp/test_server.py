@@ -50,7 +50,8 @@ ITEM = {"symbol": "AAPL", "mode": "full report"}
 FILING = {"kind": "filing", "ref": "10-K 2025, p. 41", "note": None}
 # Spec 15.2 to 15.4, in its order, with ``quarters`` after ``financials``, the filing reads after
 # the pass-throughs (spec 2026-11-11, 6), ``moat_set`` before ``override_add`` (spec 2026-11-19
-# 8.6) and the portfolio's two reads after ``refresh_status`` (spec 2026-12-09 portfolio, 12.2).
+# 8.6), the portfolio's two reads after ``refresh_status`` (spec 2026-12-09 portfolio, 12.2) and
+# the four watchlist writes last (B-402).
 SPEC_TOOLS = (
     "screen",
     "company",
@@ -110,6 +111,10 @@ SPEC_TOOLS = (
     "news_item_add",
     "refresh_start",
     "refresh_cancel",
+    "watchlist_create",  # B-402, the owner's lists an agent makes and changes when he asks
+    "watchlist_rename",
+    "watchlist_add",
+    "watchlist_remove",
 )
 # Each read tool with its arguments and the route it reads (``report`` and a ``methodology``
 # without a section are read in their own tests).
@@ -260,6 +265,10 @@ WRITES: dict[str, dict[str, Any]] = {
     },
     "refresh_start": {"kind": "price"},
     "refresh_cancel": {},
+    "watchlist_create": {"name": "Core"},
+    "watchlist_rename": {"watchlist_id": 99, "name": "Income"},
+    "watchlist_add": {"watchlist_id": 99, "symbols": ["AAPL"]},
+    "watchlist_remove": {"watchlist_id": 99, "symbols": ["AAPL"]},
 }
 JUDGMENTS = [{"judgment": kind, "decision": "keep"} for kind in ("phase", "moat", "belief", "roic")]
 SECTIONS = [
@@ -333,8 +342,8 @@ def test_every_spec_tool_is_registered(api: FairbandClient) -> None:
     assert "pe_history" not in TOOL_NAMES
     # the agent's moat verdict (spec 2026-11-19 8.6): 55 tools again; Review again (spec
     # 2026-11-23 held reviewed value, 5.6): 56; the portfolio's two reads (spec 2026-12-09
-    # portfolio, 12.2): 58
-    assert len(TOOL_NAMES) == 58
+    # portfolio, 12.2): 58; the four watchlist writes (B-402): 62
+    assert len(TOOL_NAMES) == 62
     for tool in tools:  # one sentence each
         description = tool.description or ""
         assert description.endswith(".") and ". " not in description, tool.name
@@ -638,6 +647,90 @@ def test_every_write_tool_reaches_its_route(api: FairbandClient) -> None:
     assert (guided["asOf"], guided["step"]) == ("2026-10-28", None)
     assert guided["midpoint"] == pytest.approx(6.45)
     assert guided["actor"] == "claude-opus-5-5"
+
+
+def test_the_watchlist_tools_make_and_change_a_list(
+    api: FairbandClient, client: TestClient
+) -> None:
+    """B-402: an agent makes a list with its first companies, adds to it, takes from it and
+    renames it, each tool one write whose answer is the list as the API reads it."""
+    server = build_server(api)
+    _, made = _session(
+        server,
+        ("identify", AGENT),
+        ("watchlist_create", {"name": "Airlines", "symbols": ["aal"]}),
+    )
+    assert (made["name"], [s["symbol"] for s in made["symbols"]]) == ("Airlines", ["AAL"])
+    assert [made] == client.get("/api/watchlists").json()
+    named = {"watchlist_id": made["id"]}
+    _, added, removed, renamed, listed = _session(
+        server,
+        ("identify", AGENT),
+        ("watchlist_add", named | {"symbols": ["HGCO", "AAPL"]}),
+        ("watchlist_remove", named | {"symbols": ["AAL", "HGCO"]}),
+        ("watchlist_rename", named | {"name": "Core"}),
+        ("watchlists", {}),
+    )
+    assert [s["symbol"] for s in added["symbols"]] == ["AAL", "AAPL", "HGCO"]
+    assert [s["symbol"] for s in removed["symbols"]] == ["AAPL"]
+    assert renamed == removed | {"name": "Core"}
+    assert (
+        listed == {"watchlists": [renamed]} == {"watchlists": client.get("/api/watchlists").json()}
+    )
+
+
+def test_a_watchlist_tool_s_refusal_changes_nothing(
+    api: FairbandClient, client: TestClient
+) -> None:
+    """B-402: a ticker with no Screen row refuses a create and an add whole, and a ticker the
+    list does not hold a removal, each with the API's sentence naming the tickers."""
+    server = build_server(api)
+    _, unmade, made = _session(
+        server,
+        ("identify", AGENT),
+        ("watchlist_create", {"name": "Mixed", "symbols": ["AAPL", "ZZZZ", "BRK.B"]}),
+        ("watchlist_create", {"name": "Core", "symbols": ["AAPL"]}),
+    )
+    assert unmade == {"refused": "not on Fairband's Screen: BRK.B, ZZZZ", "status": 400}
+    named = {"watchlist_id": made["id"]}
+    _, taken, added, removed, blank = _session(
+        server,
+        ("identify", AGENT),
+        ("watchlist_create", {"name": "core"}),
+        ("watchlist_add", named | {"symbols": ["AAL", "ZZZZ"]}),
+        ("watchlist_remove", named | {"symbols": ["AAPL", "AAL"]}),
+        ("watchlist_rename", named | {"name": " "}),
+    )
+    assert taken == {"refused": "a watchlist named 'Core' exists", "status": 409}
+    assert added == {"refused": "not on Fairband's Screen: ZZZZ", "status": 400}
+    assert removed == {"refused": "not on the watchlist 'Core': AAL", "status": 400}
+    assert blank == {"refused": "a name is 1 to 60 characters", "status": 400}
+    assert client.get("/api/watchlists").json() == [made]
+
+
+def test_the_watchlist_tools_say_what_they_refuse(api: FairbandClient) -> None:
+    """B-402: each tool's sentence says how a list is named and what refuses the call."""
+
+    async def listed() -> list[Any]:
+        async with Client(build_server(api)) as session:
+            return (await session.list_tools()).tools
+
+    described = {t.name: t.description or "" for t in anyio.run(listed)}
+    assert described["watchlist_create"] == (
+        "Make a watchlist the owner asked for, by its name, with the tickers given on it; refused"
+        " whole where a list has the name or a ticker has no row on the Screen."
+    )
+    assert described["watchlist_rename"] == (
+        "Rename a watchlist, named by its id as watchlists gives it."
+    )
+    assert described["watchlist_add"] == (
+        "Add tickers to a watchlist, named by its id as watchlists gives it; refused whole where"
+        " a ticker has no row on the Screen, and a ticker already on the list stays as it is."
+    )
+    assert described["watchlist_remove"] == (
+        "Remove tickers from a watchlist, named by its id as watchlists gives it; refused whole"
+        " where the list does not hold one of them."
+    )
 
 
 def test_moat_set_and_company_say_what_the_verdict_is(api: FairbandClient) -> None:

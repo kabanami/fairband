@@ -7,6 +7,11 @@ holds it. A symbol is kept upper-cased in the exchange form (``BRK.B``,
 ``fairband.policy.settings.exchange_symbol``), and need not be in the universe: a company may leave
 it and stay on a list. A list id that does not exist raises ``KeyError(id)``. Each write is one
 transaction, so a refused write changes nothing. Nothing in a valuation reads the lists.
+
+A write of several symbols (``create_watchlist`` with symbols, ``add_symbols``,
+``remove_symbols``) is all or none and takes each symbol once. ``remove_symbols`` refuses the
+symbols the list does not hold, with ``NotOnList``, a ``ValueError`` that names them: a wrong
+ticker is not taken for a removal that happened. ``remove_symbol``, the page's, is no change there.
 """
 
 import sqlite3
@@ -25,6 +30,10 @@ class NameInUse(ValueError):
     """Another list has the name, ignoring case."""
 
 
+class NotOnList(ValueError):
+    """The list does not hold a symbol a removal names."""
+
+
 @dataclass(frozen=True)
 class EntryRow:
     symbol: str
@@ -41,15 +50,22 @@ class WatchlistRow:
     entries: tuple[EntryRow, ...]
 
 
-def create_watchlist(conn: sqlite3.Connection, name: str, at: datetime) -> int:
-    """Create an empty list named ``name``, trimmed; return its id."""
+def create_watchlist(
+    conn: sqlite3.Connection, name: str, at: datetime, symbols: Sequence[str] = ()
+) -> int:
+    """Create a list named ``name``, trimmed, with ``symbols`` on it, added ``at``; return its
+    id."""
     name = _name(name)
+    stored = _symbols(symbols)
     with transaction(conn, immediate=True):
         _require_free(conn, name, None)
         cursor = conn.execute(
             "INSERT INTO watchlists (name, created_at) VALUES (?, ?)", (name, dump_stamp(at))
         )
-    return inserted_id(cursor)
+        watchlist_id = inserted_id(cursor)
+        for symbol in stored:
+            _insert(conn, watchlist_id, symbol, at)
+    return watchlist_id
 
 
 def rename_watchlist(conn: sqlite3.Connection, watchlist_id: int, name: str) -> None:
@@ -86,6 +102,37 @@ def remove_symbol(conn: sqlite3.Connection, watchlist_id: int, symbol: str) -> N
             "DELETE FROM watchlist_entries WHERE watchlist_id = ? AND symbol = ?",
             (watchlist_id, symbol),
         )
+
+
+def add_symbols(
+    conn: sqlite3.Connection, watchlist_id: int, symbols: Sequence[str], at: datetime
+) -> None:
+    """Put each symbol on the list, added ``at``, all or none; a symbol already on it keeps its
+    first date."""
+    stored = _symbols(symbols)
+    with transaction(conn, immediate=True):
+        _require(conn, watchlist_id)
+        for symbol in stored:
+            _insert(conn, watchlist_id, symbol, at)
+
+
+def remove_symbols(conn: sqlite3.Connection, watchlist_id: int, symbols: Sequence[str]) -> None:
+    """Take each symbol off the list, all or none: ``NotOnList`` names, by symbol, those the
+    list does not hold."""
+    stored = _symbols(symbols)
+    with transaction(conn, immediate=True):
+        row = conn.execute("SELECT name FROM watchlists WHERE id = ?", (watchlist_id,)).fetchone()
+        if row is None:
+            raise KeyError(watchlist_id)
+        held = {entry.symbol for entry in _entries(conn, watchlist_id)}
+        missing = sorted(set(stored) - held)
+        if missing:
+            raise NotOnList(f"not on the watchlist '{row['name']}': {', '.join(missing)}")
+        for symbol in stored:
+            conn.execute(
+                "DELETE FROM watchlist_entries WHERE watchlist_id = ? AND symbol = ?",
+                (watchlist_id, symbol),
+            )
 
 
 def set_memberships(
@@ -137,6 +184,11 @@ def memberships(conn: sqlite3.Connection) -> dict[str, list[int]]:
     for r in rows:
         found.setdefault(r["symbol"], []).append(r["watchlist_id"])
     return found
+
+
+def _symbols(symbols: Sequence[str]) -> list[str]:
+    """Each symbol in the form the store keeps, once, in the order given."""
+    return list(dict.fromkeys(exchange_symbol(symbol) for symbol in symbols))
 
 
 def _name(name: str) -> str:

@@ -9,14 +9,17 @@ import pytest
 from fairband.store.watchlists import (
     EntryRow,
     NameInUse,
+    NotOnList,
     WatchlistRow,
     add_symbol,
+    add_symbols,
     create_watchlist,
     delete_watchlist,
     get_watchlist,
     list_watchlists,
     memberships,
     remove_symbol,
+    remove_symbols,
     rename_watchlist,
     set_memberships,
 )
@@ -169,3 +172,58 @@ def test_a_missing_id_raises_key_error(conn: sqlite3.Connection) -> None:
             call()
         assert raised.value.args == (99,)
     assert not conn.in_transaction
+
+
+def test_create_with_symbols_puts_them_on_the_list(conn: sqlite3.Connection) -> None:
+    """A list made with its first symbols, each once, in one transaction."""
+    semis = create_watchlist(conn, "Semis", AT, ["nvda", "AVGO", "NVDA"])
+    assert not conn.in_transaction
+    assert get_watchlist(conn, semis).entries == (EntryRow("AVGO", AT), EntryRow("NVDA", AT))
+
+
+def test_create_with_a_bad_symbol_creates_nothing(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValueError, match="^'bad symbol' is not a symbol$"):
+        create_watchlist(conn, "Semis", AT, ["NVDA", "bad symbol"])
+    assert not conn.in_transaction
+    assert list_watchlists(conn) == []
+
+
+def test_add_symbols_adds_each_and_keeps_a_first_date(conn: sqlite3.Connection) -> None:
+    core = create_watchlist(conn, "Core", AT, ["KO"])
+    add_symbols(conn, core, ["msft", "KO", "AAPL", "MSFT"], LATER)
+    assert get_watchlist(conn, core).entries == (
+        EntryRow("AAPL", LATER),
+        EntryRow("KO", AT),  # already on: keeps its first date
+        EntryRow("MSFT", LATER),
+    )
+
+
+def test_add_symbols_is_all_or_none(conn: sqlite3.Connection) -> None:
+    core = create_watchlist(conn, "Core", AT)
+    with pytest.raises(ValueError, match="^'bad symbol' is not a symbol$"):
+        add_symbols(conn, core, ["AAPL", "bad symbol"], AT)
+    with pytest.raises(KeyError) as raised:
+        add_symbols(conn, 99, ["AAPL"], AT)
+    assert raised.value.args == (99,)
+    assert not conn.in_transaction
+    assert get_watchlist(conn, core).entries == ()
+
+
+def test_remove_symbols_takes_each_off(conn: sqlite3.Connection) -> None:
+    core = create_watchlist(conn, "Core", AT, ["AAPL", "KO", "MSFT"])
+    remove_symbols(conn, core, ["ko", "AAPL", "KO"])
+    assert get_watchlist(conn, core).entries == (EntryRow("MSFT", AT),)
+
+
+def test_remove_symbols_refuses_one_the_list_does_not_hold(conn: sqlite3.Connection) -> None:
+    """All or none, the symbols the list does not hold named by symbol: a wrong ticker is not
+    taken for a removal that happened."""
+    core = create_watchlist(conn, "Core", AT, ["AAPL", "KO"])
+    with pytest.raises(NotOnList, match="^not on the watchlist 'Core': GOOGL, MSFT$"):
+        remove_symbols(conn, core, ["KO", "msft", "GOOGL"])
+    assert issubclass(NotOnList, ValueError)
+    with pytest.raises(KeyError) as raised:
+        remove_symbols(conn, 99, ["KO"])
+    assert raised.value.args == (99,)
+    assert not conn.in_transaction
+    assert [e.symbol for e in get_watchlist(conn, core).entries] == ["AAPL", "KO"]

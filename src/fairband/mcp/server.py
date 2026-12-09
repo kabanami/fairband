@@ -9,6 +9,12 @@ names. The filings access spec (2026-11-11, 6) adds ``quarters``, the stored qua
 the route's JSON. The moat table's spec (2026-11-19, 8.6) adds ``moat_set`` among the writes,
 before ``override_add``: one ``PUT`` to the moat class's route (``fairband.web.moat_api``), the
 class sent as ``class``, so the agent records its verdict and the company is valued again.
+The four watchlist writes (B-402) come last: ``watchlist_create``, ``watchlist_rename``,
+``watchlist_add`` and ``watchlist_remove``, each one call to its route
+(``fairband.web.watchlists_api``) that answers the list. A list is named by its id, as
+``watchlists`` gives it. No tool deletes a list: a deleted list does not come back, so the delete
+is the page's. A list keeps no author, so these writes, unlike the others, are recorded under no
+name.
 
 A tool answers the API's JSON, an object; ``watchlists``, whose route answers a list, answers it as
 ``{"watchlists": [...]}``. A refusal is ``{"refused": <the API's sentence>, "status":
@@ -141,6 +147,10 @@ TOOL_NAMES: tuple[str, ...] = (
     "news_item_add",
     "refresh_start",
     "refresh_cancel",
+    "watchlist_create",  # B-402
+    "watchlist_rename",
+    "watchlist_add",
+    "watchlist_remove",
 )
 
 
@@ -770,6 +780,37 @@ def build_server(client: FairbandClient) -> MCPServer:
     @server.tool(description="Ask the running refresh to stop after the companies in flight.")
     def refresh_cancel() -> dict[str, Any]:
         return write(lambda: client.post("/api/refresh/cancel", {}))
+
+    # B-402: the owner's watchlists, which an agent makes and changes when he asks
+
+    @server.tool(
+        description="Make a watchlist the owner asked for, by its name, with the tickers given on"
+        " it; refused whole where a list has the name or a ticker has no row on the Screen."
+    )
+    def watchlist_create(name: str, symbols: list[str] | None = None) -> dict[str, Any]:
+        body = {"name": name, "symbols": symbols or []}
+        return write(lambda: client.post("/api/watchlists", body))
+
+    @server.tool(description="Rename a watchlist, named by its id as watchlists gives it.")
+    def watchlist_rename(watchlist_id: int, name: str) -> dict[str, Any]:
+        return write(lambda: client.patch(f"/api/watchlists/{watchlist_id}", {"name": name}))
+
+    @server.tool(
+        description="Add tickers to a watchlist, named by its id as watchlists gives it; refused"
+        " whole where a ticker has no row on the Screen, and a ticker already on the list stays"
+        " as it is."
+    )
+    def watchlist_add(watchlist_id: int, symbols: list[str]) -> dict[str, Any]:
+        body = {"symbols": symbols}
+        return write(lambda: client.post(f"/api/watchlists/{watchlist_id}/symbols", body))
+
+    @server.tool(
+        description="Remove tickers from a watchlist, named by its id as watchlists gives it;"
+        " refused whole where the list does not hold one of them."
+    )
+    def watchlist_remove(watchlist_id: int, symbols: list[str]) -> dict[str, Any]:
+        body = {"symbols": symbols}
+        return write(lambda: client.delete(f"/api/watchlists/{watchlist_id}/symbols", body))
 
     return server
 
