@@ -259,6 +259,77 @@ def test_an_answer_that_does_not_come_keeps_the_key() -> None:
     assert "state.key = null;" in _function(script, "close")
 
 
+def test_a_200_with_no_portfolio_is_an_answer_that_did_not_come() -> None:
+    """A 200 whose body is not JSON, or holds no portfolio, says nothing of the write: the
+    confirmation stays with its key and says so, as where no answer came (the controller's ruling
+    R16); and no fault of the page's own code leaves the dialog confirming (the final review's
+    I-3)."""
+
+    def outcome(*args: Any) -> Any:
+        return node("portfolioForm.outcome", list(args), FORM)
+
+    lost = {"lost": "Not recorded yet: the server answered 200 with no portfolio" + AGAIN}
+    assert outcome({"ok": True, "status": 200, "body": None}) == lost
+    assert outcome({"ok": True, "status": 200, "body": {"rows": []}}) == lost
+    script = _static_file("portfolio_form.js")
+    assert "'Not recorded yet: the server answered ' + r.status + ' with no portfolio' +" in (
+        _function(script, "outcome")
+    )
+    record = _function(script, "record")
+    tail = record[record.rindex(".catch(function () {") :]
+    assert tail.index("state.pending = false;") < tail.index("draw();")
+
+
+def test_the_button_pressed_again_keeps_the_open_dialog() -> None:
+    """The head's Record a transaction button can take the focus under the dialog's backdrop:
+    pressed while the dialog is open, or while a write is in flight, it changes nothing, so a
+    request whose answer did not come keeps its key and its step, and the form keeps what was
+    typed (8.6, "One request is one write"; the final review's I-2)."""
+    now = {"$date": [2027, 0, 15, 9, 30]}
+
+    def opens(held: dict[str, Any], kind: str) -> Any:
+        return node("portfolioForm.opens", [held, kind, now], FORM)
+
+    opened = opens({"open": False}, "buy")
+    assert opened == {
+        "open": True,
+        "kind": "buy",
+        "values": {"date": "2027-01-15"},
+        "step": "form",
+        "rows": None,
+        "key": None,
+        "pending": False,
+        "error": None,
+        "lost": None,
+        "matches": False,
+        "active": 0,
+        "focus": "#app-pf-form-kind",
+    }
+    rows = [{"kind": "buy", "date": "2027-01-15", "ticker": "MSFT", "shares": "30", "price": "1"}]
+    lost = opened | {
+        "step": "confirm",
+        "rows": rows,
+        "key": "pf-1",
+        "lost": "Not recorded yet: Failed to fetch" + AGAIN,
+        "focus": None,
+    }
+    assert opens(lost, "opening") == lost
+    typed = opened | {"values": {"date": "2027-01-15", "ticker": "MSFT", "shares": "30"}}
+    assert opens(typed, "opening") == typed
+    assert opens(lost | {"pending": True, "lost": None}, "opening")["key"] == "pf-1"
+    # closed, the dialog opens afresh, with no key
+    closed = opens(lost | {"open": False, "key": None}, "opening")
+    assert (closed["kind"], closed["step"], closed["key"], closed["lost"]) == (
+        "opening",
+        "form",
+        None,
+        None,
+    )
+    script = _static_file("portfolio_form.js")
+    assert "if (held.pending || held.open) return held;" in _function(script, "opens")
+    assert "var next = opens(state, kind, new Date());" in _function(script, "open")
+
+
 def test_a_request_whose_fate_is_not_known_cannot_be_changed() -> None:
     """While a sent request's fate is not known, its write may stand under its key: Cancel and
     Escape on the confirmation close the dialog and the view reads the portfolio again, so the

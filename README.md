@@ -46,7 +46,8 @@ Fairband is made up of four parts:
 withdrawals) and Fairband computes your holdings and cash from them. The portfolio page shows each
 holding in the screener's table with its cost basis, market value, gain and weight beside its
 fair value, and a strip that splits the portfolio by holding. The transactions stay in your local
-database; nothing is sent anywhere.
+database. Fairband sends them nowhere; an agent you connect over MCP can read your portfolio when
+you ask it to.
 
 ## Screenshots
 

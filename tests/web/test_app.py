@@ -4552,15 +4552,29 @@ def test_the_bar_gives_the_find_ring_room() -> None:
 
 
 def test_the_columns_menu_scrolls_inside_the_window() -> None:
-    """Columns ▾ lists all 45 columns, taller than a 900px window: a menu of the screen's bar
-    stops 12rem short of the window's height and scrolls, so the last rows can be reached (spec
-    2026-11-04 9.4)."""
+    """Columns ▾ lists every column, 55 on the portfolio, taller than the table's scroller. The
+    menu hangs from the bar, which sticks at the scroller's top, so a menu of the screen's bar
+    stops at the scroller's height less the bar's and less space-6, and scrolls: its last rows and
+    its reset can be reached on the Screen, a watchlist and the portfolio, whose scrollers start
+    lower in the window (spec 2026-11-04 9.4; spec 2026-12-09 portfolio, 10.3). The page measures
+    the scroller's height as it measures its width, the sideways scrollbar left out; until it
+    does, the menu stops 12rem short of the window's height."""
     css = _component_file("bundle.css")
     menu = _rule(css, ".fb-screen__cols > .fb-menu {")
-    assert "max-height: calc(100vh - 12rem);" in menu and "overflow-y: auto;" in menu
+    assert (
+        "max-height: calc(var(--scroller-height, calc(100vh - 12rem + 38px + var(--space-6)))"
+        " - var(--bar-height, 38px) - var(--space-6));" in menu
+    )
+    assert "overflow-y: auto;" in menu
     patch = css[: css.index(".fb-screen__cols > .fb-menu {")]
     patch = patch[patch.rindex("/* fairband:") :]
-    assert "(spec 2026-11-04 9.4)" in patch
+    assert "(spec 2026-11-04 9.4; spec 2026-12-09 portfolio, 10.3)" in patch
+    script = _static_file("app.js")
+    observer = script[script.index("new ResizeObserver(function () {") :]
+    observer = observer[: observer.index("});")]
+    height = "main.style.setProperty('--scroller-height', main.clientHeight + 'px');"
+    assert height in observer
+    assert observer.index("if (main.clientWidth === 0) return;") < observer.index(height)
 
 
 def test_bundle_css_bar_is_sticky_and_the_header_sits_under_it() -> None:

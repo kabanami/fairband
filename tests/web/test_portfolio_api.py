@@ -16,6 +16,7 @@ from support.payloads import split_rows, store_payloads
 from support.portfolio import row
 from support.web import HEADER
 
+from fairband.portfolio.checks import local_today
 from fairband.store.db import connect
 from fairband.store.observations import ObservationRow, insert_observations
 from fairband.store.transactions import append
@@ -196,7 +197,8 @@ def test_a_reversal_takes_its_row_out_and_the_list_says_so(portfolio: TestClient
     assert answer.json()["portfolio"]["holdings"] == []
     assert answer.json()["portfolio"]["transactions"] == 1
     lines = portfolio.get("/api/portfolio/transactions").json()["lines"]
-    assert [(line["id"], line["reversedOn"]) for line in lines] == [(2, "2027-03-02"), (1, None)]
+    today = local_today(NOW).isoformat()
+    assert [(line["id"], line["reversedOn"]) for line in lines] == [(2, today), (1, None)]
     assert all(line["kind"] != "reversal" for line in lines)
     # the same request again writes nothing and answers
     assert _reverse(portfolio, 2, "r1").json() == answer.json()

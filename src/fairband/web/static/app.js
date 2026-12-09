@@ -365,7 +365,8 @@
      countInbox,
      inbox_messages.js inboxMessages, the Inbox view's Messages tab, the Inbox view onInbox,
      portfolio.js portfolio, the holdings' rows, their sort, the head's figures, the strip's
-     parts, the list's cells, the view's read and keep, a write's answer kept as the book, and
+     parts, the list's cells, the view's read and keep, a write's answer kept as the book,
+     portfolio_form.js portfolioForm, the Record a transaction dialog, its open and its view, and
      agents.js adds agents, the Settings view's Agents section; a view
      drawn from the rows or the lists sets onRender, which runs after each draw of the screen, so it
      draws again as they load and change (the company page's runs the Watchlists view's, set before
@@ -1373,9 +1374,13 @@
      and the header cells stick under it at --bar-height, which follows the bar's height as its
      chips wrap (classifier-designation spec 8.2). Sideways, the bar stays in view within
      --scroller-width, the scroller's width less its scrollbar, which follows the window and the
-     drawer; a scroller made taller can leave Top's threshold behind without a scroll, so the
-     observer asks again. The observer lives as long as the table; without ResizeObserver the
-     header takes the bar's one-line height and the bar the screen's width. The Statistics view
+     drawer. The Columns menu, which hangs from the bar, ends inside the scroller at
+     --scroller-height, the scroller's height less its sideways scrollbar, which follows the
+     window and what stands above the scroller, a watchlist's head or the portfolio's (spec
+     2026-12-09 portfolio, 10.3). A scroller made taller can leave Top's threshold behind
+     without a scroll, so the observer asks again. The observer lives as long as the table;
+     without ResizeObserver the header takes the bar's one-line height, the bar the screen's
+     width and the menu 12rem short of the window's height. The Statistics view
      hides the screen, whose scroller then measures 0 wide: the observer keeps the last measures,
      and takes new ones when the screen shows again. The Screen, the watchlist page and the
      portfolio share the scroller, and the table mounts afresh as the view changes (its key):
@@ -1397,6 +1402,7 @@
         if (main.clientWidth === 0) return;
         main.style.setProperty('--bar-height', bar.offsetHeight + 'px');
         main.style.setProperty('--scroller-width', main.clientWidth + 'px');
+        main.style.setProperty('--scroller-height', main.clientHeight + 'px');
         pastFirstScreen(main);
       });
       observer.observe(bar);

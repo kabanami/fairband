@@ -846,11 +846,20 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
   padding: var(--space-2);
   min-width: 200px;
 }
-/* fairband: a menu of the screen's bar stops 12rem short of the window's height and scrolls
-   (spec 2026-11-04 9.4). Columns ▾ lists every column, 46 of them, taller than a 900px window,
-   and its last rows, Warnings among them, sat below the window. The Filters menu's own body
-   scrolls at 368px, so the rule changes it only in a short window. */
-.fb-screen__cols > .fb-menu { max-height: calc(100vh - 12rem); overflow-y: auto; }
+/* fairband: a menu of the screen's bar ends inside the table's scroller and scrolls
+   (spec 2026-11-04 9.4; spec 2026-12-09 portfolio, 10.3). Columns ▾ lists every column, 55 on
+   the portfolio, taller than the scroller, and its last rows and its reset sat below the
+   scroller, which cut them off. The menu hangs from the bar, which sticks at the scroller's top,
+   so it takes the scroller's height less its sideways scrollbar (--scroller-height, which the
+   page measures), less the bar's (--bar-height) and less space-6 for its own padding, its border
+   and a margin, wherever the scroller starts: under the Screen's controls, a watchlist's head or
+   the portfolio's head and strip. Until the page measures, the menu stops 12rem short of the
+   window's height: the fallback adds back what the rule takes off. The Filters menu's own body
+   scrolls at 368px, so the rule changes it only in a short scroller. */
+.fb-screen__cols > .fb-menu {
+  max-height: calc(var(--scroller-height, calc(100vh - 12rem + 38px + var(--space-6))) - var(--bar-height, 38px) - var(--space-6));
+  overflow-y: auto;
+}
 .fb-menu__row {
   display: flex;
   align-items: center;

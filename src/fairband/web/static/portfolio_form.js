@@ -15,8 +15,8 @@
    answer's portfolio to the view (FairbandPage.portfolio keep). The panel has one React root,
    portfolio.js's, whose view draws this dialog last (view) and which this script draws through
    (the controller's ruling R15). The parse, the rows of each kind, the request, the payload,
-   the dates, the answer's outcome and what Cancel does are pure functions on
-   FairbandPage.portfolioForm for the tests, which read them in node. */
+   the dates, the answer's outcome, what Cancel does and what the button does are pure functions
+   on FairbandPage.portfolioForm for the tests, which read them in node. */
 (function () {
   'use strict';
 
@@ -182,12 +182,16 @@
 
   /* What an answer to the post does: `r`, { ok, status, body }, or none where no answer came and
      `err` says why. Taken: { book }, the answer's portfolio. Refused, a status under 500:
-     { refused }, its sentence led by Not recorded. None, or 500 and above: the write's fate is
-     not known, { lost }, the sentence that says Confirm sends the same request again (the
-     controller's ruling R16). */
+     { refused }, its sentence led by Not recorded. None, 500 and above, or a success whose body
+     is not JSON or holds no portfolio: the write's fate is not known, { lost }, the sentence that
+     says Confirm sends the same request again (the controller's ruling R16). */
   function outcome(r, err) {
     if (!r) return { lost: 'Not recorded yet: ' + err.message + AGAIN };
-    if (r.ok) return { book: r.body.portfolio };
+    if (r.ok && r.body && r.body.portfolio) return { book: r.body.portfolio };
+    if (r.ok) {
+      return { lost: 'Not recorded yet: the server answered ' + r.status + ' with no portfolio' +
+        AGAIN };
+    }
     if (r.status >= 500) {
       return { lost: 'Not recorded yet: the server answered ' + r.status + AGAIN };
     }
@@ -211,15 +215,26 @@
     if (P.portfolio) P.portfolio.draw();
   }
 
-  /* The form opens on `kind`, every field empty but the date, today; the Kind select takes the
-     focus. Nothing opens while a write is in flight. */
-  function open(kind) {
-    if (state.pending) return;
-    state = {
-      open: true, kind: kind, values: { date: today(new Date()) }, step: 'form', rows: null,
+  /* The dialog's state once its button is pressed on `kind` at `now`, from `held`, the state
+     before: the form on `kind`, every field empty but the date, the day of `now`, and the Kind
+     select to take the focus; or `held` itself while the dialog is open or a write is in flight.
+     The button can take the focus under the backdrop, and a request whose answer did not come
+     must keep its key and its step, the form what was typed (8.6, "One request is one write"). */
+  function opens(held, kind, now) {
+    if (held.pending || held.open) return held;
+    return {
+      open: true, kind: kind, values: { date: today(now) }, step: 'form', rows: null,
       key: null, pending: false, error: null, lost: null, matches: false, active: 0,
       focus: '#app-pf-form-kind'
     };
+  }
+
+  /* The button: the form opens (opens) and draws; pressed while the dialog is open or a write is
+     in flight, nothing changes and nothing draws. */
+  function open(kind) {
+    var next = opens(state, kind, new Date());
+    if (next === state) return;
+    state = next;
     draw();
   }
 
@@ -282,9 +297,11 @@
   /* Confirm: one write at a time, the confirmation reading confirming meanwhile. Taken, the
      dialog closes and the answer's portfolio is the book (FairbandPage.portfolio keep, which
      reads the list again on the Transactions tab and draws). Refused, the form shows again with
-     the sentence under it, and focus goes to Continue. With no answer, or 500 and above, the
-     confirmation stays with its key, its rows and the sentence under it, and focus goes to
-     Confirm, which sends them again; its Cancel then closes the dialog (cancel). */
+     the sentence under it, and focus goes to Continue. With no answer, 500 and above, or a
+     success with no portfolio (outcome), the confirmation stays with its key, its rows and the
+     sentence under it, and focus goes to Confirm, which sends them again; its Cancel then closes
+     the dialog (cancel). A fault of the page's own code in the answer's handling ends the write
+     in flight and draws, so the dialog is never left confirming. */
   function record() {
     if (state.pending) return;
     state.pending = true;
@@ -307,6 +324,10 @@
           state.error = done.refused;
           state.focus = '.app-pf-form__foot .fb-btn--primary';
         }
+        draw();
+      })
+      .catch(function () {
+        state.pending = false;
         draw();
       });
   }
@@ -491,6 +512,6 @@
   /* What portfolio.js's button and view use, and the tests. */
   P.portfolioForm = {
     open: open, view: view, KINDS: KINDS, fields: fields, parse: parse, request: request,
-    payload: payload, stamp: stamp, today: today, outcome: outcome, cancels: cancels
+    payload: payload, stamp: stamp, today: today, outcome: outcome, cancels: cancels, opens: opens
   };
 })();

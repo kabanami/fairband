@@ -398,6 +398,16 @@ def test_the_strip_with_no_cash_fills_by_the_holdings() -> None:
         assert [p["id"] for p in parts] == ["AAA", "BBB"], cash
         assert [p["share"] for p in parts] == [pytest.approx(0.75), pytest.approx(0.25)], cash
         assert sum(p["share"] for p in parts) == pytest.approx(1)
+        # a part's share is of the holdings, and its hover says so (the final review's M-2)
+        assert [p["title"] for p in parts] == [
+            "AAA: $30,000, 75.0% of the holdings, gain +0.3%",
+            "BBB: $10,000, 25.0% of the holdings, gain +1.0%",
+        ], cash
+    # with cash above zero, of the portfolio, as before
+    assert _strip(rows, 10000)[0]["title"] == "AAA: $30,000, 60.0% of the portfolio, gain +0.3%"
+    strip = _function(_static_file("portfolio.js"), "strip")
+    assert "'The portfolio by holding, cash included'" in strip
+    assert "'The portfolio by holding, as shares of the holdings'" in strip
 
 
 def test_sixty_holdings_fill_the_line() -> None:
@@ -512,6 +522,15 @@ def test_no_new_rule_moves() -> None:
     assert len(rules) >= 20
     for selector, body in rules:
         assert "transition" not in body and "animation" not in body, selector
+
+
+def test_the_view_clears_the_pointed_holding_as_it_shows() -> None:
+    """A row that left the table under the pointer, a ticker's link followed, gives no leave: the
+    view points none as it shows again, so no row stays marked and no part dimmed (10.4)."""
+    script = _static_file("portfolio.js")
+    shows = script[script.index("P.onShow.portfolio = function () {") :]
+    shows = shows[: shows.index("};")]
+    assert shows.index("P.point(null);") < shows.index("draw();")
 
 
 def test_the_head_follows_every_draw() -> None:

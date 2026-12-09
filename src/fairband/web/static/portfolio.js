@@ -187,34 +187,38 @@
   /* The strip's parts (10.4) of `rows`, the holdings' rows, at `t`, their totals: the holdings
      with a market value, largest first, equal values by ticker, then cash where it is above zero;
      none where no holding has a market value, and the strip is not drawn. Each part's share is of
-     the total value, or, with cash at zero or below, of the holdings, so the parts fill the line.
-     A part is { id, share, words, className, title } (part). */
+     the total value, or, with cash at zero or below, of the holdings, so the parts fill the line,
+     and its hover names that whole. A part is { id, share, words, className, title } (part). */
   function parts(rows, t) {
     var held = rows.filter(function (r) { return r.marketValue > 0; });
     if (!held.length) return [];
     var cash = t.cash > 0;
     var base = cash ? t.totalValue : t.holdings;
+    var whole = cash ? 'the portfolio' : 'the holdings';
     var list = held.sort(function (a, b) {
       return b.marketValue - a.marketValue || byTicker(a, b);
     }).map(function (r) {
       return part(r.ticker, r.ticker, r.marketValue / base, r.marketValue,
-        r.gainValue < 0 ? ' app-pf-seg--loss' : '', ', gain ' + F.formatSignedPercent(r.gain));
+        r.gainValue < 0 ? ' app-pf-seg--loss' : '', whole,
+        ', gain ' + F.formatSignedPercent(r.gain));
     });
-    if (cash) list.push(part('cash', 'Cash', t.cash / base, t.cash, ' app-pf-seg--cash', ''));
+    if (cash) {
+      list.push(part('cash', 'Cash', t.cash / base, t.cash, ' app-pf-seg--cash', whole, ''));
+    }
     return list;
   }
 
   /* A part of the strip: `id`, its holding's ticker or 'cash'; `share`; its words, its name and
      its share at 5.5% or more, its name alone at 3% or more, none under; its class, app-pf-seg
      with `tone` (a loss, cash or none) and --bare under 3%; its hover, its name, its value, its
-     share of the portfolio and `gain`, a holding's gain in percent. */
-  function part(id, name, share, value, tone, gain) {
+     share of `whole`, the portfolio or the holdings, and `gain`, a holding's gain in percent. */
+  function part(id, name, share, value, tone, whole, gain) {
     var shown = F.formatPercent(share);
     return {
       id: id, share: share,
       words: share >= 0.055 ? [name, shown] : share >= 0.03 ? [name] : [],
       className: 'app-pf-seg' + tone + (share < 0.03 ? ' app-pf-seg--bare' : ''),
-      title: name + ': ' + F.formatWholeMoney(value) + ', ' + shown + ' of the portfolio' + gain
+      title: name + ': ' + F.formatWholeMoney(value) + ', ' + shown + ' of ' + whole + gain
     };
   }
 
@@ -478,15 +482,18 @@
       v.parts.length ? strip(v.parts) : null);
   }
 
-  /* The strip (10.4), one part a holding and one for cash, each as wide as its share. The
+  /* The strip (10.4), one part a holding and one for cash, each as wide as its share; with no
+     cash part, the holdings alone, each a share of the holdings, as its label says. The
      pointer on a part points its holding (FairbandPage.point), whose row the table marks, and
      leaving it points none; while one is pointed, by a part or by a row under the pointer
      (FairbandPage.pointed), every other part is dimmed, at once. */
   function strip(list) {
     var pointed = P.pointed();
+    var cash = list.some(function (p) { return p.id === 'cash'; });
     return h('div', {
       className: 'app-pf-strip', role: 'img',
-      'aria-label': 'The portfolio by holding, cash included'
+      'aria-label': cash ? 'The portfolio by holding, cash included'
+        : 'The portfolio by holding, as shares of the holdings'
     }, list.map(function (p) {
       return h('div', {
         key: p.id, title: p.title,
@@ -602,10 +609,13 @@
 
   /* The view reads the portfolio each time it opens and as its tab turns (controls.js, show),
      and at a run's end while it shows (followRuns), and draws at once on the tab the address
-     names with what it holds. The rows of a holding, their order, the figures, the view, the
-     list's cells and the reads are here for the table (held), Record a transaction (held, keep
-     and draw, by which it draws its dialog in this panel) and the tests. */
+     names with what it holds. It points no holding as it shows: a row that left under the
+     pointer, a ticker's link followed, gave no leave, and would stay marked. The rows of a
+     holding, their order, the figures, the view, the list's cells and the reads are here for the
+     table (held), Record a transaction (held, keep and draw, by which it draws its dialog in this
+     panel) and the tests. */
   P.onShow.portfolio = function () {
+    P.point(null);
     load();
     draw();
   };
