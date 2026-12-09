@@ -916,6 +916,11 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
 .fb-screen--dense .fb-table th, .fb-screen--dense .fb-table td { padding: 0 var(--space-2); }
 .fb-table tbody tr:hover { background: var(--surface-hover); }
 .fb-table tbody tr.is-selected { background: var(--surface-selected); box-shadow: inset 2px 0 0 var(--accent); }
+/* fairband: the price of a holding whose company left the Screen in caution, the colour of an
+   aging figure (spec 2026-12-09 portfolio, 10.5); the row a part of the portfolio's strip points
+   to takes the hover's ground, as the row under the pointer does, at once (10.4). */
+.fb-screen .fb-table td.fb-screen__old { color: var(--caution); }
+.fb-table tbody tr.is-pointed td { background: var(--surface-hover); }
 .fb-sort { margin-left: var(--space-1); color: var(--accent); }
 .fb-table th.is-sorted { color: var(--ink); }
 /* fairband: a dragged column over another header marks the edge where it will land, the only

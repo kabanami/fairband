@@ -3936,7 +3936,7 @@ def test_bundle_default_columns_end_with_designation() -> None:
         "dayChange",
         "designation",
     ]
-    assert "}, 'Reset to the default nine')" in bundle and "default eight" not in bundle
+    assert ": 'Reset to the default nine')" in bundle and "default eight" not in bundle
     assert "/** fairband: the screen's default nine columns. */" in _component_file("index.d.ts")
 
 

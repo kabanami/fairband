@@ -69,9 +69,12 @@ def _help() -> dict[str, str]:
 
 
 def _heads(**props: Any) -> dict[str, Any]:
-    """Each head's title by its column's key, ScreenTable drawing every column of the catalog."""
+    """Each head's title by its column's key, ScreenTable drawing every column of the catalog
+    under the portfolio's scope, where every column draws, the portfolio's seven too (spec
+    2026-12-09 portfolio, 10.3)."""
     keys = node("Fairband.COLUMN_KEYS", [])
-    tree = node("Fairband.ScreenTable", [{"rows": [ROW], "columns": keys, **props}])
+    given = {"rows": [ROW], "columns": keys, "scope": "portfolio", **props}
+    tree = node("Fairband.ScreenTable", [given])
     heads = [e for e in elements(tree) if e.get("type") == "th"]
     assert [h["props"]["data-key"] for h in heads] == keys
     return {h["props"]["data-key"]: h["props"].get("title") for h in heads}

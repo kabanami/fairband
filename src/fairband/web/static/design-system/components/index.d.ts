@@ -629,6 +629,32 @@ export interface ScreenRow {
    * before the box (spec 2026-11-27 automatic refresh, 4.6 point 11; the founder, 2026-11-28).
    */
   livePrice?: true;
+  /**
+   * fairband: a holding's figures from the owner's transactions, the portfolio's seven columns,
+   * drawn under `scope: 'portfolio'` alone (spec 2026-12-09 portfolio, 10.3): the shares held,
+   * up to six decimals; the average cost a share, with its cents; the cost basis and the market
+   * value in whole dollars; the gain in whole dollars with its sign; the gain and the weight,
+   * fractions rendered as percentages to one decimal, the gain with its sign. `null` renders an
+   * em dash.
+   */
+  shares?: number | null;
+  cost?: number | null;
+  costBasis?: number | null;
+  marketValue?: number | null;
+  gainValue?: number | null;
+  gain?: number | null;
+  weight?: number | null;
+  /**
+   * fairband: `true` on a holding whose company left the Screen: the Price cell shows its stored
+   * price in caution, its title "Price of 3 Nov 2026: the company is no longer on the Screen",
+   * the date `priceDate`'s (spec 2026-12-09 portfolio, 10.5).
+   */
+  offScreen?: boolean;
+  /**
+   * fairband: `true` on the row under the pointer, or the row of the strip's part under it: the
+   * row takes `is-pointed`, the hover's ground (spec 2026-12-09 portfolio, 10.4).
+   */
+  pointed?: boolean;
   /** Rows may carry anything else the caller filters or sorts on; the
       component reads only the fields above. */
   [key: string]: unknown;
@@ -757,6 +783,20 @@ export interface ScreenTableProps {
   total?: number;
   /** Free text for the count slot. Ignored when `total` is given. */
   footnote?: string;
+  /**
+   * fairband: the view that draws the table. A catalog column may carry a scope: the table draws
+   * it, and the Columns menu offers it, only under that scope. The Screen and a watchlist pass
+   * none; the portfolio passes `'portfolio'`, which draws and offers its seven columns beside
+   * every other, and whose menu's reset returns `PORTFOLIO_COLUMNS` and reads "Reset to the
+   * default fourteen" (spec 2026-12-09 portfolio, 10.3).
+   */
+  scope?: 'portfolio';
+  /**
+   * fairband: called with the row when the pointer enters it, and with `null` when it leaves; the
+   * portfolio marks the row's part of its strip by it (spec 2026-12-09 portfolio, 10.4). Without
+   * it the table hears neither.
+   */
+  onPoint?: (row: ScreenRow | null) => void;
 }
 
 /**
@@ -975,3 +1015,29 @@ export declare function formatDate(iso: string): string;
 export declare function formatMoney(value: number): string;
 /** fairband: a fraction in, `4.4%` out: one decimal, U+2212 for a minus, an em dash for null. */
 export declare function formatPercent(value: number | null): string;
+/**
+ * fairband: the portfolio's default fourteen columns, which the reset of its Columns menu returns
+ * (spec 2026-12-09 portfolio, 10.3).
+ */
+export declare const PORTFOLIO_COLUMNS: string[];
+/**
+ * fairband: whole dollars, grouped, `$36,288`; `−$1,831` below zero; an em dash for null (spec
+ * 2026-12-09 portfolio, 10.3).
+ */
+export declare function formatWholeMoney(value: number | null): string;
+/**
+ * fairband: whole dollars with their sign, `+$20,938`, `−$1,831`, and `$0` for anything that
+ * rounds to 0; an em dash for null (spec 2026-12-09 portfolio, 10.3).
+ */
+export declare function formatSignedWholeMoney(value: number | null): string;
+/**
+ * fairband: a fraction in, a percentage with its sign out, one decimal, `+57.7%`, `−19.9%`, and
+ * `0.0%` for anything that reads 0.0; an em dash for null (spec 2026-12-09 portfolio, 10.3).
+ */
+export declare function formatSignedPercent(value: number | null): string;
+/**
+ * fairband: a count of shares to six decimals at most, the zeros after its last digit dropped
+ * and its whole part grouped, `1,200`, `33.333333`, `0.5`; an em dash for null (spec 2026-12-09
+ * portfolio, 10.3).
+ */
+export declare function formatShares(value: number | null): string;

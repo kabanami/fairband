@@ -85,6 +85,35 @@
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
 
+  // fairband: the portfolio's figures (spec 2026-12-09 portfolio, 10.3), grouped in threes, a
+  // minus U+2212, an em dash for no figure. Whole dollars, `$36,288`; whole dollars with their
+  // sign, `+$20,938`, `−$1,831`, and `$0` for anything that rounds to 0; a fraction as a
+  // percentage to one decimal with its sign, `+57.7%`, `−19.9%`, and `0.0%` for anything that
+  // reads 0.0; a count of shares to six decimals at most, the zeros after its last digit dropped
+  // and its whole part grouped, `1,200`, `33.333333`.
+  function wholeMoney(v) {
+    if (v == null || isNaN(Number(v))) return '—';
+    var whole = Math.round(Math.abs(Number(v)));
+    return (Number(v) < 0 && whole !== 0 ? '−$' : '$') + fmtCount(whole);
+  }
+  function signedWholeMoney(v) {
+    if (v == null || isNaN(Number(v))) return '—';
+    var whole = Math.round(Math.abs(Number(v)));
+    return (whole === 0 ? '$' : Number(v) > 0 ? '+$' : '−$') + fmtCount(whole);
+  }
+  function signedPercent(v) {
+    if (v == null || isNaN(Number(v))) return '—';
+    var shown = Math.abs(Number(v) * 100).toFixed(1);
+    return (shown === '0.0' ? '' : Number(v) > 0 ? '+' : '−') + shown + '%';
+  }
+  function shareCount(v) {
+    if (v == null || isNaN(Number(v))) return '—';
+    var shown = Math.abs(Number(v)).toFixed(6).replace(/\.?0+$/, '');
+    var parts = shown.split('.');
+    return (Number(v) < 0 && shown !== '0' ? '−' : '') + fmtCount(parts[0]) +
+      (parts.length > 1 ? '.' + parts[1] : '');
+  }
+
   /* One currency, so the symbol goes in the text rather than in a caption. */
   function money(v) {
     if (v === null || v === undefined || isNaN(Number(v))) return '—';
@@ -1299,6 +1328,11 @@
   function noFigureCell() {
     return h('td', { className: 'fb-num figure' }, h('span', { className: 'fb-screen__none' }, '—'));
   }
+  // fairband: the cell of one of the portfolio's seven columns (spec 2026-12-09 portfolio, 10.3):
+  // the row's figure in the column's format, or the em dash of a row with no figure.
+  function heldCell(v, format) {
+    return v == null || isNaN(Number(v)) ? noFigureCell() : figureCell(format(v));
+  }
   // fairband: the live box (spec 2026-11-27 automatic refresh, 4.6 point 11; the founder,
   // 2026-11-28): the text of a Price or a Day figure in a span of its own, always, so the figure
   // keeps its place whether the box is painted or not; the cell carries fb-live, which paints it,
@@ -1439,8 +1473,15 @@
     { key: 'price', head: 'Price', num: true, locked: true,
       cell: function (r) {
         var figure = r.price != null && !isNaN(Number(r.price));
+        // fairband: a holding whose company left the Screen, `offScreen`, has its stored price in
+        // caution, the colour of an aging figure, and the price's date in the hover (spec
+        // 2026-12-09 portfolio, 10.5).
         return h('td', {
-          className: cx('fb-num figure fb-screen__price', figure && r.livePrice && 'fb-live')
+          className: cx('fb-num figure fb-screen__price', figure && r.livePrice && 'fb-live',
+            r.offScreen && 'fb-screen__old'),
+          title: r.offScreen
+            ? 'Price of ' + readable(r.priceDate) + ': the company is no longer on the Screen'
+            : null
         },
           r.priceMove ? h('span', {
             className: cx('fb-screen__move', r.priceMove > 0 ? 'fb-up' : 'fb-down'),
@@ -1596,7 +1637,24 @@
     { key: 'piotroskiF', head: 'Piotroski F', num: true,
       cell: function (r) { return figureCell(r.piotroskiF == null ? '—' : r.piotroskiF); } },
     { key: 'impliedDeclineRate', head: 'Implied decline', num: true,
-      cell: function (r) { return figureCell(percent(r.impliedDeclineRate)); } }
+      cell: function (r) { return figureCell(percent(r.impliedDeclineRate)); } },
+    // fairband: the portfolio's seven columns, a holding's figures from the owner's transactions,
+    // each scoped to the portfolio, so the table draws it, and its Columns menu offers it, under
+    // the portfolio's scope alone (spec 2026-12-09 portfolio, 10.3).
+    { key: 'shares', head: 'Shares', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.shares, shareCount); } },
+    { key: 'cost', head: 'Avg cost', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.cost, money); } },
+    { key: 'costBasis', head: 'Cost basis', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.costBasis, wholeMoney); } },
+    { key: 'marketValue', head: 'Market value', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.marketValue, wholeMoney); } },
+    { key: 'gainValue', head: 'Gain', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.gainValue, signedWholeMoney); } },
+    { key: 'gain', head: 'Gain %', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.gain, signedPercent); } },
+    { key: 'weight', head: 'Weight', num: true, scope: 'portfolio',
+      cell: function (r) { return heldCell(r.weight, percent); } }
   ];
 
   // fairband: what each column holds, one or two short sentences for an equity investor, by the
@@ -1672,7 +1730,15 @@
     piotroskiF: 'Piotroski F-score: points scored on nine tests of financial strength. Shown ' +
       'for Decline companies.',
     impliedDeclineRate: 'Annual revenue decline the current price implies. Shown for Decline ' +
-      'companies.'
+      'companies.',
+    // fairband: the portfolio's seven columns, word for word (spec 2026-12-09 portfolio, 10.3).
+    shares: 'The shares you hold, from your transactions.',
+    cost: 'Your average cost a share.',
+    costBasis: 'What you paid for the shares you hold: shares times your average cost.',
+    marketValue: 'Shares times the price.',
+    gainValue: 'Market value less cost basis. Dividends are not counted.',
+    gain: 'The gain as a share of the cost basis. Dividends are not counted.',
+    weight: 'Market value as a share of the portfolio, cash included.'
   };
 
   // fairband: the title of a column's head: its sentences (COLUMN_HELP), then, after a space,
@@ -1688,6 +1754,12 @@
   // automatic refresh, 4.6 point 4).
   var DEFAULT_COLUMNS = ['ticker', 'name', 'phase', 'band', 'mechanical',
                          'reviewed', 'price', 'dayChange', 'designation'];
+
+  // fairband: the portfolio's own default, fourteen columns, which the reset of its Columns menu
+  // returns (spec 2026-12-09 portfolio, 10.3).
+  var PORTFOLIO_COLUMNS = ['ticker', 'name', 'shares', 'cost', 'price', 'dayChange',
+                           'costBasis', 'marketValue', 'gainValue', 'gain', 'weight',
+                           'fairValue', 'designation', 'agentStance'];
 
   // fairband: the cell `cell` of the column `key`, its class list given fb-changed where the row's
   // `changed` names the column's figure, the tint that fades as a run ends (spec 2026-11-23
@@ -1753,13 +1825,19 @@
         document.removeEventListener('keydown', onKeyDown);
       };
     }, [open[0], fopen[0]]);
+    // fairband: a catalog column with a scope is the view's of that name alone: the table draws
+    // it, and the Columns menu offers it, only where the view hands the same `scope`. The Screen
+    // and a watchlist hand none (spec 2026-12-09 portfolio, 10.3).
+    function inScope(c) { return !c.scope || c.scope === p.scope; }
     var visible = p.columns || DEFAULT_COLUMNS;
     // fairband: the columns render in the list's order, unknown keys and repeats left out. The
     // lock is on visibility, not position: a locked column the list leaves out still shows,
     // Ticker first and Price last. The chooser and a header drop work on this order.
+    // fairband: a column out of the view's scope is left out as an unknown key is (spec
+    // 2026-12-09 portfolio, 10.3).
     var shown = visible.map(function (key) {
       return columnOf(key);
-    }).filter(function (c, i, all) { return c && all.indexOf(c) === i; });
+    }).filter(function (c, i, all) { return c && all.indexOf(c) === i && inScope(c); });
     if (shown.indexOf(columnOf('ticker')) === -1) shown.unshift(columnOf('ticker'));
     if (shown.indexOf(columnOf('price')) === -1) shown.push(columnOf('price'));
     visible = shown.map(function (c) { return c.key; });
@@ -2020,7 +2098,10 @@
           }, 'Columns ▾'),
           open[0] ? h('div', { className: 'fb-menu' },
             // fairband: the chosen columns in the table's order, then the rest in catalog order.
+            // fairband: the columns of the view's scope alone, as the table draws them (spec
+            // 2026-12-09 portfolio, 10.3).
             shown.concat(COLUMNS.filter(function (c) { return shown.indexOf(c) === -1; }))
+            .filter(inScope)
             .map(function (c) {
               var on = c.locked || visible.indexOf(c.key) !== -1;
               // fairband: the row's title says what its column holds, as the column's head
@@ -2035,10 +2116,16 @@
             h('hr'),
             // fairband: the reset names the default's nine columns (spec 2026-11-27 automatic
             // refresh, 4.6 point 4).
+            // fairband: under the portfolio's scope it returns the portfolio's default and names
+            // its fourteen columns (spec 2026-12-09 portfolio, 10.3).
             h('button', {
               type: 'button', className: 'fb-menu__reset control',
-              onClick: function () { if (p.onColumnsChange) p.onColumnsChange(DEFAULT_COLUMNS.slice()); }
-            }, 'Reset to the default nine')
+              onClick: function () {
+                if (!p.onColumnsChange) return;
+                p.onColumnsChange((p.scope === 'portfolio' ? PORTFOLIO_COLUMNS : DEFAULT_COLUMNS).slice());
+              }
+            }, p.scope === 'portfolio' ? 'Reset to the default fourteen'
+              : 'Reset to the default nine')
           ) : null
         )
         )
@@ -2082,9 +2169,14 @@
           );
         }))),
         h('tbody', null, rows.map(function (r) {
+          // fairband: the row under the pointer, `pointed`, is marked, and given onPoint the
+          // pointer's entering a row and leaving it are heard, so the portfolio's strip and its
+          // table mark the one holding (spec 2026-12-09 portfolio, 10.4).
           return h('tr', {
             key: r.ticker,
-            className: cx(r.selected && 'is-selected'),
+            className: cx(r.selected && 'is-selected', r.pointed && 'is-pointed'),
+            onMouseEnter: p.onPoint ? function () { p.onPoint(r); } : null,
+            onMouseLeave: p.onPoint ? function () { p.onPoint(null); } : null,
             // fairband: the open row is marked aria-current, not aria-selected (an option's
             // attribute). Given onOpen, a row takes focus and opens on a click, Enter or Space;
             // it stays a native row, never role="button", whose cells would turn presentational.
@@ -2777,6 +2869,13 @@
     formatDate: readable,
     formatMoney: money,
     // fairband: the extra columns' percentage, for the detail drawer.
-    formatPercent: percent
+    formatPercent: percent,
+    // fairband: the portfolio's default columns and the formats of its figures, for its head and
+    // its list of transactions (spec 2026-12-09 portfolio, 10.2, 10.3 and 11.2).
+    PORTFOLIO_COLUMNS: PORTFOLIO_COLUMNS,
+    formatWholeMoney: wholeMoney,
+    formatSignedWholeMoney: signedWholeMoney,
+    formatSignedPercent: signedPercent,
+    formatShares: shareCount
   };
 })(typeof window !== 'undefined' ? window : this);
