@@ -49,8 +49,8 @@ AGENT = {"agent": "claude-opus-5-5"}
 ITEM = {"symbol": "AAPL", "mode": "full report"}
 FILING = {"kind": "filing", "ref": "10-K 2025, p. 41", "note": None}
 # Spec 15.2 to 15.4, in its order, with ``quarters`` after ``financials``, the filing reads after
-# the pass-throughs (spec 2026-11-11, 6) and ``moat_set`` before ``override_add`` (spec 2026-11-19
-# 8.6).
+# the pass-throughs (spec 2026-11-11, 6), ``moat_set`` before ``override_add`` (spec 2026-11-19
+# 8.6) and the portfolio's two reads after ``refresh_status`` (spec 2026-12-09 portfolio, 12.2).
 SPEC_TOOLS = (
     "screen",
     "company",
@@ -78,6 +78,8 @@ SPEC_TOOLS = (
     "policy",
     "methodology",
     "refresh_status",
+    "portfolio",  # spec 2026-12-09 portfolio, 12.2, before the vendor reads
+    "portfolio_transactions",
     "transcript",
     "news",
     "segments",
@@ -137,6 +139,8 @@ READS: dict[str, tuple[dict[str, Any], str]] = {
     "policy": ({}, "/api/policy"),
     "methodology": ({"section": "value"}, "/api/methodology/value"),
     "refresh_status": ({}, "/api/refresh/current"),
+    "portfolio": ({}, "/api/portfolio"),
+    "portfolio_transactions": ({"limit": 5}, "/api/portfolio/transactions?limit=5"),
     "transcript": (
         {"symbol": "AAPL", "year": 2025, "quarter": 3},
         "/api/vendor/transcript/AAPL?year=2025&quarter=3",
@@ -328,8 +332,9 @@ def test_every_spec_tool_is_registered(api: FairbandClient) -> None:
     # series Fairband builds from FMP's data.
     assert "pe_history" not in TOOL_NAMES
     # the agent's moat verdict (spec 2026-11-19 8.6): 55 tools again; Review again (spec
-    # 2026-11-23 held reviewed value, 5.6): 56
-    assert len(TOOL_NAMES) == 56
+    # 2026-11-23 held reviewed value, 5.6): 56; the portfolio's two reads (spec 2026-12-09
+    # portfolio, 12.2): 58
+    assert len(TOOL_NAMES) == 58
     for tool in tools:  # one sentence each
         description = tool.description or ""
         assert description.endswith(".") and ". " not in description, tool.name
@@ -1162,6 +1167,13 @@ def test_filing_report_with_a_symbol_alone_sends_no_parameter() -> None:
         ("/api/companies/MSFT/filing-report", {}),
         ("/api/companies/MSFT/filings", {}),
     ]
+
+
+def test_portfolio_transactions_without_a_limit_sends_no_query() -> None:
+    """Spec 2026-12-09 portfolio, 12.2, and the controller's ruling R3: without a limit the tool
+    reads the whole list, and no ``limit`` goes with the call."""
+    sent = _sent(("portfolio_transactions", {}))
+    assert sent == [("/api/portfolio/transactions", {})]
 
 
 def test_the_filing_tools_say_how_a_cell_is_cited(api: FairbandClient) -> None:

@@ -185,6 +185,17 @@ be left out.
   companies, which a write of the moat class records. Either way `fmpKey` says whether the server
   holds an FMP key: with none (`false`) it runs a revalue only, and the user runs
   `fairband setup` to give it one.
+- `portfolio()`: the owner's holdings, his cash and the totals at the stored prices. A holding
+  gives its ticker, `shares`, its average cost (`cost`), `costBasis`, `price` and `priceDate`,
+  `marketValue`, the gain in dollars (`gainValue`) and as a share of the cost basis (`gain`), its
+  `weight` in the portfolio, cash included, and `offScreen`, true where the company has left the
+  Screen and the price is the newest Fairband stores. The totals add the sum of the realised gains
+  and of the dividends. A company's report does not read it: call it only when the owner asks for
+  a review of his portfolio.
+- `portfolio_transactions(limit?)`: the owner's transactions, newest first, each with its effect
+  on cash and a sale's realised gain, a reversed one with the date of its reversal, and each split
+  that changed a holding as a line of its own; `limit` keeps the newest. A company's report does
+  not read it either.
 
 ## The vendor pass-throughs
 

@@ -69,10 +69,11 @@ Identity: the agent's first call is `identify`, with the model identifier it run
 `claude-opus-5-5` or `gpt-5`. Fairband records every write under that name, with the host's name
 and version from the MCP handshake. A write before `identify` is refused.
 
-The tools: 56, listed with their arguments in
-`playbook/fairband-research/reference/tools.md`. Twenty-six read the store (the screen, a
+The tools: 58, listed with their arguments in
+`playbook/fairband-research/reference/tools.md`. Twenty-eight read the store (the screen, a
 company's snapshot, its statements, its stored quarters, tables, consensus, closes, multiples
-history and peers, the research on file, the policy and the Methodology page). Nine are vendor
+history and peers, the research on file, the policy, the Methodology page and the owner's
+portfolio and its transactions). Nine are vendor
 reads the server fetches with its own key and stores so a report can cite them: `transcript`,
 `news`, `segments`, `insider_trades`, `transcript_dates` and `dcf` from FMP, and the filing reads
 `filings`, `filing_report` and `filing_search` from FMP. A refresh

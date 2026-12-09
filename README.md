@@ -17,7 +17,7 @@ is shown at high speed.
 ```mermaid
 flowchart LR
     you(["You"]) --> pages["Fairband web interface"]
-    agent(["Your agent (Claude Code)"]) -- "56 MCP tools" --> mcp["MCP server"]
+    agent(["Your agent (Claude Code)"]) -- "58 MCP tools" --> mcp["MCP server"]
     pages --> server["Fairband server and valuation engine"]
     mcp --> server
     server -. "starts research session" .-> agent
@@ -38,7 +38,7 @@ Fairband is made up of four parts:
   methodology, settings, and the inbox. The valuation tab shows how a company's value is
   calculated and lets you change its inputs, such as the growth rate or a hurdle rate for that
   company, and save the result as the reviewed valuation.
-- **MCP server:** Exposes 56 tools so your agent can query stored data, request additional data
+- **MCP server:** Exposes 58 tools so your agent can query stored data, request additional data
   from FMP through the server, and save notes, findings, moat classes, updated valuations, and
   full reports.
 
@@ -214,11 +214,11 @@ agent identity, and connecting other MCP hosts.
 the local HTTP API (`127.0.0.1:8470`), so it doesn't access the database or your FMP key
 directly.
 
-The 56 tools fall into three groups:
+The 58 tools fall into three groups:
 
-- **Stored data reads (26):** Query the screener, valuations, financial statements, quarterly
-  figures, estimates, price history, multiples, peers, existing research, policy settings, and
-  methodology docs.
+- **Stored data reads (28):** Query the screener, valuations, financial statements, quarterly
+  figures, estimates, price history, multiples, peers, existing research, policy settings,
+  methodology docs, and the owner's portfolio.
 - **Vendor reads (9):** Fetch transcripts, news, segments, insider trades, and filings from FMP
   through the local server. The data is saved to SQLite so reports can cite it, and anything
   already cached by a recent refresh is reused when available.

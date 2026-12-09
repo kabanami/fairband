@@ -106,6 +106,8 @@ TOOL_NAMES: tuple[str, ...] = (
     "policy",
     "methodology",
     "refresh_status",
+    "portfolio",  # spec 2026-12-09 portfolio, 12.2
+    "portfolio_transactions",
     # 15.3, the vendor pass-throughs
     "transcript",
     "news",
@@ -374,6 +376,22 @@ def build_server(client: FairbandClient) -> MCPServer:
     )
     def refresh_status() -> dict[str, Any]:
         return answer(lambda: client.get("/api/refresh/current"))
+
+    # spec 2026-12-09 portfolio, 12.2: the owner's portfolio, which a company's report does not read
+
+    @server.tool(
+        description="The owner's holdings, cash and totals at the stored prices, for a review of"
+        " his portfolio he asked for."
+    )
+    def portfolio() -> dict[str, Any]:
+        return answer(lambda: client.get("/api/portfolio"))
+
+    @server.tool(
+        description="The owner's transactions, newest first, each with its effect on cash and a"
+        " sale's realised gain, and the splits as lines."
+    )
+    def portfolio_transactions(limit: int | None = None) -> dict[str, Any]:
+        return answer(lambda: client.get("/api/portfolio/transactions", {"limit": limit}))
 
     # 15.3, the vendor pass-throughs: fetched by the server, stored so a report can cite them
 
