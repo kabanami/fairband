@@ -190,6 +190,7 @@ from fairband.web.logo_api import add_logo_routes, logo_route
 from fairband.web.moat_api import add_moat_routes, moat_json
 from fairband.web.multiples_api import add_multiples_routes
 from fairband.web.policy_rows import deciles_json, policy_json
+from fairband.web.portfolio_api import add_portfolio_routes
 from fairband.web.reports_api import add_report_routes
 from fairband.web.research_api import add_research_routes, agent_records
 from fairband.web.reviews_api import add_review_routes
@@ -711,6 +712,7 @@ def create_app(
 
     add_settings_routes(app, conn_factory, policy, clock)
     add_watchlist_routes(app, conn_factory, clock)
+    add_portfolio_routes(app, conn_factory, clock, lambda today: screen_rows(today)[0])
     add_agent_routes(app, conn_factory, clock, settings.config_dir)
     add_message_routes(app, conn_factory)
     add_guidance_routes(app, conn_factory, policy, taxed, clock)

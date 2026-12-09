@@ -5,7 +5,8 @@ and day, and the portfolio's totals, from the book of the replay and a price for
   gain's share that gain ÷ the cost basis and its weight the market value ÷ the total value.
 - The day is shares × (price − previous close), the previous close being price ÷ (1 + the day
   change ÷ 100), the day change in percent as the Screen's row gives it; a holding with no day
-  change adds nothing. The day's share is the day ÷ (total value − day).
+  change adds nothing, and nor does one with a day change of −100 or below, which leaves no
+  previous close (ruling R9). The day's share is the day ÷ (total value − day).
 - A holding with no price has no market value, gain or weight and adds nothing to Holdings, to
   the gain or to the day; its cost basis still counts in Cost basis.
 - A share (of a gain, a weight, a day) is ``None`` where what it divides by is zero or less.
@@ -41,7 +42,8 @@ class Holding:
     given, and the figures of 9. ``gain_share`` is the gain ÷ the cost basis and ``weight`` the
     market value ÷ the total value, ``None`` where it divides by zero or less; the market value,
     the gain and both shares are ``None`` where the holding has no price. ``day`` is shares ×
-    (price − previous close), zero with no price or no day change."""
+    (price − previous close), zero with no price or no day change, or with a day change of −100 or
+    below."""
 
     symbol: str
     shares: Decimal
@@ -131,8 +133,9 @@ def _times(shares: Decimal, price: Decimal | None) -> Decimal | None:
 
 def _day(shares: Decimal, quote: HoldingPrice) -> Decimal:
     """shares × (price − previous close), the previous close price ÷ (1 + day change ÷ 100); zero
-    with no price or no day change."""
-    if quote.price is None or quote.day_change is None:
+    with no price or no day change, and with a day change of −100 or below, where that previous
+    close divides by zero or is below zero."""
+    if quote.price is None or quote.day_change is None or quote.day_change <= -_PERCENT:
         return _ZERO
     previous = quote.price / (1 + quote.day_change / _PERCENT)
     return shares * (quote.price - previous)

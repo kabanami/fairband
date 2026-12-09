@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from support.portfolio import AT, CENT, EXAMPLE, FOUR, M1, SPLIT, row
 
 from fairband.portfolio.figures import HoldingPrice, priced
@@ -32,6 +33,18 @@ def test_the_worked_example_at_a_price() -> None:
 def test_a_holding_with_no_day_change_adds_nothing() -> None:
     book = replay(EXAMPLE, {"MSFT": (SPLIT,)}, AT)
     [held], totals = priced(book, {"MSFT": HoldingPrice(Decimal("250.00"), M1, None, False)})
+    assert held.day == 0
+    assert totals.day == 0
+
+
+@pytest.mark.parametrize("change", ["-100", "-150"])
+def test_a_day_change_of_minus_100_or_below_adds_nothing(change: str) -> None:
+    """At −100 the previous close, price ÷ (1 + change ÷ 100), divides by zero; below it, it is
+    negative: no previous close, so no day."""
+    book = replay(EXAMPLE, {"MSFT": (SPLIT,)}, AT)
+    [held], totals = priced(
+        book, {"MSFT": HoldingPrice(Decimal("250.00"), M1, Decimal(change), False)}
+    )
     assert held.day == 0
     assert totals.day == 0
 
