@@ -9,11 +9,13 @@
    the dialog closes, so a Confirm pressed again sends the same key and the server records the
    request once (8.6, "One request is one write"). Confirm posts it, one write at a time; a
    refusal shows the form again with what was typed and the sentence under it; a write whose
-   answer did not come keeps the confirmation and its key (the controller's ruling R16); a write
-   taken closes the dialog and hands the answer's portfolio to the view (FairbandPage.portfolio
-   keep). The panel has one React root, portfolio.js's, whose view draws this dialog last (view)
-   and which this script draws through (the controller's ruling R15). The parse, the rows of
-   each kind, the request, the payload, the dates and the answer's outcome are pure functions on
+   answer did not come keeps the confirmation and its key (the controller's ruling R16), and
+   then the request is sent again as it is or not at all: Cancel closes the dialog and the view
+   reads the portfolio again (ruling R17); a write taken closes the dialog and hands the
+   answer's portfolio to the view (FairbandPage.portfolio keep). The panel has one React root,
+   portfolio.js's, whose view draws this dialog last (view) and which this script draws through
+   (the controller's ruling R15). The parse, the rows of each kind, the request, the payload,
+   the dates, the answer's outcome and what Cancel does are pure functions on
    FairbandPage.portfolioForm for the tests, which read them in node. */
 (function () {
   'use strict';
@@ -192,6 +194,16 @@
     return { refused: P.refusal('Not recorded', r) };
   }
 
+  /* What Cancel or Escape does on `step`, 'form' or 'confirm', with `lost` the sentence of an
+     answer that did not come, or none: 'form', the form again with what was typed, on a
+     confirmation whose request's fate is known (none sent yet, or a refusal answered); else
+     'close', the dialog closed. A request whose fate is not known may stand under its key, so
+     it is sent again as it is or not at all, never changed under that key (the controller's
+     ruling R17). */
+  function cancels(step, lost) {
+    return step === 'confirm' && !lost ? 'form' : 'close';
+  }
+
   /* ------------------------------------------------------------------ the steps */
 
   /* The panel drawn again, and this dialog with it (portfolio.js). */
@@ -211,8 +223,9 @@
     draw();
   }
 
-  /* Cancel on the form, or Escape: the dialog closes, its key with it, unless a write is in
-     flight; the button that opened it takes the focus back as it goes (Dialog). */
+  /* Cancel on the form, or a Cancel or an Escape that closes (cancel): the dialog closes, its key
+     with it, unless a write is in flight; the button that opened it takes the focus back as it
+     goes (Dialog). */
   function close() {
     if (state.pending) return;
     state.open = false;
@@ -223,8 +236,9 @@
   /* Continue: nothing is sent. A block of opening positions the page cannot read stands under the
      form, led by Not recorded (the plan's ruling 9); a block left blank beside a Cash passes, as
      cash alone. Else the confirmation shows in the form's place with the request's rows, and the
-     request's key is made where none is held yet, so a Confirm pressed again, or after the form
-     and Continue again, sends the same key. Focus goes to its Cancel. */
+     request's key is made where none is held yet, so a Confirm pressed again sends the same key,
+     and so does one after a refusal or a Cancel back to the form, under which nothing stands.
+     Focus goes to its Cancel. */
   function ask() {
     var values = state.values;
     if (state.kind === 'opening') {
@@ -247,21 +261,30 @@
     draw();
   }
 
-  /* The confirmation's Cancel, or Escape on it: the form again, with what was typed, unless a
-     write is in flight; focus goes to Continue. */
-  function back() {
+  /* The confirmation's Cancel, or Escape on the dialog, while no write is in flight (cancels):
+     the form again, with what was typed, and focus on Continue; or the dialog closed, and where
+     a request's fate is not known the portfolio, and on the Transactions tab the list, read
+     again (FairbandPage.portfolio load), as after a refused reversal, so the view shows what the
+     server holds. */
+  function cancel() {
     if (state.pending) return;
-    state.step = 'form';
-    state.lost = null;
-    state.focus = '.app-pf-form__foot .fb-btn--primary';
-    draw();
+    if (cancels(state.step, state.lost) === 'form') {
+      state.step = 'form';
+      state.focus = '.app-pf-form__foot .fb-btn--primary';
+      draw();
+      return;
+    }
+    var unknown = !!state.lost;
+    close();
+    if (unknown) P.portfolio.load();
   }
 
   /* Confirm: one write at a time, the confirmation reading confirming meanwhile. Taken, the
      dialog closes and the answer's portfolio is the book (FairbandPage.portfolio keep, which
      reads the list again on the Transactions tab and draws). Refused, the form shows again with
      the sentence under it, and focus goes to Continue. With no answer, or 500 and above, the
-     confirmation stays with its key and the sentence under it, and focus goes to Confirm. */
+     confirmation stays with its key, its rows and the sentence under it, and focus goes to
+     Confirm, which sends them again; its Cancel then closes the dialog (cancel). */
   function record() {
     if (state.pending) return;
     state.pending = true;
@@ -426,14 +449,15 @@
         payload: payload(state.rows),
         state: state.pending ? 'confirming' : 'open',
         onConfirm: record,
-        onCancel: back
+        onCancel: cancel
       }),
       state.lost ? h('p', { className: 'caption app-pf-form__error' }, state.lost) : null);
   }
 
   /* The dialog over the page, the form or the confirmation in its place. Escape is the dialog's
-     alone, while a write is in flight too, so an open drawer under it stays (app.js): on the
-     confirmation it shows the form again, on the form it closes the dialog; an Escape a field
+     alone, while a write is in flight too, so an open drawer under it stays (app.js), and does
+     what Cancel does (cancel): on the form it closes the dialog; on the confirmation it shows the
+     form again, or closes the dialog where the request's fate is not known; an Escape a field
      has taken, the ticker's list's, is the field's. Focus moves where the last step asked once
      the dialog has drawn, and as the dialog closes it goes back to the button that opened it. */
   function Dialog() {
@@ -454,8 +478,7 @@
       onKeyDown: function (event) {
         if (event.key !== 'Escape' || event.isDefaultPrevented()) return;
         event.preventDefault();
-        if (state.step === 'confirm') back();
-        else close();
+        cancel();
       }
     }, state.step === 'confirm' ? confirmation() : form());
   }
@@ -468,6 +491,6 @@
   /* What portfolio.js's button and view use, and the tests. */
   P.portfolioForm = {
     open: open, view: view, KINDS: KINDS, fields: fields, parse: parse, request: request,
-    payload: payload, stamp: stamp, today: today, outcome: outcome
+    payload: payload, stamp: stamp, today: today, outcome: outcome, cancels: cancels
   };
 })();

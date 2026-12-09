@@ -259,6 +259,31 @@ def test_an_answer_that_does_not_come_keeps_the_key() -> None:
     assert "state.key = null;" in _function(script, "close")
 
 
+def test_a_request_whose_fate_is_not_known_cannot_be_changed() -> None:
+    """While a sent request's fate is not known, its write may stand under its key: Cancel and
+    Escape on the confirmation close the dialog and the view reads the portfolio again, so the
+    request is sent again as it is or not at all. Where its fate is known (none sent yet, or a
+    refusal answered) they show the form again (the controller's ruling R17)."""
+
+    def cancels(step: str, lost: str | None) -> Any:
+        return node("portfolioForm.cancels", [step, lost], FORM)
+
+    lost = "Not recorded yet: Failed to fetch" + AGAIN
+    assert cancels("form", None) == "close"
+    assert cancels("confirm", None) == "form"
+    assert cancels("confirm", lost) == "close"
+    script = _static_file("portfolio_form.js")
+    cancel = _function(script, "cancel")
+    assert "if (cancels(state.step, state.lost) === 'form') {" in cancel
+    assert cancel.index("close();") < cancel.index("if (unknown) P.portfolio.load();")
+    # the confirmation's Cancel and the dialog's Escape both go through it
+    assert "onCancel: cancel" in script
+    assert "cancel();" in _function(script, "Dialog")
+    # a Confirm sends the rows Continue made, and the answer that did not come leaves them
+    assert script.count("state.rows = ") == 1
+    assert "state.rows = request(state.kind, values);" in _function(script, "ask")
+
+
 def test_the_form_s_words() -> None:
     script = _static_file("portfolio_form.js")
     for pin in (
