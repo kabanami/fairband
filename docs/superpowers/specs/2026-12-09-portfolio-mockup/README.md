@@ -12,6 +12,7 @@ imported, tested or shipped. No data is in this folder.
 | `build.py` | Builds one self-contained page from the working tree's page files and those rows: the page's own fonts, tokens, styles and `ScreenTable`, with the portfolio's seven columns patched into the bundle's catalog and 13 holdings whose shares, costs and cash are invented |
 | `mock.js`, `mock.css` | The mockup's script and rules: the head, the strip, the table's sort, the bar above the page |
 | `look.mjs` | Opens the built page in the cached Chromium, in both themes, with the scrollbars shown, and saves a screenshot of each |
+| `accept.mjs` | The acceptance of the design's section 16, not a source of the mockup: drives the page of a running server in the cached Chromium at 1366 and 1920 px wide, in both themes, with the scrollbars shown; enters the worked example of 8.4 and these 13 invented holdings through the form, calls the MCP tool `portfolio` over stdio, prints `PASS` or `FAIL` for each check and saves screenshots. `node accept.mjs <server URL> <shots folder> [<MCP start script>]`, on a server started with `--no-schedule` and no keys file, on a new copy of the store |
 
 To see it:
 
