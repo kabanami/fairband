@@ -245,7 +245,8 @@ row of a request passes.
 - **A buy and an opening position** name a ticker that has a row on the Screen, and the row
   carries a price, of whatever date. Any other ticker is refused: "JPM is not on Fairband's
   Screen".
-- **An opening position is not dated before a split of its ticker** (*my call*). A broker shows
+- **An opening position is not dated before a split of its ticker that counts** by 8.5 (*my
+  call*; a split listed ahead of its day refuses nothing). A broker shows
   the shares and the average cost of today, after every split. A line of these figures under an
   older date would have its shares multiplied again. The refusal says what to do: "NVDA split
   10-for-1 on 10 Jun 2024, after this date: enter today's shares and cost under today's date".
@@ -295,9 +296,9 @@ For the portfolio:
 - **Cost basis**: the sum of the cost bases. **Gain**: holdings − cost basis, and its share of
   the cost basis.
 - **Day**: the sum over the holdings of shares × (price − previous close), where the previous
-  close is price ÷ (1 + the row's day change ÷ 100): the row gives the change in percent. Its percent is that sum ÷ (total value − that
-  sum). A holding with no day change adds nothing. A holding bought today counts as held since
-  the previous close.
+  close is price ÷ (1 + the row's day change ÷ 100): the row gives the change in percent. Its
+  percent is that sum ÷ (total value − that sum). A holding with no day change adds nothing. A
+  holding bought today counts as held since the previous close.
 
 Dividends and realised gains are in no figure of the page (the founder's default: the page shows
 the gain on what is still held).
@@ -388,9 +389,9 @@ Every Screen column stays on offer in its menu. The menu's reset returns this de
 reads "Reset to the default fourteen"; the Screen's keeps "Reset to the default nine", which two
 tests pin.
 
-**The sort** starts on Weight, largest first, and is not saved. Every column sorts. A Screen
-column sorts as it does on the Screen; the seven sort in the page, a missing figure last and
-ties by ticker, and stay in order at each live price.
+**The sort** starts on Weight, largest first, and is not saved. Every column sorts, in the
+page: a Screen column by the figure the Screen's own sort reads for it, the seven by their
+figure, a missing figure last and ties by ticker. The rows stay in order at each live price.
 
 *My call:* at a live price the seven figures change with no highlight. The arrow before the
 price is the mark, as on the Screen, where the founder kept the arrow alone on 2026-11-28.
@@ -678,3 +679,15 @@ does not read them.
   as floats (8.5); the bundle's count of `// fairband:` comments is a floor, which a new column
   does not move; and the Screen draws a flat day in `ink-muted` (10.2). It also named the
   reset's pinned words (10.3).
+- 2026-12-09, the plan's writer read the code for each task and found this log wrong in places.
+  `tests/web/test_app.py`'s `EXTRA_COLUMNS` does not move: it lists the Screen route's row keys,
+  and the seven columns are the page's. The list of pins above misses
+  `tests/refresh/test_run_revalue.py`'s list of migrations, `tests/store/test_db.py`'s `_TABLES`
+  and `test_cli_migrate`, `tests/web/test_finder.py`'s width of the finder,
+  `test_static_design_system_served_offline`'s list of scripts, `test_app_js_back_to_top` (the
+  portfolio has no FIND field for `toTop` to focus) and `test_column_help.py`'s `_heads`, which
+  draws with no scope. `tests/store/test_transactions.py` exists and tests the store's database
+  transactions, so the new store test has another name. The plan names each with its new text.
+  Two rules changed with it: an opening position is refused before a split that counts alone
+  (8.6), and every column of the portfolio sorts in the page (10.3). One cost is accepted: each
+  portfolio route builds the Screen's rows of the whole universe, about 1.7 s on the live store.
