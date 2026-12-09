@@ -30,8 +30,10 @@
 
   /* One row a holding of `book`, an answer of /api/portfolio, in the book's order: the holding's
      row among `rows`, the Screen's rows the page holds, found by ticker, with the holding's
-     shares, average cost (cost) and cost basis over it; where the Screen has no row, the ticker,
-     no name, the stored price and its date from the holding, offScreen (10.5). Then on each, at
+     shares, average cost (cost) and cost basis over it, and where that row has no price above
+     zero, the stored price and its date from the holding in its place (the plan's ruling 12);
+     where the Screen has no row, the ticker, no name, the stored price and its date from the
+     holding, offScreen (10.5). Then on each, at
      its row's price (9): the market value, shares × price, none without a price above zero; the
      gain, the market value less the cost basis, and its share of the cost basis, none where that
      basis is zero or less; and the weight, the market value over the total value, the market
@@ -48,6 +50,10 @@
       var row = Object.assign({}, found, {
         shares: holding.shares, cost: holding.cost, costBasis: holding.costBasis
       });
+      if (!(row.price > 0)) {
+        row.price = holding.price;
+        row.priceDate = holding.priceDate;
+      }
       row.marketValue = row.price > 0 ? row.shares * row.price : null;
       return row;
     });

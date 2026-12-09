@@ -30,13 +30,13 @@
   /* The header's finder (finder.js), first in the header's right slot on every view but the
      Screen: a field in the look of the Screen's own, 220px wide, that alone gives way, down to
      96px, where the one-line header is tight (the refresh controls keep their words on one
-     line), and is not drawn under 1170px of window, where the header has no room for it beside
-     the seven views, the refresh controls and the stamp; its list in the bundle's menu frame,
-     under the field's left edge, as wide as its longest row to 420px, a row's name cut with an
-     ellipsis; the marked row and the row under the pointer on surface-hover. */
+     line), and is not drawn under 1180px of window, 10px above where the header has no room for
+     it beside the seven views, the refresh controls and the stamp; its list in the bundle's menu
+     frame, under the field's left edge, as wide as its longest row to 420px, a row's name cut
+     with an ellipsis; the marked row and the row under the pointer on surface-hover. */
   .app-finder { position: relative; flex: 0 1 auto; width: 220px; min-width: 96px; }
   .fb-hdr__right { min-width: 0; } /* the slot may shrink, and in it the finder alone gives way */
-  @media (width < 1170px) {
+  @media (width < 1180px) {
     .app-finder { display: none; }
   }
   .app-finder__q {
@@ -70,9 +70,9 @@
      views' line alone (B-82): below 560px the engine stamp gives way (the status line under the
      header still says when the last refresh ended, on the views that draw it: a page of one
      company draws it only for a run that did not end done), and below 400px the buttons read
-     Prices and Full. Below 520px the seven views, the Inbox count with them, wrap onto two lines
-     rather than widen the page (spec 2026-11-06 Tier 2, 18.5; spec 2026-12-09 portfolio,
-     10.1). */
+     Prices and Full. Below 530px, 10px above where they no longer fit, the seven views, the Inbox
+     count with them, wrap onto two lines rather than widen the page (spec 2026-11-06 Tier 2,
+     18.5; spec 2026-12-09 portfolio, 10.1). */
   .app-actions__short { display: none; }
   @media (width < 560px) {
     .fb-hdr__ran { display: none; }
@@ -81,7 +81,7 @@
     .app-actions__long { display: none; }
     .app-actions__short { display: inline; }
   }
-  @media (width < 520px) {
+  @media (width < 530px) {
     .fb-hdr__nav { flex-wrap: wrap; height: auto; min-height: var(--header-height); row-gap: 0; }
     .fb-hdr__view { height: var(--header-height); }
   }

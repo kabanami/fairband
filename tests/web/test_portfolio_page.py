@@ -102,6 +102,21 @@ def test_a_holding_s_figures_follow_its_row_s_price() -> None:
     assert (live["marketValue"], live["weight"]) == (52000, pytest.approx(52000 / 87098))
 
 
+def test_a_holding_whose_row_has_no_price_takes_the_server_s() -> None:
+    """A Screen row with no price gives way to the stored price and date the server answers for
+    the holding (the plan's ruling 12); the row stays a Screen row, not one off the Screen. A row
+    with a price keeps its own."""
+    holding = BOOK["holdings"][0] | {"price": 240, "priceDate": "2027-02-26"}
+    book = BOOK | {"holdings": [holding]}
+    unpriced = {"ticker": "MSFT", "name": "Microsoft", "price": None}
+    [row] = node("portfolio.rowsOf", [book, [unpriced]], PORTFOLIO)
+    assert (row["price"], row["priceDate"], row["name"]) == (240, "2027-02-26", "Microsoft")
+    assert row.get("offScreen") is not True
+    assert row["marketValue"] == 48000
+    [priced] = node("portfolio.rowsOf", [book, [unpriced | {"price": 250.0}]], PORTFOLIO)
+    assert priced["price"] == 250
+
+
 def test_a_holding_with_no_row_is_old_and_last() -> None:
     book = BOOK | {"holdings": [GONE, *BOOK["holdings"]]}
     rows = node("portfolio.rowsOf", [book, ROWS], PORTFOLIO)

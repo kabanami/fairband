@@ -210,16 +210,16 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
   gap: var(--space-4);
 }
 .fb-hdr__ran { color: var(--ink-faint); white-space: nowrap; }
-/* fairband: below 1050px, where the one-line header no longer fits (the seven views with the
-   Inbox count, both refresh buttons on one line each and the engine stamp need 1050px with a
-   two-figure count and the widest date the stamp writes; spec 2026-11-06 Tier 2, 18.5; spec
-   2026-12-09 portfolio, 10.1), the views wrap to a line of their own under the lockup, in the
-   same type style, and the header grows by that line. index.html keeps the refresh controls
+/* fairband: below 1060px, 10px above where the one-line header no longer fits (the seven views
+   with the Inbox count, both refresh buttons on one line each and the engine stamp need 1050px
+   with a two-figure count and the widest date the stamp writes; spec 2026-11-06 Tier 2, 18.5;
+   spec 2026-12-09 portfolio, 10.1), the views wrap to a line of their own under the lockup, in
+   the same type style, and the header grows by that line. index.html keeps the refresh controls
    beside the lockup below that (the stamp gives way under 560px, the buttons shorten under
-   400px) and wraps the views under 520px, where the seven words no longer fit inside the page's
-   margins (B-82). The views' line is the last, so the current view's accent edge stays on the
-   header's rule (spec 2026-11-04 6). */
-@media (width < 1050px) {
+   400px) and wraps the views under 530px, 10px above where the seven words no longer fit inside
+   the page's margins (B-82). The views' line is the last, so the current view's accent edge
+   stays on the header's rule (spec 2026-11-04 6). */
+@media (width < 1060px) {
   .fb-hdr { flex-wrap: wrap; height: auto; row-gap: 0; }
   .fb-hdr__lock { height: var(--header-height); }
   .fb-hdr__nav { order: 1; flex-basis: 100%; height: var(--header-height); gap: var(--space-3); }

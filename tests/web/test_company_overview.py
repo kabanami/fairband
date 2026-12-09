@@ -1502,7 +1502,10 @@ def test_the_columns_rule_is_in_the_page_s_css() -> None:
     grows = ".app-company__col > .app-company__panel:last-child:not(.app-company__panel--fill) {"
     assert _top_rule(grows) == "flex: 1 1 auto;"
     html = _static_file("index.html")
-    narrow = re.search(r"\n  @media \(width < 1180px\) \{\n(.*?)\n  \}\n", html, re.DOTALL)
+    # the header's finder hides at the same width in a rule of its own (test_finder.py)
+    narrow = re.search(
+        r"\n  @media \(width < 1180px\) \{\n(    \.app-company__grid .*?)\n  \}\n", html, re.DOTALL
+    )
     assert narrow is not None
     rules = [" ".join(line.split()) for line in narrow[1].splitlines()]
     assert rules == [
@@ -1510,7 +1513,7 @@ def test_the_columns_rule_is_in_the_page_s_css() -> None:
         ".app-company__panel--fill { flex: none; }",
         ".app-company__news { flex: none; height: auto; max-height: 520px; }",
     ]
-    assert html.count("@media (width < 1180px)") == 1
+    assert html.count("@media (width < 1180px)") == 2
     assert ".app-company__news:focus-visible {" in html
 
 

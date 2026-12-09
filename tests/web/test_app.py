@@ -1554,28 +1554,28 @@ def test_page_opens_the_view_the_hash_names() -> None:
 
 
 def test_index_scrolls_the_new_panels_and_the_header_wraps_at_phone_width() -> None:
-    """The new panels scroll as the statistics' does; under 1050px, where the one-line header with
-    the seven views and the Inbox count no longer fits (measured in a browser: 1050px with a
-    two-figure count and the widest date of the engine stamp, before the refresh controls no
-    longer fit), the views take a line of their own under the lockup and the header grows by it,
-    so the page never scrolls sideways (spec 2026-11-04 6; 2026-11-06 Tier 2, 18.5; 2026-12-09
-    portfolio, 10.1)."""
+    """The new panels scroll as the statistics' does; under 1060px, 10px above where the one-line
+    header with the seven views and the Inbox count no longer fits (measured in a browser: 1050px
+    with a two-figure count and the widest date of the engine stamp, before the refresh controls
+    no longer fit), the views take a line of their own under the lockup and the header grows by
+    it, so the page never scrolls sideways (spec 2026-11-04 6; 2026-11-06 Tier 2, 18.5;
+    2026-12-09 portfolio, 10.1)."""
     page = _static_file("index.html")
     assert "#screen, #statistics, #methodology, #settings, #inbox {" in page
     assert "#statistics, #methodology, #settings, #inbox { overflow: auto; }" in page
     # the watchlist page's head, its own height, over the Screen's panel (spec 2026-11-22)
     assert "#watchlists { flex: none; padding: var(--space-2) var(--space-6); }" in page
     css = _component_file("bundle.css")
-    patch = css[css.index("/* fairband: below 1050px, where the one-line header") :]
+    patch = css[css.index("/* fairband: below 1060px, 10px above where the one-line header") :]
     comment = patch[: patch.index("*/")]
     assert "(spec 2026-11-04 6)" in comment and "spec 2026-11-06 Tier 2, 18.5" in comment
     patch = patch[: patch.index("\n}\n")]
-    assert "@media (width < 1050px) {" in patch
+    assert "@media (width < 1060px) {" in patch
     assert ".fb-hdr { flex-wrap: wrap; height: auto; row-gap: 0; }" in patch
     assert ".fb-hdr__nav { order: 1; flex-basis: 100%;" in patch
     # B-82: the refresh controls stay beside the lockup at phone width (the stamp gives way below
-    # 560px, the buttons shorten below 400px), and the seven views wrap below 520px, where they
-    # and the count no longer fit inside the page's margins.
+    # 560px, the buttons shorten below 400px), and the seven views wrap below 530px, 10px above
+    # where they and the count no longer fit inside the page's margins.
     for text in (
         ".app-actions__short { display: none; }",
         "@media (width < 560px) {\n    .fb-hdr__ran { display: none; }",
@@ -1584,7 +1584,7 @@ def test_index_scrolls_the_new_panels_and_the_header_wraps_at_phone_width() -> N
             "    .app-actions__short { display: inline; }"
         ),
         (
-            "@media (width < 520px) {\n    .fb-hdr__nav { flex-wrap: wrap; height: auto;"
+            "@media (width < 530px) {\n    .fb-hdr__nav { flex-wrap: wrap; height: auto;"
             " min-height: var(--header-height); row-gap: 0; }"
         ),
     ):
