@@ -6,10 +6,10 @@
 //   node accept.mjs <server URL> <shots folder> [<MCP start script>]
 //
 // The server runs `fairband serve --no-schedule` on a copy of the store with no transaction, and
-// no keys file. Its writes go to that copy alone. The screenshots show real companies: write them
-// outside the repository. The MCP tool is called through `uv run fairband mcp --port <the URL's
-// port>` from the working tree, with no key in its environment, or through `uv run python <MCP
-// start script>` where one is given.
+// no keys file. Its writes go to that copy alone. The screenshots show real companies: the script
+// refuses a shots folder inside the repository. The MCP tools are called through `uv run fairband
+// mcp --port <the URL's port>` from the working tree, with no key in its environment, or through
+// `uv run python <MCP start script>` where one is given.
 //
 // The script holds no data but the worked example of 8.4 (MSFT, its figures and its dates moved
 // one year back, since the server refuses a date after today: 9 Dec 2025, 15 Jan 2026, 10 Feb
@@ -17,7 +17,8 @@
 // HOLDINGS and CASH), and JPM, 8.6's own example of a ticker not on the Screen. Every price is
 // read from the page or the route at run time.
 //
-// The checks build on one another, and run in this order:
+// The checks build on one another, and run in this order. The writes run once, at 1366 light
+// (the controller's ruling R20):
 //   0 the store holds no transaction; leaves it so.
 //   1 the worked example entered through the form, row by row; leaves its four rows in force.
 //   4 the four rows reversed through the list, the sale first; leaves no row in force. It runs
@@ -25,10 +26,12 @@
 //     both hold MSFT and the cash.
 //   2 the mockup's block of opening positions; leaves its fourteen rows (13 holdings and cash).
 //   3 two refused blocks; leave the store as it was.
-//   6 (the page), 8 (the one-line header), 5: in a page of each width and theme; the live price
-//     is laid in the browser alone. From here on the store does not change.
-//   6 (the tool); 7 (the browser's storage, in a page of its own) and the reach of the
-//   portfolio's Columns menu; 8 (the breakpoints); 9; and last, no script error in any page.
+// Then in a page of each width and theme, with no write: 6 (the page), 8 (the one-line header),
+// 5 (the live price, laid in the browser alone), 1 (the form and its confirmation in the window,
+// cancelled), 3 (a block refused by the page) and 4 (the reversed rows' mark). From here on the
+// store does not change: 6 (the two tools); 7 (the browser's storage, in a page of its own) and
+// the reach of the portfolio's Columns menu; 8 (the breakpoints); 9; and last, no script error in
+// any page.
 // Run it again on a new copy of the store: check 0 refuses a store that holds a transaction.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -44,6 +47,12 @@ if (!BASE_ARG || !SHOTS) {
 }
 const BASE = BASE_ARG.replace(/\/+$/, '');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const SHOTS_AT = path.resolve(SHOTS);
+if (SHOTS_AT === ROOT || SHOTS_AT.startsWith(ROOT + path.sep)) {
+  console.log(`FAIL shots: ${SHOTS_AT} is inside the repository. The screenshots show real ` +
+    'companies and their figures: give a folder outside it.');
+  process.exit(2);
+}
 fs.mkdirSync(SHOTS, { recursive: true });
 
 // The worked example of 8.4, its dates one year back.
@@ -60,6 +69,15 @@ const OFF_SCREEN = 'JPM';
 // The seven columns of the portfolio (10.3), by key and head.
 const SEVEN = { shares: 'Shares', cost: 'Avg cost', costBasis: 'Cost basis',
   marketValue: 'Market value', gainValue: 'Gain', gain: 'Gain %', weight: 'Weight' };
+// The portfolio's default columns (10.3), by key, in their order.
+const FOURTEEN = ['ticker', 'name', 'shares', 'cost', 'price', 'dayChange', 'costBasis',
+  'marketValue', 'gainValue', 'gain', 'weight', 'fairValue', 'designation', 'agentStance'];
+// A transaction's kind as the list names it (11.2).
+const KINDS = { opening: 'Opening', buy: 'Buy', sell: 'Sell', dividend: 'Dividend',
+  deposit: 'Deposit', withdrawal: 'Withdrawal' };
+// A block whose second line has two parts: the page's own refusal (check 3), sent nowhere.
+const TWO_PARTS = 'GOOG, 10, 150.00\nAMZN 5';
+const TWO_PARTS_SAYS = 'Not recorded: line 2: a line is a ticker, its shares and its average cost.';
 const LOOKS = [[1366, 'light'], [1366, 'dark'], [1920, 'light'], [1920, 'dark']];
 const STEP_MS = 30000;
 const RUN_MS = 20 * 60 * 1000;
@@ -95,8 +113,8 @@ let refusals = 0;
 
 // A page at `width` in `theme` on `hash`, in a context of its own: every request but a GET and
 // the portfolio's two writes stopped, and counted as an error; /api/prices answered here
-// (quote.answer); the script errors, the console's errors but a failed load's, and every answer
-// of 400 or above but the refusals asked for, gathered.
+// (quote.answer); the page's POSTs counted (sent.posts); the script errors, the console's errors
+// but a failed load's, and every answer of 400 or above but the refusals asked for, gathered.
 async function open(width, theme, hash, name) {
   const context = await browser.newContext({
     viewport: { width, height: width > 1500 ? 1080 : 768 }, colorScheme: theme,
@@ -106,6 +124,8 @@ async function open(width, theme, hash, name) {
   page.setDefaultTimeout(STEP_MS);
   page.setDefaultNavigationTimeout(60000);
   const quote = { answer: NO_PRICES };
+  const sent = { posts: 0 };
+  page.on('request', (r) => { if (r.method() === 'POST') sent.posts++; });
   page.on('pageerror', (e) => errors.push(`${name}: ${String(e)}`));
   page.on('console', (m) => {
     if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) {
@@ -136,7 +156,7 @@ async function open(width, theme, hash, name) {
   await page.goto(BASE + '/' + hash);
   await page.waitForFunction(() => window.FairbandPage && FairbandPage.rows() != null, null,
     { timeout: 60000 });
-  return { page, context, quote };
+  return { page, context, quote, sent };
 }
 
 const settle = (page) => page.evaluate(() => new Promise((done) =>
@@ -203,9 +223,22 @@ function signedPct(v) {
 }
 const money = (v) => (v < 0 ? MINUS + '$' : '$') + Math.abs(v).toFixed(2);
 function shares(v) {
+  if (v == null) return '—';
   const s = Math.abs(v).toFixed(6).replace(/\.?0+$/, '');
   const [i, f] = s.split('.');
   return (v < 0 && s !== '0' ? MINUS : '') + group(i) + (f ? '.' + f : '');
+}
+// The list's money (11.2): an effect on cash or a realised gain signed with its cents; a price or
+// a fee as entered, its cents and up to four decimals; an em dash for none.
+function cents(v) {
+  if (v == null) return '—';
+  const [i, f] = Math.abs(v).toFixed(2).split('.');
+  return (i + f === '000' ? '$' : v > 0 ? '+$' : MINUS + '$') + group(i) + '.' + f;
+}
+function entered(v) {
+  if (v == null) return '—';
+  const [i, f] = Math.abs(v).toFixed(4).replace(/(\.\d{2}\d*?)0+$/, '$1').split('.');
+  return (v < 0 ? MINUS + '$' : '$') + group(i) + '.' + f;
 }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov',
   'Dec'];
@@ -430,12 +463,13 @@ function against(e, seen, want, where) {
     e.same(`${where} head ${label}'s share`, got.sub, f.sub);
   }
   e.same(`${where} count`, seen.count, want.count);
+  e.same(`${where} columns`, seen.keys.join(' '), FOURTEEN.join(' '));
   e.same(`${where} order`, seen.order.join(' '), want.order.join(' '));
   for (const [ticker, cells] of Object.entries(want.rows)) {
     const row = seen.rows[ticker];
     if (!row) { e.ok(`${where} has no row ${ticker}`, false); continue; }
     for (const key of Object.keys(SEVEN)) {
-      if (key in row.cells) e.same(`${where} ${ticker} ${SEVEN[key]}`, row.cells[key], cells[key]);
+      e.same(`${where} ${ticker} ${SEVEN[key]}`, row.cells[key], cells[key]);
     }
     e.same(`${where} ${ticker} Price`, round(number(row.cells.price), 2), round(cells.price, 2));
   }
@@ -471,8 +505,6 @@ if (failed) {
 
 const A = await open(1366, 'light', '#portfolio', 'entry');
 const pageA = A.page;
-let posts = 0;
-pageA.on('request', (r) => { if (r.method() === 'POST') posts++; });
 await until(pageA, () => !!document.querySelector('#portfolio .app-pf'), null, 'the head');
 await shot(pageA, '1-0-empty-1366-light');
 
@@ -523,6 +555,7 @@ function lineOf(seen, id) {
 }
 
 const ids = {};
+let screenRows = null;
 await check('1 the worked example of 8.4 entered through the form, row by row', async () => {
   const e = expect();
   e.same('the empty head', (await view(pageA)).sentence,
@@ -530,7 +563,7 @@ await check('1 the worked example of 8.4 entered through the form, row by row', 
   // Row 1: the opening cash.
   let done = await record(pageA, 'opening', { cash: '24,500.00', date: EX.open }, '1-1-cash');
   const dates = [done.dated];
-  e.same('the form opened with no transaction on', done.opened, 'opening');
+  const kinds = [done.opened];
   e.same('the date sent', done.date, EX.open);
   e.same('the payload of the cash', JSON.stringify(done.payload),
     JSON.stringify([['date', EX.open], ['cash', '24500.00']]));
@@ -546,7 +579,9 @@ await check('1 the worked example of 8.4 entered through the form, row by row', 
   done = await record(pageA, 'opening', { holdings: `${EX.ticker}, 120, 302.40`, date: EX.open },
     '1-2-msft');
   dates.push(done.dated);
-  e.same('the form opened after the first write on', done.opened, 'buy');
+  kinds.push(done.opened);
+  e.same('the payload of MSFT\'s opening', JSON.stringify(done.payload),
+    JSON.stringify([['date', EX.open], ['line 1', `${EX.ticker} 120 at 302.40`]]));
   seen = await both(pageA);
   ids.msft = done.answer.rows[0].id;
   example(e, seen, { cash: '$24,500', cashN: 24500, shares: '120', cost: '$302.40',
@@ -557,6 +592,7 @@ await check('1 the worked example of 8.4 entered through the form, row by row', 
   done = await record(pageA, 'buy', { ticker: EX.ticker, shares: '30', price: '480.00',
     fee: '1.00', date: EX.buy }, '1-3-buy');
   dates.push(done.dated);
+  kinds.push(done.opened);
   e.same('the payload of the buy', JSON.stringify(done.payload), JSON.stringify([['kind', 'buy'],
     ['ticker', EX.ticker], ['shares', '30'], ['price', '480.00'], ['fee', '1.00'],
     ['date', EX.buy]]));
@@ -570,8 +606,13 @@ await check('1 the worked example of 8.4 entered through the form, row by row', 
   done = await record(pageA, 'sell', { ticker: EX.ticker, shares: '50', price: '500.00',
     fee: '1.00', date: EX.sell }, '1-4-sell');
   dates.push(done.dated);
+  kinds.push(done.opened);
+  e.same('the payload of the sale', JSON.stringify(done.payload), JSON.stringify([
+    ['kind', 'sell'], ['ticker', EX.ticker], ['shares', '50'], ['price', '500.00'],
+    ['fee', '1.00'], ['date', EX.sell]]));
   e.ok(`the form opened on ${dates.join(', ')}, not on today's date each time`,
     dates.every((d) => d === TODAY));
+  e.same('the kind the form opened on, row by row', kinds.join(' '), 'opening buy buy buy');
   seen = await both(pageA);
   ids.sell = done.answer.rows[0].id;
   example(e, seen, { cash: '$35,098', cashN: 35098, shares: '100', cost: '$337.93',
@@ -588,11 +629,13 @@ await check('1 the worked example of 8.4 entered through the form, row by row', 
   await tab(pageA, 'Holdings');
   await shot(pageA, '1-4-holdings');
   await tab(pageA, 'Transactions');
+  // 8.4's last row is a split, which only a split the store holds can stand in for. A split of
+  // MSFT dated after the first row would change the shares of rows 2 to 4, which the checks
+  // above would show; so the list must hold none, and the split's row is the tests' alone.
+  e.same('the split lines in the list', seen.lines.filter((l) => l.kind === 'split').length, 0);
   e.end();
-  const split = seen.lines.filter((l) => l.kind === 'split' && l.ticker === EX.ticker);
-  const said = split.length ? `the copy's split of ${EX.ticker}: ${split[0].words}`
-    : `the copy holds no split of ${EX.ticker} after ${readable(EX.open)}: the split's row ` +
-      'of 8.4 is not checked here (the tests pin it)';
+  const said = `the list holds no split of ${EX.ticker} after ${readable(EX.open)}, so the ` +
+    'split\'s row of 8.4 is not checked here (the tests pin it)';
   if (!focus) throw new Error('every figure holds, but after the first write the focus is not on '
     + 'the head\'s Record a transaction');
   return `cash $35,098, cost basis $33,793 (route 33,792.67), 100 shares at $337.93 (route ` +
@@ -612,7 +655,6 @@ await check('4 a reversal takes its row out of the head, the table and the strip
       costN: 302.4, basis: '$36,288', basisN: 36288 }],
     ['opening of MSFT', ids.msft, { cash: '$24,500', cashN: 24500, basis: '$0' }],
   ];
-  let parts = null;
   for (const [name, id, want] of steps) {
     await reverse(pageA, id, `4-${name.split(' ')[0]}`);
     const seen = await both(pageA);
@@ -626,7 +668,8 @@ await check('4 a reversal takes its row out of the head, the table and the strip
       const part = seen.holdings.strip.find((p) => p.title.startsWith(EX.ticker + ':'));
       e.ok(`after the ${name}'s reversal the strip's ${EX.ticker} part is not ${pct(s)}`,
         part && near(part.grow, s));
-      parts = seen.holdings.strip.length;
+      e.same(`after the ${name}'s reversal the strip's parts, ${EX.ticker} and cash`,
+        seen.holdings.strip.length, 2);
     }
   }
   await shot(pageA, '4-list');
@@ -639,8 +682,8 @@ await check('4 a reversal takes its row out of the head, the table and the strip
   e.ok('a line of the list is not marked reversed', seen.list.lines.every((l) => l.reversed));
   await shot(pageA, '4-all-reversed');
   e.end();
-  return `four reversals, the sale first; the strip had ${parts} parts (MSFT and cash) and none ` +
-    `after MSFT's opening; each line reads "reversed ${on}" with no button`;
+  return `four reversals, the sale first; the strip had 2 parts (MSFT and cash) after the ` +
+    `first two and none after MSFT's opening; each line reads "reversed ${on}" with no button`;
 });
 
 await check('2 the mockup\'s opening positions entered as one block', async () => {
@@ -651,7 +694,12 @@ await check('2 the mockup\'s opening positions entered as one block', async () =
     `${t}\t${n}\t${group(c.toFixed(2))}`)).join('\n');
   const done = await record(pageA, 'opening', { holdings: block, cash: '$24,500' }, '2-block');
   e.same('the form\'s date', done.date, TODAY);
-  e.same('the payload\'s pairs', done.payload.length, HOLDINGS.length + 2);
+  // Every row reversed (check 4), no transaction stands: the form opens on Opening again.
+  e.same('the kind the form opened on, no row in force', done.opened, 'opening');
+  // The head line is the block's line 1: the holdings are its lines 2 to 14.
+  const pairs = [['date', TODAY], ['cash', '24500']].concat(HOLDINGS.map(([t, n, c], i) =>
+    [`line ${i + 2}`, `${t} ${n} at ${c.toFixed(2)}`]));
+  e.same('the confirmation\'s pairs', JSON.stringify(done.payload), JSON.stringify(pairs));
   e.same('the rows written', done.answer.rows.length, HOLDINGS.length + 1);
   await until(pageA, (n) => document.querySelectorAll('#screen tbody tr').length === n,
     HOLDINGS.length, 'the thirteen rows');
@@ -678,14 +726,16 @@ await check('2 the mockup\'s opening positions entered as one block', async () =
   against(e, seen, shown(book), 'the page');
   await shot(pageA, '2-holdings');
   e.end();
-  return `13 rows, "13 rows" in the bar, cash $24,500, cost basis $288,460, each row's shares, ` +
-    `average cost and cost basis the mockup's`;
+  return `the confirmation's 15 pairs (the date, the cash, lines 2 to 14), 13 rows, "13 rows" ` +
+    `in the bar, cash $24,500, cost basis $288,460, each row's shares, average cost and cost ` +
+    `basis the mockup's`;
 });
 
 await check('3 a refused line names itself', async () => {
   const e = expect();
   const onScreen = await pageA.evaluate((t) => FairbandPage.rows().some((r) => r.ticker === t),
     OFF_SCREEN);
+  screenRows = await pageA.evaluate(() => FairbandPage.rows().length);
   if (onScreen) {
     throw new Error(`${OFF_SCREEN} is on this store's Screen: the check needs a ticker off it`);
   }
@@ -693,13 +743,13 @@ await check('3 a refused line names itself', async () => {
   // A line of two parts: the page's own refusal, before a request.
   await pageA.click('#portfolio .app-pf__record');
   await pageA.selectOption('#app-pf-form-kind', 'opening');
-  const sent = posts;
-  await pageA.fill('#app-pf-form-holdings', 'GOOG, 10, 150.00\nAMZN 5');
+  const sent = A.sent.posts;
+  await pageA.fill('#app-pf-form-holdings', TWO_PARTS);
   await pageA.click('.app-pf-form__foot .fb-btn--primary');
   await pageA.waitForSelector('.app-pf-form__error');
   e.same('the sentence of a line of two parts', await pageA.textContent('.app-pf-form__error'),
-    'Not recorded: line 2: a line is a ticker, its shares and its average cost.');
-  e.same('the requests sent for it', posts - sent, 0);
+    TWO_PARTS_SAYS);
+  e.same('the requests sent for it', A.sent.posts - sent, 0);
   await shot(pageA, '3-two-parts');
   // A ticker not on the Screen: the server's refusal, all or none.
   await pageA.fill('#app-pf-form-holdings',
@@ -730,6 +780,28 @@ await check('3 a refused line names itself', async () => {
 await A.context.close();
 
 // ------------------------------------------------------------------ each width and theme
+
+// The box of `selector` against the window, in whole pixels.
+function box(page, selector) {
+  return page.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { top: Math.floor(r.top), left: Math.floor(r.left), bottom: Math.ceil(r.bottom),
+      right: Math.ceil(r.right), width: innerWidth, height: innerHeight };
+  }, selector);
+}
+const inside = (b) => b.top >= 0 && b.left >= 0 && b.bottom <= b.height && b.right <= b.width;
+const placed = (b) => `${b.left},${b.top} to ${b.right},${b.bottom} in ${b.width} x ${b.height}`;
+
+// A line of the list as the page should draw it (11.2), from a line of the route or the tool.
+function lineCells(l) {
+  if (l.kind === 'split') {
+    return [readable(l.date), '', l.ticker, `${l.words}: ${shares(l.before)} shares become ` +
+      shares(l.after), ''];
+  }
+  return [readable(l.date), KINDS[l.kind] || l.kind, l.ticker || '—', shares(l.shares),
+    entered(l.price), entered(l.fee), cents(l.cash), cents(l.realised), l.note || '',
+    l.reversedOn ? 'reversed ' + readable(l.reversedOn) : 'Reverse'];
+}
 
 const widths = {};
 for (const [width, theme] of LOOKS) {
@@ -782,6 +854,10 @@ for (const [width, theme] of LOOKS) {
       };
     });
     widths[look] = m;
+    if (!Number.isFinite(m.line) || m.line <= 0) {
+      throw new Error('--header-height is not a number on the page\'s root, so the header\'s ' +
+        'height has no line to be measured against');
+    }
     if (m.navOwn || m.height >= 2 * m.line) {
       throw new Error(`the header is ${m.height}px high, its views on a line of their own`);
     }
@@ -859,17 +935,121 @@ for (const [width, theme] of LOOKS) {
     await settle(page);
     await shot(page, `5-${name}-strip-pointer`);
     await page.mouse.move(2, 2);
-    await tab(page, 'Transactions');
-    await shot(page, `5-${name}-transactions`);
+    await settle(page);
   } catch (err) {
-    console.log(`note: the pictures of ${look} were not all taken: ${err.message}`);
+    console.log(`note: the picture of the strip's pointer at ${look} was not taken: ` +
+      err.message);
   }
+
+  // The writes ran once, at 1366 light (checks 1 to 4); at each look the form is driven to its
+  // confirmation and cancelled with nothing sent, a block is refused, and the reversed rows read.
+  await check(`1 the form and its confirmation stand whole in the window, and Cancel sends ` +
+    `nothing, at ${look}`, async () => {
+    const e = expect();
+    const sent = L.sent.posts;
+    await page.click('#portfolio .app-pf__record');
+    await page.waitForSelector('.app-pf-form');
+    e.same('the kind the form opened on, rows in force', await page.$eval('#app-pf-form-kind',
+      (x) => x.value), 'buy');
+    e.same('the date the form opened on', await page.$eval('#app-pf-form-date', (x) => x.value),
+      TODAY);
+    const fields = { ticker: EX.ticker, shares: '10', price: '400.00', fee: '1.00' };
+    for (const [field, value] of Object.entries(fields)) {
+      await page.fill('#app-pf-form-' + field, value);
+    }
+    await settle(page);
+    const form = await box(page, '.app-pf-form');
+    e.ok(`the form stands at ${placed(form)}, not whole in the window`, inside(form));
+    await shot(page, `1-${name}-form`);
+    await page.click('.app-pf-form__foot .fb-btn--primary');
+    await page.waitForSelector('.app-pf-form__confirm .fb-dlg');
+    await settle(page);
+    const confirm = await box(page, '.app-pf-form__confirm .fb-dlg');
+    e.ok(`the confirmation stands at ${placed(confirm)}, not whole in the window`,
+      inside(confirm));
+    const pairs = await page.$$eval('.app-pf-form__confirm .fb-payload dt', (dts) =>
+      dts.map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
+    e.same('the confirmation\'s pairs', JSON.stringify(pairs), JSON.stringify([['kind', 'buy'],
+      ['ticker', EX.ticker], ['shares', '10'], ['price', '400.00'], ['fee', '1.00'],
+      ['date', TODAY]]));
+    await shot(page, `1-${name}-confirm`);
+    // The confirmation's Cancel goes back to the form with what was typed; the form's closes it.
+    await page.click('.app-dialog .fb-dlg .fb-btn--quiet');
+    await page.waitForSelector('.app-pf-form');
+    e.same('the ticker kept on the form', await page.inputValue('#app-pf-form-ticker'),
+      EX.ticker);
+    await page.click('.app-pf-form__foot .fb-btn--quiet');
+    await page.waitForSelector('.app-dialog', { state: 'detached' });
+    await page.waitForTimeout(300);
+    e.same('the requests sent', L.sent.posts - sent, 0);
+    e.end();
+    return `opened on Buy and today; the form at ${placed(form)}, the confirmation at ` +
+      `${placed(confirm)}, its six pairs the buy's; both Cancels, no request sent`;
+  });
+
+  await check(`3 a block whose line has two parts is refused before a request at ${look}`,
+    async () => {
+      const e = expect();
+      const sent = L.sent.posts;
+      await page.click('#portfolio .app-pf__record');
+      await page.waitForSelector('.app-pf-form');
+      await page.selectOption('#app-pf-form-kind', 'opening');
+      await page.fill('#app-pf-form-holdings', TWO_PARTS);
+      await page.click('.app-pf-form__foot .fb-btn--primary');
+      await page.waitForSelector('.app-pf-form__error');
+      e.same('the sentence', await page.textContent('.app-pf-form__error'), TWO_PARTS_SAYS);
+      e.ok('the confirmation opened', !(await page.$('.app-pf-form__confirm')));
+      await shot(page, `3-${name}-two-parts`);
+      await page.click('.app-pf-form__foot .fb-btn--quiet');
+      await page.waitForSelector('.app-dialog', { state: 'detached' });
+      await page.waitForTimeout(300);
+      e.same('the requests sent', L.sent.posts - sent, 0);
+      e.end();
+      return `"${TWO_PARTS_SAYS}", no confirmation, no request`;
+    });
+
+  await check(`4 the reversed rows are marked on the Transactions tab at ${look}`, async () => {
+    const e = expect();
+    await tab(page, 'Transactions');
+    const seen = await view(page);
+    const faint = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--ink-faint)';
+      document.body.appendChild(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      const ink = (tr) => tr && getComputedStyle(tr.cells[0]).color;
+      const rows = [...document.querySelectorAll('#portfolio .app-pf__list tbody tr[data-id]')];
+      return { faint: colour, reversed: ink(rows.find((r) => r.matches('.app-pf__reversed'))),
+        standing: ink(rows.find((r) => !r.matches('.app-pf__reversed'))) };
+    });
+    if (look === '1366 light') widths.list = seen;
+    const on = 'reversed ' + readable(TODAY);
+    const want = [ids.sell, ids.buy, ids.msft, ids.cash];
+    const reversed = seen.lines.filter((l) => l.reversed);
+    e.same('the lines marked reversed', reversed.map((l) => l.id).join(' '), want.join(' '));
+    for (const l of reversed) {
+      e.ok(`line ${l.id} reads ${JSON.stringify(l.cells[9])} or has a button`,
+        l.cells[9] === on && !l.button);
+    }
+    const standing = seen.lines.filter((l) => !l.reversed);
+    e.same('the lines in force', standing.length, HOLDINGS.length + 1);
+    e.ok('a line in force has no Reverse', standing.every((l) => l.button &&
+      l.cells[9] === 'Reverse'));
+    e.same('a reversed line\'s colour, the ink-faint', faint.reversed, faint.faint);
+    e.ok('a line in force is in the ink-faint too', faint.standing !== faint.faint);
+    await shot(page, `4-${name}-transactions`);
+    e.end();
+    return `${reversed.length} lines read "${on}" with no button, in the ink-faint; ` +
+      `${standing.length} in force carry Reverse`;
+  });
   await L.context.close();
 }
 
 // ------------------------------------------------------------------ the tool
 
-// The tool `portfolio` called once over stdio: initialize, then tools/call. Gives its answer.
+// The tools `portfolio` and `portfolio_transactions` called over one stdio session: initialize,
+// then a tools/call each. Gives their answers, by name.
 async function tool() {
   const port = new URL(BASE).port || '80';
   const env = { ...process.env };
@@ -904,10 +1084,18 @@ async function tool() {
     await ask(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {},
       clientInfo: { name: 'accept', version: '1' } });
     send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    const m = await ask(2, 'tools/call', { name: 'portfolio', arguments: {} });
-    if (m.error || m.result.isError) throw new Error(JSON.stringify(m.error || m.result.content));
-    const body = m.result.structuredContent ?? JSON.parse(m.result.content[0].text);
-    return body.result && !body.holdings ? body.result : body;
+    const answers = {};
+    let id = 2;
+    for (const name of ['portfolio', 'portfolio_transactions']) {
+      const m = await ask(id++, 'tools/call', { name, arguments: {} });
+      if (m.error || m.result.isError) {
+        throw new Error(`${name}: ${JSON.stringify(m.error || m.result.content)}`);
+      }
+      const body = m.result.structuredContent ?? JSON.parse(m.result.content[0].text);
+      const keys = Object.keys(body);
+      answers[name] = keys.length === 1 && keys[0] === 'result' ? body.result : body;
+    }
+    return answers;
   } finally {
     child.stdin.end();
     const gone = new Promise((done) => child.once('exit', done));
@@ -928,10 +1116,14 @@ function alike(a, b, at = 'answer') {
   return [...keys].flatMap((k) => alike(a[k], b[k], `${at}.${k}`));
 }
 
+// The tools are called once, after every look: no write runs after check 3, so the page of
+// 1366 light, its table and its list, still shows what the store holds.
+let tools = null;
 await check('6 GET /api/portfolio and the tool portfolio answer the figures the page shows',
   async () => {
     const route = await get('/api/portfolio');
-    const answered = await tool();
+    tools = await tool();
+    const answered = tools.portfolio;
     const wrong = alike(route, answered);
     if (wrong.length) {
       throw new Error('the tool and the route differ: ' + wrong.slice(0, 5).join('; '));
@@ -943,6 +1135,31 @@ await check('6 GET /api/portfolio and the tool portfolio answer the figures the 
     return `${answered.holdings.length} holdings and the totals: the tool is the route figure ` +
       'for figure, and both are the page of 1366 light';
   });
+
+await check('6 GET /api/portfolio/transactions and the tool portfolio_transactions answer the ' +
+  'list the page shows', async () => {
+  if (!tools) throw new Error('the tools were not called');
+  const route = await get('/api/portfolio/transactions');
+  const answered = tools.portfolio_transactions;
+  const wrong = alike(route, answered);
+  if (wrong.length) {
+    throw new Error('the tool and the route differ: ' + wrong.slice(0, 5).join('; '));
+  }
+  if (!widths.list) throw new Error('no list of 1366 light to compare with');
+  const e = expect();
+  const page = widths.list.lines;
+  e.same('the lines', page.length, answered.lines.length);
+  answered.lines.forEach((l, i) => {
+    const drawn = page[i] || { cells: [] };
+    if (l.kind !== 'split') e.same(`line ${i + 1}'s row`, drawn.id, l.id);
+    e.same(`line ${i + 1}'s cells`, drawn.cells.join(' | '), lineCells(l).join(' | '));
+    e.same(`line ${i + 1}'s mark`, drawn.reversed, !!l.reversedOn);
+  });
+  e.end();
+  const marked = answered.lines.filter((l) => l.reversedOn).length;
+  return `${answered.lines.length} lines, ${marked} reversed: the tool is the route figure for ` +
+    'figure, and its lines, in their order, are the cells of the list of 1366 light';
+});
 
 // ------------------------------------------------------------------ the Screen's columns
 
@@ -968,7 +1185,8 @@ await check('7 the Screen and a watchlist offer no portfolio column, and their s
     const menu = async (where) => {
       await columns.click();
       await page.waitForSelector('#screen .fb-menu .fb-menu__row');
-      await shot(page, `7-${where}-columns`);
+      const size = page.viewportSize();
+      await shot(page, `7-${where}-${size.width}x${size.height}-columns`);
       const m = await page.evaluate(() => {
         const box = document.querySelector('#screen .fb-screen__cols > .fb-menu');
         const main = document.querySelector('#screen .app-main');
@@ -980,8 +1198,9 @@ await check('7 the Screen and a watchlist offer no portfolio column, and their s
           heads: [...box.querySelectorAll('.fb-menu__row span')].map((s) => s.textContent),
           reset: box.querySelector('.fb-menu__reset').textContent,
           keys: [...document.querySelectorAll('#screen thead th')].map((t) => t.dataset.key),
-          reach: { end: Math.round(end), window: innerHeight, size: innerWidth + ' x ' +
-            innerHeight, frame: Math.round(main.getBoundingClientRect().top + main.clientTop +
+          reach: { top: Math.round(box.getBoundingClientRect().top), end: Math.round(end),
+            window: innerHeight, size: innerWidth + ' x ' + innerHeight,
+            frame: Math.round(main.getBoundingClientRect().top + main.clientTop +
             main.clientHeight) },
         };
       });
@@ -1053,7 +1272,8 @@ await check('7 the Screen and a watchlist offer no portfolio column, and their s
 // 10.3: the portfolio's menu offers every column and its reset; the rows and the reset at its
 // foot must stand inside the table's frame, which clips the menu, to be reached.
 await check('7 the portfolio\'s Columns menu ends inside the table\'s frame', async () => {
-  const say = ([where, r]) => `${where}: its reset ends at ${r.end}px, the frame at ${r.frame}px` +
+  const say = ([where, r]) => `${where}: the menu opens at ${r.top}px, its reset ends at ` +
+    `${r.end}px, the frame at ${r.frame}px` +
     (r.end > r.frame ? `, ${r.end - r.frame}px below it` : '');
   const all = Object.entries(reach);
   const others = all.filter(([where]) => !where.startsWith('portfolio'));
@@ -1117,7 +1337,8 @@ await check('9 the time of the portfolio\'s two reads, the second of two calls',
     return ((performance.now() - t0) / 1000).toFixed(2);
   };
   return `GET /api/portfolio ${await time('/api/portfolio')} s, GET /api/portfolio/transactions ` +
-    `${await time('/api/portfolio/transactions')} s`;
+    `${await time('/api/portfolio/transactions')} s, on a store whose Screen has ` +
+    `${screenRows ?? 'an uncounted number of'} rows`;
 });
 
 stage = 'the end';

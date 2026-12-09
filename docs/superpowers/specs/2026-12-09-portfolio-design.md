@@ -694,26 +694,29 @@ does not read them.
 
 ## Acceptance readout
 
-Run on 9 Dec 2026 by `2026-12-09-portfolio-mockup/accept.mjs`, the build's code at `1c4e20c`.
-The server ran from the worktree with `--no-schedule` and no keys file, on port 8471, on a copy
-of the live store: 12.9 GB, copied in 50 to 87 seconds by sqlite's backup with the live file
-opened read-only, its logos beside it. The browser was the cached Chromium, with the scrollbars
-shown and reduced motion. One run takes about 80 seconds. 22 lines pass and one fails, a fault of
-the page for the fix wave (check 7, the menu's reach). The full check of 16.1 passes: 7,497
-tests pass and 8 are skipped.
+Run on 9 Dec 2026 by `2026-12-09-portfolio-mockup/accept.mjs`, on the build's code at `1c4e20c`
+(no file under `src/` or `tests/` has changed since). The server ran from the worktree with
+`--no-schedule` and no keys file, on port 8471, on a new copy of the live store: 12.9 GB, copied
+in 43 seconds by sqlite's backup, which only reads the live file, its logos beside it. The browser
+was the cached Chromium, with the scrollbars shown and reduced motion. The run took 83 seconds:
+35 lines pass and one fails, a fault of the page for the fix wave (check 7, the menu's reach).
+The full check of 16.1 passes on that code: 7,497 tests pass and 8 are skipped.
 
 **The dates.** The server refuses a date after today, and 8.4 dates its rows in 2027. The script
 enters the example one year earlier, in the same order and with the same amounts: the two opening
 rows on 9 Dec 2025, the buy on 15 Jan 2026 and the sale on 10 Feb 2026. No figure of 8.4 reads a
 date.
 
-**The order.** The checks run 0, 1, 4, 2, 3; then 6, 8 and 5 in a page of each width and theme;
-then the tool, 7, the breakpoints and 9. Check 4 runs before 2 because it reverses the example's
+**The order and the looks.** The writes run once, in a page of 1366 × 768 in the light theme:
+checks 0, 1, 4, 2 and 3, in that order. Check 4 runs before 2 because it reverses the example's
 rows: the example and the mockup's block both hold MSFT and the cash, so they cannot stand in one
-portfolio. Check 0 refuses a store that holds a transaction, so each run needs a new copy.
+portfolio. Then a page of each look (1366 × 768 and 1920 × 1080, light and dark) runs, with no
+write: 6 (the page's figures), 8 (the header), 5 (a live price), 1 (the form and its confirmation,
+cancelled), 3 (a refused block) and 4 (the reversed rows' mark). Last come the two tools, 7, the
+breakpoints and 9. Check 0 refuses a store that holds a transaction, so each run needs a new copy.
 
-**1. The worked example, through the form: passes.** After each row the head, the table, the
-list and the route agree with 8.4:
+**1. The worked example, through the form, at 1366 light: passes.** After each row the head, the
+table, the list and the route agree with 8.4:
 
 | After | Shares | Avg cost | Cost basis | Cash | In the list |
 |---|---|---|---|---|---|
@@ -723,61 +726,84 @@ list and the route agree with 8.4:
 | the sale | 100 | $337.93 | $33,793 | $35,098 | Cash +$24,999.00, Realised gain +$8,102.67 |
 
 The route gives the same figures to the cent: an average cost of 337.9267, a cost basis of
-33,792.67 after the sale, and a realised gain of 8,102.67. The form opened on Opening positions
-while the portfolio held no transaction, and on Buy after. Its Date held today's date each time
-it opened. After the first write, the focus stood on the head's new Record a transaction
-button. The copy holds no split of MSFT after 9 Dec 2025, so the split's row of 8.4 is not
-checked here; the tests pin it.
+33,792.67 after the sale, and a realised gain of 8,102.67. Each confirmation listed the pairs the
+script compares one by one: the cash's date and `24500.00`; MSFT's opening as `line 1`, `MSFT 120
+at 302.40`; the buy's and the sale's kind, ticker, shares, price, fee and date. The form opened
+on Opening positions for the first row and on Buy for the second, third and fourth. Its Date held
+today's date each time it opened. After the first write, the focus stood on the head's new Record
+a transaction button. The list holds no split of MSFT after 9 Dec 2025, so the split's row of 8.4
+is not checked here; the tests pin it.
 
-**4. A reversal: passes.** The four rows were reversed through the list's Reverse, the sale
-first. After the sale's reversal, the head, the table and the route are back at the buy's
-figures, and the strip's MSFT part takes its new share. After the buy's, they are at the
-opening's. After MSFT's opening, MSFT leaves the table and the strip, and the head reads Cash
-$24,500 and Cost basis $0. After the cash's, the head is the sentence of an empty portfolio
-again. Each reversed line stays in the list, faint, reads "reversed 9 Dec 2026" and has no
-button.
+**1. The form at each look: passes, in all four.** The form opened on Buy and today's date. With
+a buy of MSFT typed in, the form stood whole in the window: at 403,115 to 963,512 in 1366 × 768,
+and at 680,162 to 1240,558 in 1920 × 1080. After Continue, the confirmation stood whole in it too,
+at 453,115 to 913,381 and at 730,162 to 1190,427, and listed the buy's six pairs. Its Cancel went
+back to the form with the ticker kept; the form's Cancel closed it. No request was sent.
 
-**2. The mockup's opening positions as one block: passes.** The 13 lines were pasted as a
-spreadsheet gives them: a head line, then tabs between the cells. Cash was typed `$24,500` and
-the Date left at today's. The confirmation listed the date, the cash and the 13 lines. The page
-shows 13 rows, "13 rows" in the bar and the fourteen default columns. Each row's shares, average
-cost and cost basis are the mockup's. The head reads Cash $24,500 and Cost basis $288,460.
+**4. A reversal, at 1366 light: passes.** The four rows were reversed through the list's Reverse,
+the sale first. After the sale's reversal, the head, the table and the route are back at the
+buy's figures, and the strip has two parts, MSFT's at its new share. After the buy's,
+they are at the opening's, and the strip still has two parts. After MSFT's opening, MSFT leaves
+the table and the strip, and the head reads Cash $24,500 and Cost basis $0. After the cash's, the
+head is the sentence of an empty portfolio again. Each reversed line stays in the list, reads
+"reversed 9 Dec 2026" and has no button.
 
-**3. A refused line: passes.** A line of two parts showed "Not recorded: line 2: a line is a
-ticker, its shares and its average cost." under the form, and no request was sent. A block with
-JPM on its third line: the server answered 400, the form showed "Not recorded: line 3: JPM is
-not on Fairband's Screen." and kept the three lines, and nothing was written.
+**4. The reversed rows at each look: passes, in all four.** On the Transactions tab, the four
+reversed lines read "reversed 9 Dec 2026", carry no button, and are drawn in the theme's
+ink-faint. The 14 lines in force carry Reverse.
 
-**5. A live price: passes, in all four pages.** The browser's own route answered the live
-prices with MSFT at its stored price plus 10%. In the first frame that drew the new Price, MSFT's
-Market value, its Weight, the head's Total value and MSFT's part of the strip were all at the new
-price. That frame came two or three frames after the page asked.
+**2. The mockup's opening positions as one block, at 1366 light: passes.** Every row of the
+example was reversed, so the form opened on Opening positions again. The 13 lines were entered as
+a spreadsheet gives them: a head line, then tabs between the cells. Cash was typed `$24,500` and the
+Date left at today's. The confirmation's 15 pairs, compared one by one, were today's date, the
+cash `24500`, and lines 2 to 14, each `ticker shares at cost` as typed. The page shows 13 rows,
+"13 rows" in the bar and the fourteen default columns. Each row's shares, average cost and cost
+basis are the mockup's. The head reads Cash $24,500 and Cost basis $288,460.
 
-**6. The route and the tool: pass.** In each of the four pages, the 13 rows, in the order of the
-route's weights, show the route's seven figures and price; the head shows its six figures; and
-the strip's 14 parts have the route's order, widths, words, hovers and colours. The tool
-`portfolio` answered the route's figures exactly. The script called it once over stdio, through
-`fairband mcp --port 8471`, started by a small Python script with the same scratch settings.
+**3. A refused line, at 1366 light: passes.** A line of two parts showed "Not recorded: line 2: a
+line is a ticker, its shares and its average cost." under the form, and no request was sent. A
+block with JPM on its third line: the server answered 400, the form showed "Not recorded: line 3:
+JPM is not on Fairband's Screen." and kept the three lines, and nothing was written.
 
-**7. The Screen's and a watchlist's columns: pass.** Their Columns menu offers 48 columns, none
-of the seven, and keeps "Reset to the default nine". A saved column list was set before the
-visit. The Screen and a watchlist drew it, and it read the same after the visit, in which
-the portfolio's Weight was turned off and the default brought back. The portfolio's menu offers
-all 55 columns and resets to the fourteen, under its own key.
+**3. A refused line at each look: passes, in all four.** The block of two parts showed the same
+sentence, no confirmation opened, and no request was sent.
+
+**5. A live price: passes, in all four looks.** The browser's own route answered the live prices
+with MSFT at its stored price plus 10%. In the first frame that drew the new Price, MSFT's Market
+value, its Weight, the head's Total value and MSFT's part of the strip were all at the new price.
+That frame came two frames after the page asked, in each look.
+
+**6. The page's figures: passes, in all four looks.** The table draws the default fourteen columns
+in their order. The 13 rows, in the order of the route's weights, show the route's seven figures
+and price; the head shows its six figures; and the strip's 14 parts have the route's order,
+widths, words and hovers, and the colour of a loss where the route has one.
+
+**6. The two tools: pass.** The script called them over one stdio session, through `fairband mcp
+--port 8471`, started by a small Python script with the same scratch settings. The tool
+`portfolio` answered the route's figures exactly, and they are the figures of the page of 1366
+light. The tool `portfolio_transactions` answered the route's 18 lines exactly, 4 of them
+reversed. Its lines, in their order, are the cells of the list of 1366 light, its marks included.
+
+**7. The Screen's and a watchlist's columns, at 1366 light: pass.** Their Columns menu offers 48
+columns, none of the seven, and keeps "Reset to the default nine". A saved column list was set
+before the visit. The Screen and a watchlist drew it, and it read the same after the visit, in
+which the portfolio's Weight was turned off and the default brought back. The portfolio's menu
+offers all 55 columns and resets to the fourteen, under its own key.
 
 **7. The reach of the portfolio's Columns menu: fails, for the fix wave.** The menu runs below
 the table's frame, which clips it. So its last rows and "Reset to the default fourteen" cannot be
 reached. Scrolled to its end, its reset ends 108px below the frame at 1366 × 768 (845px against
 737px), and 93px below at 1920 × 1080 (1157px against 1064px). The menu's height,
 `calc(100vh - 12rem)` in `bundle.css`, suits the Screen, whose menu opens at 122px and ends
-inside its frame. The portfolio's opens at 260px, under the head, the strip and the tabs. A
-watchlist's menu also ends 34px below its frame at 1366 × 768. This build changes neither the
-watchlist page's layout nor that rule, so that part is older than the portfolio. The screenshot
-is `7-portfolio-columns.png`.
+inside its frame (707px against 752px). The portfolio's opens at 260px, under the head, the strip
+and the tabs. A watchlist's menu opens at 201px and also ends 34px below its frame at 1366 × 768
+(786px against 752px). This build changes neither the watchlist page's layout nor that rule, so
+that part is older than the portfolio. The screenshots are `7-portfolio-1366x768-columns.png` and
+`7-portfolio-1920x1080-columns.png`.
 
-**8. The header: passes.** At 1366 and 1920 in both themes, the header is one line, 45px high,
-with the finder at 220px. The page does not scroll sideways. The breakpoints of Task 7 hold,
-measured on the portfolio:
+**8. The header: passes, in all four looks.** The header is one line, 45px high, with the finder
+at 220px, and the page does not scroll sideways. The breakpoints of Task 7 hold, measured on the
+portfolio at 1366 dark:
 
 | Window | Header | Finder | Views |
 |---|---|---|---|
@@ -791,16 +817,19 @@ Nothing scrolls sideways at any of these widths. At 1366, the fourteen columns m
 1436px wide in a frame of 1303px: the table scrolls sideways inside its frame, and the page does
 not. At 1920 the table fills its frame, 1872px.
 
-**9. The route's time: 0.48 s for `GET /api/portfolio`, 0.51 s for
-`GET /api/portfolio/transactions`.** Each is the second of two calls, with 13 holdings and the
-1,599 rows of the Screen.
+**9. The route's time: 0.52 s for `GET /api/portfolio`, 0.55 s for
+`GET /api/portfolio/transactions`.** Each is the second of two calls, with 13 holdings, 18 lines
+and the 1,599 rows of the Screen.
 
 No page raised a script error. No request was stopped, and no answer of 400 or above came but the
 refusal of check 3.
 
 **The screenshots** are in `/tmp/claude-1000/s/708848813400/scratchpad/t11/shots`, outside the
-repository: 44 files, the head, the strip, the table, the list, the form and each confirmation,
-at both widths and in both themes. They show real companies and are not committed.
+repository: 57 files. At 1366 light: the empty head, each form and confirmation of the writes, the
+head, the table and the list after them, each reversal's dialog, and both refusals. At each of the
+four looks: the Holdings tab, the live price, the strip under the pointer, the buy's form and its
+confirmation, the refused block and the Transactions tab. Then the Columns menus by view and size,
+and the header at 1059 and 529. They show real companies and are not committed.
 
 **For the founder's look**, what a script cannot judge:
 
