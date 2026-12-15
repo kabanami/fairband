@@ -356,6 +356,53 @@ def test_every_spec_tool_is_registered(api: FairbandClient) -> None:
     ) in dcf
 
 
+# The ten reads that fetch FMP's answer and store it, so a report can cite it: ``multiples_history``,
+# the six pass-throughs and the three filing reads.
+FETCHES = (
+    "multiples_history",
+    "transcript",
+    "news",
+    "segments",
+    "insider_trades",
+    "transcript_dates",
+    "dcf",
+    "filings",
+    "filing_report",
+    "filing_search",
+)
+# The two writes with no record of what they replace or remove: a watchlist keeps no author.
+UNRECORDED = ("watchlist_rename", "watchlist_remove")
+
+
+def test_every_tool_names_its_effect_and_describes_each_argument(api: FairbandClient) -> None:
+    """A host and a tool directory read a tool's annotations and its input schema beside its
+    sentence. Every tool carries annotations: a read of the store changes nothing and calls no
+    vendor; a read that fetches FMP's answer stores it, destroys nothing and reaches the vendor; a
+    write is marked destructive only where no record keeps what it replaced or removed, and
+    ``refresh_start`` alone among the writes reaches the vendor. Every argument of every tool has
+    its description in the schema."""
+
+    async def listed() -> list[Any]:
+        async with Client(build_server(api)) as session:
+            return (await session.list_tools()).tools
+
+    stored = (set(READS) | {"report"}) - set(FETCHES)
+    assert len(stored) == 27 and set(FETCHES) < set(READS)
+    for tool in anyio.run(listed):
+        hints = tool.annotations
+        assert hints is not None, tool.name
+        effect = (hints.read_only_hint, hints.destructive_hint, hints.open_world_hint)
+        if tool.name in stored:
+            assert effect == (True, None, False), tool.name
+        elif tool.name in FETCHES:
+            assert effect == (False, False, True), tool.name
+        else:
+            reaches_the_vendor = tool.name == "refresh_start"
+            assert effect == (False, tool.name in UNRECORDED, reaches_the_vendor), tool.name
+        for argument, schema in tool.input_schema["properties"].items():
+            assert schema.get("description"), f"{tool.name}({argument})"
+
+
 def test_inbox_post_says_what_the_note_holds(api: FairbandClient) -> None:
     """Spec 2026-11-06 Tier 2, 8 (plan 4): the note is the request in the requester's own words."""
     server = build_server(api)
