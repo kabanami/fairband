@@ -37,8 +37,10 @@ Each tab's read answers ``quote``, the head's figures on every tab (``page_fmp.h
 - ``GET /api/companies/{symbol}/page/research?report=<id>`` answers ``{symbol, dataDate, quote,
   reports, report, call, ofReport, records}``, ``dataDate`` ``null`` since the report's call
   carries its own days: ``reports``, the company's revisions newest first as the list read answers
-  them (``reports_api.report_list``); ``report``, the revision ``report`` names, else the latest,
-  whole as the report read answers it (``reports_api.report_json``), on the effective policy;
+  them (``reports_api.report_list``), each with ``hasSlides``, whether it has a deck, read for all
+  of them at once (spec 2026-12-17 slides view, 12; ``slides_api``); ``report``, the revision
+  ``report`` names, else the latest, whole as the report read answers it
+  (``reports_api.report_json``), on the effective policy;
   ``call``, its value card's figures from the snapshot it rests on and the review and the
   secondary valuation it names (``research_page.report_call``, on that record's stored levels);
   ``ofReport``, ``{killCriteria, newsItems}``, the records its cards draw
@@ -214,6 +216,7 @@ from fairband.store.reports import ReportRow, report_row, reports_for
 from fairband.store.research import kill_criteria_for, news_items_for
 from fairband.store.reviews import review_row, reviews_for
 from fairband.store.secondary import secondaries_for, secondary_row
+from fairband.store.slides import reports_with_slides
 from fairband.store.snapshots import latest_snapshot, snapshot_row
 from fairband.store.tickers import main_ticker, same_company
 from fairband.store.vendor import (
@@ -436,6 +439,7 @@ def add_company_page_routes(
                 raise HTTPException(404, f"no page data for {symbol}")
             current = effective(conn, policy)
             revisions = reports_for(conn, company)
+            with_slides = reports_with_slides(conn, (r.id for r in revisions))
             shown = _shown(conn, symbol, revisions, report)
             quote = _quote(conn, symbol)
             overrides = {o.id: o for o in overrides_for(conn, company)}
@@ -460,7 +464,10 @@ def add_company_page_routes(
             "symbol": symbol,
             "dataDate": None,
             "quote": page_fmp.head_quote(_payload(quote)),
-            "reports": report_list(revisions),
+            "reports": [
+                listed | {"hasSlides": listed["id"] in with_slides}
+                for listed in report_list(revisions)
+            ],
             **parts,
             "records": records,
         }

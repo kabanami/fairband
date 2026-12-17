@@ -422,7 +422,9 @@ def test_the_latest_report_and_a_named_revision(client: TestClient) -> None:
     assert _page(client, "aapl", older["id"])["report"]["id"] == older["id"]
     assert [r["id"] for r in latest["reports"]] == [newer["id"], older["id"]]
     assert all("sections" not in r for r in latest["reports"])
-    assert latest["reports"] == client.get("/api/companies/AAPL/reports").json()["reports"]
+    # the list read's revisions, each with whether it has a deck (spec 2026-12-17 slides view, 12)
+    listed = client.get("/api/companies/AAPL/reports").json()["reports"]
+    assert latest["reports"] == [r | {"hasSlides": False} for r in listed]
 
 
 @pytest.mark.usefixtures("verdicts", "reviewed")  # a report needs it on its snapshot

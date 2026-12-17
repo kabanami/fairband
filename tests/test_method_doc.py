@@ -26,6 +26,7 @@ from fairband.policy import load_policy
 from fairband.policy.moat_rule import CYCLICAL
 from fairband.refresh.fetch import PAGE_ENDPOINTS
 from fairband.reports.check import FAILURES, NO_REVIEW, OWN_GROWTH, OWN_HURDLE
+from fairband.reports.slides import NOT_THE_REPORTS, SLIDES, VERSION, WRONG_FORM, Bear, Bull, Thesis
 from fairband.store.guidance import METRICS
 from fairband.web.reviews_api import DEPENDS_ON_A_FIGURE, FIXED_NUMBERS, NEEDS_A_FIGURE, REDERIVE
 
@@ -3670,3 +3671,34 @@ def test_method_1_11_counts_a_company_once() -> None:
     ):
         found = page[page.index(f'<section id="{section}">') :]
         assert words in found[: found.index("</section>")], words
+
+
+def test_16_10_states_the_slides_check_as_built() -> None:
+    """Spec 2026-12-17 slides view, 10 to 12: 16.10 names the fields' version and every slide's
+    key, the three title openings the form check requires, both kinds of finding, the signs a
+    figure must keep, the reporting currency a code stands on, the limit on ``cites`` and the
+    ledger's words, each as the check writes it; and that a deck moves no value, so the method
+    version stays."""
+    sixteen = _section(16)
+    slides = " ".join(sixteen[sixteen.index("### 16.10") :].split())
+    assert f"`{VERSION}`" in slides
+    assert all(f"`{key}`" in slides for key in SLIDES)
+    for model in (Bull, Bear, Thesis):
+        assert f'"{model.opening} "' in slides, model.opening
+    assert f"`{WRONG_FORM}`" in slides and f"`{NOT_THE_REPORTS}`" in slides
+    for words in (
+        "the method version does not change for it",
+        "`+0.7%` does not stand on the report's `−0.7%`",
+        "A figure written with no sign is compared by its size",
+        (
+            "or on a plain amount with none where the code is the reporting currency of the"
+            " report's snapshot and that currency is not the US dollar"
+        ),
+        "a document with `cites` is refused with one sentence",
+        '"rejected: <n> findings"',
+        '"slides of <mode> revision <n>"',
+        "It calls no vendor and no model.",
+        "`hasSlides`",
+    ):
+        assert words in slides, words
+    assert "A leading `+` is ignored" not in slides

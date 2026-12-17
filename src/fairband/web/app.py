@@ -5,8 +5,8 @@ research records and the ledger (``agents_api``), the owner's read of the messag
 (``inbox_messages``), the guidance routes (``guidance_api``), the override and review routes
 (``reviews_api``), the moat class's write (``moat_api``), the Valuation tab's read, trial and
 Save (``valuation_api``), the sensitivity reading's routes (``sensitivity_api``), the company reads,
-the Methodology section read and the report routes (``reports_api``), the company page's four
-reads (``company_api``),
+the Methodology section read and the report routes (``reports_api``), the write and the read of a
+report's slides (``slides_api``), the company page's four reads (``company_api``),
 the research read (``research_api``), the multiples history read (``multiples_api``), the band's
 history read (``history_api``), the vendor pass-through route (``vendor_api``), the filing reads
 (``filings_api``), the company logo's read (``logo_api``), and the policy values and growth
@@ -217,6 +217,7 @@ from fairband.web.rows import (
 from fairband.web.schedule_api import add_schedule_routes
 from fairband.web.sensitivity_api import add_sensitivity_routes
 from fairband.web.settings_api import add_settings_routes, effective
+from fairband.web.slides_api import add_slides_routes
 from fairband.web.valuation_api import add_valuation_routes
 from fairband.web.vendor_api import add_vendor_routes
 from fairband.web.warning_words import is_marked, warning_words
@@ -721,6 +722,7 @@ def create_app(
     add_valuation_routes(app, conn_factory, policy, taxed, table, clock)
     add_sensitivity_routes(app, conn_factory, policy, taxed, clock)
     add_report_routes(app, conn_factory, policy, taxed, clock)
+    add_slides_routes(app, conn_factory, policy, taxed, clock)
     add_company_page_routes(app, conn_factory, policy, taxed, clock, passthrough)
     add_research_routes(app, conn_factory)
     add_history_routes(app, conn_factory)
