@@ -185,13 +185,24 @@
   function multiple(v) { return tidy(C.multiple(v)); }
   function percent(v) { return tidy(F.formatPercent(v)); }
 
-  /* An amount on a chart's bar: three figures in its scale, billions, millions or thousands, with
-     the minus sign; the chart's head names the currency. */
+  /* The scales of a bar's figure, largest first: the least amount each draws and its letter. */
+  var SCALES = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K'], [1, '']];
+
+  /* `n`, an amount in its scale, at three figures. */
+  function three(n) { return n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2); }
+
+  /* An amount on a chart's bar: three figures in its scale, trillions, billions, millions or
+     thousands, with the minus sign; the chart's head names the currency. The scale is one up where
+     the amount rounded at it reaches a thousand, as company.js's `big` carries: 999.6 million is
+     1B, not 1000M. `big` itself writes 21.40B and no thousands, so the bar keeps its three
+     figures. */
   function compact(v) {
     var a = Math.abs(v);
-    var scale = a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, ''];
-    var n = a / scale[0];
-    return tidy((v < 0 ? '−' : '') + n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2) + scale[1]);
+    var i = 0;
+    while (i < SCALES.length - 1 && a < SCALES[i][0]) i++;
+    while (i > 0 && Number(three(a / SCALES[i][0])) >= 1000) i--;
+    var shown = three(a / SCALES[i][0]) + SCALES[i][1];
+    return tidy((v < 0 && /[1-9]/.test(shown) ? '−' : '') + shown);
   }
 
   function dash() { return h('span', { className: 'app-slides__dash' }, '—'); }
@@ -540,15 +551,17 @@
   }
 
   /* The days of the call's figures: the data's, the price's, with the price where no meter
-     draws it, and the end of the value's validity. */
+     draws it, a figure in mono, and the end of the value's validity. */
   function days(s, priced) {
-    var said = s.dataDate ? ['Data ' + C.day(s.dataDate) + '.'] : [];
+    var said = s.dataDate ? [['Data ' + C.day(s.dataDate) + '.']] : [];
     if (s.priceDate) {
-      said.push('Price ' + (priced && s.price != null ? money(s.price) + ', ' : '') +
-        C.day(s.priceDate) + '.');
+      said.push(priced && s.price != null ? [
+        'Price ', h('span', { className: 'figure app-slides__num' }, money(s.price)),
+        ', ' + C.day(s.priceDate) + '.'
+      ] : ['Price ' + C.day(s.priceDate) + '.']);
     }
-    if (s.validUntil) said.push('Valid until ' + C.day(s.validUntil) + '.');
-    return said.join(' ');
+    if (s.validUntil) said.push(['Valid until ' + C.day(s.validUntil) + '.']);
+    return said.reduce(function (all, part, k) { return all.concat(k ? [' '] : [], part); }, []);
   }
 
   /* 2. The business: the year's revenue as a strip of its lines, each the server's share of the
@@ -875,6 +888,6 @@
 
   P.researchSlides = {
     deck: deck, actions: actions, draw: draw, slide: slide, slides: slides, tidy: tidy,
-    cited: cited, NONE: NONE
+    cited: cited, compact: compact, NONE: NONE
   };
 })();

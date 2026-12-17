@@ -324,6 +324,33 @@ def test_the_call() -> None:
     assert labels == ["$108", "$132"] and text(_one(meter, "fb-band__price")) == "$100"
 
 
+def test_the_days_line_sets_its_price_as_a_figure() -> None:
+    """Where no meter draws the price, the days line names it, set in mono as the slide's other
+    figures are (the brand book: numbers in mono)."""
+    foots = _one(_body("call", refused()), "app-slides__foots")
+    [price] = classed(foots, "app-slides__num")
+    assert "figure" in price["props"]["className"].split() and text(price) == "$100"
+    assert text(foots).startswith("Data ") and "Price $100, " in text(foots)
+    assert classed(_one(_body("call"), "app-slides__foots"), "app-slides__num") == []
+
+
+@pytest.mark.parametrize(
+    ("amount", "shown"),
+    [
+        (3.81e12, "3.81T"),  # TWD: a trillion scale, not 3810B
+        (4.5e13, "45T"),  # JPY
+        (999.6e6, "1B"),  # rounded at its scale it reaches a thousand: one scale up, not 1000M
+        (999.7e3, "1M"),
+        (21.4e9, "21.4B"),
+        (520e6, "520M"),
+        (52_400.0, "52.4K"),
+        (-3.1e8, "−310M"),
+    ],
+)
+def test_a_bar_s_figure_is_three_figures_in_its_scale(amount: float, shown: str) -> None:
+    assert _research_slides("compact", amount) == shown
+
+
 @pytest.mark.xfail(strict=True, reason="the valuation and the price are Task 10's slides")
 def test_a_part_with_nothing_to_show_is_left_out() -> None:
     tree = _body("call", refused())
