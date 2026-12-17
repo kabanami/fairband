@@ -1,5 +1,7 @@
 # Fairband
 
+[![kabanami/fairband MCP server](https://glama.ai/mcp/servers/kabanami/fairband/badges/score.svg)](https://glama.ai/mcp/servers/kabanami/fairband)
+
 Fairband is a local equity research workbench that pairs a rule-based valuation engine with an MCP
 server for your AI agents. It pulls market data from Financial Modeling Prep (FMP) using your API
 key, runs mechanical valuations, and gives you a single web interface to screen companies, inspect
