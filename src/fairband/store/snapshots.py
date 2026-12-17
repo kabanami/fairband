@@ -211,14 +211,19 @@ class BandPoint:
     levels: Levels | None
 
 
-def band_points(conn: sqlite3.Connection, symbol: str) -> list[BandPoint]:
+def band_points(
+    conn: sqlite3.Connection, symbol: str, newest_id: int | None = None
+) -> list[BandPoint]:
     """The company's snapshots that carry a price date, oldest day first, the newest snapshot of
-    each day (the greatest id); none before the first (spec 2026-11-06 Tier 2, 18.4)."""
+    each day (the greatest id); none before the first (spec 2026-11-06 Tier 2, 18.4). With
+    ``newest_id``, a report's snapshot, none with a greater id: the band as it stood when that
+    snapshot was made, a later snapshot priced on the same stored quote not read."""
+    bound, args = ("", (symbol,)) if newest_id is None else (" AND id <= ?", (symbol, newest_id))
     rows = conn.execute(
         "SELECT id, price_date, price, buy_level, fair_low, fair_high, trim_level FROM snapshots"
         " WHERE id IN (SELECT MAX(id) FROM snapshots WHERE symbol = ? AND price_date IS NOT NULL"
-        " GROUP BY price_date) ORDER BY price_date",
-        (symbol,),
+        f"{bound} GROUP BY price_date) ORDER BY price_date",
+        args,
     )
     return [_band_point(r) for r in rows]
 

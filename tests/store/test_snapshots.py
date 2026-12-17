@@ -21,6 +21,7 @@ from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.store.snapshots import (
     SnapshotRow,
     assembling_snapshot,
+    band_points,
     insert_snapshot,
     latest_snapshot,
     latest_snapshots,
@@ -246,6 +247,22 @@ def test_latest_snapshots_one_per_symbol(
     ]
     assert rows[1] == latest_snapshot(conn, "MSFT")
     assert rows[1].created_at == datetime(2026, 11, 2, tzinfo=UTC)
+
+
+def test_band_points_to_a_snapshot_read_none_made_after_it(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """The newest snapshot of each price date; with ``newest_id``, none with a greater id, so a
+    later snapshot priced on the same day does not stand in for the one given."""
+    refresh_id = new_refresh()
+    first = insert_snapshot(conn, _result("MSFT", 100.0), refresh_id, clock=_at())
+    later = insert_snapshot(conn, _result("MSFT", 200.0), refresh_id, clock=_at())
+    assert [(p.snapshot_id, p.day) for p in band_points(conn, "MSFT")] == [
+        (later, date(2026, 10, 30))
+    ]
+    [point] = band_points(conn, "MSFT", first)
+    assert (point.snapshot_id, point.levels) == (first, _result("MSFT", 100.0).levels)
+    assert band_points(conn, "MSFT", first - 1) == []
 
 
 def test_snapshot_symbols_are_the_companies_with_a_snapshot(

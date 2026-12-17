@@ -308,14 +308,19 @@ def _secondary_grid(conn: sqlite3.Connection, report: ReportRow) -> list[ChartTa
 
 
 def band_quarters(
-    conn: sqlite3.Connection, symbol: str, until: date | None = None
+    conn: sqlite3.Connection,
+    symbol: str,
+    until: date | None = None,
+    newest_id: int | None = None,
 ) -> list[BandQuarter]:
     """Each calendar quarter's last close of the ``BAND_YEARS`` years to the newest close on file,
     oldest first, with the fair band in force at the quarter's end, the newest snapshot priced on
     or before it (``snapshots.band_points``): no band before the first snapshot and on a
     refusal's. With ``until``, a report's price date, the closes on or before it alone, and the
     band in force at the quarter's end or on ``until``, whichever comes first, so the series stops
-    where the report does. The export's table and the slides' chart read it here."""
+    where the report does; with ``newest_id``, the report's snapshot, no snapshot with a greater id
+    read, so a later one priced on the same day does not move the band. The export's table and
+    the slides' chart read it here."""
     closes = stored_closes(conn, symbol)
     if until is not None:
         closes = tuple(c for c in closes if c[0] <= until)
@@ -324,7 +329,7 @@ def band_quarters(
     for day, close in closes:  # oldest first: the quarter's last close wins
         if day >= since:
             last[day.year, (day.month - 1) // 3 + 1] = close
-    points = band_points(conn, symbol)
+    points = band_points(conn, symbol, newest_id)
     found = []
     for (year, quarter), close in last.items():
         end = date(year, *_QUARTER_ENDS[quarter])

@@ -12,8 +12,8 @@ in SEK, are stored whole too."""
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -37,8 +37,10 @@ from support.web import CREATED, NOW, TODAY
 
 from fairband.engine.route import value_company
 from fairband.engine.sensitivity import SensitivityGrid
+from fairband.engine.types import Levels
 from fairband.policy import load_policy
 from fairband.policy.tax import load_tax_table
+from fairband.reports.charts import band_quarters
 from fairband.reports.check import HEADINGS, headings
 from fairband.reports.render import references
 from fairband.reports.slides import SLIDES, VERSION, deck_currency, holds, same_figure
@@ -48,7 +50,7 @@ from fairband.store.reports import ReportRow, insert_report, report_row
 from fairband.store.secondary import secondary_row
 from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.slides import SlidesRow, insert_slides, latest_slides
-from fairband.store.snapshots import insert_snapshot, latest_snapshot
+from fairband.store.snapshots import insert_snapshot, latest_snapshot, snapshot_row
 from fairband.web.slides_page import deck_json, server_parts, shares, text_figures
 
 # The policy and the tax table the app under test runs on: the packaged ones.
@@ -333,25 +335,56 @@ def test_the_band_stops_at_the_price_date(conn: sqlite3.Connection, aapl_report:
     ]
 
 
+def test_a_later_snapshot_on_the_same_price_date_leaves_the_band(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """A snapshot made after the report on the same stored quote (a revalue, a moat class written
+    before the quotes move) with another band: the deck's last band point stays at the report's
+    own snapshot's band, while the export, which reads every snapshot, takes the later one."""
+    closes = [{"symbol": "AAPL", "date": "2026-10-30", "close": 150.0}]
+    store_payloads(conn, "AAPL", {"price-history": closes}, NOW)
+    own = snapshot_row(conn, aapl_report.snapshot_id)
+    assert own is not None and own.price_date == date(2026, 10, 30)
+    other = Levels(buy=90.0, fair_low=100.0, fair_high=120.0, trim=150.0)
+    later = insert_snapshot(
+        conn, replace(own.result, levels=other), own.refresh_id, clock=lambda: NOW
+    )
+    stored = snapshot_row(conn, later)
+    assert stored is not None and stored.id > own.id and stored.price_date == own.price_date
+    [last] = server_parts(conn, aapl_report, POLICY, TAX)["price"]["band"]
+    assert (last["fairLow"], last["fairHigh"]) == (own.fair_low, own.fair_high)
+    [export] = band_quarters(conn, "AAPL")
+    assert (export.fair_low, export.fair_high) == (100.0, 120.0)
+
+
 def test_the_trailing_p_e_by_month_to_the_price_date(
     conn: sqlite3.Connection, aapl_report: ReportRow
 ) -> None:
-    """The stored series' last reading of each month to the price date, a month with none a gap,
-    and its stored ten-year average; none where no series is stored (B-266). Each year of four
-    quarters sums to an EPS of 1.00, so a day's P/E is its close."""
+    """The stored series as it stood on the price date: its last reading of each month, a month
+    with none a gap, and its ten-year average that day; none where no series is stored (B-266).
+    Each year of four quarters sums to an EPS of 1.00, so a day's P/E is its close. A reading
+    stored after the price date changes neither the points nor the average, nor the window's
+    start: 15 Nov 2016 is within ten years of 30 Oct 2026, not of 20 Nov 2026."""
     assert server_parts(conn, aapl_report, POLICY, TAX)["price"]["pe"] is None
-    closes = {"2026-08-14": 20.0, "2026-08-31": 22.0, "2026-10-30": 24.0, "2026-11-20": 30.0}
+    closes = {"2016-11-15": 10.0, "2026-08-14": 20.0, "2026-08-31": 22.0, "2026-10-30": 24.0}
     payloads = {"closes": closes_payload("AAPL", closes), "quarters": unit_quarters("AAPL")}
     store_pe_history(conn, "AAPL", payloads, NOW)
     pe = server_parts(conn, aapl_report, POLICY, TAX)["price"]["pe"]
-    assert pe == {
-        "points": [
-            {"period": "Aug 2026", "value": pytest.approx(22.0)},
-            {"period": "Sep 2026", "value": None},
-            {"period": "Oct 2026", "value": pytest.approx(24.0)},
-        ],
-        "average": pytest.approx(24.0),  # the stored series', the later day's in it
-    }
+    assert pe["points"][0] == {"period": "Nov 2016", "value": pytest.approx(10.0)}
+    assert pe["points"][-3:] == [
+        {"period": "Aug 2026", "value": pytest.approx(22.0)},
+        {"period": "Sep 2026", "value": None},
+        {"period": "Oct 2026", "value": pytest.approx(24.0)},
+    ]
+    assert len(pe["points"]) == 120  # Nov 2016 to Oct 2026, a month with no reading a gap
+    assert [p["value"] for p in pe["points"] if p["value"] is not None] == pytest.approx(
+        [10.0, 22.0, 24.0]
+    )
+    assert pe["average"] == pytest.approx((10.0 + 20.0 + 22.0 + 24.0) / 4)
+    later = {**closes, "2026-11-20": 30.0}
+    payloads = {"closes": closes_payload("AAPL", later), "quarters": unit_quarters("AAPL")}
+    store_pe_history(conn, "AAPL", payloads, NOW + timedelta(days=20))
+    assert server_parts(conn, aapl_report, POLICY, TAX)["price"]["pe"] == pe
 
 
 def test_the_moat_and_the_phase_and_the_report_s_kill_criteria(

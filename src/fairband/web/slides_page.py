@@ -34,11 +34,14 @@ nothing on file is ``None``, a list with nothing on file empty:
   it (``sensitivity_api``); the forward P/E at the value, at each end of the fair band and at the
   price, ``{atValue, atFairLow, atFairHigh, atPrice}``.
 - ``price``: ``{band, pe, table}``: the price against the band by quarter to the snapshot's price
-  date (``charts.band_quarters``), each ``{period, price, fairLow, fairHigh}``; the stored
-  trailing P/E (``multiples.stored_series``), ``{points, average}``, the last reading of each month
-  to the price date, a month with none ``None``, a gap, and the stored ten-year average, ``None``
-  where no series is stored (B-266); and the table at the price and at the value, a row each for
-  a share, the forward P/E and the trailing P/E, ``{name, atPrice, atValue}``.
+  date (``charts.band_quarters``), each ``{period, price, fairLow, fairHigh}``, the band read from
+  the report's snapshot and those before it alone, so a later snapshot priced on the same quote
+  does not move it; the stored trailing P/E as it stood on the price date
+  (``multiples.stored_series`` with ``until``: the later days cut before the ten-year window and
+  the statistics), ``{points, average}``, the last reading of each month, a month with none
+  ``None``, a gap, and the ten-year average of that day, ``None`` where no series is stored
+  (B-266); and the table at the price and at the value, a row each for a share, the forward P/E
+  and the trailing P/E, ``{name, atPrice, atValue}``.
 - ``risks``: ``{criteria}``, the kill criteria the report's cards draw (``research_page
   .of_report``), each as the kill-criteria read answers it (``agents_api.criterion_json``).
 
@@ -183,7 +186,7 @@ def server_parts(
                     "fairLow": q.fair_low,
                     "fairHigh": q.fair_high,
                 }
-                for q in band_quarters(conn, company, until)
+                for q in band_quarters(conn, company, until, snapshot.id)
             ],
             "pe": _pe(conn, company, until),
             "table": [
@@ -303,12 +306,12 @@ def _tick(column: Column) -> str:
 
 
 def _pe(conn: sqlite3.Connection, company: str, until: date) -> dict[str, Any] | None:
-    """The stored trailing P/E by month to ``until`` and its stored ten-year average (module
-    docstring); ``None`` where no series is stored."""
-    series = stored_series(conn, company, "pe")
+    """The stored trailing P/E as it stood on ``until`` by month and its ten-year average then
+    (module docstring); ``None`` where no series is stored."""
+    series = stored_series(conn, company, "pe", until)
     if series is None:
         return None
-    months = last_points(((d, v) for d, v in series.points if d <= until), _month)
+    months = last_points(series.points, _month)
     points = []
     if months:
         year, month = min(months)

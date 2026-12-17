@@ -13,7 +13,9 @@ Each series holds the points of the ten years to its newest day, from the same d
 before, and over them the four statistics, ``avg_10y``, ``median_10y``, ``high_10y`` and
 ``low_10y``, ``None`` each without a point. ``since`` is the series' first day on file, a loss day
 or a row with no forward P/E included: the first close the trailing series could read, or when
-the log began.
+the log began. A series read to a day (``until``, a report's price date, as the report's slides
+read it) has its later days cut first, so its window, its points and its statistics are those of
+that day.
 
 The trailing series (``built_series``, the text of ``method.md`` 16.7): a day's P/E is its close ÷
 the trailing diluted EPS of that day, the sum of ``epsDiluted`` over the four quarters, or the two
@@ -76,12 +78,14 @@ class PeriodEps:
     currency: str | None
 
 
-def trailing_series(parts: Mapping[str, Any], currency: str) -> Series | None:
+def trailing_series(
+    parts: Mapping[str, Any], currency: str, until: date | None = None
+) -> Series | None:
     """The trailing series of the P/E history's answers, the payloads by part (``closes``,
     ``quarters`` and ``rates``), for a company reporting in ``currency`` (``built_series``): the
-    closes and the pair's closes that are positive numbers. ``None`` when the closes or the
-    quarters cannot be read (missing, or not a list), or, in another currency, the rates; an empty
-    list reads, a series with no point."""
+    closes and the pair's closes that are positive numbers, to ``until`` where given. ``None``
+    when the closes or the quarters cannot be read (missing, or not a list), or, in another
+    currency, the rates; an empty list reads, a series with no point."""
     closes, periods = parts.get("closes"), period_eps(parts.get("quarters"))
     if not isinstance(closes, list) or periods is None:
         return None
@@ -92,7 +96,7 @@ def trailing_series(parts: Mapping[str, Any], currency: str) -> Series | None:
             return None
         rates = [(day, rate) for day, rate in fx_closes(pair) if _positive(rate)]
     days = [(day, close) for day, close in price_closes(closes) if _positive(close)]
-    return built_series(days, periods, currency, rates)
+    return built_series(days, periods, currency, rates, until)
 
 
 def _positive(figure: float) -> bool:
@@ -145,9 +149,11 @@ def built_series(
     periods: Sequence[PeriodEps],
     currency: str,
     rates: Sequence[tuple[date, float]] | None,
+    until: date | None = None,
 ) -> Series:
-    """The trailing series built from FMP's closes and periods (``built_rows``)."""
-    return _series(built_rows(closes, periods, currency, rates))
+    """The trailing series built from FMP's closes and periods (``built_rows``), to ``until``
+    where given."""
+    return _series(built_rows(closes, periods, currency, rates), until)
 
 
 def _trailing_eps(
@@ -179,18 +185,20 @@ def _trailing_eps(
     return sums
 
 
-def forward_series(rows: Sequence[MultiplesRow]) -> Series:
-    """The forward series of the multiples log's rows."""
-    return _series((row.day, row.pe_forward) for row in rows)
+def forward_series(rows: Sequence[MultiplesRow], until: date | None = None) -> Series:
+    """The forward series of the multiples log's rows, to ``until`` where given."""
+    return _series(((row.day, row.pe_forward) for row in rows), until)
 
 
-def stored_trailing(conn: sqlite3.Connection, symbol: str) -> tuple[int, Series | None] | None:
+def stored_trailing(
+    conn: sqlite3.Connection, symbol: str, until: date | None = None
+) -> tuple[int, Series | None] | None:
     """The trailing series of the P/E history's answers stored for the company (the store's
     exchange form), whatever their age: the newest usable closes and quarters, and, for a company
     in another currency (``reporting_currency``), the newest usable pair's closes. The closes'
     response id and the series (``None`` when it cannot be read); ``None`` when the closes or the
     quarters are not stored. The ``pettm`` answers of the provider ``gf``, stored before, are not
-    read."""
+    read. The series runs to ``until`` where given (``trailing_series``)."""
     currency = reporting_currency(conn, symbol)
     rows = {
         part: latest_response(conn, FMP, answer.endpoint, answer.symbol, answer.params)
@@ -201,7 +209,7 @@ def stored_trailing(conn: sqlite3.Connection, symbol: str) -> tuple[int, Series 
     if closes is None or stored["closes"] is None or stored.get("quarters") is None:
         return None
     payloads = {part: _parsed(payload) for part, payload in stored.items()}
-    return closes.id, trailing_series(payloads, currency)
+    return closes.id, trailing_series(payloads, currency, until)
 
 
 def _parsed(payload: str | None) -> Any:
@@ -212,17 +220,25 @@ def _parsed(payload: str | None) -> Any:
         return None
 
 
-def stored_series(conn: sqlite3.Connection, symbol: str, name: str) -> Series | None:
+def stored_series(
+    conn: sqlite3.Connection, symbol: str, name: str, until: date | None = None
+) -> Series | None:
     """The company's series ``name`` as stored: the trailing one from the P/E history's stored
     answers (``None`` without them, or when they cannot be read), the forward one from the
-    log."""
+    log. With ``until``, a report's price date, the series as it stood that day: its days after it
+    cut before the window and the statistics are taken, so the points, the window's start and the
+    statistics are those of that day whatever a later refresh stored."""
     if name == "pe_forward":
-        return forward_series(multiples_log_for(conn, symbol))
-    stored = stored_trailing(conn, symbol)
+        return forward_series(multiples_log_for(conn, symbol), until)
+    stored = stored_trailing(conn, symbol, until)
     return None if stored is None else stored[1]
 
 
-def _series(rows: Iterable[tuple[date, float | None]]) -> Series:
+def _series(rows: Iterable[tuple[date, float | None]], until: date | None = None) -> Series:
+    """The series of ``rows``, each day with its P/E or ``None``, the days after ``until`` cut
+    first, before the window and the statistics are taken (module docstring)."""
+    if until is not None:
+        rows = [(day, value) for day, value in rows if day <= until]
     by_day = dict(rows)  # a day given twice keeps its later value
     if not by_day:
         return Series((), dict.fromkeys(STATS), None)
