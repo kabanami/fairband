@@ -1,17 +1,27 @@
 """The slide fields document (spec 2026-12-17 slides view, 10 and 11) and the check of its form on
 the synthetic decks of ``support/slides.py``: the smallest a deck may be and the worst case the
 limits allow. A document of another version, with the reserved key or an unknown key is refused
-with one sentence; every other failure of form is one finding at the field's path."""
+with one sentence; every other failure of form is one finding at the field's path.
+
+The number check runs on the reports fixtures' AAPL: a report stored whole with the parts of its
+first section given, every number of the deck a figure the report published, at its rounding or a
+coarser one, one of the document's own cites or one the server writes."""
 
 import re
+import sqlite3
+from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from support.slides import FIGURES, deck, outlook_with, worst
+from support.slides import FIGURES, RANGE, deck, outlook_with, worst
 
+from fairband.policy import load_policy
+from fairband.reports.check import headings
 from fairband.reports.slides import (
     MOAT_SOURCES,
     NAMES,
+    NOT_THE_REPORTS,
     OPTIONAL,
     SLIDES,
     VERSION,
@@ -19,8 +29,19 @@ from fairband.reports.slides import (
     Deck,
     MoatSources,
     Refused,
+    check_deck,
+    figures_of,
+    published,
     read_fields,
+    same_figure,
+    texts,
 )
+from fairband.store.inbox import Mode
+from fairband.store.ledger import Writer
+from fairband.store.reports import ReportRow, insert_report, report_row
+
+NOW = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
+WRITER = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
 
 
 def test_the_smallest_deck_is_read() -> None:
@@ -319,3 +340,273 @@ def _at(fields: Any, path: str) -> list[Any]:
         else:
             found = [value[step] for value in found]
     return found
+
+
+@pytest.mark.parametrize(
+    ("written", "cite", "same"),
+    [
+        ("9%", "9.0%", True),
+        ("$120", "$120.40", True),
+        ("$123", "$120.40", False),
+        ("$18.4 billion", "$18,448 million", True),
+        ("$18,448 million", "$18.4 billion", False),  # finer than the report
+        ("12.3x", "12.34x", True),
+        ("15.3", "15.26x", True),  # "15.3 times"
+        ("10", "10 years", True),
+        ("9%", "9.0x", False),
+        ("0.7%", "−0.7%", True),  # the words carry the direction
+        ("−0.7%", "-0.7%", True),
+        ("+0.7%", "−0.7%", False),
+        ("+12.1%", "12.1%", True),
+        ("6.2 points", "6.2 percentage points", True),
+        ("EUR 1,200 million", "1,200,000,000", True),
+        ("$1,200 million", "1,200,000,000", False),
+        ("about 9%", "9.0%", False),  # not one number
+    ],
+)
+def test_a_figure_against_a_cite(written: str, cite: str, same: bool) -> None:
+    assert same_figure(written, cite) is same
+
+
+@pytest.mark.parametrize(
+    ("written", "cite", "same"),
+    [
+        ("EUR 1,200 million", "EUR 1,200,000,000", True),
+        ("EUR 1,200 million", "SEK 1,200,000,000", False),
+        ("1,200 million", "SEK 1,200,000,000", True),
+        ("EUR 1,200 million", "$1,200,000,000", False),
+        ("(0.7%)", "−0.7%", True),
+        ("(0.7%)", "0.7%", False),
+    ],
+)
+def test_a_figure_s_code_and_sign_against_a_cite_s(written: str, cite: str, same: bool) -> None:
+    assert same_figure(written, cite) is same
+
+
+@pytest.mark.parametrize(
+    ("text", "whole", "figures"),
+    [
+        ("$150.00", True, ["$150.00"]),
+        ("$2,310 to $2,340 million", True, ["$2,310 million", "$2,340 million"]),
+        ("$2,310 million to $2.34 billion", True, ["$2,310 million", "$2.34 billion"]),
+        ("9 to 10%", True, ["9%", "10%"]),
+        ("2,310 to EUR 2,340 million", True, ["EUR 2,310 million", "EUR 2,340 million"]),
+        ("2,310 to $2,340 million", True, ["$2,310 million", "$2,340 million"]),
+        ("Growth of 9% at a price of $150 in 2026.", False, ["9%", "$150"]),
+    ],
+)
+def test_the_figures_of_a_text(text: str, whole: bool, figures: list[str]) -> None:
+    assert figures_of(text, whole) == figures
+
+
+def test_the_texts_of_a_deck_leave_out_its_choices_dates_and_ids() -> None:
+    read, _ = read_fields(worst())
+    assert read is not None
+    found = {path: (text, whole) for path, text, whole in texts(read)}
+    assert found["call.title"] == (worst()["call"]["title"], False)
+    assert found["call.needs"] == (worst()["call"]["needs"], False)  # words
+    assert found["price.needs"] == ("$150.00", True)  # a figure
+    assert found["outlook.groups[0].rows[0].range"] == (RANGE, True)
+    assert found["moat.sources.brand.text"][1] is False
+    assert found["thesis.waits[1].what"][1] is False
+    left_out = ("strength", "position", "step", "date", "id")
+    assert not [p for p in found if p.rpartition(".")[2] in left_out]
+    slides = list(dict.fromkeys(path.partition(".")[0] for path in found))
+    assert slides == list(SLIDES)  # in the deck's order
+    assert list(found)[-1] == "risks.criteria[3].latest_label"
+
+
+def test_a_published_cite_carries_the_code_the_text_before_it_names() -> None:
+    sections = [
+        {
+            "heading": "Summary",
+            "parts": [
+                "Revenue of SEK ",
+                {"cite": "1,500,000,000", "ref": "x:1"},
+                ", margin SEK ",
+                {"cite": "9.0%", "ref": "x:2"},  # no amount
+                " and ",
+                {"cite": "$150.00", "ref": "x:3"},
+                " EPS ",
+            ],
+        },
+        {"heading": "The business", "parts": [{"cite": "1,200", "ref": "x:4"}]},
+    ]
+    assert published(sections) == [
+        {"cite": "SEK 1,500,000,000", "ref": "x:1"},
+        {"cite": "9.0%", "ref": "x:2"},
+        {"cite": "$150.00", "ref": "x:3"},
+        {"cite": "1,200", "ref": "x:4"},  # a new section: no text before it
+    ]
+
+
+def _report(
+    conn: sqlite3.Connection, sid: int, *parts: Any, mode: Mode = "full report"
+) -> ReportRow:
+    """A report of AAPL on snapshot ``sid`` in ``mode``, its first section's parts ``parts`` and
+    every other section plain words."""
+    sections: list[dict[str, Any]] = [
+        {"heading": h, "parts": ["Plain words."]} for h in headings(mode)
+    ]
+    sections[0]["parts"] = list(parts)
+    report_id = insert_report(
+        conn, "AAPL", mode, "hold", sections, None, sid, None, None, None, WRITER, NOW
+    )
+    found = report_row(conn, report_id)
+    assert found is not None
+    return found
+
+
+def _run(
+    conn: sqlite3.Connection,
+    report: ReportRow,
+    fields: dict[str, Any],
+    *,
+    reused: ReportRow | None = None,
+    cites: Sequence[Mapping[str, object]] = (),
+    server: Sequence[str] = (),
+    criteria: Collection[int] = (),
+    latest_id: int | None = None,
+) -> tuple[list[Any], list[dict[str, Any]]]:
+    """The number check of ``fields`` against ``report``, the company's latest snapshot the
+    report's own unless ``latest_id`` is given."""
+    read, findings = read_fields(fields)
+    assert findings == [] and read is not None
+    latest = report.snapshot_id if latest_id is None else latest_id
+    policy = load_policy()
+    return check_deck(conn, report, reused, read, cites, server, criteria, latest, policy, None)
+
+
+def test_the_report_s_figures_pass_and_another_fails(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    sid = snapshots["AAPL"]
+    report = _report(conn, sid, {"cite": "$150.00", "ref": f"snapshot:{sid}/price"})
+    assert _run(conn, report, deck())[0] == []
+    fields = deck()
+    fields["call"]["thesis"] = "The value is $131 a share against a price of $150."
+    findings, _ = _run(conn, report, fields)
+    assert [(f.where, f.what) for f in findings] == [("call.thesis: $131", NOT_THE_REPORTS)]
+
+
+def test_a_report_s_figure_passes_whatever_the_store_holds_now(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    gone = {"cite": "$4,210 million", "ref": "estimate:AAPL/2099-Q1/revenue"}  # resolves nowhere
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"}, gone)
+    fields = deck()
+    fields["call"]["thesis"] = "Analysts expected $4.2 billion; the price is $150."
+    assert _run(conn, report, fields)[0] == []
+
+
+def test_a_review_s_deck_may_use_the_full_report_s_figures(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    sid = snapshots["AAPL"]
+    full = _report(conn, sid, {"cite": "18.5%", "ref": "x:1"}, {"cite": "$150.00", "ref": "x:2"})
+    review = _report(conn, sid, {"cite": "$150.00", "ref": "x:2"}, mode="valuation review")
+    fields = deck()
+    fields["call"]["thesis"] = "Growth of 18.5% at a price of $150."
+    assert _run(conn, review, fields)[0] != []
+    assert _run(conn, review, fields, reused=full)[0] == []
+
+
+def test_a_range_takes_the_second_figure_s_unit(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    low = {"cite": "$2,310 million", "ref": "x:1"}
+    high = {"cite": "$2,340 million", "ref": "x:2"}
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:3"}, low, high)
+    fields = deck(outlook=outlook_with("$2,310 to $2,340 million"))
+    assert _run(conn, report, fields)[0] == []
+
+
+def test_an_amount_in_another_currency(conn: sqlite3.Connection, snapshots: dict[str, int]) -> None:
+    report = _report(
+        conn,
+        snapshots["AAPL"],
+        {"cite": "$150.00", "ref": "x:1"},
+        "Revenue of EUR ",
+        {"cite": "1,200,000,000", "ref": "x:2"},
+    )
+    fields = deck()
+    fields["valuation"]["inputs"][0]["figure"] = "EUR 1,200 million"
+    assert _run(conn, report, fields)[0] == []
+    fields["valuation"]["inputs"][0]["figure"] = "$1,200 million"
+    assert [f.where for f in _run(conn, report, fields)[0]] == [
+        "valuation.inputs[0].figure: $1,200 million",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("figure", "held"),
+    [
+        ("SEK 1,500 million", True),
+        ("1,500 million", True),  # no code: the number alone
+        ("EUR 1,500 million", False),  # a currency the report does not use
+        ("$1,500 million", False),
+        ("1.20", True),
+        ("EPS 1.20", False),  # no cite in a currency named EPS
+        ("SEK 1.20", False),
+    ],
+)
+def test_a_figure_with_a_code_stands_on_a_cite_in_that_currency(
+    conn: sqlite3.Connection, snapshots: dict[str, int], figure: str, held: bool
+) -> None:
+    report = _report(
+        conn,
+        snapshots["AAPL"],
+        {"cite": "$150.00", "ref": "x:1"},
+        " on revenue of SEK ",
+        {"cite": "1,500,000,000", "ref": "x:2"},
+        " and earnings a share of ",
+        {"cite": "1.20", "ref": "x:3"},
+    )
+    fields = deck()
+    fields["valuation"]["inputs"][0]["figure"] = figure
+    findings = _run(conn, report, fields)[0]
+    assert [f.where for f in findings] == (
+        [] if held else [f"valuation.inputs[0].figure: {figure}"]
+    )
+
+
+def test_the_server_s_figures_pass(conn: sqlite3.Connection, snapshots: dict[str, int]) -> None:
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
+    fields = deck()
+    fields["valuation"]["title"] = "The value is 15.3 times the earnings of the next twelve months."
+    assert _run(conn, report, fields)[0] != []
+    assert _run(conn, report, fields, server=["15.26x"])[0] == []
+
+
+def test_a_cite_of_the_document_is_checked_as_a_report_s(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    sid = snapshots["AAPL"]
+    report = _report(conn, sid, {"cite": "$150.00", "ref": f"snapshot:{sid}/price"})
+    fields = deck()
+    fields["call"]["thesis"] = "The value is $128 a share against a price of $150."
+    good = {"cite": "$127.68", "ref": f"snapshot:{sid}/value"}
+    findings, stored = _run(conn, report, fields, cites=[good])
+    assert findings == [] and stored[0]["source"]
+    bad = {"cite": "$128.68", "ref": f"snapshot:{sid}/value"}
+    findings, _ = _run(conn, report, fields, cites=[bad])
+    assert findings[0].where == "cites[0]: $128.68"
+
+
+def test_an_older_report_s_deck_holds_no_cites(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    sid = snapshots["AAPL"]
+    report = _report(conn, sid, {"cite": "$150.00", "ref": f"snapshot:{sid}/price"})
+    cite = {"cite": "$127.68", "ref": f"snapshot:{sid}/value"}
+    with pytest.raises(Refused, match="a deck of this report holds no cites"):
+        _run(conn, report, deck(), cites=[cite], latest_id=sid + 1)  # a later snapshot
+
+
+def test_a_kill_criterion_of_another_report_is_a_finding(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
+    fields = deck()
+    fields["risks"]["criteria"] = [{"id": 999, "event": "Growth falls below the line."}]
+    assert [f.where for f in _run(conn, report, fields)[0]] == ["risks.criteria[0].id"]

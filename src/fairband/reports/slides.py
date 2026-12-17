@@ -23,12 +23,41 @@ business slide ``total``, each group's ``revenue`` and each line's are amounts o
 ``$``, one code or none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month,
 ``YYYY-MM``. A rule across fields runs once the fields under it pass. A kill criterion's ``id`` is
 an integer here; whether it is one of the report's is the number check's.
+
+``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
+report check finds in a plain part (``check.quantities``), a figure field its figure and a range
+its two (``figures_of``); a choice of words (a step, a position), a strength, a wait's date and a
+kill criterion's id give none (``texts``). A number passes where it is the same figure as one of
+these: a cite the report published, and for a valuation review one of the full report it reuses,
+as the sections hold it, no reference read again (``published``); a cite of the document's own
+``cites``, each checked first by the report's cite check as it is, under the heading "Risks and
+kill criteria", and stored with its source; or a figure the server writes on the deck, as text.
+Else it is a finding, ``a number the report does not hold``, at the field's path and the number
+(``call.thesis: $131``). A document with cites on a report whose snapshot is no longer the
+company's latest, or one that reprices it, is refused with one sentence, since the report's cite
+check reads a reference on the latest alone. A kill criterion's id that is none of the report's is
+a finding of form.
+
+``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or
+a plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
+``$`` alone; written no finer than the cite, its scale over its decimals (``$18.4 billion`` against
+``$18,448 million``, not the reverse); the cite's number rounded to the written decimals in the
+written scale; and a written sign, ``+`` among them, the cite's sign, while a number with none is
+compared by its size ("cut by 0.7%"). Two codes are compared where both texts carry one. The
+report names a figure's currency in its text before the cite and writes the number alone in the
+cite (``method.md`` 16.3), so ``published`` gives a plain amount that follows a code in its part's
+text that code before its number, ``SEK 1,500,000,000``. A deck's figure that carries a code is
+then held only by a figure in that currency: ``EUR 1,200 million`` not by an amount in SEK, nor
+``EPS 1.20`` or ``EUR 15.3`` by a figure in no named currency (``_holds``). A figure with no code is
+compared by its number, as the report's words carry its currency.
 """
 
 import re
-from collections.abc import Mapping
+import sqlite3
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import replace
 from datetime import date
-from typing import Annotated, Any, ClassVar, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self, get_args, get_origin
 
 from pydantic import (
     AfterValidator,
@@ -41,11 +70,25 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails, InitErrorDetails, PydanticCustomError
 
-# The report check's reading of one number, used as it is so a slide's figure and a report's cite
-# read alike.
-from fairband.reports.check import Finding, _Cite, _parsed
+from fairband.policy import Policy
+from fairband.policy.tax import TaxTable
+
+# The report check's reading of one number and its rounding test, used as they are so a slide's
+# figure and a report's cite read alike.
+from fairband.reports.check import (
+    HEADINGS,
+    Finding,
+    _Cite,
+    _parsed,
+    _within,
+    check_sections,
+    quantities,
+)
+from fairband.reports.refs import Resolver, same_snapshot
+from fairband.store.reports import ReportRow
 
 VERSION = "fairband-slides/1"
 # The deck's order.
@@ -84,6 +127,11 @@ OPTIONAL = frozenset({"outlook", "claims"})
 # The report template's five sources of a moat.
 MOAT_SOURCES = ("brand", "switching_costs", "network_effect", "cost_advantages", "efficient_scale")
 WRONG_FORM = "wrong form"
+NOT_THE_REPORTS = "a number the report does not hold"
+_NOT_HELD = (
+    "write a figure the report cites, at its rounding or a coarser one, or name its reference in"
+    " cites"
+)
 # The key of part 2's slide, the quarter by segment, refused until then.
 _RESERVED = "segments"
 
@@ -93,6 +141,15 @@ _POINTS = re.compile(r"(?<![A-Za-z])points?$")
 _PERCENTAGE_POINTS = re.compile(r"percentage\s+points?$")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _MONTH = re.compile(r"\d{4}-(?:0[1-9]|1[0-2])")
+# A currency's code that ends a report's text, the currency of the cite after it.
+_CODE_BEFORE = re.compile(r"(?<![A-Za-z])(?P<code>[A-Z]{3}) ?$")
+# A figure's text around its one number: a sign, a parenthesis and the currency before it, the
+# scale word and the suffix after it.
+_AROUND = re.compile(r"(?P<lead>\D*)(?P<number>\d[\d,]*(?:\.\d+)?)(?P<tail>\D*)")
+# The currency before a figure's number: ``$`` or a code.
+_MONEY = re.compile(r"\$|[A-Z]{3} ")
+# The suffixes of a cite a plain number written matches beside its own: "15.3 times", "10 years".
+_PLAIN = frozenset({"x", "years"})
 # The words of a figure field's failure and of a field's that takes a range.
 _ONE_FIGURE = "one figure as a report cites one, such as $12.50, 9.0%, 1.20x or EUR 1,200 million"
 _FIGURE_OR_RANGE = (
@@ -574,3 +631,184 @@ def _detail(failure: ErrorDetails) -> str:
     if failure["type"] == "missing" and len(failure["loc"]) == 1:
         return "the slide is required"
     return failure["msg"]
+
+
+def check_deck(
+    conn: sqlite3.Connection,
+    report: ReportRow,
+    reused: ReportRow | None,
+    deck: Deck,
+    cites: Sequence[Mapping[str, object]],
+    server: Sequence[str],
+    criteria: Collection[int],
+    latest_id: int,
+    policy: Policy,
+    tax: TaxTable | None,
+) -> tuple[list[Finding], list[dict[str, Any]]]:
+    """Every failure of the deck's numbers against ``report`` (module docstring), and the
+    document's ``cites`` each with its ``source``. ``reused`` is the full report a valuation review
+    reuses, ``server`` the figures the server writes on the deck as text, ``criteria`` the ids of
+    the report's kill criteria, ``latest_id`` the company's latest snapshot; ``policy`` is the
+    effective one and ``tax`` the statements' table. Raises ``Refused`` for a document with cites
+    on a report whose snapshot is no longer the company's latest."""
+    if cites and not same_snapshot(conn, report.snapshot_id, latest_id):
+        raise Refused(
+            f"the report rests on snapshot {report.snapshot_id} and the company's latest is"
+            f" snapshot {latest_id}: a deck of this report holds no cites"
+        )
+    found, stored = _checked_cites(conn, report.symbol, latest_id, cites, policy, tax)
+    cited = [*published(report.sections), *published(reused.sections if reused else ()), *cites]
+    candidates = [_figure(str(c.get("cite", ""))) for c in cited] + [_figure(s) for s in server]
+    held = [c for c in candidates if c is not None]
+    for path, text, whole in texts(deck):
+        for quantity in figures_of(text, whole):
+            written = _figure(quantity)
+            if written is None or not any(_holds(written, figure) for figure in held):
+                found.append(Finding(f"{path}: {quantity}", NOT_THE_REPORTS, _NOT_HELD))
+    for i, criterion in enumerate(deck.risks.criteria):
+        if criterion.id not in criteria:
+            detail = f"{criterion.id} is no kill criterion of this report"
+            found.append(Finding(f"risks.criteria[{i}].id", WRONG_FORM, detail))
+    return found, stored
+
+
+def _checked_cites(
+    conn: sqlite3.Connection,
+    symbol: str,
+    latest_id: int,
+    cites: Sequence[Mapping[str, object]],
+    policy: Policy,
+    tax: TaxTable | None,
+) -> tuple[list[Finding], list[dict[str, Any]]]:
+    """The failures of the document's cites by the report's cite check as it is, in the section
+    of the kill criteria so a ``kill:`` cite passes, each at ``cites[<i>]``, and the cites each
+    with its source in words."""
+    if not cites:
+        return [], []
+    section = {"heading": HEADINGS[10], "parts": list(cites)}
+    found = []
+    for finding in check_sections(conn, symbol, latest_id, [section], policy, tax):
+        place, _, cite = finding.where.partition(": ")  # section 1, part <j>: <cite>
+        part = int(place.rpartition(" ")[2])
+        found.append(replace(finding, where=f"cites[{part - 1}]: {cite}"))
+    resolver = Resolver(conn, symbol, policy, tax)
+    stored = [dict(c) | {"source": resolver.describe(str(c.get("ref", "")))} for c in cites]
+    return found, stored
+
+
+def published(sections: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    """Every cite part of a report's sections, in order, its ``cite`` the figure as the report
+    states it: a plain amount after a currency's code that ends the part before it, in its
+    section, written with that code before its number, ``SEK 1,500,000,000`` (module
+    docstring)."""
+    found: list[Mapping[str, object]] = []
+    for section in sections:
+        items = section.get("parts")
+        before = ""
+        for part in items if isinstance(items, list | tuple) else ():
+            if isinstance(part, Mapping):
+                found.append(_stated(part, before))
+            before = part if isinstance(part, str) else ""
+    return found
+
+
+def _stated(part: Mapping[str, object], before: str) -> Mapping[str, object]:
+    """A cite part with the code that ends the text ``before`` it before its number, where its
+    cite is a plain amount; the part as it is otherwise."""
+    cite = str(part.get("cite", ""))
+    code = _CODE_BEFORE.search(before)
+    read = _figure(cite)
+    if code is None or read is None or read[0] or read[1].suffix:
+        return part
+    return {**part, "cite": f"{code['code']} {cite}"}
+
+
+def texts(deck: Deck) -> Iterator[tuple[str, str, bool]]:
+    """Each text of the deck in its order with its path, ``True`` for a figure or range field,
+    taken whole, and ``False`` for words. A choice of words (a step, a position) and a wait's date
+    are left out, and a strength and a kill criterion's id are whole numbers, no text."""
+    yield from _texts(deck, (), whole=False)
+
+
+def _texts(
+    node: object, loc: tuple[int | str, ...], whole: bool
+) -> Iterator[tuple[str, str, bool]]:
+    if isinstance(node, BaseModel):
+        for name, field in type(node).model_fields.items():
+            read_as = _read_as(field)
+            if read_as is not None:
+                yield from _texts(getattr(node, name), (*loc, name), read_as)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            yield from _texts(item, (*loc, i), whole)
+    elif isinstance(node, str):
+        yield _path(loc), node, whole
+
+
+def _read_as(field: FieldInfo) -> bool | None:
+    """How ``texts`` reads a field: ``True`` whole, a figure or a range; ``False`` as words, or as
+    the fields inside it; ``None`` for a field it leaves out, a choice of words or a date. A field
+    that may be ``None`` carries its checks inside its type."""
+    types = (field.annotation, *get_args(field.annotation))
+    if any(get_origin(t) is Literal for t in types):
+        return None
+    metadata = [*field.metadata, *(m for t in types for m in getattr(t, "__metadata__", ()))]
+    checks = {m.func for m in metadata if isinstance(m, AfterValidator)}
+    if _day_or_month in checks:
+        return None
+    return _one_figure in checks or _figure_or_range in checks
+
+
+def figures_of(text: str, whole: bool) -> list[str]:
+    """The figures of one text: a figure field's one; a range's two, the first written with the
+    second's currency where it names none and the second's scale word and suffix where it has
+    neither (``$2,310 to $2,340 million`` gives ``$2,310 million`` and ``$2,340 million``); or the
+    quantities of words, by the report check's rule (``check.quantities``)."""
+    if not whole:
+        return quantities(text)
+    if _figure(text) is not None or _range(text) is None:
+        return [text]
+    low, _, high = text.strip().partition(" to ")
+    return [_completed(low, high), high]
+
+
+def _completed(first: str, second: str) -> str:
+    """A range's first figure with the second's currency and its scale word and suffix, each where
+    the first has none."""
+    own, other = _AROUND.fullmatch(first), _AROUND.fullmatch(second)
+    if own is None or other is None:
+        return first
+    lead, tail = own["lead"], own["tail"]
+    if not _MONEY.search(lead):  # after a sign or a parenthesis
+        lead += "".join(_MONEY.findall(other["lead"]))
+    if not tail.removesuffix(")").strip():
+        tail = other["tail"].removesuffix(")") + tail
+    return lead + own["number"] + tail
+
+
+def same_figure(written: str, cite: str) -> bool:
+    """Whether the number ``written`` on a slide is the figure ``cite``, at the cite's rounding or
+    a coarser one (module docstring); ``False`` where either text is not one figure."""
+    first, second = _figure(written), _figure(cite)
+    return first is not None and second is not None and _same(first, second)
+
+
+def _same(written: tuple[str, _Cite], cite: tuple[str, _Cite]) -> bool:
+    (written_code, w), (cite_code, c) = written, cite
+    if written_code and cite_code and written_code != cite_code:
+        return False
+    if w.suffix != c.suffix and (w.suffix or c.suffix not in _PLAIN):
+        return False
+    if w.scale * 10**c.decimals < c.scale * 10**w.decimals:  # finer than the cite
+        return False
+    if w.signed and (w.number < 0) != (c.number < 0):
+        return False
+    number, target = (w.number, c.number) if w.signed else (abs(w.number), abs(c.number))
+    return _within(number / w.scale, target / w.scale, w.decimals)
+
+
+def _holds(written: tuple[str, _Cite], figure: tuple[str, _Cite]) -> bool:
+    """Whether a figure of the deck stands on a figure the report, the document or the server
+    gives: the same figure, and in the same currency where the deck's carries a code (module
+    docstring)."""
+    return _same(written, figure) and written[0] in ("", figure[0])
