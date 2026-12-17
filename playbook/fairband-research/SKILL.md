@@ -878,7 +878,8 @@ instead.
 
 - Never write a number you did not get from a tool.
 - Cite every quantity. In a report, every number is a cite `{cite, ref, period?}`. On a slide,
-  every number stands on a cite of the report, rounded further at most (step 13).
+  every number stands on a cite of the report or of the deck, rounded further at most, or on a
+  figure the server writes (step 13).
 - Write small counts in words: "three years", "two quarters".
 - A number from outside Fairband becomes a finding first, then a cite `finding:<id>`.
 - Your own arithmetic goes through `derive`, then a cite `derived:<id>`. A fixed number in it is
