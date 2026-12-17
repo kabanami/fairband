@@ -11,6 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 from support.reports import AGENT, body, published, snapshot_id
 from support.slides import deck
+from support.web import HEADER
+
+from fairband.web.identity import IDENTIFY_FIRST, PRINCIPAL_HEADER
 
 pytestmark = pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")
 
@@ -101,12 +104,15 @@ def test_a_deck_may_write_a_figure_the_server_draws(client: TestClient) -> None:
 
 
 def test_a_write_needs_a_writer(client: TestClient) -> None:
+    """An agent's write that names no actor is refused before the check, as every agent's write
+    is (``identity.writer_of``): nothing is stored and no ledger row is written."""
     report_id = published(client, body(snapshot_id(client)))["id"]
-    r = client.post(f"/api/reports/{report_id}/slides", json={"fields": deck()})
-    assert (
-        r.status_code
-        == client.post("/api/companies/AAPL/kill-criteria", json={"text": "x"}).status_code
-    )
+    before = len(_ledger(client))
+    unnamed = HEADER | {PRINCIPAL_HEADER: "agent"}
+    r = client.post(f"/api/reports/{report_id}/slides", json={"fields": deck()}, headers=unnamed)
+    assert (r.status_code, r.json()["detail"]) == (400, IDENTIFY_FIRST)
+    assert client.get(f"/api/reports/{report_id}/slides").status_code == 404
+    assert len(_ledger(client)) == before
 
 
 def test_a_report_with_no_deck_and_an_unknown_report(client: TestClient) -> None:
