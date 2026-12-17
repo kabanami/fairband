@@ -1043,6 +1043,32 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
    beside a taller estimate on a narrow chart the estimate's outline breaks under the figure
    instead of crossing it (spec 2026-11-15 6.6). */
 .fb-c__capvalue { paint-order: stroke; stroke: var(--surface-raised); stroke-width: 3px; stroke-linejoin: round; }
+/* fairband: `values`, a figure on each bar, for a slide (spec 2026-12-17 slides view, 14): the
+   cap value's type and halo, the earlier bars' figures in ink-muted and the last bar's that is
+   not an estimate in ink and heavier. */
+.fb-c__barvalue {
+  fill: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  paint-order: stroke; stroke: var(--surface-raised); stroke-width: 3px; stroke-linejoin: round;
+}
+.fb-c__barvalue--last { fill: var(--ink); font-weight: 600; }
+/* fairband: a second measure as a line over the bars, for a slide (spec 2026-12-17 slides view,
+   14): the line in chart-2 over a ring of the ground, so it reads over a bar; a dot a point, its
+   ring the ground; each point's figure in ink in a small box on the ground, bordered. */
+.fb-c__overhalo { fill: none; stroke: var(--surface-raised); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.fb-c__over { fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fb-c__overdot { fill: var(--chart-2); stroke: var(--surface-raised); stroke-width: 2; }
+.fb-c__overbox { fill: var(--surface-raised); stroke: var(--border-strong); stroke-width: 1; }
+.fb-c__overvalue {
+  fill: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
 .fb-c__endlabel--context { fill: var(--ink-faint); }
 /* fairband: MultipleHistory's average (spec 2026-11-06 Tier 2, 18.4): a reference, 1px solid in
    chart-context, the de-emphasis grey; its label is an end label in ink-faint. */
@@ -1080,6 +1106,10 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
 .fb-c__key { display: inline-block; width: 14px; height: 3px; border-radius: var(--radius-pill); }
 .fb-c__key--1 { background: var(--chart-1); }
 .fb-c__key--context { background: var(--chart-context); }
+/* fairband: the legend of a line over the bars: a bar's square and the line's stroke (spec
+   2026-12-17 slides view, 14). */
+.fb-c__key--bar { width: 10px; height: 10px; border-radius: var(--radius-sm); background: var(--chart-1); }
+.fb-c__key--over { background: var(--chart-2); }
 .fb-c__key--pos, .fb-c__key--neg, .fb-c__key--mid,
 .fb-c__key--pos3, .fb-c__key--neg3 { height: 12px; width: 12px; border-radius: var(--radius-sm); }
 .fb-c__key--pos { background: var(--chart-pos-1); }

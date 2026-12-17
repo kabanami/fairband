@@ -839,6 +839,14 @@ export interface BarPoint {
   kind?: 'trailing' | 'estimate';
   /** fairband: the period in words, for the table twin and the tooltip; the period when absent. */
   label?: string;
+  /**
+   * fairband: a second measure's value at the bar, the operating margin over revenue on a slide,
+   * the one exception to one measure per chart: drawn as a line over the bars on a linear scale
+   * of its own with no axis, its zero on the bars' baseline, each point's figure in a small box; a
+   * point below zero stands under the baseline, which rises at most two fifths of the plot (spec
+   * 2026-12-17 slides view, 14). A series with a bar below zero draws no line.
+   */
+  line?: number;
 }
 
 export interface HistoryBarsProps {
@@ -855,6 +863,18 @@ export interface HistoryBarsProps {
   inverse?: boolean;
   /** fairband: what the bars run by, for the accessible name; 'fiscal year' when absent. */
   by?: string;
+  /**
+   * fairband: a figure on each bar, for a slide, which has no hover; the chart then draws no grid
+   * and no axis of values, and the last bar that is not an estimate takes the heavier figure (spec
+   * 2026-12-17 slides view, 14).
+   */
+  values?: boolean;
+  /** fairband: the bars' name in the legend a point's `line` brings; the title when absent. */
+  name?: string;
+  /** fairband: the line's name, in its legend and over its column in the table twin. */
+  lineName?: string;
+  /** fairband: the format of the line's figures; compact when absent. */
+  lineFormat?: (value: number) => string;
   basis?: Basis;
   height?: number;
   width?: number;

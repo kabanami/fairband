@@ -2536,6 +2536,33 @@
       ' V' + yZero + ' Z';
   }
 
+  // fairband: where a point's box and the bar's figure stand at one bar of a chart with a line
+  // over its bars, so that no figure crosses a bar's top, the baseline, the line or the other's
+  // box (spec 2026-12-17 slides view, 14). `top` is the bar's top, `point` the line's point,
+  // `reach` the line's height at the box's two edges, `base` the baseline, `bottom` the period
+  // axis's line, under which its ticks stand, and `figured` whether the bar carries a figure,
+  // its baseline 7px over the top and its type 12px. The box, 17px high, stands 5px over its
+  // point, a point below zero's 5px under it; where that crosses the bar's top, the baseline,
+  // the bar's figure or the line, on the other side; where neither holds, a point below zero's
+  // over it and a point above zero's over the bar's figure. Where the point sits in the bar's
+  // figure, the figure is lifted over the box. Answers the box's top and the figure's lift.
+  function overPlace(top, point, reach, base, bottom, figured) {
+    var figure = figured ? [top - 17, top - 5] : null;
+    var line = [Math.min(reach[0], reach[1], point) - 3, Math.max(reach[0], reach[1], point) + 3];
+    var meets = function (a, b) { return !!b && a[0] < b[1] && b[0] < a[1]; };
+    var free = function (box) {
+      return !meets(box, figure) && !meets(box, [top - 3, top + 3]) &&
+        !meets(box, [base - 3, base + 3]) && !meets(box, line) && box[1] <= bottom + 4;
+    };
+    var over = [point - 27, point - 10], under = [point + 10, point + 27];
+    if (meets([point - 5, point + 5], figure)) return { box: over[0], lift: over[0] - 5 - (top - 7) };
+    var sides = point > base ? [under, over] : [over, under];
+    if (free(sides[0])) return { box: sides[0][0], lift: 0 };
+    if (free(sides[1])) return { box: sides[1][0], lift: 0 };
+    if (point > base) return { box: over[0], lift: 0 };
+    return { box: (figure ? figure[0] : top - 3) - 20, lift: 0 };
+  }
+
   function HistoryBars(props) {
     var p = props || {};
     var series = p.series || [];
@@ -2547,13 +2574,45 @@
     var hover = React.useState(null);
     var at = hover[0], setAt = hover[1];
     var fmt = p.format || compact;
+    // fairband: `values`, a figure on each bar, for a slide, which has no hover: the chart draws
+    // no grid and no axis of values, since each bar states its own, so the plot starts as near
+    // the left edge as it ends at the right; the bars run from zero to their largest value and
+    // their lowest, with a figure's room over the one and under the other; the last bar that is
+    // not an estimate takes the heavier figure (spec 2026-12-17 slides view, 14).
+    if (p.values) L = 16;
 
     var values = series.map(function (d) { return d.value; });
     var signed = values.some(function (v) { return v < 0; });
     var ticks = niceTicks(Math.min(0, Math.min.apply(null, values)),
       Math.max(0, Math.max.apply(null, values)), 4);
     var lo = ticks[0], hi = ticks[ticks.length - 1];
-    var Y = function (v) { return B - (B - T) * (v - lo) / (hi - lo); };
+    if (p.values) {
+      lo = Math.min(0, Math.min.apply(null, values));
+      hi = Math.max(0, Math.max.apply(null, values));
+      if (hi === lo) hi = lo + 1;
+    }
+    // fairband: a point's `line`, a second measure drawn as a line over the bars, the operating
+    // margin over revenue on a slide, the one chart that holds two (the founder's decision 10): a
+    // linear scale of its own with no axis, its zero on the bars' baseline, `top` twice its
+    // largest value. A point below zero raises the baseline to leave the line the room its
+    // lowest point needs, at most two fifths of the plot, and the bars take the room above it; a
+    // pixel of the line is worth the larger of what the two rooms need. A series with a bar
+    // below zero draws no line (spec 2026-12-17 slides view, 14).
+    var lines = [];
+    if (!signed) series.forEach(function (d) { if (d.line != null) lines.push(d.line); });
+    var lined = lines.length > 0;
+    var lineFmt = p.lineFormat || compact;
+    var lineLo = lined ? Math.max(0, -Math.min.apply(null, lines)) : 0;
+    var lineTop = (lined ? Math.max(0, 2 * Math.max.apply(null, lines)) : 0) || lineLo || 1;
+    var base = B - PH * Math.min(0.4, lineLo / (lineLo + lineTop));
+    var per = Math.max(lineTop / (base - T), lineLo > 0 ? lineLo / (B - base) : 0);
+    var LY = function (v) { return base - v / per; };
+    // A line below zero has its lowest point on the plot's bottom, so the period axis stands a
+    // dot's room under it.
+    var axis = B + (base < B ? 8 : 0);
+    H = axis + 30;
+    var low = base - (p.values && lo < 0 ? 16 : 0), high = T + (p.values ? 16 : 0);
+    var Y = function (v) { return low - (low - high) * (v - lo) / (hi - lo); };
     var slot = (R - L) / Math.max(n, 1);
     var bw = Math.min(24, slot - 10);
     var X = function (i) { return L + slot * i + (slot - bw) / 2; };
@@ -2563,6 +2622,27 @@
     // sees first is a reported one; a chart of estimates alone prints none (spec 2026-11-15 6.6).
     var capped = -1;
     series.forEach(function (d, i) { if (d.kind !== 'estimate') capped = i; });
+    // fairband: the line's path, broken where a point has no line, and where each point's box and
+    // its bar's figure stand (overPlace; spec 2026-12-17 slides view, 14).
+    var path = '';
+    series.forEach(function (d, i) {
+      if (!lined || d.line == null) return;
+      var joined = i > 0 && series[i - 1].line != null;
+      path += (joined ? ' L' : (path ? ' M' : 'M')) + (X(i) + bw / 2) + ',' + LY(d.line);
+    });
+    var placed = series.map(function (d, i) {
+      if (!lined || d.line == null) return null;
+      var y = LY(d.line), text = lineFmt(d.line), w = text.length * 6.6 + 10;
+      var edge = function (e) {
+        return e && e.line != null ? y + (LY(e.line) - y) * Math.min(1, w / 2 / slot) : y;
+      };
+      var place = overPlace(Y(d.value), y, [edge(series[i - 1]), edge(series[i + 1])], base, axis,
+        !!p.values || i === capped);
+      place.text = text;
+      place.w = w;
+      return place;
+    });
+    var lift = function (i) { return placed[i] ? placed[i].lift : 0; };
 
     return h('figure', { className: 'fb-c' },
       h('figcaption', { className: 'fb-c__head' },
@@ -2570,6 +2650,14 @@
         p.unit ? h('span', { className: 'fb-c__sub caption' }, p.unit) : null,
         h(BasisChip, { basis: p.basis || 'mechanical', compact: true })
       ),
+      // fairband: a line brings a legend under the title, the bars' name and the line's (spec
+      // 2026-12-17 slides view, 14).
+      lined ? h('ul', { className: 'fb-c__legend' },
+        h('li', null, h('span', { className: 'fb-c__key fb-c__key--bar' }),
+          h('span', { className: 'label' }, p.name || p.title)),
+        h('li', null, h('span', { className: 'fb-c__key fb-c__key--over' }),
+          h('span', { className: 'label' }, p.lineName))
+      ) : null,
       h('div', { className: 'fb-c__plot', ref: wrap },
         h('svg', {
           className: 'fb-c__svg', width: W, height: H,
@@ -2578,8 +2666,11 @@
           // "quarter" on a chart of quarters; "fiscal year" when absent (spec 2026-11-15 6.6).
           'aria-label': p.title + ' by ' + (p.by || 'fiscal year')
         },
-          h(Grid, { ticks: ticks, scale: Y, left: L, right: R, format: fmt }),
-          signed ? h('line', { className: 'fb-c__zero', x1: L, x2: R, y1: zero, y2: zero }) : null,
+          // fairband: with `values` no grid; the zero line where a line's point below zero
+          // raises the baseline too (spec 2026-12-17 slides view, 14).
+          p.values ? null : h(Grid, { ticks: ticks, scale: Y, left: L, right: R, format: fmt }),
+          signed || base < B
+            ? h('line', { className: 'fb-c__zero', x1: L, x2: R, y1: zero, y2: zero }) : null,
           h('g', null, series.map(function (d, i) {
             // fairband: `inverse`, a measure whose lower values are the better ones (net debt over
             // EBITDA, the share count's change), takes the diverging pair the other way round:
@@ -2598,10 +2689,36 @@
               onMouseLeave: function () { setAt(null); }
             });
           })),
+          // fairband: the line over the bars on a ring of the ground, so it reads over a bar, a
+          // dot a point and the point's figure in a box on the ground; the bars' figures are drawn
+          // after it, so their halos break the line under them (spec 2026-12-17 slides view, 14).
+          lined ? h('path', { className: 'fb-c__overhalo', d: path }) : null,
+          lined ? h('path', { className: 'fb-c__over', d: path }) : null,
+          lined ? h('g', null, series.map(function (d, i) {
+            if (d.line == null) return null;
+            var x = X(i) + bw / 2, place = placed[i];
+            return h('g', { key: d.period },
+              h('circle', { className: 'fb-c__overdot', cx: x, cy: LY(d.line), r: 4 }),
+              h('rect', {
+                className: 'fb-c__overbox', x: x - place.w / 2, y: place.box, width: place.w,
+                height: 17, rx: 3
+              }),
+              h('text', { className: 'fb-c__overvalue', x: x, y: place.box + 12.5 }, place.text));
+          })) : null,
+          // fairband: with `values`, a figure on each bar where the cap value stands on its one,
+          // the last bar's that is not an estimate the heavier, lifted over a point's box where the
+          // point sits in it (spec 2026-12-17 slides view, 14).
+          p.values ? h('g', null, series.map(function (d, i) {
+            return h('text', {
+              key: d.period,
+              className: cx('fb-c__barvalue', i === capped && 'fb-c__barvalue--last'),
+              x: X(i) + bw / 2, y: Y(d.value) + (d.value < 0 ? 14 : -7) + lift(i)
+            }, fmt(d.value));
+          })) : null,
           // fairband: the value on `capped`, the last bar that is not an estimate (spec 2026-11-15 6.6).
-          capped < 0 ? null : h('text', {
+          p.values || capped < 0 ? null : h('text', {
             className: 'fb-c__capvalue', x: X(capped) + bw / 2,
-            y: Y(series[capped].value) + (series[capped].value < 0 ? 14 : -7)
+            y: Y(series[capped].value) + (series[capped].value < 0 ? 14 : -7) + lift(capped)
           }, fmt(series[capped].value)),
           // fairband: the axis carries as many ticks as the plot's width holds, one to 70px, the
           // room the last year's tick and "to date", anchored at its end, need side by side, so a
@@ -2611,7 +2728,7 @@
           // every other tick, and all seven from 562px
           // (spec 2026-11-17 research tab, 7.9).
           h(XAxis, {
-            series: series, x: function (i) { return X(i) + bw / 2; }, y: B, left: L, right: R,
+            series: series, x: function (i) { return X(i) + bw / 2; }, y: axis, left: L, right: R,
             most: ticksHeld(R - L, 70)
           })
         ),
@@ -2626,11 +2743,16 @@
       ),
       h(DataTable, {
         show: p.tableView,
-        head: ['Period', p.title || 'Value'],
+        // fairband: a line brings its column to the table twin, under its name, an em dash where
+        // a point has none (spec 2026-12-17 slides view, 14).
+        head: ['Period', p.title || 'Value'].concat(lined ? [p.lineName || 'Line'] : []),
         rows: series.map(function (d) {
           // fairband: the table twin names a point by its `label`, the period in words, and by
           // the period when it has none (spec 2026-11-15 6.6).
           return [(d.label || d.period) + markFor(d.freshness), fmt(d.value)];
+        }).map(function (row, i) {
+          var v = series[i].line;
+          return lined ? row.concat(v == null ? '—' : lineFmt(v)) : row;
         })
       })
     );

@@ -10,6 +10,10 @@ the last bar that is not an estimate, the accessible name by what the bars run b
 twin by each point's label. The harness calls the component with its props and the tests read
 the tree it draws.
 
+And its two options for the slides (spec 2026-12-17 slides view, 14): ``values``, a figure on
+each bar and no value axis; a point's ``line``, a second measure drawn as a line over the bars
+on a scale of its own whose zero is the bars' baseline, a point below zero under it.
+
 And the page's charts past the fiscal year and by quarter (spec 2026-11-15 6.5, 6.6): charts.js's
 ``points`` makes a point of each cell under its column, its tick, its kind and its label;
 ``kindsLine`` the line under a chart with a bar that is not a fiscal year; ``groupCharts`` the
@@ -247,6 +251,84 @@ def test_the_table_twin_reads_the_label() -> None:
         ESTIMATE.format(2027),
     ]
     assert classed(_draw(series=series), "fb-c__table") == []
+
+
+LINED = [
+    {"period": "2023", "value": 100.0, "line": 20.0},
+    {"period": "2024", "value": 120.0, "line": 25.0},
+    {"period": "2025", "value": 150.0, "line": 30.0},
+    {"period": "2026E", "value": 170.0, "kind": "estimate"},
+]
+
+
+def test_a_figure_stands_on_each_bar() -> None:
+    tree = _draw(series=LINED, values=True)
+    values = classed(tree, "fb-c__barvalue")
+    assert [text(v) for v in values] == ["100", "120", "150", "170"]
+    assert ["fb-c__barvalue--last" in v["props"]["className"] for v in values] == [
+        False,
+        False,
+        True,
+        False,
+    ]
+    assert classed(tree, "fb-c__capvalue") == [] and classed(tree, "fb-c__grid") == []
+
+
+def test_without_the_option_the_chart_is_as_before() -> None:
+    tree = _draw(series=[{k: v for k, v in p.items() if k != "line"} for p in LINED])
+    assert len(classed(tree, "fb-c__capvalue")) == 1 and classed(tree, "fb-c__barvalue") == []
+    assert classed(tree, "fb-c__over") == [] and classed(tree, "fb-c__legend") == []
+
+
+def test_the_second_measure_is_a_line_over_the_bars() -> None:
+    tree = _draw(series=LINED, values=True, name="Revenue", lineName="Operating margin")
+    assert len(classed(tree, "fb-c__over")) == 1 and len(classed(tree, "fb-c__overhalo")) == 1
+    assert [text(v) for v in classed(tree, "fb-c__overvalue")] == ["20", "25", "30"]
+    dots = classed(tree, "fb-c__overdot")
+    assert [d["props"]["cy"] for d in dots] == sorted(
+        (d["props"]["cy"] for d in dots), reverse=True
+    )
+    [legend] = classed(tree, "fb-c__legend")
+    assert text(legend) == "RevenueOperating margin"
+    assert len(classed(legend, "fb-c__key--bar")) == len(classed(legend, "fb-c__key--over")) == 1
+
+
+def test_a_point_below_zero_is_drawn_under_the_baseline() -> None:
+    lined = [dict(LINED[0], line=-90.0), LINED[1], LINED[2]]
+    tree = _draw(series=lined, values=True, height=200)
+    [zero] = classed(tree, "fb-c__zero")
+    base = zero["props"]["y1"]
+    low, mid, high = (d["props"]["cy"] for d in classed(tree, "fb-c__overdot"))
+    assert low > base > mid > high
+    top, bottom = 12, 12 + 200  # the plot's top and bottom as HistoryBars lays them out (T, B)
+    assert base >= top + 0.6 * (bottom - top) - 0.5  # at most two fifths under the baseline
+    assert all(b["props"]["d"] for b in classed(tree, "fb-c__bar"))
+
+
+def test_a_bar_below_zero_draws_no_line() -> None:
+    lined = [dict(LINED[0], value=-10.0), LINED[1]]
+    assert classed(_draw(series=lined, values=True), "fb-c__over") == []
+
+
+def test_the_table_twin_reads_the_line() -> None:
+    """The table twin gains the line's column, under its name, an em dash where a point has no
+    line; a series with no line keeps its two columns."""
+    tree = _draw(series=LINED, values=True, lineName="Operating margin", tableView=True)
+    [table] = classed(tree, "fb-c__table")
+    assert [text(e) for e in elements(table) if e.get("type") == "th"] == [
+        "Period",
+        "Revenue",
+        "Operating margin",
+    ]
+    rows = [e for e in elements(table) if e.get("type") == "tr"][1:]
+    assert [[text(e) for e in elements(row) if e.get("type") == "td"] for row in rows] == [
+        ["2023", "100", "20"],
+        ["2024", "120", "25"],
+        ["2025", "150", "30"],
+        ["2026E", "170", "—"],
+    ]
+    [table] = classed(_draw(series=SERIES, values=True, tableView=True), "fb-c__table")
+    assert len([e for e in elements(table) if e.get("type") == "th"]) == 2
 
 
 def _axis(series: list[Any]) -> list[str]:

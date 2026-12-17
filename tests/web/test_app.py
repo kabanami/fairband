@@ -3570,7 +3570,10 @@ def test_the_bundle_draws_what_the_report_charts_need() -> None:
     draws a period with no band in force with the price alone, a lone period's band half a period
     each side; HistoryBars' `inverse` swaps the diverging pair for a measure whose lower values
     are the better ones; a SensitivityGrid cell the engine valued none at has no fill;
-    ReportReader takes the charts by section (above). index.d.ts says each."""
+    ReportReader takes the charts by section (above). index.d.ts says each. And HistoryBars' two
+    options for the slides (spec 2026-12-17 slides view, 14): `values`, a figure on each bar, and
+    a point's `line`, a second measure as a line over the bars in chart-2, each field with its
+    `fairband:` doc comment; what they draw is read in node (tests/web/test_report_charts.py)."""
     bundle = _component_file("bundle.js")
     history = _function(bundle, "BandHistory")
     assert "// fairband: a period with no band in force" in history
@@ -3585,9 +3588,22 @@ def test_the_bundle_draws_what_the_report_charts_need() -> None:
     assert "// fairband: `inverse`, a measure whose lower values are the better ones" in bars
     assert "var good = p.inverse ? d.value < 0 : d.value >= 0;" in bars
     assert "(good ? 'fb-c__bar fb-c__bar--pos' : 'fb-c__bar fb-c__bar--neg');" in bars
+    # the slides' two options (spec 2026-12-17 slides view, 14): a figure on each bar, and a
+    # second measure as a line over the bars, each a marked patch
+    _in_order(
+        bars,
+        "// fairband: `values`, a figure on each bar",
+        "// fairband: a point's `line`, a second measure",
+    )
+    assert "(spec 2026-12-17 slides view, 14)" in bars
+    assert "// fairband: where a point's box and the bar's figure stand" in bundle
     assert "// fairband: a pair the engine valued none at" in _function(bundle, "sensStep")
     css = _component_file("bundle.css")
     assert ".fb-sens__cell--none { color: var(--ink-faint); }" in css
+    over = _rule(css, ".fb-c__over {")
+    assert "stroke: var(--chart-2);" in over
+    assert "/* fairband: a second measure as a line over the bars" in css
+    assert "/* fairband: `values`, a figure on each bar" in css
     declarations = _component_file("index.d.ts")
     for name, field in (
         ("HistoryBarsProps", "inverse?: boolean;"),
@@ -3598,6 +3614,24 @@ def test_the_bundle_draws_what_the_report_charts_need() -> None:
     ):
         props = re.search(rf"export interface {name} \{{\n(.*?)\n\}}", declarations, re.DOTALL)
         assert props is not None and field in props.group(1), (name, field)
+    for name, field in (
+        ("HistoryBarsProps", "values?: boolean;"),
+        ("HistoryBarsProps", "name?: string;"),
+        ("HistoryBarsProps", "lineName?: string;"),
+        ("HistoryBarsProps", "lineFormat?: (value: number) => string;"),
+        ("BarPoint", "line?: number;"),
+    ):
+        props = re.search(rf"export interface {name} \{{\n(.*?)\n\}}", declarations, re.DOTALL)
+        assert props is not None, name
+        # the field's own doc comment, on one line or several, opens with `fairband:`
+        doc = re.search(
+            rf"/\*\*((?:(?!\*/).)*)\*/\n  {re.escape(field)}", props.group(1), re.DOTALL
+        )
+        assert doc is not None and doc.group(1).lstrip(" \n*").startswith("fairband:"), field
+    line = re.search(r"/\*\*((?:(?!\*/).)*)\*/\n  line\?: number;", declarations, re.DOTALL)
+    assert line is not None and "A series with a bar below zero draws no line." in " ".join(
+        line.group(1).replace("*", " ").split()
+    )
     script = _code(_static_file("charts.js"))
     inverse = re.findall(r"\{ row: '(\w+)', title: '[^']+', inverse: true \}", script)
     assert inverse == ["net_debt_to_ebitda", "share_count_change"]
