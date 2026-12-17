@@ -32,6 +32,7 @@ import copy
 from typing import Any
 
 from fairband.reports.slides import NAMES, SLIDES, VERSION
+from fairband.web.slides_page import shares
 from support import page_answers, research_answers
 from support.slides import deck, worst
 
@@ -310,26 +311,16 @@ def _parts() -> dict[str, Any]:
     }
 
 
-# Each revenue group's share of the year's total and each line's (``slides_page.shares``).
-SHARES = {
-    "groups": [
-        {"share": 0.55, "items": [0.3, 0.15, 0.1]},
-        {"share": 0.3, "items": [0.2, 0.1]},
-        {"share": 0.15, "items": [0.1, 0.05]},
-    ]
-}
-
-
 def _deck(fields: dict[str, Any], parts: dict[str, Any], notes: dict[str, Any]) -> dict[str, Any]:
     """The read's answer of report 7 on ``fields``: the slides the document gives, in the deck's
-    order, numbered from 1, each with the server part of its key, The business slide its
-    shares."""
+    order, numbered from 1, each with the server part of its key, The business slide the shares
+    the server computes from its own fields (``slides_page.shares``)."""
     slides = []
     for n, key in enumerate((k for k in SLIDES if fields.get(k) is not None), 1):
         slide = {"key": key, "n": n, "name": NAMES[key], "fields": fields[key]}
         slide["server"] = parts.get(key)
         if key == "business":
-            slide["shares"] = copy.deepcopy(SHARES)
+            slide["shares"] = shares(fields[key])
         slides.append(slide)
     return {
         "report": copy.deepcopy(REPORT),

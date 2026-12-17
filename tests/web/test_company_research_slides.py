@@ -237,6 +237,16 @@ def test_the_foot_carries_the_currency_line() -> None:
     )
 
 
+def test_a_read_that_cannot_be_parsed_says_the_slides_did_not_load() -> None:
+    replies = {DECK: {"status": 200, "unreadable": True}}
+    trace = _drive({}, [_mount(research()), PRESS_SLIDES, WAIT], replies)
+    tree = trace[-1]["tree"]
+    assert text(_one(tree, "app-slides__error")) == (
+        "The slides did not load: the body is not JSON."
+    )
+    assert classed(tree, "app-slides__wait") == []
+
+
 def test_another_revision_reads_its_own_deck() -> None:
     replies = {
         DECK: {"status": 200, "body": answer()},

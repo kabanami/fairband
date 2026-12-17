@@ -15,7 +15,9 @@
 // element found by id is open is kept from one step to the next, as the browser keeps a details'.
 //
 // The input, a JSON object on stdin: {"store": null | "throws" | {<key>: <value>, ...},
-// "answers"?: {<url>: <answer> | [<answer>, ...]}, "steps"}, an answer {"status", "body", "held"?}.
+// "answers"?: {<url>: <answer> | [<answer>, ...]}, "steps"}, an answer {"status", "body", "held"?,
+// "unreadable"?}, one marked unreadable a body that is not JSON: its json() rejects with a
+// SyntaxError, "the body is not JSON", as a browser's does on such a body.
 // The steps, a list, each one object:
 //   {"do": "stored"}                     storedMarks() is read
 //   {"do": "keep", "on"}                 keepMarks(on) is called
@@ -117,7 +119,8 @@ const fetch = (url, init) => {
   const response = {
     ok: given.status >= 200 && given.status < 300,
     status: given.status,
-    json: () => Promise.resolve(given.body),
+    json: () => (given.unreadable ? Promise.reject(new SyntaxError('the body is not JSON'))
+      : Promise.resolve(given.body)),
     blob: () => Promise.resolve(given.body),
   };
   if (!given.held) return Promise.resolve(response);

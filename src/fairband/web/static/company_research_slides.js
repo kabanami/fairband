@@ -81,7 +81,8 @@
 
   /* The read of report `id`'s deck with the page's request header; what it gives kept under the
      id, and the page drawn again. A 404 whose body says the report has no slides is a deck of
-     none; any other refusal the server's sentence. */
+     none; any other refusal the server's sentence; a read that fails, or an answer that cannot
+     be read, the error's words, so the view never waits on a read that ended. */
   function read(id) {
     fetch('/api/reports/' + encodeURIComponent(id) + '/slides', {
       headers: { 'X-Fairband-Request': '1' }
@@ -96,8 +97,8 @@
           error: typeof detail === 'string' ? detail : 'the server answered ' + response.status
         };
       });
-    }, function (err) {
-      return { error: err.message };
+    }).catch(function (err) {
+      return { error: err && err.message ? err.message : String(err) };
     }).then(function (got) {
       DECKS[id] = got;
       C.redraw();

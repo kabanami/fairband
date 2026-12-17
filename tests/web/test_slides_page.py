@@ -28,6 +28,7 @@ from refresh.synthetic import (
     income_annual,
     income_quarter,
 )
+from support import slides_answers
 from support.engine_companies import fx_inputs, universe_deciles
 from support.payloads import store_payloads
 from support.pe_history import closes_payload, store_pe_history, unit_quarters
@@ -255,6 +256,14 @@ def test_the_shares_of_the_business() -> None:
         "items": [pytest.approx(0.35), pytest.approx(0.25)],
     }
     assert found["groups"][1]["items"] == [None]
+
+
+def test_the_page_s_decks_carry_the_server_s_shares() -> None:
+    """The decks the page's tests hand the Slides view (``support.slides_answers``) carry on The
+    business slide what ``shares`` answers for that slide's own fields, as the read does."""
+    for made in (slides_answers.answer(), slides_answers.small(), slides_answers.refused()):
+        [business] = [s for s in made["slides"] if s["key"] == "business"]
+        assert business["shares"] == shares(business["fields"])
 
 
 def test_the_read_s_answer(
