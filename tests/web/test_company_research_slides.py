@@ -1,10 +1,14 @@
-"""The company page's Research tab, its Slides view's frame (spec 2026-12-17 slides view, 9, 12 and
-13): the bar's third view and its two buttons, the deck read once a report with the page's
-header, a report with no deck, the list of the slides under which the reports on file stand, the
-frames, every one in the tree, the one shown marked, their eyebrows, their numbers closed up where
-the document leaves a slide out, their foot with the currency line, Previous and Next at the two
-ends, All slides and Full window as classes of the view, a figure's all-zero decimals taken off,
-the keys and print wired, print one slide a page, and the list above the frame below 980px.
+"""The company page's Research tab, its Slides view (spec 2026-12-17 slides view, 9, 10, 12 and
+13). The frame: the bar's third view and its two buttons, the deck read once a report with the
+page's header, a report with no deck, the list of the slides under which the reports on file
+stand, the frames, every one in the tree, the one shown marked, their eyebrows, their numbers
+closed up where the document leaves a slide out, their foot with the currency line, Previous and
+Next at the two ends, All slides and Full window as classes of the view, a figure's all-zero
+decimals taken off, the keys and print wired, print one slide a page, and the list above the frame
+below 980px. The bodies of slides 1 to 6: each quantity the number check reads, its footnotes in
+its hover and no footnote mark, the heads as bands, a part the read leaves empty left out, the
+business's shares the server's, the moat's sources the strongest first, the charts, the quarter's
+table and the outlook's steps in their tones.
 company.js, report_parts.js, company_research_text.js, company_research.js,
 company_research_records.js and company_research_slides.js run in node after the bundle and app.js
 (``support.page``); ``research.mjs`` drives the tab, with the answers of its fetch, and draws what a
@@ -24,10 +28,11 @@ from typing import Any
 import pytest
 from support import page_answers
 from support.page import BUNDLE, NODE, STATIC, classed, node, text
-from support.slides_answers import answer, detail, research, small
+from support.slides_answers import answer, detail, refused, research, small
 from support.web import _static_file
 
-from fairband.reports.slides import SLIDES
+from fairband.reports.check import quantities
+from fairband.reports.slides import MOAT_SOURCES, SLIDES
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
@@ -97,6 +102,16 @@ def _slides(deck: dict[str, Any], state: dict[str, Any], currency: str = "") -> 
     }
     _, drawn = _drive({}, [call, call], {DECK: {"status": 200, "body": deck}})
     return drawn["result"]
+
+
+def _body(key: str, deck: dict[str, Any] | None = None) -> Any:
+    """What ``researchSlides.slides[key]`` draws for the slide of that key of ``answer()``, or of
+    ``deck``, each component in it drawn."""
+    made = answer() if deck is None else deck
+    [slide] = [s for s in made["slides"] if s["key"] == key]
+    call = {"do": "call", "helper": "researchSlides.slides." + key, "args": [slide, made]}
+    [called] = _drive({}, [call])
+    return called["result"]
 
 
 def _mount(tab: dict[str, Any], do: str = "mount") -> dict[str, Any]:
@@ -265,6 +280,161 @@ def test_a_round_figure_shows_no_zero_decimals() -> None:
     assert _research_slides("tidy", "9.0% and $291.00, $12.50, 1.20x, 10.05") == (
         "9% and $291, $12.50, 1.20x, 10.05"
     )
+
+
+def test_the_page_finds_each_quantity_the_check_reads() -> None:
+    """The read keys a footnote by a quantity as the number check reads it in a field of words
+    (``check.quantities``), so the page finds the same quantities, each as written: a sign, a
+    currency's letters, a scale word and a parenthesis kept; a year, a date, a day beside a
+    month, a one-digit count and a section's number none."""
+    words = (
+        "Revenue rose 12.5% to $2,310 million in fiscal 2025, and to SEK 50.00 billion (−3.0%) by "
+        "12 Nov 2026; 15.3 times earnings, 1.25x, 2.1 percentage points, EUR 1,200 million, "
+        "US$4.2bn, 3 rivals, section 12, 2026-11-20, a 10-K and 401k plans; +6.1% on 1.8 bn."
+    )
+    found = quantities(words)
+    notes = {"call.thesis": {q: q for q in found}}
+    drawn = _research_slides("cited", "call.thesis", words, notes)
+    assert [f["props"]["title"] for f in classed(drawn, "figure")] == found
+    # what a figure shows is tidied, never the key it is looked up by
+    shown = words.replace("50.00 billion", "50 billion").replace("(−3.0%)", "(−3%)")
+    assert text(drawn) == shown
+
+
+def test_the_call() -> None:
+    tree = _body("call")
+    heads = [text(b) for b in classed(tree, "app-slides__band")]
+    assert heads[:2] == ["Reasons for", "Main risks"]
+    assert heads[2].startswith("Reviewed value a share") and heads[2].lower().endswith("hold")
+    assert text(_one(tree, "app-slides__value")).startswith("$120")
+    pairs = {
+        text(_one(p, "app-slides__label")): text(_one(p, "app-slides__figure"))
+        for p in classed(tree, "app-slides__pair")
+    }
+    assert pairs == {
+        "Buy at or below": "$84",
+        "Close to the value": "$108 to $132",
+        "Forward P/E at the value": "24x",
+        "Forward P/E at the price": "20x",
+    }
+    assert len(classed(tree, "app-slides__meter")) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="the valuation and the price are Task 10's slides")
+def test_a_part_with_nothing_to_show_is_left_out() -> None:
+    tree = _body("call", refused())
+    assert classed(tree, "app-slides__meter") == [] and classed(tree, "app-slides__pair") == []
+    assert classed(_body("valuation", refused()), "app-slides__bridge") == []
+    assert classed(_body("price", refused()), "fb-c") == []
+
+
+def test_a_figure_of_a_field_has_its_footnote() -> None:
+    deck = answer()
+    # answer()'s thesis holds no $150.00: the sentence of the smallest deck's thesis
+    deck["slides"][0]["fields"]["thesis"] = "The price of $150.00 sits inside the fair band."
+    deck["notes"] = {"call.thesis": {"$150.00": "[1] The price, 20 Nov 2026."}}
+    [figure] = [f for f in classed(_body("call", deck), "figure") if text(f) == "$150"]
+    assert figure["props"]["title"] == "[1] The price, 20 Nov 2026."
+
+
+def test_a_figure_of_a_slide_s_title_has_its_footnote() -> None:
+    """The title is a field of words of its slide (``call.title``): its figures stand as a
+    body's do, each with its footnote."""
+    deck = answer()
+    [call] = deck["slides"][:1]
+    call["fields"]["title"] = "Hold: the price of $100.00 is below the value."
+    deck["notes"] = {"call.title": {"$100.00": "[2] The price."}}
+    foot = {"symbol": "NOVA", "words": "Nova Works Inc.", "total": 13}
+    frame = _research_slides("slide", call, deck, foot, True)
+    [title] = classed(frame, "app-slides__title")
+    assert text(title) == "Hold: the price of $100 is below the value."
+    [figure] = classed(title, "figure")
+    assert figure["props"]["title"] == "[2] The price."
+
+
+def test_a_figure_field_has_every_footnote_under_its_path() -> None:
+    """A figure or a range field is one figure on the slide: its hover holds every footnote of
+    the field's path, one a line, a range's two keys among them, the first a built text that is
+    not in the field."""
+    deck = answer()
+    path = "outlook.groups[0].rows[0].range"
+    deck["slides"][5]["fields"]["groups"][0]["rows"][0]["range"] = "$2,310 to $2,340 million"
+    deck["notes"] = {path: {"$2,310 million": "[9] the low end", "$2,340 million": "[10] the top"}}
+    ranges = classed(_body("outlook", deck), "app-slides__range")
+    [shown] = [f for f in ranges if f["props"].get("title")]
+    assert text(shown) == "$2,310 to $2,340 million"
+    assert shown["props"]["title"] == "[9] the low end\n[10] the top"
+
+
+def test_no_body_draws_a_footnote_mark() -> None:
+    for key in ("call", "business", "moat", "financials", "quarter", "outlook"):
+        assert classed(_body(key), "fb-cite") == [], key
+
+
+def test_the_business() -> None:
+    tree = _body("business")
+    groups = classed(tree, "app-slides__band")
+    assert len(groups) == len(answer()["slides"][1]["fields"]["groups"])
+    assert "%" in text(groups[0])  # the group's share, the server's
+    assert len(classed(tree, "app-slides__strip-part")) == 7  # a part a line
+    assert len(classed(tree, "app-slides__note")) == 1
+    deck = answer()
+    deck["slides"][1]["shares"]["groups"][0]["items"][0] = 0.25  # the server's, not the fields'
+    first = classed(_body("business", deck), "app-slides__strip-part")[0]
+    assert first["props"]["style"]["flexBasis"] == "25%"
+
+
+def test_the_moat_s_sources_stand_the_strongest_first() -> None:
+    deck = answer()
+    sources = deck["slides"][2]["fields"]["sources"]
+    for key, strength in zip(MOAT_SOURCES, (2, 3, 1, 2, 3), strict=True):
+        sources[key]["strength"] = strength
+    names = [text(n) for n in classed(_body("moat", deck), "app-slides__source-name")]
+    assert names == [
+        "Switching costs",
+        "Efficient scale",
+        "Brand",
+        "Cost advantages",
+        "Network effect",
+    ]
+    assert len(classed(_body("moat", deck), "app-slides__phase")) == 1
+
+
+def test_the_financial_record() -> None:
+    tree = _body("financials")
+    assert len(classed(tree, "fb-c")) == 3
+    assert len(classed(tree, "fb-c__over")) == 1  # the margin, on the revenue chart alone
+    assert [text(label) for label in classed(tree, "app-slides__stat-label")] == [
+        "free cash flow over net income",
+        "stock pay over revenue",
+        "net debt over EBITDA",
+        "interest coverage",
+        "Altman Z″",
+        "Piotroski F, of 9",
+    ]
+
+
+def test_the_last_quarter() -> None:
+    tree = _body("quarter")
+    assert len(classed(tree, "fb-c")) == 2
+    assert [text(h) for h in classed(tree, "app-slides__th")] == [
+        "",
+        "The quarter",
+        "A year before",
+        "Change",
+        "Analysts' average",
+        "Surprise",
+    ]
+    rows = classed(tree, "app-slides__tr")
+    assert len(rows) == 5 and "app-slides__dir--up" in str(rows[0])
+
+
+def test_the_outlook_s_steps_take_their_tone() -> None:
+    tree = _body("outlook")
+    tones = {text(s): s["props"]["className"] for s in classed(tree, "app-slides__step")}
+    assert "app-slides__dir--up" in tones["Raised"] and "app-slides__dir--down" in tones["Cut"]
+    assert "app-slides__dir" not in tones["Held"] and "app-slides__dir" not in tones["First given"]
+    assert [text(b) for b in classed(tree, "app-slides__band")][-2:] == ["For", "Against"]
 
 
 # ------------------------------------------------------------------------- the keys and print

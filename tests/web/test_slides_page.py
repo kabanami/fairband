@@ -266,6 +266,20 @@ def test_the_page_s_decks_carry_the_server_s_shares() -> None:
         assert business["shares"] == shares(business["fields"])
 
 
+def test_the_page_s_decks_have_the_server_s_parts(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """For each slide key, the server's part of the deck the page's tests draw
+    (``support.slides_answers``) has the keys ``server_parts`` answers on the test database, so
+    the page's fixture cannot drift from the server."""
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    fixture = {s["key"]: s["server"] for s in slides_answers.answer()["slides"]}
+    for key in SLIDES:
+        made, served = fixture[key], parts.get(key)
+        assert (made is None) == (served is None), key
+        assert made is None or made.keys() == served.keys(), key
+
+
 def test_the_read_s_answer(
     conn: sqlite3.Connection, aapl_report: ReportRow, aapl_deck_row: SlidesRow
 ) -> None:

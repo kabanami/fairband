@@ -1834,6 +1834,219 @@
   .app-slides__foot .ticker { font-size: 11.5px; line-height: 16px; color: var(--ink-muted); }
   .app-slides__number { margin-left: auto; font-family: var(--font-mono); }
   .app-slides .fb-c__bar { transition: none; }
+  /* The slides' bodies (spec 2026-12-17 slides view, 9 and 10), as the mockup the founder judged
+     draws them: two columns, the right one a side column behind a hairline, or a stack whose last
+     part stands at its foot. A head is a band, capitals on the sunken ground, as wide as its
+     block and 12px wider each side, so its words stand on the block's own left edge, a key of its
+     tone before them and a text or a chip at its right; a table's group row is the same band, its
+     group's figures at its right. A figure is mono and a little heavier, whole on its line; its
+     hover, where it has a footnote, marks it. A table's heads in capitals, ink-faint; a figure's
+     column at the right, the figure a row is about heavier, the one it is set against ink-muted.
+     A figure with a sign, a direction's step and a list of points for or against take the move's
+     colours, always with their sign or their word. The business's strip: a line's part as wide
+     as its share, its share and its name each shown where it fits whole and none cut (a part
+     wraps them, and its second line is hidden: the empty first item lets the share go too); the
+     groups in chart-1, chart-context and border. */
+  .app-slides__cols { display: grid; gap: 0 48px; flex: 1; min-height: 0; }
+  .app-slides__stack { display: flex; flex-direction: column; min-width: 0; }
+  .app-slides__body > .app-slides__stack { flex: 1; min-height: 0; }
+  .app-slides__side { min-width: 0; padding-left: 40px; border-left: 1px solid var(--hairline); }
+  .app-slides__end { margin-top: auto; }
+  .app-slides__lead { margin: 0; font: 400 19px/30px var(--font-sans); }
+  .app-slides__small { margin: 0; color: var(--ink-muted); font: 400 13px/19px var(--font-sans); }
+  .app-slides__num {
+    font-family: var(--font-mono); font-size: 0.94em; font-weight: 500; line-height: inherit;
+    white-space: nowrap;
+  }
+  .app-slides__title .app-slides__num { font-size: 0.96em; font-weight: 600; }
+  .app-slides__num[title] { cursor: help; }
+  .app-slides__num[title]:hover { background: var(--surface-hover); }
+  .app-slides__frame .app-slides__dir--up { color: var(--move-up); }
+  .app-slides__frame .app-slides__dir--down { color: var(--move-down); }
+  .app-slides__dash { color: var(--ink-muted); }
+  .app-slides__band {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    margin: 0 -12px 14px; padding: 6px 12px; color: var(--ink); background: var(--surface-sunken);
+    border-radius: var(--radius-sm);
+  }
+  .app-slides__stack > * + .app-slides__band { margin-top: 22px; }
+  .app-slides__end > .app-slides__band:first-child { margin-top: 18px; }
+  .app-slides__band-name {
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    font: 600 11.5px/18px var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .app-slides__band-key { width: 10px; height: 10px; border-radius: 2px; }
+  .app-slides__band--up .app-slides__band-key { background: var(--move-up); }
+  .app-slides__band--down .app-slides__band-key { background: var(--move-down); }
+  .app-slides__band--flat .app-slides__band-key { background: var(--ink-faint); }
+  .app-slides__band--group-1 .app-slides__band-key { background: var(--chart-1); }
+  .app-slides__band--group-2 .app-slides__band-key { background: var(--chart-context); }
+  .app-slides__band--group-3 .app-slides__band-key { background: var(--border); }
+  .app-slides__band-side {
+    min-width: 0; color: var(--ink-muted); font: 400 13px/18px var(--font-sans); text-align: right;
+  }
+  .app-slides__ol {
+    display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none;
+    counter-reset: slides-points;
+  }
+  .app-slides__ol > li {
+    display: grid; grid-template-columns: 22px minmax(0, 1fr); font: 400 15px/22px var(--font-sans);
+  }
+  .app-slides__ol > li::before {
+    counter-increment: slides-points; content: counter(slides-points); color: var(--ink-faint);
+    font: 600 12.5px/22px var(--font-mono);
+  }
+  .app-slides__tone--up .app-slides__ol > li::before { color: var(--move-up); }
+  .app-slides__tone--down .app-slides__ol > li::before { color: var(--move-down); }
+  .app-slides__stats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0 28px; }
+  .app-slides__stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .app-slides__stat .app-slides__figure { font: 500 22px/28px var(--font-mono); white-space: nowrap; }
+  .app-slides__stat-label { color: var(--ink-muted); font: 400 12.5px/17px var(--font-sans); }
+  .app-slides__stat--row { flex-direction: row; align-items: baseline; gap: 12px; }
+  .app-slides__stat--row .app-slides__figure { flex: none; min-width: 92px; }
+  .app-slides__foots { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--hairline); }
+  .app-slides__word {
+    display: inline-block; color: var(--ink-muted); white-space: nowrap;
+    font: 500 11.5px/16px var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  table.app-slides__table { width: 100%; border-collapse: collapse; }
+  .app-slides__th {
+    padding: 0 16px 8px 0; color: var(--ink-faint); text-align: left; white-space: nowrap;
+    border-bottom: 1px solid var(--hairline); font: 500 11.5px/16px var(--font-sans);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .app-slides__table td {
+    padding: 10px 16px 10px 0; vertical-align: top; border-bottom: 1px solid var(--hairline);
+    font: 400 14px/20px var(--font-sans);
+  }
+  .app-slides__table tr:last-child td { border-bottom: 0; }
+  .app-slides__table :is(th, td):last-child { padding-right: 0; }
+  .app-slides__table .app-slides__fig { text-align: right; white-space: nowrap; }
+  .app-slides__table td.app-slides__fig { font-family: var(--font-mono); }
+  .app-slides__fig .app-slides__num { font-size: inherit; }
+  .app-slides__table .app-slides__name { font-weight: 600; }
+  .app-slides__table .app-slides__now, .app-slides__now .app-slides__num { font-weight: 600; }
+  .app-slides__table .app-slides__then { color: var(--ink-muted); }
+  .app-slides__then .app-slides__num { font-weight: 400; }
+  .app-slides__table--grouped .app-slides__th { padding-bottom: 2px; border-bottom: 0; }
+  .app-slides__table--grouped .app-slides__name { font-weight: 500; }
+  .app-slides__table tr.app-slides__group td { padding: 0; border-bottom: 0; }
+  .app-slides__table tr:has(+ tr.app-slides__group) td { border-bottom: 0; }
+  .app-slides__group .app-slides__band { align-items: baseline; gap: 24px; margin: 16px -12px 0; }
+  .app-slides__table tbody tr.app-slides__group:first-child .app-slides__band { margin-top: 8px; }
+  /* 1. The call */
+  .app-slides__call { grid-template-columns: minmax(0, 1fr) 400px; }
+  .app-slides__lists {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; margin-top: 30px;
+  }
+  .app-slides__value { display: flex; align-items: baseline; gap: 14px; margin: 0 0 4px; }
+  .app-slides__value-figure { font: 500 44px/48px var(--font-mono); letter-spacing: -0.02em; }
+  .app-slides__refusal { margin: 0; color: var(--ink-muted); font: 400 15px/22px var(--font-sans); }
+  .app-slides__meter { margin-top: 14px; }
+  .app-slides__pairs { margin: 12px 0 0; padding: 0; list-style: none; }
+  .app-slides__pair {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+    padding: 6px 0; color: var(--ink-muted); border-bottom: 1px solid var(--hairline);
+    font: 400 13.5px/20px var(--font-sans);
+  }
+  .app-slides__pair:last-child { border-bottom: 0; }
+  .app-slides__pair .app-slides__figure {
+    color: var(--ink); white-space: nowrap; font: 500 14px/20px var(--font-mono);
+  }
+  .app-slides__needs { margin-top: 14px; }
+  /* 2. The business */
+  .app-slides__striphead {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+    margin-bottom: 8px;
+  }
+  .app-slides__caption {
+    margin: 0; color: var(--ink-muted); font: 600 11.5px/16px var(--font-sans);
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .app-slides__keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
+  .app-slides__key {
+    display: inline-flex; align-items: center; gap: 6px; color: var(--ink-muted);
+    font: 400 12.5px/16px var(--font-sans);
+  }
+  .app-slides__key i { width: 10px; height: 10px; border-radius: 2px; }
+  .app-slides__key--1 i { background: var(--chart-1); }
+  .app-slides__key--2 i { background: var(--chart-context); }
+  .app-slides__key--3 i { background: var(--border); }
+  .app-slides__strip { display: flex; gap: 2px; height: 32px; margin: 0 0 16px; }
+  .app-slides__strip-part {
+    box-sizing: border-box; display: flex; flex-flow: row-reverse wrap; justify-content: flex-end;
+    align-content: flex-start; flex-grow: 0; flex-shrink: 1; min-width: 0; height: 32px;
+    padding: 0 10px; overflow: hidden; border-radius: 2px; white-space: nowrap;
+    font: 500 12.5px/32px var(--font-sans);
+  }
+  .app-slides__strip-part > i { width: 0; }
+  .app-slides__strip-part > b { font: 500 12.5px/32px var(--font-mono); }
+  .app-slides__strip-part > span { margin-right: 8px; }
+  .app-slides__strip-part--1 { color: var(--on-accent); background: var(--chart-1); }
+  .app-slides__strip-part--2 { color: var(--surface); background: var(--chart-context); }
+  .app-slides__strip-part--3 { color: var(--ink); background: var(--border); }
+  .app-slides__business .app-slides__table td {
+    padding-top: 8px; padding-bottom: 8px; font-size: 13.5px; line-height: 19px;
+  }
+  .app-slides__business .app-slides__fig { width: 1%; }
+  .app-slides__business .app-slides__name { white-space: nowrap; }
+  .app-slides__driver { color: var(--ink-muted); }
+  .app-slides__note { margin-top: 12px; }
+  .app-slides__note b { margin-right: 8px; color: var(--ink); font-weight: 600; }
+  /* 3. Moat and phase */
+  .app-slides__moat { grid-template-columns: minmax(0, 1fr) 360px; }
+  .app-slides__source {
+    display: grid; grid-template-columns: 140px 136px minmax(0, 1fr); gap: 0 8px;
+    border-top: 1px solid var(--hairline);
+  }
+  .app-slides__source > * { padding: 12px 0; font: 400 14px/20px var(--font-sans); }
+  .app-slides__source-name { font-weight: 600; }
+  .app-slides__source-text { color: var(--ink-muted); }
+  .app-slides__notches { display: inline-flex; gap: 2px; margin-right: 8px; vertical-align: 1px; }
+  .app-slides__notches i { width: 14px; height: 6px; border-radius: 1px; background: var(--hairline); }
+  .app-slides__notches i.is-on { background: var(--chart-1); }
+  .app-slides__word--3 { color: var(--ink); font-weight: 600; }
+  .app-slides__word--1 { color: var(--ink-faint); }
+  .app-slides__tier {
+    display: inline-flex; overflow: hidden; background: var(--surface-raised);
+    border: 1px solid var(--hairline); border-radius: var(--radius-sm);
+  }
+  .app-slides__tier span {
+    padding: 1px 12px 0; color: var(--ink-faint); border-right: 1px solid var(--hairline);
+    border-bottom: 2px solid transparent; font: 500 11.5px/16px var(--font-sans);
+    letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .app-slides__tier span:last-child { border-right-width: 0; }
+  .app-slides__tier span.is-on {
+    color: var(--ink); background: var(--surface-selected); border-bottom-color: var(--ink);
+  }
+  .app-slides__sets .app-slides__stat + .app-slides__stat { margin-top: 10px; }
+  /* 4. Financial record and 5. The last quarter: charts on the slide's ground, side by side, each
+     head at the top of its column and the plots' feet on one line. */
+  .app-slides__charts { display: grid; gap: 0 28px; }
+  .app-slides__chart { display: flex; flex-direction: column; min-width: 0; }
+  .app-slides__chart > .fb-c { display: flex; flex: 1; flex-direction: column; }
+  .app-slides__chart .fb-c__plot { margin-top: auto; }
+  .app-slides__quarter .app-slides__table td { padding-top: 6px; padding-bottom: 6px; }
+  .app-slides__quarter .app-slides__name { white-space: nowrap; }
+  /* 6. Outlook and reaction */
+  .app-slides__outlook { grid-template-columns: minmax(0, 1fr) 372px; gap: 0 36px; }
+  .app-slides__outlook .app-slides__side { padding-left: 32px; }
+  .app-slides__outlook .app-slides__table td { padding-top: 8px; padding-bottom: 8px; }
+  .app-slides__outlook .app-slides__name { white-space: nowrap; }
+  .app-slides__outlook .app-slides__th { white-space: normal; vertical-align: bottom; }
+  .app-slides__outlook .app-slides__th:nth-child(4) { width: 96px; }
+  .app-slides__steptd > * { white-space: nowrap; }
+  .app-slides__outlook .app-slides__group .app-slides__band { margin-top: 10px; }
+  .app-slides__outlook-note {
+    margin-left: 10px; color: var(--ink-muted); font: 400 13px/20px var(--font-mono);
+  }
+  .app-slides__outlook .app-slides__stack > .app-slides__end { padding-top: 12px; }
+  .app-slides__outlook .app-slides__ol { gap: 7px; }
+  .app-slides__outlook .app-slides__ol > li { font-size: 14px; line-height: 20px; }
+  .app-slides__outlook .app-slides__side > div > .app-slides__band { margin: 18px -12px 10px; }
+  .app-slides__move { margin: 0 0 8px; }
+  .app-slides__move-figure { font: 500 30px/34px var(--font-mono); white-space: nowrap; }
   @page slides { size: 1200px 675px; margin: 0; }
   /* Below 980px the tab is one column (7.3, 7.4, 7.11), as the mockup has it: the section list a
      row above the report, each of its lists a line that scrolls sideways, the reports on file

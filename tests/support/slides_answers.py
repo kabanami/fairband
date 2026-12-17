@@ -6,8 +6,12 @@ key, and the Research tab's answer with ``hasSlides`` on each revision.
 - ``answer``: the thirteen slides on the fields of ``support.slides.worst()``, four of its texts
   rewritten at the same length so that ``notes`` holds a footnote of each kind the read keys one
   by: a quantity of words as the number check reads it (``$2,310 million``, ``12.5%``), a figure
-  field's whole figure (``$150.00``) and a range's first figure written with the second's scale
-  word (``$2,310 million`` of ``$2,310 to $2,340 million``). Every server part is filled with
+  field's whole figure (``$990.00``) and a range's first figure written with the second's scale
+  word (``$2,310 million`` of ``$2,310 to $2,340 million``). The business slide's revenues differ
+  and add up, each as long as ``worst()``'s: lines of $100.00 to $290.00, groups of $550.00,
+  $225.00 and $215.00 and a total of $990.00, so its shares, which ``slides_page.shares``
+  computes from them, differ; each quarter's row has a change of +12.50% and a surprise of
+  −12.50%, one of each direction. Every server part is filled with
   invented figures: a value of $120 a share, reviewed from a mechanical $126.50, against a price
   of $100, so the price is 0.83 times the value; the levels $84, $108, $132 and $162; a forward
   P/E of 20 at the price and 24 at the value, 21.6 and 26.4 at the fair band's ends, a trailing
@@ -63,6 +67,14 @@ _THESIS = (
     "so the value of $120 a share stands above the price of $100. "
 )
 _RANGE = "$2,310 to $2,340 million"
+# The business slide's revenues, each as long as ``worst()``'s "$150.00": the total, and each
+# group's with its lines', the lines adding up to their group and the groups to the total.
+_TOTAL = "$990.00"
+_REVENUES = (
+    ("$550.00", ("$290.00", "$160.00", "$100.00")),
+    ("$225.00", ("$125.00", "$100.00")),
+    ("$215.00", ("$115.00", "$100.00")),
+)
 _FOOTNOTES = {
     "revenue": "[4] FMP income statement, revenue, fiscal 2025",
     "growth": "[5] derived: revenue growth, fiscal 2025",
@@ -80,7 +92,7 @@ NOTES: dict[str, dict[str, str]] = {
         "$120": _FOOTNOTES["value"],
         "$100": _FOOTNOTES["price"],
     },
-    "business.total": {"$150.00": _FOOTNOTES["total"]},
+    "business.total": {"$990.00": _FOOTNOTES["total"]},
     "quarter.rows[0].now": {"$150.00": _FOOTNOTES["revenue"]},
     "bull.points[0].proof[0].figure": {
         "$2,310 million": _FOOTNOTES["guided"],
@@ -96,11 +108,20 @@ def _filled(text: str, length: int) -> str:
 
 
 def _fields() -> dict[str, Any]:
-    """``worst()``'s fields with the texts that carry ``NOTES``' figures."""
+    """``worst()``'s fields with the texts that carry ``NOTES``' figures, the business slide's
+    revenues and the quarter's changes and surprises (module docstring)."""
     fields = worst()
     call = fields["call"]
     call["thesis"] = _filled(_THESIS, len(call["thesis"]))
     fields["bull"]["points"][0]["proof"][0]["figure"] = _RANGE
+    business = fields["business"]
+    business["total"] = _TOTAL
+    for group, (revenue, lines) in zip(business["groups"], _REVENUES, strict=True):
+        group["revenue"] = revenue
+        for line, amount in zip(group["items"], lines, strict=True):
+            line["revenue"] = amount
+    for row in fields["quarter"]["rows"]:
+        row["change"], row["surprise"] = "+12.50%", "−12.50%"
     return fields
 
 
