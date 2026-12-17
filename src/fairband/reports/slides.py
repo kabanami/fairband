@@ -47,9 +47,14 @@ compared by its size ("cut by 0.7%"). Two codes are compared where both texts ca
 report names a figure's currency in its text before the cite and writes the number alone in the
 cite (``method.md`` 16.3), so ``published`` gives a plain amount that follows a code in its part's
 text that code before its number, ``SEK 1,500,000,000``. A deck's figure that carries a code is
-then held only by a figure in that currency: ``EUR 1,200 million`` not by an amount in SEK, nor
-``EPS 1.20`` or ``EUR 15.3`` by a figure in no named currency (``_holds``). A figure with no code is
-compared by its number, as the report's words carry its currency.
+then held by a figure in that currency, or by a plain amount with no code where the code is the
+reporting currency of the report's snapshot (``engine.types.money_of``, as the report's chart
+tables read it) and that currency is not USD: the report may name the currency by its sign
+(``€``) and a document's cite carries no code. So ``EUR 1,200 million`` is not held by an amount
+in SEK, nor ``EPS 1.20`` or ``FCF 150`` by a plain amount, nor ``EUR 15.3`` by a multiple; and on a
+company that reports in dollars a code needs a figure with that code. A figure with no code is
+compared by its number, as the report's words carry its currency. ``holds`` is that condition,
+the check's own, for every reader that matches a deck's figure.
 """
 
 import re
@@ -73,6 +78,7 @@ from pydantic import (
 from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails, InitErrorDetails, PydanticCustomError
 
+from fairband.engine.types import money_of
 from fairband.policy import Policy
 from fairband.policy.tax import TaxTable
 
@@ -89,6 +95,7 @@ from fairband.reports.check import (
 )
 from fairband.reports.refs import Resolver, same_snapshot
 from fairband.store.reports import ReportRow
+from fairband.store.snapshots import snapshot_row
 
 VERSION = "fairband-slides/1"
 # The deck's order.
@@ -649,21 +656,24 @@ def check_deck(
     document's ``cites`` each with its ``source``. ``reused`` is the full report a valuation review
     reuses, ``server`` the figures the server writes on the deck as text, ``criteria`` the ids of
     the report's kill criteria, ``latest_id`` the company's latest snapshot; ``policy`` is the
-    effective one and ``tax`` the statements' table. Raises ``Refused`` for a document with cites
-    on a report whose snapshot is no longer the company's latest."""
+    effective one and ``tax`` the statements' table. The reporting currency is that of the report's
+    snapshot. Raises ``Refused`` for a document with cites on a report whose snapshot is no longer
+    the company's latest."""
     if cites and not same_snapshot(conn, report.snapshot_id, latest_id):
         raise Refused(
             f"the report rests on snapshot {report.snapshot_id} and the company's latest is"
             f" snapshot {latest_id}: a deck of this report holds no cites"
         )
     found, stored = _checked_cites(conn, report.symbol, latest_id, cites, policy, tax)
+    snapshot = snapshot_row(conn, report.snapshot_id)
+    currency = None if snapshot is None else money_of(snapshot.result)[1]
     cited = [*published(report.sections), *published(reused.sections if reused else ()), *cites]
     candidates = [_figure(str(c.get("cite", ""))) for c in cited] + [_figure(s) for s in server]
     held = [c for c in candidates if c is not None]
     for path, text, whole in texts(deck):
         for quantity in figures_of(text, whole):
             written = _figure(quantity)
-            if written is None or not any(_holds(written, figure) for figure in held):
+            if written is None or not any(_holds(written, f, currency) for f in held):
                 found.append(Finding(f"{path}: {quantity}", NOT_THE_REPORTS, _NOT_HELD))
     for i, criterion in enumerate(deck.risks.criteria):
         if criterion.id not in criteria:
@@ -807,8 +817,25 @@ def _same(written: tuple[str, _Cite], cite: tuple[str, _Cite]) -> bool:
     return _within(number / w.scale, target / w.scale, w.decimals)
 
 
-def _holds(written: tuple[str, _Cite], figure: tuple[str, _Cite]) -> bool:
-    """Whether a figure of the deck stands on a figure the report, the document or the server
-    gives: the same figure, and in the same currency where the deck's carries a code (module
-    docstring)."""
-    return _same(written, figure) and written[0] in ("", figure[0])
+def holds(written: str, figure: str, currency: str | None = None) -> bool:
+    """The number check's own condition, which ``check_deck`` applies and every reader that matches
+    a deck's figure applies with it: whether the number ``written`` on a slide stands on
+    ``figure``, a cite of the report as ``published`` gives it, a cite of the document or a figure
+    the server writes. It is the same figure (``same_figure``) and, where ``written`` carries a
+    code, ``figure`` carries that code too, or is a plain amount with none and the code is
+    ``currency``, the reporting currency of the report's snapshot, ``None`` or ``USD`` for a
+    company that reports in dollars (module docstring). ``False`` where either text is not one
+    figure."""
+    first, second = _figure(written), _figure(figure)
+    return first is not None and second is not None and _holds(first, second, currency)
+
+
+def _holds(written: tuple[str, _Cite], figure: tuple[str, _Cite], currency: str | None) -> bool:
+    """``holds`` on two figures read."""
+    code, (figure_code, read) = written[0], figure
+    if not _same(written, figure):
+        return False
+    if not code or code == figure_code:
+        return True
+    plain_amount = not figure_code and not read.suffix
+    return plain_amount and code == currency and currency != "USD"

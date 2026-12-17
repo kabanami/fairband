@@ -3,20 +3,25 @@ the synthetic decks of ``support/slides.py``: the smallest a deck may be and the
 limits allow. A document of another version, with the reserved key or an unknown key is refused
 with one sentence; every other failure of form is one finding at the field's path.
 
-The number check runs on the reports fixtures' AAPL: a report stored whole with the parts of its
-first section given, every number of the deck a figure the report published, at its rounding or a
-coarser one, one of the document's own cites or one the server writes."""
+The number check runs on the reports fixtures' AAPL, which reports in dollars, and on FXCO
+reporting in EUR (``euros``): a report stored whole with the parts of its first section given,
+every number of the deck a figure the report published, at its rounding or a coarser one, one of
+the document's own cites or one the server writes."""
 
 import re
 import sqlite3
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from support.engine_companies import fx_inputs, universe_deciles
 from support.slides import FIGURES, RANGE, deck, outlook_with, worst
+from support.web import TODAY
 
-from fairband.policy import load_policy
+from fairband.engine.route import value_company
+from fairband.policy import Policy, load_policy
 from fairband.reports.check import headings
 from fairband.reports.slides import (
     MOAT_SOURCES,
@@ -31,6 +36,7 @@ from fairband.reports.slides import (
     Refused,
     check_deck,
     figures_of,
+    holds,
     published,
     read_fields,
     same_figure,
@@ -39,6 +45,7 @@ from fairband.reports.slides import (
 from fairband.store.inbox import Mode
 from fairband.store.ledger import Writer
 from fairband.store.reports import ReportRow, insert_report, report_row
+from fairband.store.snapshots import insert_snapshot, snapshot_row
 
 NOW = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
 WRITER = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
@@ -441,16 +448,20 @@ def test_a_published_cite_carries_the_code_the_text_before_it_names() -> None:
 
 
 def _report(
-    conn: sqlite3.Connection, sid: int, *parts: Any, mode: Mode = "full report"
+    conn: sqlite3.Connection,
+    sid: int,
+    *parts: Any,
+    mode: Mode = "full report",
+    symbol: str = "AAPL",
 ) -> ReportRow:
-    """A report of AAPL on snapshot ``sid`` in ``mode``, its first section's parts ``parts`` and
-    every other section plain words."""
+    """A report of ``symbol`` on snapshot ``sid`` in ``mode``, its first section's parts
+    ``parts`` and every other section plain words."""
     sections: list[dict[str, Any]] = [
         {"heading": h, "parts": ["Plain words."]} for h in headings(mode)
     ]
     sections[0]["parts"] = list(parts)
     report_id = insert_report(
-        conn, "AAPL", mode, "hold", sections, None, sid, None, None, None, WRITER, NOW
+        conn, symbol, mode, "hold", sections, None, sid, None, None, None, WRITER, NOW
     )
     found = report_row(conn, report_id)
     assert found is not None
@@ -568,6 +579,91 @@ def test_a_figure_with_a_code_stands_on_a_cite_in_that_currency(
     assert [f.where for f in findings] == (
         [] if held else [f"valuation.inputs[0].figure: {figure}"]
     )
+
+
+@pytest.fixture
+def euros(conn: sqlite3.Connection, policy: Policy, snapshots: dict[str, int]) -> int:
+    """The snapshot of FXCO (``support.engine_companies.fx_inputs``) reporting in EUR at 8.0 a
+    dollar, under AAPL's refresh."""
+    aapl = snapshot_row(conn, snapshots["AAPL"])
+    assert aapl is not None
+    valued = value_company(replace(fx_inputs(), currency="EUR"), universe_deciles(), policy, TODAY)
+    return insert_snapshot(conn, valued, aapl.refresh_id, clock=lambda: NOW)
+
+
+@pytest.mark.parametrize(
+    ("figure", "held"),
+    [
+        ("EUR 1,200 million", True),  # the reporting currency, named by its sign
+        ("1,200 million", True),
+        ("GBP 1,200 million", False),  # another code
+        ("SEK 1,500 million", True),
+        ("EUR 1,500 million", False),  # against an amount in SEK
+        ("EPS 1.20", False),
+        ("FCF 150", False),
+    ],
+)
+def test_the_reporting_currency_s_code_stands_on_a_plain_amount(
+    conn: sqlite3.Connection, euros: int, figure: str, held: bool
+) -> None:
+    report = _report(
+        conn,
+        euros,
+        {"cite": "$150.00", "ref": "x:1"},
+        " on revenue of €",
+        {"cite": "1,200,000,000", "ref": "x:2"},
+        ", earnings a share of ",
+        {"cite": "1.20", "ref": "x:3"},
+        ", a count of ",
+        {"cite": "150", "ref": "x:4"},
+        " and a rival's revenue of SEK ",
+        {"cite": "1,500,000,000", "ref": "x:5"},
+        symbol="FXCO",
+    )
+    fields = deck()
+    fields["valuation"]["inputs"][0]["figure"] = figure
+    findings = _run(conn, report, fields)[0]
+    assert [f.where for f in findings] == (
+        [] if held else [f"valuation.inputs[0].figure: {figure}"]
+    )
+
+
+def test_the_reporting_currency_s_code_stands_on_a_cite_of_the_document(
+    conn: sqlite3.Connection, euros: int
+) -> None:
+    report = _report(conn, euros, {"cite": "$150.00", "ref": "x:1"}, symbol="FXCO")
+    market_cap = {"cite": "40,000,000,000", "ref": f"snapshot:{euros}/inputs/market_cap"}
+    fields = deck()
+    fields["valuation"]["inputs"][0]["figure"] = "EUR 40,000 million"
+    assert _run(conn, report, fields, cites=[market_cap])[0] == []
+    fields["valuation"]["inputs"][0]["figure"] = "SEK 40,000 million"
+    assert [f.where for f in _run(conn, report, fields, cites=[market_cap])[0]] == [
+        "valuation.inputs[0].figure: SEK 40,000 million",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("written", "figure", "currency", "held"),
+    [
+        ("EUR 1,200 million", "EUR 1,200,000,000", None, True),
+        ("EUR 1,200 million", "1,200,000,000", "EUR", True),  # the reporting currency
+        ("EUR 1,200 million", "1,200,000,000", None, False),  # a company in dollars
+        ("USD 1,200 million", "1,200,000,000", "USD", False),
+        ("SEK 1,200 million", "1,200,000,000", "EUR", False),
+        ("EUR 1,200 million", "SEK 1,200,000,000", "EUR", False),
+        ("EUR 1,200 million", "$1,200,000,000", "EUR", False),
+        ("EUR 15.3", "15.26x", "EUR", False),  # no amount
+        ("EPS 1.20", "1.20", None, False),
+        ("1,200 million", "SEK 1,200,000,000", None, True),
+        ("$18.4 billion", "$18,448 million", None, True),
+        ("$18,448 million", "$18.4 billion", None, False),
+        ("about 9%", "9.0%", None, False),
+    ],
+)
+def test_the_check_s_own_condition(
+    written: str, figure: str, currency: str | None, held: bool
+) -> None:
+    assert holds(written, figure, currency) is held
 
 
 def test_the_server_s_figures_pass(conn: sqlite3.Connection, snapshots: dict[str, int]) -> None:
