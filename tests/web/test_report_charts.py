@@ -310,6 +310,49 @@ def test_a_bar_below_zero_draws_no_line() -> None:
     assert classed(_draw(series=lined, values=True), "fb-c__over") == []
 
 
+MINUS = "\u2212"
+
+
+def test_a_figure_below_zero_takes_the_minus_sign() -> None:
+    """A quarter's EPS at a loss and a year of negative free cash flow: the figure on the bar
+    reads with the minus sign, U+2212, as the bundle's other formats write it, and so does a
+    point of the line below zero in its box and in the table twin, under the default format,
+    ``compact``, whose hyphen the grid's ticks and the cap value keep; a negative zero has no
+    sign."""
+    eps = [_point("Q1 26", -0.42), _point("Q2 26", 0.31), _point("Q3 26", -0.001)]
+    tree = _draw(series=eps, values=True, by="quarter")
+    assert [text(v) for v in classed(tree, "fb-c__barvalue")] == [f"{MINUS}0.42", "0.31", "0.00"]
+    [value] = classed(_draw(series=eps), "fb-c__capvalue")
+    assert text(value) == "-0.00"  # the cap value as before
+    lined = [dict(LINED[0], line=-90.0), LINED[1], LINED[2]]
+    tree = _draw(series=lined, values=True, tableView=True)
+    assert [text(v) for v in classed(tree, "fb-c__overvalue")] == [f"{MINUS}90", "25", "30"]
+    [table] = classed(tree, "fb-c__table")
+    rows = [e for e in elements(table) if e.get("type") == "tr"][1:]
+    assert [text(e) for e in elements(rows[0]) if e.get("type") == "td"][-1] == f"{MINUS}90"
+
+
+EIGHT = [_point(f"Q{1 + k % 4} {25 + k // 4}", 20.0 + k) for k in range(8)]
+
+
+def _labels(series: list[Any], **props: Any) -> list[str]:
+    """The period labels the bars' axis prints, in order."""
+    [axis] = classed(_draw(series=series, by="quarter", **props), "fb-c__xaxis")
+    return [text(tick) for tick in classed(axis, "fb-c__tick")]
+
+
+def test_with_values_the_axis_names_every_bar_where_the_labels_fit() -> None:
+    """A printed slide has no hover, so a bar that states its value states its period too: with
+    ``values`` the axis prints a label under every bar where each fits its slot with a small gap,
+    eight quarters at a slide's 540px; without ``values``, and with it where the labels do not
+    fit (320px), the shared rule of one label to 70px holds as before."""
+    every = [p["period"] for p in EIGHT]
+    assert every[0] == "Q1 25" and every[-1] == "Q4 26"
+    assert _labels(EIGHT, width=540, values=True) == every
+    assert _labels(EIGHT, width=540) == ["Q1 25", "Q3 25", "Q1 26", "Q4 26"]
+    assert _labels(EIGHT, width=320, values=True) == ["Q1 25", "Q3 25", "Q1 26", "Q4 26"]
+
+
 def test_the_table_twin_reads_the_line() -> None:
     """The table twin gains the line's column, under its name, an em dash where a point has no
     line; a series with no line keeps its two columns."""

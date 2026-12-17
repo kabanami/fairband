@@ -2563,6 +2563,11 @@
     return { box: (figure ? figure[0] : top - 3) - 20, lift: 0 };
   }
 
+  // fairband: a figure HistoryBars writes on a bar or a point of its line, with the minus sign,
+  // U+2212, as the bundle's other formats write it, where its format wrote a hyphen (`compact`
+  // does), and no sign on a negative zero (spec 2026-12-17 slides view, 14).
+  function withMinus(s) { return signed(String(s)); }
+
   function HistoryBars(props) {
     var p = props || {};
     var series = p.series || [];
@@ -2601,7 +2606,7 @@
     var lines = [];
     if (!signed) series.forEach(function (d) { if (d.line != null) lines.push(d.line); });
     var lined = lines.length > 0;
-    var lineFmt = p.lineFormat || compact;
+    var lineFmt = function (v) { return withMinus((p.lineFormat || compact)(v)); };
     var lineLo = lined ? Math.max(0, -Math.min.apply(null, lines)) : 0;
     var lineTop = (lined ? Math.max(0, 2 * Math.max.apply(null, lines)) : 0) || lineLo || 1;
     var base = B - PH * Math.min(0.4, lineLo / (lineLo + lineTop));
@@ -2622,6 +2627,17 @@
     // sees first is a reported one; a chart of estimates alone prints none (spec 2026-11-15 6.6).
     var capped = -1;
     series.forEach(function (d, i) { if (d.kind !== 'estimate') capped = i; });
+    // fairband: with `values`, the period axis names every bar where each label fits its slot
+    // with 8px to spare, since a bar that states its value on a printed slide must state its
+    // period too: a label is 6.6px a character of the axis's 11px mono, its stale mark two more,
+    // and the two end labels, anchored at their bars' centres, take their whole width on one
+    // side. Where they do not fit, and without `values`, the shared rule holds (spec 2026-12-17
+    // slides view, 14).
+    var widest = 0;
+    series.forEach(function (d) {
+      widest = Math.max(widest, String(d.period).length + (markFor(d.freshness) ? 2 : 0));
+    });
+    var named = !!p.values && n > 1 && slot >= widest * 6.6 * (n === 2 ? 2 : 1.5) + 8;
     // fairband: the line's path, broken where a point has no line, and where each point's box and
     // its bar's figure stand (overPlace; spec 2026-12-17 slides view, 14).
     var path = '';
@@ -2713,7 +2729,7 @@
               key: d.period,
               className: cx('fb-c__barvalue', i === capped && 'fb-c__barvalue--last'),
               x: X(i) + bw / 2, y: Y(d.value) + (d.value < 0 ? 14 : -7) + lift(i)
-            }, fmt(d.value));
+            }, withMinus(fmt(d.value)));
           })) : null,
           // fairband: the value on `capped`, the last bar that is not an estimate (spec 2026-11-15 6.6).
           p.values || capped < 0 ? null : h('text', {
@@ -2727,10 +2743,12 @@
           // At the report page's 550px six bars, eight and nine print as before; seven print
           // every other tick, and all seven from 562px
           // (spec 2026-11-17 research tab, 7.9).
-          h(XAxis, {
+          // fairband: with `values`, a label under every bar where they fit (`named`; spec
+          // 2026-12-17 slides view, 14).
+          h(XAxis, Object.assign({
             series: series, x: function (i) { return X(i) + bw / 2; }, y: axis, left: L, right: R,
             most: ticksHeld(R - L, 70)
-          })
+          }, named ? { most: n } : null))
         ),
         h(Tip, { at: cur ? X(at) + bw / 2 : null },
           // fairband: the tooltip names a point by its `label`, the period in words, and by the

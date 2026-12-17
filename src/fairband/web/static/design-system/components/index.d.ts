@@ -864,16 +864,17 @@ export interface HistoryBarsProps {
   /** fairband: what the bars run by, for the accessible name; 'fiscal year' when absent. */
   by?: string;
   /**
-   * fairband: a figure on each bar, for a slide, which has no hover; the chart then draws no grid
-   * and no axis of values, and the last bar that is not an estimate takes the heavier figure (spec
-   * 2026-12-17 slides view, 14).
+   * fairband: a figure on each bar, for a slide, which has no hover, its minus the sign U+2212
+   * where `format` wrote a hyphen; the chart then draws no grid and no axis of values, the last bar
+   * that is not an estimate takes the heavier figure, and the period axis names every bar where
+   * the labels fit (spec 2026-12-17 slides view, 14).
    */
   values?: boolean;
   /** fairband: the bars' name in the legend a point's `line` brings; the title when absent. */
   name?: string;
   /** fairband: the line's name, in its legend and over its column in the table twin. */
   lineName?: string;
-  /** fairband: the format of the line's figures; compact when absent. */
+  /** fairband: the format of the line's figures, compact when absent; a hyphen reads U+2212. */
   lineFormat?: (value: number) => string;
   basis?: Basis;
   height?: number;
