@@ -188,14 +188,18 @@
   /* The scales of a bar's figure, largest first: the least amount each draws and its letter. */
   var SCALES = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K'], [1, '']];
 
-  /* `n`, an amount in its scale, at three figures. */
-  function three(n) { return n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2); }
+  /* `n`, an amount in its scale, at three figures, with no zero at the end of its decimals: 8.7,
+     not 8.70, and 4, not 4.00; a zero of the whole part stays (520, 100, 1.05). */
+  function three(n) {
+    var shown = n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2);
+    return shown.indexOf('.') < 0 ? shown : shown.replace(/0+$/, '').replace(/\.$/, '');
+  }
 
   /* An amount on a chart's bar: three figures in its scale, trillions, billions, millions or
-     thousands, with the minus sign; the chart's head names the currency. The scale is one up where
-     the amount rounded at it reaches a thousand, as company.js's `big` carries: 999.6 million is
-     1B, not 1000M. `big` itself writes 21.40B and no thousands, so the bar keeps its three
-     figures. */
+     thousands, no needless zero (8.7B, 4B), with the minus sign; the chart's head names the
+     currency. The scale is one up where the amount rounded at it reaches a thousand, as
+     company.js's `big` carries: 999.6 million is 1B, not 1000M. `big` itself writes 21.40B and
+     no thousands, so the bar keeps its three figures. */
   function compact(v) {
     var a = Math.abs(v);
     var i = 0;

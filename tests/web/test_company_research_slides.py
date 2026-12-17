@@ -345,6 +345,13 @@ def test_the_days_line_sets_its_price_as_a_figure() -> None:
         (520e6, "520M"),
         (52_400.0, "52.4K"),
         (-3.1e8, "−310M"),
+        # no needless zero at the end of the decimals, never one of the whole part
+        (8.7e9, "8.7B"),
+        (4e9, "4B"),
+        (1.05e9, "1.05B"),
+        (1.42e9, "1.42B"),
+        (100e9, "100B"),
+        (-2.5e6, "−2.5M"),
     ],
 )
 def test_a_bar_s_figure_is_three_figures_in_its_scale(amount: float, shown: str) -> None:
