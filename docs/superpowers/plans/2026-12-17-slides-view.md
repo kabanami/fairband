@@ -151,7 +151,7 @@ CREATE INDEX report_slides_report ON report_slides (report_id, id);
   - `deck(**slides: Any) -> dict[str, Any]`: the smallest valid fields document, with `version`, every required slide at its lowest counts and no `outlook` or `claims`; its only numbers are `$150.00` (in `call.thesis`) and the figure fields that `FIGURES` names. A keyword replaces a slide; `None` removes it.
   - `FIGURES: dict[str, str]`: the figure fields the smallest deck must fill (`business.total`, each `revenue` and `growth`, `quarter.rows[*].now` and `before`, `outlook.move` when given, `thesis.model[*].figure`, `valuation.inputs[*].figure`), each set to `$150.00`.
   - `outlook_with(range_text: str) -> dict[str, Any]`: the smallest `outlook`, its first row's `range` the text given.
-  - `worst() -> dict[str, Any]`: every optional slide and field present, every count at its most, every text at its limit in words of five letters, every figure `$150.00`; its five claims are two Accepted, two Held open and one Rejected; its outlook's rows use each of the four steps.
+  - `worst() -> dict[str, Any]`: every optional slide and field present, every count at its most, every text at its limit in words of five letters, every figure `$150.00`; its five claims are two Accepted, two Held open and one Rejected; its outlook's rows use each of the four steps; its three business groups hold 3, 2 and 2 lines.
 
 - [ ] **Step 1: Write the failing tests.** The limits are the design's section 10, verbatim.
 
@@ -219,6 +219,7 @@ def test_every_failure_of_form_is_a_finding() -> None:
         (("thesis", "waits"), [{"date": "soon", "what": "The results."}], "thesis.waits[0].date"),
         (("business", "total"), "about $150", "business.total"),  # not one figure
         (("valuation", "inputs", 0, "figure"), "$1 to $2", "valuation.inputs[0].figure"),
+        (("business", "total"), "EUR 150", "business"),  # the lines are in dollars
     ],
 )
 def test_the_rules_across_fields(path: tuple[Any, ...], value: Any, where: str) -> None:
@@ -249,7 +250,7 @@ def test_a_date_is_a_day_or_a_month() -> None:
 
 - [ ] **Step 2: Run them.** `uv run pytest -q tests/reports/test_slides.py`. Expected: an import error.
 
-- [ ] **Step 3: Write the models** in `reports/slides.py`: one pydantic model a slide and one a repeated part, field names and limits from the design's section 10. A text is stripped and not empty. A "figure" is one number as `reports.check._parsed` reads it, after a leading currency code (`[A-Z]{3}` and a space) is taken off and `points` is read as `percentage points`; a "range" is two figures joined by ` to `. `moat.sources` is a model with the five keys of `MOAT_SOURCES`. The rules across fields: `estimate` with `surprise`; `needs` with `assumes`; at most 7 lines in all on The business slide and 6 rows in all on the outlook; `waits.date` is `YYYY-MM-DD` or `YYYY-MM`; `risks.criteria` ids are integers (their check against the report is Task 3's).
+- [ ] **Step 3: Write the models** in `reports/slides.py`: one pydantic model a slide and one a repeated part, field names and limits from the design's section 10. A text is stripped and not empty. A "figure" is one number as `reports.check._parsed` reads it, after a leading currency code (`[A-Z]{3}` and a space) is taken off and `points` is read as `percentage points`; a "range" is two figures joined by ` to `. `moat.sources` is a model with the five keys of `MOAT_SOURCES`. The rules across fields: `estimate` with `surprise`; `needs` with `assumes`; at most 7 lines in all on The business slide and 6 rows in all on the outlook; on The business slide `total`, each group's `revenue` and each line's `revenue` carry one currency mark (`$`, one code, or none), a finding at `business` with the detail `the revenues are amounts of one currency`; `waits.date` is `YYYY-MM-DD` or `YYYY-MM`; `risks.criteria` ids are integers (their check against the report is Task 3's).
 
 - [ ] **Step 4: Write `read_fields`.** It raises `Refused` for a document that is not a mapping, for another `version`, for the key `segments` and for the first unknown key at any depth (`unknown key <path>`). Every other failure is one `Finding(where, WRONG_FORM, detail)`, `where` the path in the form `bull.points[2].text` (the slide's key alone for a missing slide or a rule across its fields). The details the tests pin are exact; another is pydantic's message.
 
@@ -272,6 +273,7 @@ def test_a_date_is_a_day_or_a_month() -> None:
   - `same_figure(written: str, cite: str) -> bool`
   - `texts(deck: Deck) -> Iterator[tuple[str, str, bool]]`: each text of the deck with its path, `True` for a figure or range field (taken whole), `False` for words (read by `quantities`). It leaves out `strength`, `position`, `step`, `date` and `risks.criteria[*].id`.
   - `check_deck(conn, report: ReportRow, reused: ReportRow | None, deck: Deck, cites: Sequence[Mapping[str, object]], server: Sequence[str], criteria: Collection[int], latest_id: int, policy: Policy, tax: TaxTable | None) -> tuple[list[Finding], list[dict[str, Any]]]`: the findings, and the cites each with its `source`. `server` is the server's figures as text (Task 4); `criteria` the ids of the report's kill criteria.
+  - `published(sections: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]`: every cite part of a report's sections, in order.
   - `figures_of(text: str, whole: bool) -> list[str]`: the figures of one text: a figure field's one, a range's two (the first takes the second's scale word and suffix when it has none), or the `quantities` of words.
 
 The comparison, the design's section 11 rule 1. Both texts are read with `_parsed` after the currency code and a leading `+` are taken off and `points` is read as `percentage points`.
@@ -355,10 +357,12 @@ def test_an_amount_in_another_currency(conn, snapshots) -> None:
         "Revenue of EUR ", {"cite": "1,200,000,000", "ref": "x:2"},
     )
     fields = deck()
-    fields["business"]["total"] = "EUR 1,200 million"
+    fields["valuation"]["inputs"][0]["figure"] = "EUR 1,200 million"
     assert _run(conn, report, fields)[0] == []
-    fields["business"]["total"] = "$1,200 million"
-    assert [f.where for f in _run(conn, report, fields)[0]] == ["business.total: $1,200 million"]
+    fields["valuation"]["inputs"][0]["figure"] = "$1,200 million"
+    assert [f.where for f in _run(conn, report, fields)[0]] == [
+        "valuation.inputs[0].figure: $1,200 million",
+    ]
 
 
 def test_the_server_s_figures_pass(conn, snapshots) -> None:
@@ -421,7 +425,7 @@ def test_a_kill_criterion_of_another_report_is_a_finding(conn, snapshots) -> Non
 - Test: `tests/web/test_slides_page.py`
 
 **Interfaces:**
-- Consumes: `store.slides.SlidesRow`; `reports/slides.py` (`Deck`, `SLIDES`, `NAMES`, `same_figure`, `texts`); `web.research_page` (`report_call`, `of_report`); `reports.tables.financial_tables`; the stored quarters (`stored_quarters`, as `reports_api.quarters` reads them); `reports.charts` (the reads of `_band`, `_multiples` and `_sensitivities`, as numbers); `reports.render` (`appendix_a`, `references`); `web.sensitivity_api._read`; `reports.check.shown`.
+- Consumes: `store.slides.SlidesRow`; `reports/slides.py` (`Deck`, `SLIDES`, `NAMES`, `same_figure`, `texts`, `figures_of`, `published`); `web.research_page` (`report_call`, `of_report`); `reports.tables.financial_tables`; the stored quarters (`stored_quarters`, as `reports_api.quarters` reads them); `reports.charts` (the reads of `_band`, `_multiples` and `_sensitivities`, as numbers); `reports.render` (`appendix_a`, `references`); `web.sensitivity_api._read`; `reports.check.shown`.
 - Produces:
   - `server_parts(conn, report: ReportRow, policy: Policy, tax: TaxTable) -> dict[str, Any]`, keyed by slide key, the shape below.
   - `text_figures(parts: Mapping[str, Any]) -> list[str]`: the server's figures that stand as text, each as `check.shown` writes it, for the check's rule 3.
@@ -783,7 +787,7 @@ def test_a_point_below_zero_is_drawn_under_the_baseline() -> None:
     base = zero["props"]["y1"]
     low, mid, high = (d["props"]["cy"] for d in classed(tree, "fb-c__overdot"))
     assert low > base > mid > high
-    top, bottom = 12, 12 + 200  # the plot: T and T + the height
+    top, bottom = 12, 12 + 200  # the plot's top and bottom as HistoryBars lays them out (T, B)
     assert base >= top + 0.6 * (bottom - top) - 0.5  # at most two fifths under the baseline
     assert all(b["props"]["d"] for b in classed(tree, "fb-c__bar"))
 
@@ -816,12 +820,12 @@ In `tests/web/test_app.py`, `test_the_bundle_draws_what_the_report_charts_need` 
 - Consumes: the read of Task 5 (`deck_json`'s shape); `hasSlides` on `answer.reports`; `P.research` (`bar`, `Research`), `C.redraw`, `P.currencyLine`, `P.when`, `F.Button`, `F.PrincipalChip`.
 - Produces, as `P.researchSlides` (an IIFE as `company_research_records.js`):
   - `deck(report, entry)`: the deck of a report from a cache by report id outside the component: `{none: true}` where `entry.hasSlides` is false (no request), `{loading: true}` while the read is out, `{error: words}`, or `{body}`. The first call for a report sends `GET /api/reports/<id>/slides` with the header `X-Fairband-Request: 1` and calls `C.redraw()` when it lands.
-  - `actions(state, act)`: the bar's right side in this view: the buttons `Full window` and `Save as PDF`.
+  - `actions(act)`: the bar's right side in this view: the buttons `Full window` and `Save as PDF`. It reads the slides' state from `act.slidesState` and changes it with `act.slides(next)`.
   - `draw(answer, detail, state, act)`: the view's body.
   - `slide(slide, deck, foot)`: one frame. `slides`: a map from a slide's key to the function that draws its body, `(slide, deck) -> element`; Tasks 9 and 10 fill it, and a key with no function draws the title alone.
   - `tidy(text)`: a figure's all-zero decimals taken off.
   - `NONE = 'This report has no slides. An agent writes the slides when it writes a report.'`
-- In `company_research.js`: the view is one of `'report'`, `'slides'`, `'records'`. `Research` holds the slides' state `{at: 0, all: false, full: false}` and gives `act.slides(next)` to change it. In the Slides view the root has the class `app-research--slides`.
+- In `company_research.js`: the view is one of `'report'`, `'slides'`, `'records'`. `Research` holds the slides' state `{at: 0, all: false, full: false}` and gives `act.slidesState` and `act.slides(next)` to read and change it. In the Slides view the root has the class `app-research--slides`.
 - `tests/support/slides_answers.py`: `answer(**server) -> dict` (the read's answer for an invented company, NOVA, Nova Works Inc., thirteen slides, the fields `tests.support.slides.worst()`, every server part filled with invented figures: a value of 120, a price of 100, levels 84, 108, 132 and 162, a forward P/E of 20 at the price and 24 at the value); `small()` (eleven slides, the fields of `deck()`); `refused()` (no value, no levels, no multiple, no bridge, no grid, no P/E series); `research(has_slides=True, shown=7)` (the tab's answer of `tests/support/research_answers.py`, its shown report's id `shown`, with `hasSlides` on its revisions).
 
 The DOM of the view:
