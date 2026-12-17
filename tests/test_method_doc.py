@@ -3677,8 +3677,8 @@ def test_16_10_states_the_slides_check_as_built() -> None:
     """Spec 2026-12-17 slides view, 10 to 12: 16.10 names the fields' version and every slide's
     key, the three title openings the form check requires, both kinds of finding, the signs a
     figure must keep, the reporting currency a code stands on, the limit on ``cites`` and the
-    ledger's words, each as the check writes it; and that a deck moves no value, so the method
-    version stays."""
+    ledger's words, each as the check writes it; that a deck moves no value, so the method
+    version stays; and the two tools that make the write and the read."""
     sixteen = _section(16)
     slides = " ".join(sixteen[sixteen.index("### 16.10") :].split())
     assert f"`{VERSION}`" in slides
@@ -3699,6 +3699,9 @@ def test_16_10_states_the_slides_check_as_built() -> None:
         '"slides of <mode> revision <n>"',
         "It calls no vendor and no model.",
         "`hasSlides`",
+        # the two tools, as the other subsections of section 16 name theirs
+        "the tool `slides_submit(report_id, fields, cites?)`",
+        "the tool `slides(report_id)`",
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides

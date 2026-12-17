@@ -10,8 +10,8 @@ research a company, change the engine's inputs with evidence, and write a report
 a value yourself.
 
 This skill takes one work item (a request for research on one company) from the inbox to a
-published report. Run the thirteen steps below in order. Write every sentence, in the report and
-in every reason, in the register of `reference/register.md`.
+published report and its slides. Run the fourteen steps below in order. Write every sentence, in
+the report, its slides and every reason, in the register of `reference/register.md`.
 
 The report argues the business, and only its valuation section talks about the valuation. The steps
 build it as a chain. The last earnings call gives management's story (step 5). The bull case and
@@ -35,6 +35,7 @@ cycle) is valued at mid-cycle (step 7).
   `reference/report-template.md`. The section numbers in this playbook are a full report's. A
   valuation review leaves out sections 2 and 3, so from section 4 on its numbers are two lower.
 - The register and the product's words: `reference/register.md`.
+- The report's slides, their fields and an example deck: `reference/slides.md`.
 
 ## A launch test
 
@@ -830,7 +831,43 @@ for a reason you cannot fix needs none (no diluted share count, the reporting cu
 share basis's): the server refused one, section 8 says why, and Appendix A names the refusal in its
 own words. A rejection (422) lists the findings: fix each one and submit again.
 
-### 13. Complete the work item
+### 13. The slides
+
+The report has a second form, its slides: thirteen slides on the company page, from the call to
+the risks, which the server draws from fields you write. After `report_submit` answers the
+report's id, write the fields of `reference/slides.md` from the report you have just written, and
+send them with `slides_submit(report_id, fields)`. Each slide states one point of the report in
+its title and a few short fields; the server draws the charts and its own figures beside them.
+
+Every number you write must stand on one of three: a figure the report cites, at its rounding or
+a coarser one (`9%` for the report's `9.0%`); a cite you add in `cites`, with its reference, for a
+figure the report does not hold; or a figure the server writes on the slides itself, such as the
+value, a level or the price. A figure with a sign must have the sign of the figure it stands on.
+
+Write by the rules of `reference/slides.md`. The title is the statement, in one or two sentences;
+the bull case, the bear case and the thesis open with "The bull case: ", "The bear case: " and
+"The thesis: ". Plain words, a sentence a thought, and the same name for a thing on every slide.
+A figure as the report cites it or rounded further, never changed, with its sign on a change or a
+surprise. A comparison on one basis: an estimate on the company's adjusted basis stands beside the
+adjusted result, not the reported one. Nothing that only repeats another slide.
+
+The server stores the slides whole or rejects them whole. A rejection (422) lists every finding at
+its field's path, such as `call.thesis: $131` for a number the report does not hold: correct each
+one and send again. When the slides still fail after a second correction, leave them: the report
+stands without slides. Say so in your last message, with the findings that remain.
+
+A valuation review starts from the slides of the full report it reuses: read them with
+`slides(report_id)`, the full report's id from `reports`. Each slide's `key` and `fields` give the
+document again, with its `version`: keep the fields that still hold, rewrite the rest and send the
+whole document for the review. Every slide but `outlook` and `claims` is required for a review
+too. The full report's cites count as the review's.
+
+When the user asks in words for the slides of a report on file, identify yourself (step 1), read
+the report with `report(symbol, id)` and do this step alone, with no work item. Where the report's
+snapshot is no longer the company's latest, `cites` is refused: write the slides on the report's
+figures and the server's alone.
+
+### 14. Complete the work item
 
 Call `inbox_complete(item_id, report_id)` with the id of the published report. Or name the item in
 the submission as `work_item_id`: the report then completes it in the same write, and a later
@@ -840,7 +877,8 @@ instead.
 ## The rules
 
 - Never write a number you did not get from a tool.
-- Cite every quantity. In a report, every number is a cite `{cite, ref, period?}`.
+- Cite every quantity. In a report, every number is a cite `{cite, ref, period?}`. On a slide,
+  every number stands on a cite of the report, rounded further at most (step 13).
 - Write small counts in words: "three years", "two quarters".
 - A number from outside Fairband becomes a finding first, then a cite `finding:<id>`.
 - Your own arithmetic goes through `derive`, then a cite `derived:<id>`. A fixed number in it is

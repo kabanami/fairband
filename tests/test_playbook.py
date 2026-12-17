@@ -1,11 +1,13 @@
 """The playbook (spec 2026-11-06 Tier 2, 14), the skill an agent host installs, against the server
 it describes: it names every MCP tool with the arguments the server takes, in the server's order;
-it runs spec 14's thirteen steps in order with the tools each names; it quotes the refusals the
-agent meets as the server words them; its citation reference names the check's six failures and
-the ref forms; its submission example, twelve sections for an invented company the route values,
-passes the structural checks and the token rule; and it makes the secondary valuation only where
-neither the route nor the review values the company, with no DCF beside the route's value (the
-founder's rule of 2026-11-08, spec 14 steps 10 and 11 as amended for plan 3)."""
+it runs spec 14's thirteen steps and the slides' step, fourteen, in order with the tools each
+names; it quotes the refusals the agent meets as the server words them; its citation reference
+names the check's six failures and the ref forms; its submission example, twelve sections for an
+invented company the route values, passes the structural checks and the token rule; its slides
+reference names every slide's key, and its example deck passes the form check and stands on the
+example report's cites; and it makes the secondary valuation only where neither the route nor the
+review values the company, with no DCF beside the route's value (the founder's rule of
+2026-11-08, spec 14 steps 10 and 11 as amended for plan 3)."""
 
 import json
 import re
@@ -55,6 +57,7 @@ from fairband.reports.check import (
 )
 from fairband.reports.refs import KILL_FORM, NUMBER_FORM, NUMBERS, day_words
 from fairband.reports.render import resting_words
+from fairband.reports.slides import SLIDES, figures_of, holds, read_fields, texts
 from fairband.reports.tables import QUARTERS, TABLES, Kind
 from fairband.store.currency import check_currency
 from fairband.store.db import connect, migrate
@@ -76,10 +79,11 @@ from fairband.web.vendor_api import NO_FMP_KEY
 
 PLAYBOOK = Path(__file__).parent.parent / "playbook" / "fairband-research"
 SKILL = PLAYBOOK / "SKILL.md"
-TOOLS = PLAYBOOK / "reference" / "tools.md"
-CITATIONS = PLAYBOOK / "reference" / "citations.md"
-TEMPLATE = PLAYBOOK / "reference" / "report-template.md"
-REGISTER = PLAYBOOK / "reference" / "register.md"
+REFERENCE = PLAYBOOK / "reference"
+TOOLS = REFERENCE / "tools.md"
+CITATIONS = REFERENCE / "citations.md"
+TEMPLATE = REFERENCE / "report-template.md"
+REGISTER = REFERENCE / "register.md"
 # The brand book, inside the design system's archive (CLAUDE.md: read it without unpacking).
 DESIGN_SYSTEM = (
     Path(__file__).parent.parent / "docs" / "design-system" / "fairband-design-system_4.tar.gz"
@@ -88,7 +92,8 @@ BRAND_BOOK = "fairband-design-system/docs/brand-book.md"
 # The section a `kill:` cite passes in alone (spec 2026-11-15 8.2), as the check names it.
 KILL_SECTION = HEADINGS[10]
 
-# Spec 14's thirteen steps, each with the tools it names; steps 9 and 11 name none.
+# Spec 14's thirteen steps and the slides' step (spec 2026-12-17 slides view, 15), fourteen, each
+# with the tools it names; steps 9 and 11 name none.
 STEPS: dict[int, tuple[str, ...]] = {
     1: ("identify",),
     2: ("inbox_list", "inbox_claim", "inbox_post"),
@@ -131,7 +136,8 @@ STEPS: dict[int, tuple[str, ...]] = {
     ),
     11: (),
     12: ("report_submit",),
-    13: ("inbox_complete",),
+    13: ("slides_submit", "slides", "report"),
+    14: ("inbox_complete",),
 }
 REF_FORMS = (
     "snapshot",
@@ -437,7 +443,7 @@ def test_the_skill_names_every_tool() -> None:
     assert listed == _served()  # each with the arguments the server takes, ? on the optional
 
 
-def test_the_skill_has_the_frontmatter_and_the_thirteen_steps() -> None:
+def test_the_skill_has_the_frontmatter_and_the_fourteen_steps() -> None:
     front, body = _frontmatter(SKILL.read_text(encoding="utf-8"))
     assert front["name"] == "fairband-research"
     description = front["description"]
@@ -448,7 +454,7 @@ def test_the_skill_has_the_frontmatter_and_the_thirteen_steps() -> None:
     for number, tools in STEPS.items():
         for tool in tools:
             assert re.search(rf"`{tool}[`(]", steps[number]), (number, tool)
-    for reference in (TOOLS, CITATIONS, TEMPLATE, REGISTER):
+    for reference in (TOOLS, CITATIONS, TEMPLATE, REGISTER, REFERENCE / "slides.md"):
         assert f"reference/{reference.name}" in body, reference.name
 
 
@@ -521,6 +527,31 @@ def test_the_template_example_passes_the_structural_checks_and_the_token_rule() 
     for judgment in example["judgments"]:  # a record: no bull, no bear, no figure
         assert set(judgment) <= {"judgment", "decision", "override_id"}, judgment
         assert quantities(judgment["decision"]) == [], judgment["judgment"]
+
+
+def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None:
+    """Spec 2026-12-17 slides view, 10, 11 and 15: the reference names every slide's key and the
+    version; its last two ``json`` blocks are the cites of the example report the deck rests on
+    and the example deck, which passes the form check and whose every number stands on one of
+    those cites, at its rounding or a coarser one, by the number check's own condition. The
+    report is the template's example submission, so a cite of a reference the template cites is
+    one of the template's."""
+    text = _read(REFERENCE / "slides.md")
+    for key in SLIDES:
+        assert f"`{key}`" in text
+    assert "fairband-slides/1" in text
+    blocks = [json.loads(b) for b in _fenced(text, "json")]
+    cited = [c["cite"] for c in blocks[-2]["report_cites"]]  # the example report's cites
+    read, findings = read_fields(blocks[-1]["fields"])  # the example deck
+    assert findings == [] and read is not None
+    for path, written, whole in texts(read):
+        for q in figures_of(written, whole):
+            assert any(holds(q, c) for c in cited), (path, q)
+    # the report is the template's example submission: a reference it cites keeps its figure
+    example = _example(_read(TEMPLATE))["sections"]
+    template = {(p["cite"], p["ref"]) for s in example for p in s["parts"] if isinstance(p, dict)}
+    for c in blocks[-2]["report_cites"]:
+        assert c["ref"] not in {ref for _, ref in template} or (c["cite"], c["ref"]) in template, c
 
 
 def test_the_secondary_valuation_is_the_fallback_only() -> None:
@@ -3526,10 +3557,15 @@ def _steps(body: str) -> dict[int, str]:
     return found
 
 
+def _fenced(text: str, language: str) -> list[str]:
+    """The fenced blocks of ``language`` in ``text``, in order, each without its fences."""
+    found: list[str] = re.findall(rf"^```{language}\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    return found
+
+
 def _example(text: str) -> dict[str, Any]:
     """The template's full submission example: of its ``json`` blocks, the one with sections."""
-    blocks = re.findall(r"^```json\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
-    submissions = [b for b in map(json.loads, blocks) if "sections" in b]
+    submissions = [b for b in map(json.loads, _fenced(text, "json")) if "sections" in b]
     assert len(submissions) == 1
     found: dict[str, Any] = submissions[0]
     return found

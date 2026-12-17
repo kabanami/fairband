@@ -19,8 +19,8 @@ be left out.
   that does not exist (and, to `company`, `estimates`, `price_history` and `peers`, a company with
   no snapshot: "no snapshot for <symbol>"); 409 a state the write cannot move from (a snapshot
   valued under other settings, a store that moved, a superseded guidance record, a kill criterion
-  moved to the state it is in); 422 a rejected report; 502 a vendor call that failed; 503 a
-  pass-through that is busy or has no key.
+  moved to the state it is in); 422 a rejected report or slides; 502 a vendor call that failed;
+  503 a pass-through that is busy or has no key.
 - A write before `identify` answers `{"refused": "identify first: the model identifier you run
   as"}` and calls nothing. The reads and the pass-throughs need no identity.
 - When the web server is down, every tool answers `{"refused": "the Fairband server is not
@@ -30,7 +30,8 @@ be left out.
 - A symbol is letters, digits, dots and dashes, in any case (`brk.b` reads `BRK.B`). Any other
   symbol answers `{"refused": "a symbol is letters, digits, dots and dashes"}` and calls nothing.
 - A record inside an argument (an evidence item, a part, a cite) may name its keys in snake_case
-  (`terminal_growth`) or in camelCase (`terminalGrowth`).
+  (`terminal_growth`) or in camelCase (`terminalGrowth`). The fields of `slides_submit` are sent
+  as written: name their keys as `reference/slides.md` does (`reasons_for`).
 
 ## The reads
 
@@ -142,6 +143,12 @@ be left out.
 - `reports(symbol)`: the company's published reports, newest first, without their text.
 - `report(symbol, id?)`: one published report whole, with its judgments and its appendixes: the
   one with that id, or the company's latest.
+- `slides(report_id)`: the slides of a report, its newest deck: the report's line, the deck's
+  `slidesAt`, `slidesBy` and `version`, and `slides` in order, each with its `key`, its number
+  `n`, its `name`, its `fields` as stored and `server`, the figures and the series the page draws
+  beside them; and `notes`, by a field's path and a number of it, the footnote of the report's
+  cite the number stands on. A report with no slides answers `refused`, "no slides", with
+  `status` 404 and its `reportId`; an unknown report "no report <id>" (404).
 - `notes(symbol)`: the company's notes, newest first.
 - `findings(symbol)`: the company's findings with their sources, each with `currency`, the
   currency of its money figure (see "A money figure" below); cite one as `finding:<id>`.
@@ -492,6 +499,16 @@ and store nothing:
   work_item_id?)`:
   submit a report; published whole, it answers `{report: {id, symbol, createdAt, workItemId}}`,
   and `report(symbol, id)` reads it whole; rejected whole, the `findings`.
+- `slides_submit(report_id, fields, cites?)`: submit the slides of a published report: `fields`
+  the document of `reference/slides.md`, version `fairband-slides/1`, every number in it one the
+  report cites at its rounding or a coarser one; `cites` the cites `{cite, ref, period?}` of
+  figures the report does not hold, only while the report's snapshot is the company's latest.
+  Stored whole, it answers `{id, reportId, createdAt}`; a second call adds a deck, and the newest
+  is the one the page draws. Rejected whole (422), the `findings`, each at its field's path,
+  `call.thesis: $131`. Refused with one sentence (400): "the fields are not of the version
+  fairband-slides/1", "unknown key <path>", and "the report rests on snapshot <id> and the
+  company's latest is snapshot <id>: a deck of this report holds no cites"; an unknown report
+  "no report <id>" (404). `reference/slides.md` gives every rule.
 - `kill_criterion_add(symbol, text, threshold?, unit?, currency?)`: add an open kill criterion to
   the company: `text`, the event that would prove the view wrong, and, where you chose the line it
   crosses, `threshold` and `unit` together, the unit one of a finding's, with `currency` for a

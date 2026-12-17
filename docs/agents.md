@@ -70,11 +70,11 @@ Identity: the agent's first call is `identify`, with the model identifier it run
 and version from the MCP handshake; a watchlist keeps no author, so the four watchlist writes are
 the exception. A write before `identify` is refused.
 
-The tools: 62, listed with their arguments in
-`playbook/fairband-research/reference/tools.md`. Twenty-eight read the store (the screen, a
+The tools: 64, listed with their arguments in
+`playbook/fairband-research/reference/tools.md`. Twenty-nine read the store (the screen, a
 company's snapshot, its statements, its stored quarters, tables, consensus, closes, multiples
-history and peers, the research on file, the policy, the Methodology page and the owner's
-portfolio and its transactions). Nine are vendor
+history and peers, the research on file, a report's slides, the policy, the Methodology page and
+the owner's portfolio and its transactions). Nine are vendor
 reads the server fetches with its own key and stores so a report can cite them: `transcript`,
 `news`, `segments`, `insider_trades`, `transcript_dates` and `dcf` from FMP, and the filing reads
 `filings`, `filing_report` and `filing_search` from FMP. A refresh
@@ -87,13 +87,16 @@ that day and `transcript` of a call the reader opened may answer from the tab's 
 place of the list of calls is answered as it came, stored as an error and never reused, so the
 next call asks FMP again. On a key that states FMP's Premium plan (below), `transcript` and
 `transcript_dates` answer `refused`, "FMP's Premium plan does not serve earnings calls", with no
-call to FMP, and the other seven answer as on Ultimate. Twenty-five write: the identity, the work inbox, notes, findings,
+call to FMP, and the other seven answer as on Ultimate. Twenty-six write: the identity, the work inbox, notes, findings,
 guidance records, the moat class, overrides, a review made again, the secondary valuation, the
-sensitivity reading, derivations, reports, kill criteria, news items, refreshes and the owner's
-watchlists. The newest are the four watchlist writes, `watchlist_create`, `watchlist_rename`,
-`watchlist_add` and `watchlist_remove`: an agent makes a list and changes one when the owner
-asks, such as a list of the largest companies of an industry. A create or an add refuses a
-ticker with no row on the Screen, a removal a ticker the list does not hold, each all or none.
+sensitivity reading, derivations, reports, a report's slides, kill criteria, news items,
+refreshes and the owner's watchlists. The newest are `slides_submit` and `slides`: an agent
+writes a published report's slides as fields of one document, which the server checks against
+the report's figures and stores, and reads them back. Before them came the four watchlist writes,
+`watchlist_create`, `watchlist_rename`, `watchlist_add` and `watchlist_remove`: an agent makes a
+list and changes one when the owner asks, such as a list of the largest companies of an industry.
+A create or an add refuses a ticker with no row on the Screen, a removal a ticker the list does
+not hold, each all or none.
 No tool deletes a list, which the owner does on the Watchlists page, and a list keeps no
 author, so these four are the writes Fairband records under no name. Before them came
 `review_again`, which makes a company's review again on its latest snapshot with no change of

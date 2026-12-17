@@ -25,6 +25,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import Implementation
 from support.engine_companies import ars_refused_inputs, mature_growth_inputs, universe_deciles
 from support.share_classes import CLOSES_B, add_linked_ticker
+from support.slides import deck
 from support.web import CREATED, HEADER, HOST, NOW
 from support.web import TODAY as WEB_TODAY
 
@@ -50,8 +51,9 @@ ITEM = {"symbol": "AAPL", "mode": "full report"}
 FILING = {"kind": "filing", "ref": "10-K 2025, p. 41", "note": None}
 # Spec 15.2 to 15.4, in its order, with ``quarters`` after ``financials``, the filing reads after
 # the pass-throughs (spec 2026-11-11, 6), ``moat_set`` before ``override_add`` (spec 2026-11-19
-# 8.6), the portfolio's two reads after ``refresh_status`` (spec 2026-12-09 portfolio, 12.2) and
-# the four watchlist writes last (B-402).
+# 8.6), the portfolio's two reads after ``refresh_status`` (spec 2026-12-09 portfolio, 12.2), the
+# four watchlist writes last (B-402), and the slides' read after ``report`` and their write after
+# ``report_submit`` (spec 2026-12-17 slides view, 11 and 12).
 SPEC_TOOLS = (
     "screen",
     "company",
@@ -66,6 +68,7 @@ SPEC_TOOLS = (
     "inbox_list",
     "reports",
     "report",
+    "slides",  # spec 2026-12-17 slides view, 12
     "notes",
     "findings",
     "guidance",
@@ -106,6 +109,7 @@ SPEC_TOOLS = (
     "sensitivity",
     "derive",
     "report_submit",
+    "slides_submit",  # spec 2026-12-17 slides view, 11
     "kill_criterion_add",
     "kill_criterion_set",
     "news_item_add",
@@ -131,6 +135,7 @@ READS: dict[str, tuple[dict[str, Any], str]] = {
     "watchlists": ({}, "/api/watchlists"),
     "inbox_list": ({"state": "pending"}, "/api/inbox?state=pending"),
     "reports": ({"symbol": "AAPL"}, "/api/companies/AAPL/reports"),
+    "slides": ({"report_id": 7}, "/api/reports/7/slides"),
     "notes": ({"symbol": "AAPL"}, "/api/companies/AAPL/notes"),
     "findings": ({"symbol": "AAPL"}, "/api/companies/AAPL/findings"),
     "guidance": ({"symbol": "AAPL"}, "/api/companies/AAPL/guidance"),
@@ -254,6 +259,7 @@ WRITES: dict[str, dict[str, Any]] = {
         "sections": [],
         "judgments": [],
     },
+    "slides_submit": {"report_id": 1, "fields": {"version": "fairband-slides/1"}},
     "kill_criterion_add": {"symbol": "AAPL", "text": "The services margin falls."},
     "kill_criterion_set": {"id": 99, "state": "retired", "reason": "the segment was sold"},
     "news_item_add": {
@@ -342,8 +348,9 @@ def test_every_spec_tool_is_registered(api: FairbandClient) -> None:
     assert "pe_history" not in TOOL_NAMES
     # the agent's moat verdict (spec 2026-11-19 8.6): 55 tools again; Review again (spec
     # 2026-11-23 held reviewed value, 5.6): 56; the portfolio's two reads (spec 2026-12-09
-    # portfolio, 12.2): 58; the four watchlist writes (B-402): 62
-    assert len(TOOL_NAMES) == 62
+    # portfolio, 12.2): 58; the four watchlist writes (B-402): 62; the slides' read and write (spec
+    # 2026-12-17 slides view, 11 and 12): 64
+    assert len(TOOL_NAMES) == 64
     for tool in tools:  # one sentence each
         description = tool.description or ""
         assert description.endswith(".") and ". " not in description, tool.name
@@ -387,7 +394,7 @@ def test_every_tool_names_its_effect_and_describes_each_argument(api: FairbandCl
             return (await session.list_tools()).tools
 
     stored = (set(READS) | {"report"}) - set(FETCHES)
-    assert len(stored) == 27 and set(FETCHES) < set(READS)
+    assert len(stored) == 28 and set(FETCHES) < set(READS)
     for tool in anyio.run(listed):
         hints = tool.annotations
         assert hints is not None, tool.name
@@ -1162,6 +1169,80 @@ def test_a_rejected_report_carries_its_findings(api: FairbandClient, client: Tes
     [finding] = rejected["findings"]
     assert finding["what"] == "a number with no reference"
     assert finding["where"] == "section 2, part 1: 12%"
+
+
+def test_the_slides_tools() -> None:
+    """Spec 2026-12-17 slides view, 11, 12 and 15: ``slides_submit`` is a write, refused before
+    ``identify`` with no call, as ``kill_criterion_add`` is; after it, one ``POST`` of the fields
+    and the cites, an empty list where none are given, to the report's slides route. ``slides``
+    is one ``GET`` of that route."""
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={})
+
+    fields = {"version": "fairband-slides/1"}
+    with httpx.Client(transport=httpx.MockTransport(answer), base_url=HOST) as http:
+        server = build_server(FairbandClient(http))
+        refused = _call(server, "slides_submit", {"report_id": 1, "fields": fields})
+        assert "identify" in refused["refused"] and requests == []
+        _session(
+            server,
+            ("identify", AGENT),
+            ("slides_submit", {"report_id": 7, "fields": fields}),
+            ("slides", {"report_id": 7}),
+        )
+    posted, read = requests
+    assert (posted.method, posted.url.path) == ("POST", "/api/reports/7/slides")
+    assert json.loads(posted.content) == {"fields": fields, "cites": []}
+    assert (read.method, read.url.path) == ("GET", "/api/reports/7/slides")
+
+
+@pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")  # a report needs the three
+def test_slides_submit_stores_a_deck_and_slides_reads_it(
+    api: FairbandClient, client: TestClient
+) -> None:
+    """A deck of a published report through the tools. ``slides`` of a report with no deck says
+    so, as the route does, and of an unknown report gives the route's sentence. The fields go as
+    written, their keys in snake_case (``reasons_for``), not camelCase as a record inside another
+    tool's argument; a rejected deck answers every finding, as a rejected report does; a stored
+    one answers its id, its report's and its time, and ``slides`` reads it as the route answers
+    it."""
+    snapshot_id = client.get("/api/companies/AAPL").json()["snapshot"]["id"]
+    server = build_server(api)
+    _call(server, "identify", AGENT)
+    submission = {
+        "symbol": "AAPL",
+        "mode": "full report",
+        "stance": "hold",
+        "sections": _sections(snapshot_id),  # cites the price, $150.00, every figure of the deck
+        "judgments": JUDGMENTS,
+    }
+    report_id = _call(server, "report_submit", submission)["report"]["id"]
+    assert _call(server, "slides", {"report_id": report_id}) == {
+        "refused": "no slides",
+        "status": 404,
+        "reportId": report_id,
+    }
+    assert _call(server, "slides", {"report_id": 999}) == {
+        "refused": "no report 999",
+        "status": 404,
+    }
+    unheld = deck()
+    unheld["call"]["thesis"] = "The value is $131 a share against a price of $150.00."
+    rejected = _call(server, "slides_submit", {"report_id": report_id, "fields": unheld})
+    assert (rejected["refused"], rejected["status"]) == ("rejected: 1 finding", 422)
+    [finding] = rejected["findings"]
+    assert (finding["where"], finding["what"]) == (
+        "call.thesis: $131",
+        "a number the report does not hold",
+    )
+    stored = _call(server, "slides_submit", {"report_id": report_id, "fields": deck()})
+    assert set(stored) == {"id", "reportId", "createdAt"} and stored["reportId"] == report_id
+    read = _call(server, "slides", {"report_id": report_id})
+    assert read == client.get(f"/api/reports/{report_id}/slides").json()
+    assert read["slides"][0]["fields"]["reasons_for"] == deck()["call"]["reasons_for"]
 
 
 def test_methodology_lists_the_sections_without_one(api: FairbandClient) -> None:

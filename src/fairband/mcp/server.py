@@ -14,7 +14,9 @@ The four watchlist writes (B-402) come last: ``watchlist_create``, ``watchlist_r
 (``fairband.web.watchlists_api``) that answers the list. A list is named by its id, as
 ``watchlists`` gives it. No tool deletes a list: a deleted list does not come back, so the delete
 is the page's. A list keeps no author, so these writes, unlike the others, are recorded under no
-name.
+name. The slides view's spec (2026-12-17, 11, 12 and 15) adds ``slides`` after ``report``, the
+read of a report's deck, and ``slides_submit`` after ``report_submit``, its write, each one call
+to its route (``fairband.web.slides_api``).
 
 Beside its sentence each tool carries its annotations, what it does to the store (``_READ``,
 ``_FETCH``, ``_WRITE``, ``_WRITE_ONCE``, ``_REPLACE`` and ``_REFRESH``), and each argument its
@@ -39,10 +41,11 @@ The reads and the vendor pass-throughs need no identity.
 Spec 15 names the arguments; a record inside one (a part, an evidence item, a section's cite, a
 judgment, a news item) may name its keys as the spec does (``terminal_growth``,
 ``kill_criterion_id``) or as the API does (``terminalGrowth``): each key is sent camelCase, as the
-API reads them. A symbol in a path is upper-cased and must be letters, digits, dots and dashes
-with a letter or a digit among them, else the tool answers ``{"refused": BAD_SYMBOL}`` and calls
-nothing: a slash or a dot segment (``..``) would reach another route. A section is sent escaped,
-as one path segment. ``report`` without an id reads the company's latest report: its revisions
+API reads them. ``slides_submit``'s fields are sent as written: the document's keys are its own,
+``reasons_for``, and the check refuses a key it does not name. A symbol in a path is upper-cased
+and must be letters, digits, dots and dashes with a letter or a digit among them, else the tool
+answers ``{"refused": BAD_SYMBOL}`` and calls nothing: a slash or a dot segment (``..``) would
+reach another route. A section is sent escaped, as one path segment. ``report`` without an id reads the company's latest report: its revisions
 newest first, then the first whole; with none, ``{"refused": "no report for <symbol>", "status":
 404}``. ``methodology`` without a section lists the page's sections (``GET /api/methodology``).
 
@@ -108,6 +111,7 @@ TOOL_NAMES: tuple[str, ...] = (
     "inbox_list",
     "reports",
     "report",
+    "slides",  # spec 2026-12-17 slides view, 12
     "notes",
     "findings",
     "guidance",
@@ -151,6 +155,7 @@ TOOL_NAMES: tuple[str, ...] = (
     "sensitivity",
     "derive",
     "report_submit",
+    "slides_submit",  # spec 2026-12-17 slides view, 11
     "kill_criterion_add",
     "kill_criterion_set",
     "news_item_add",
@@ -208,6 +213,9 @@ Currency = Annotated[
     ),
 ]
 WatchlistId = Annotated[int, Field(description="The list's id, as watchlists gives it.")]
+ReportId = Annotated[
+    int, Field(description="The id of the report, as report_submit and reports answer it.")
+]
 
 
 def main(port: int) -> None:
@@ -446,6 +454,14 @@ def build_server(client: FairbandClient) -> MCPServer:
             return client.get(f"/api/reports/{listed[0]['id']}")
 
         return answer(read)
+
+    @server.tool(
+        description="Read the slides of a report: each slide's fields as written, with the figures"
+        " and the series the page draws beside them; a report with no slides says so.",
+        annotations=_READ,
+    )
+    def slides(report_id: ReportId) -> dict[str, Any]:
+        return answer(lambda: client.get(f"/api/reports/{report_id}/slides"))
 
     @server.tool(
         description="The notes written on the company with note_add, newest first, each with the"
@@ -1305,6 +1321,32 @@ def build_server(client: FairbandClient) -> MCPServer:
             "workItemId": work_item_id,
         }
         return _published(write(lambda: client.post(_company(symbol, "reports"), body)))
+
+    @server.tool(
+        description="Submit the slides of a published report, the fields of reference/slides.md"
+        " with every number one the report cites, at its rounding or a coarser one: stored whole,"
+        " it answers the deck's id; rejected whole, each finding to fix.",
+        annotations=_WRITE,
+    )
+    def slides_submit(
+        report_id: ReportId,
+        fields: Annotated[
+            dict[str, Any],
+            Field(
+                description="The fields document of reference/slides.md, version fairband-slides/1."
+            ),
+        ],
+        cites: Annotated[
+            list[dict[str, Any]] | None,
+            Field(
+                description="Cites the report does not hold, each {cite, ref, period}; only while"
+                " the report's snapshot is the company's latest."
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        # the fields as written: their keys are the document's own (``reasons_for``), not camelCase
+        body = {"fields": fields, "cites": cites or []}
+        return write(lambda: client.post(f"/api/reports/{report_id}/slides", body))
 
     @server.tool(
         description="Add an open kill criterion to the company, the event that would prove the"

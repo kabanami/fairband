@@ -170,6 +170,21 @@ def test_a_refusal_with_no_sentence_is_named_from_its_answer(api: FairbandClient
     assert finding["what"] == "a number with no reference"
 
 
+def test_a_refusal_whose_detail_is_an_object_is_named_by_its_reason() -> None:
+    """The slides read answers a report with no deck 404 with an object for its detail, ``{reason,
+    reportId}``, so the page tells it from an unknown report (spec 2026-12-17 slides view, 12): the
+    sentence is the reason, its other keys beside it, not the status's reason phrase."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": {"reason": "no slides", "reportId": 7}})
+
+    transport = httpx.MockTransport(answer)
+    with httpx.Client(transport=transport, base_url=HOST) as http, pytest.raises(Refused) as caught:
+        FairbandClient(http).get("/api/reports/7/slides")
+    assert (caught.value.status, caught.value.detail) == (404, "no slides")
+    assert caught.value.extra == {"reportId": 7}
+
+
 def test_a_delete_carries_its_body(api: FairbandClient) -> None:
     api.identify("claude-opus-5-5", "claude-code", "2.1")
     with pytest.raises(Refused) as caught:
