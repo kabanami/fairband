@@ -310,6 +310,78 @@ def test_a_bar_below_zero_draws_no_line() -> None:
     assert classed(_draw(series=lined, values=True), "fb-c__over") == []
 
 
+def _lined(periods: list[str], bars: list[float], line: list[float]) -> list[Any]:
+    """A series of bars with a line over them, a point of each at each period."""
+    return [_point(p, b) | {"line": v} for p, b, v in zip(periods, bars, line, strict=True)]
+
+
+def _boxes(tree: Any) -> list[tuple[float, float]]:
+    """Each point's box's top and its dot's centre, in order."""
+    boxes = [b["props"]["y"] for b in classed(tree, "fb-c__overbox")]
+    dots = [d["props"]["cy"] for d in classed(tree, "fb-c__overdot")]
+    assert len(boxes) == len(dots)
+    return list(zip(boxes, dots, strict=True))
+
+
+def _height(tree: Any) -> float:
+    """The drawing's height."""
+    [svg] = [e for e in elements(tree) if e.get("type") == "svg"]
+    return float(svg["props"]["height"])
+
+
+YEARS = [str(year) for year in range(2021, 2026)]
+GROWING = [100.0, 120.0, 150.0, 170.0, 200.0]
+EIGHT_QUARTERS = [f"Q{1 + k % 4} {25 + k // 4}" for k in range(8)]
+RISING = [20.0 + k for k in range(8)]
+
+
+@pytest.mark.parametrize(
+    ("series", "height"),
+    [
+        (_lined(YEARS, GROWING, [2.5, 15.5, 20.5, 25.5, 30.5]), 220),
+        (_lined(EIGHT_QUARTERS, RISING, [1.5, 9.5, 12.5, 14.5, 15.5, 16.5, 17.5, 18.5]), 140),
+        (_lined(YEARS, GROWING, [25.5, 25.5, 25.5, 25.5, 2.5]), 220),
+    ],
+    ids=["a-margin-rising-from-near-zero", "eight-quarters", "a-margin-collapse-in-the-last-year"],
+)
+def test_each_point_s_box_stands_next_to_it_and_inside_the_drawing(
+    series: list[Any], height: int
+) -> None:
+    """A point low on the chart next to a steep stretch of the line, where neither side of the
+    point is free of the line: its box stays next to it, the line under a corner, not over the
+    bar's figure, where it would read as the bar's number, nor out of the drawing."""
+    tree = _draw(series=series, values=True, width=540, height=height)
+    whole = _height(tree)
+    for box, dot in _boxes(tree):
+        assert abs(box + 17 / 2 - dot) <= 30
+        assert 0 <= box and box + 17 <= whole
+
+
+def test_a_small_loss_s_box_stands_wholly_under_the_baseline() -> None:
+    """A margin of −3 against a peak of 30: the point below zero is drawn under the baseline,
+    and so is its box, next to it, inside the drawing."""
+    tree = _draw(series=_lined(YEARS, GROWING, [-3, 10, 18, 24, 30]), values=True, height=220)
+    [zero] = classed(tree, "fb-c__zero")
+    base = zero["props"]["y1"]
+    (box, dot), *_ = _boxes(tree)
+    assert dot > base
+    assert box >= base and abs(box + 17 / 2 - dot) <= 30
+    assert box + 17 <= _height(tree)
+
+
+def test_a_box_stays_on_its_point_s_side_of_the_baseline() -> None:
+    """A point just below zero between two lower ones, the line falling away under it on both
+    sides: its box stands under the baseline, the line under a corner, not over the baseline,
+    where it would read as a point above zero; every other box stays on its point's side too."""
+    line = [10, 25, 10, -12, 28, -8, -1.5, -10]
+    tree = _draw(series=_lined(EIGHT_QUARTERS, RISING, line), width=400, height=120)
+    [zero] = classed(tree, "fb-c__zero")
+    base = zero["props"]["y1"]
+    for value, (box, dot) in zip(line, _boxes(tree), strict=True):
+        assert (box >= base) if value < 0 else (box + 17 <= base)
+        assert abs(box + 17 / 2 - dot) <= 30
+
+
 MINUS = "\u2212"
 
 

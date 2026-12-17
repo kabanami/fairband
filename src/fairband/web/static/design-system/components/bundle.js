@@ -2548,25 +2548,34 @@
   // `reach` the line's height at the box's two edges, `base` the baseline, `bottom` the period
   // axis's line, under which its ticks stand, and `figured` whether the bar carries a figure,
   // its baseline 7px over the top and its type 12px. The box, 17px high, stands 5px over its
-  // point, a point below zero's 5px under it; where that crosses the bar's top, the baseline,
-  // the bar's figure or the line, on the other side; where neither holds, a point below zero's
-  // over it and a point above zero's over the bar's figure. Where the point sits in the bar's
-  // figure, the figure is lifted over the box. Answers the box's top and the figure's lift.
+  // point, a point below zero's 5px under it; where that crosses the bar's top, the bar's figure
+  // or the line, or leaves its point's side of the baseline, on the other side; where neither
+  // holds, it stays next to its point with the line under a corner: a point below zero's under
+  // it, wholly under the baseline, and a point above zero's over the bar's figure, or its top,
+  // where that box stands over the point as clear of it as its own and within a box's height,
+  // else over the point. Where the point or its box over it meets the bar's figure, the figure
+  // is lifted over the box. Answers the box's top and the figure's lift; HistoryBars keeps the
+  // box in the drawing.
   function overPlace(top, point, reach, base, bottom, figured) {
     var figure = figured ? [top - 17, top - 5] : null;
     var line = [Math.min(reach[0], reach[1], point) - 3, Math.max(reach[0], reach[1], point) + 3];
     var meets = function (a, b) { return !!b && a[0] < b[1] && b[0] < a[1]; };
+    var side = point > base ? function (box) { return box[0] >= base + 3; }
+      : function (box) { return box[1] <= base - 3; };
     var free = function (box) {
-      return !meets(box, figure) && !meets(box, [top - 3, top + 3]) &&
-        !meets(box, [base - 3, base + 3]) && !meets(box, line) && box[1] <= bottom + 4;
+      return !meets(box, figure) && !meets(box, [top - 3, top + 3]) && side(box) &&
+        !meets(box, line) && box[1] <= bottom + 4;
     };
     var over = [point - 27, point - 10], under = [point + 10, point + 27];
-    if (meets([point - 5, point + 5], figure)) return { box: over[0], lift: over[0] - 5 - (top - 7) };
+    var lifted = { box: over[0], lift: over[0] - 5 - (top - 7) };
+    if (meets([point - 5, point + 5], figure)) return lifted;
     var sides = point > base ? [under, over] : [over, under];
     if (free(sides[0])) return { box: sides[0][0], lift: 0 };
     if (free(sides[1])) return { box: sides[1][0], lift: 0 };
-    if (point > base) return { box: over[0], lift: 0 };
-    return { box: (figure ? figure[0] : top - 3) - 20, lift: 0 };
+    if (point > base) return { box: under[0], lift: 0 };
+    var high = (figure ? figure[0] : top - 3) - 20, gap = point - (high + 17);
+    if (gap >= 10 && gap <= 17) return { box: high, lift: 0 };
+    return meets(over, figure) ? lifted : { box: over[0], lift: 0 };
   }
 
   // fairband: a figure HistoryBars writes on a bar or a point of its line, with the minus sign,
@@ -2619,8 +2628,8 @@
     var per = Math.max(lineTop / (base - T), lineLo > 0 ? lineLo / (B - base) : 0);
     var LY = function (v) { return base - v / per; };
     // A line below zero has its lowest point on the plot's bottom, so the period axis stands a
-    // dot's room under it.
-    var axis = B + (base < B ? 8 : 0);
+    // box's room under it, 30px, for that point's box under it.
+    var axis = B + (base < B ? 30 : 0);
     H = axis + 30;
     var low = base - (p.values && lo < 0 ? 16 : 0), high = T + (p.values ? 16 : 0);
     var Y = function (v) { return low - (low - high) * (v - lo) / (hi - lo); };
@@ -2660,6 +2669,10 @@
       };
       var place = overPlace(Y(d.value), y, [edge(series[i - 1]), edge(series[i + 1])], base, axis,
         !!p.values || i === capped);
+      // Every box stays inside the drawing, a lifted figure moving with it.
+      var box = Math.min(Math.max(place.box, 0), H - 17);
+      if (place.lift) place.lift += box - place.box;
+      place.box = box;
       place.text = text;
       place.w = w;
       return place;
