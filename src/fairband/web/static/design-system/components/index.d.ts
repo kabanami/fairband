@@ -866,8 +866,8 @@ export interface HistoryBarsProps {
   /**
    * fairband: a figure on each bar, for a slide, which has no hover, its minus the sign U+2212
    * where `format` wrote a hyphen; the chart then draws no grid and no axis of values, the last bar
-   * that is not an estimate takes the heavier figure, and the period axis names every bar where
-   * the labels fit (spec 2026-12-17 slides view, 14).
+   * that is not an estimate takes the heavier figure, and the period axis centres each label
+   * under its bar and names every bar where the labels fit (spec 2026-12-17 slides view, 14).
    */
   values?: boolean;
   /** fairband: the bars' name in the legend a point's `line` brings; the title when absent. */

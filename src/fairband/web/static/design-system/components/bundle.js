@@ -2295,9 +2295,15 @@
         var text = periodLabel(d, i, p.series.length, p.most, kept);
         if (!text) return null;
         var mark = markFor(d.freshness);
-        var end = i === 0 ? 'fb-c__tick--start'
+        // fairband: `centred`, the chart's width, HistoryBars' with `values`: every label stands
+        // centred under its bar, the two ends' too, moved inward only as far as keeps it inside
+        // the drawing, a label 6.6px a character of the 11px mono and its stale mark two more
+        // (spec 2026-12-17 slides view, 14). Without it the end labels keep their anchors.
+        var half = (text.length + (mark ? 2 : 0)) * 6.6 / 2;
+        var x = p.centred ? Math.min(Math.max(p.x(i), half), p.centred - half) : p.x(i);
+        var end = p.centred ? null : i === 0 ? 'fb-c__tick--start'
           : (i === p.series.length - 1 ? 'fb-c__tick--end' : null);
-        return h('text', { key: d.period, className: cx('fb-c__tick', end), x: p.x(i), y: p.y + 16 },
+        return h('text', { key: d.period, className: cx('fb-c__tick', end), x: x, y: p.y + 16 },
           text,
           mark ? h('tspan', { className: 'fb-c__stale fb-c__stale--' + d.freshness }, ' ' + mark) : null
         );
@@ -2630,14 +2636,14 @@
     // fairband: with `values`, the period axis names every bar where each label fits its slot
     // with 8px to spare, since a bar that states its value on a printed slide must state its
     // period too: a label is 6.6px a character of the axis's 11px mono, its stale mark two more,
-    // and the two end labels, anchored at their bars' centres, take their whole width on one
-    // side. Where they do not fit, and without `values`, the shared rule holds (spec 2026-12-17
-    // slides view, 14).
+    // and every label stands centred under its bar (XAxis's `centred`), so a label that fits its
+    // slot stands clear of the drawing's edges too. Where they do not fit, and without `values`,
+    // the shared rule holds (spec 2026-12-17 slides view, 14).
     var widest = 0;
     series.forEach(function (d) {
       widest = Math.max(widest, String(d.period).length + (markFor(d.freshness) ? 2 : 0));
     });
-    var named = !!p.values && n > 1 && slot >= widest * 6.6 * (n === 2 ? 2 : 1.5) + 8;
+    var named = !!p.values && n > 1 && slot >= widest * 6.6 + 8;
     // fairband: the line's path, broken where a point has no line, and where each point's box and
     // its bar's figure stand (overPlace; spec 2026-12-17 slides view, 14).
     var path = '';
@@ -2743,10 +2749,11 @@
           // At the report page's 550px six bars, eight and nine print as before; seven print
           // every other tick, and all seven from 562px
           // (spec 2026-11-17 research tab, 7.9).
-          // fairband: with `values`, a label under every bar where they fit (`named`; spec
-          // 2026-12-17 slides view, 14).
+          // fairband: with `values`, every label centred under its bar inside the chart's width,
+          // and a label under every bar where they fit (`named`; spec 2026-12-17 slides view, 14).
           h(XAxis, Object.assign({
             series: series, x: function (i) { return X(i) + bw / 2; }, y: axis, left: L, right: R,
+            centred: p.values ? W : null,
             most: ticksHeld(R - L, 70)
           }, named ? { most: n } : null))
         ),

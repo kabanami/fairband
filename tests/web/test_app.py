@@ -3597,6 +3597,7 @@ def test_the_bundle_draws_what_the_report_charts_need() -> None:
     )
     assert "(spec 2026-12-17 slides view, 14)" in bars
     assert "// fairband: with `values`, the period axis names every bar" in bars
+    assert "// fairband: `centred`, the chart's width" in _function(bundle, "XAxis")
     assert "// fairband: where a point's box and the bar's figure stand" in bundle
     assert "// fairband: a pair the engine valued none at" in _function(bundle, "sensStep")
     css = _component_file("bundle.css")

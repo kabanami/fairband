@@ -353,6 +353,38 @@ def test_with_values_the_axis_names_every_bar_where_the_labels_fit() -> None:
     assert _labels(EIGHT, width=320, values=True) == ["Q1 25", "Q3 25", "Q1 26", "Q4 26"]
 
 
+def _centre(bar: dict[str, Any]) -> float:
+    """A bar's centre: halfway from its left edge to its right, where its last curve ends."""
+    right = float(bar["props"]["d"].split(" Q")[-1].split(" ")[1].split(",")[0])
+    return (_left(bar) + right) / 2
+
+
+def test_with_values_every_label_is_centred_under_its_bar() -> None:
+    """With ``values`` every period label stands centred under its own bar, the two end labels
+    too, which the shared axis anchors at their bars' centres, the first to its right and the
+    last to its left; a label whose bar is nearer the drawing's edge than half the label moves
+    inward only as far as keeps it inside. Without ``values`` the end labels keep their anchors."""
+    tree = _draw(series=EIGHT, by="quarter", width=540, values=True)
+    [axis] = classed(tree, "fb-c__xaxis")
+    ticks = classed(axis, "fb-c__tick")
+    centres = [_centre(bar) for bar in classed(tree, "fb-c__bar")]
+    assert len(ticks) == len(centres) == 8
+    assert [t["props"]["x"] for t in ticks] == pytest.approx(centres, abs=1)
+    assert {t["props"]["className"] for t in ticks} == {"fb-c__tick"}
+    [axis] = classed(_draw(series=EIGHT, by="quarter", width=540), "fb-c__xaxis")
+    anchored = classed(axis, "fb-c__tick")
+    assert anchored[0]["props"]["className"] == "fb-c__tick fb-c__tick--start"
+    assert anchored[-1]["props"]["className"] == "fb-c__tick fb-c__tick--end"
+    # long labels on a 200px chart, its middle one left out: the two ends move inward just so far
+    # as keeps each inside, their bars' centres 44px from either edge and each label 92.4px wide
+    long = [_point(f"Fiscal {2021 + k} Q4", 10.0 + k) for k in range(3)]
+    [axis] = classed(_draw(series=long, width=200, values=True), "fb-c__xaxis")
+    ticks = classed(axis, "fb-c__tick")
+    half = len("Fiscal 2021 Q4") * 6.6 / 2
+    assert [text(t) for t in ticks] == ["Fiscal 2021 Q4", "Fiscal 2023 Q4"]
+    assert [t["props"]["x"] for t in ticks] == pytest.approx([half, 200 - half])
+
+
 def test_the_table_twin_reads_the_line() -> None:
     """The table twin gains the line's column, under its name, an em dash where a point has no
     line; a series with no line keeps its two columns."""
