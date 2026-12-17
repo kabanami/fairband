@@ -146,7 +146,7 @@ def worst() -> dict[str, Any]:
     field that takes a range a range of two; five claims, two Accepted, two Held open and one
     Rejected; the outlook's six rows, four and two, of each of the four steps; the business's three
     groups of 3, 2 and 2 lines; two waits, each a day; four kill criteria, ids 1 to 4, a count
-    with no most."""
+    with no most. The bull, the bear and the thesis titles hold their openings within the 125."""
 
     def lines(count: int) -> list[dict[str, Any]]:
         line = {"name": _words(32), "revenue": FIGURE, "growth": FIGURE, "driver": _words(90)}
@@ -268,7 +268,13 @@ def worst() -> dict[str, Any]:
             ],
         },
     }
-    titled = {key: {"title": _words(125)} | slide for key, slide in slides.items()}
+    openings = {"bull": "The bull case: ", "bear": "The bear case: ", "thesis": "The thesis: "}
+
+    def title(key: str) -> str:
+        opening = openings.get(key, "")
+        return opening + _words(125 - len(opening))
+
+    titled = {key: {"title": title(key)} | slide for key, slide in slides.items()}
     return {"version": VERSION} | titled
 
 

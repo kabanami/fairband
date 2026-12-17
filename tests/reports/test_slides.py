@@ -245,6 +245,37 @@ def test_the_revenues_are_amounts_of_one_currency() -> None:
     assert [f.where for f in read_fields(fields)[1]] == ["business"]  # not amounts
 
 
+@pytest.mark.parametrize(
+    ("slide", "opening"),
+    [("bull", "The bull case:"), ("bear", "The bear case:"), ("thesis", "The thesis:")],
+)
+def test_the_cases_and_the_thesis_title_open_with_their_words(slide: str, opening: str) -> None:
+    fields = deck()
+    fields[slide]["title"] = f"{opening} demand outlasts the cycle."
+    assert read_fields(fields)[1] == []
+    for title in (
+        "Demand outlasts the cycle.",
+        f"{opening}demand outlasts the cycle.",  # no space
+        f"{opening}  demand outlasts the cycle.",  # one space
+        opening,  # the opening alone
+        f"{opening} ",
+        f"{opening.lower()} demand outlasts the cycle.",
+    ):
+        fields[slide]["title"] = title
+        assert [(f.where, f.what, f.detail) for f in read_fields(fields)[1]] == [
+            (f"{slide}.title", WRONG_FORM, f'the title opens with "{opening}"'),
+        ], title
+
+
+def test_the_limit_of_a_title_holds_its_opening() -> None:
+    fields = deck()
+    fields["bull"]["title"] = "The bull case: " + "w" * 111
+    findings = read_fields(fields)[1]
+    assert [(f.where, f.detail) for f in findings] == [
+        ("bull.title", "at most 125 characters: 126 written"),
+    ]
+
+
 def test_the_deck_s_keys_are_the_slides_in_order() -> None:
     assert tuple(Deck.model_fields) == SLIDES
     assert tuple(NAMES) == SLIDES
@@ -269,6 +300,8 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     assert steps == {"Raised", "Held", "Cut", "First given"}
     positions = [r["position"] for r in fields["claims"]["rows"]]
     assert sorted(positions) == ["Accepted", "Accepted", "Held open", "Held open", "Rejected"]
+    assert {len(fields[slide]["title"]) for slide in SLIDES} == {125}
+    assert fields["bear"]["title"].startswith("The bear case: Words")
     for slide in SLIDES:
         fields[slide]["title"] += "s"
     findings = read_fields(fields)[1]

@@ -14,7 +14,9 @@ holds its count of items. A "figure" holds one number as a report's cite writes 
 else, read by the report check's own reading (``check._parsed``) after a currency's code before the
 number is taken off (``EUR 1,200 million``, ``−SEK 1,500``; a code stands before a plain amount
 alone) and ``points`` is read as ``percentage points``. A "range" is two figures joined by `` to ``,
-the unit on each or on the second alone (``$2,310 to $2,340 million``). The rules across fields: a
+the unit on each or on the second alone (``$2,310 to $2,340 million``). The bull, the bear and the
+thesis titles open with "The bull case: ", "The bear case: " and "The thesis: " before a statement
+(section 9), the limit of 125 counting the opening. The rules across fields: a
 quarter's row gives ``estimate`` and ``surprise`` together or neither, the price slide ``needs``
 and ``assumes``; The business slide holds 7 lines in all at most and the outlook 6 rows; on The
 business slide ``total``, each group's ``revenue`` and each line's are amounts of one currency,
@@ -26,7 +28,7 @@ an integer here; whether it is one of the report's is the number check's.
 import re
 from collections.abc import Mapping
 from datetime import date
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -243,6 +245,22 @@ class _Slide(_Fields):
     title: Annotated[str, _text(125)]
 
 
+class _Stated(_Slide):
+    """A slide whose title opens with its own words, a colon and one space before the statement
+    (section 9): the bull case, the bear case, the thesis."""
+
+    opening: ClassVar[str]
+
+    @field_validator("title")
+    @classmethod
+    def _opens(cls, title: str) -> str:
+        prefix = f"{cls.opening} "
+        statement = title[len(prefix) :]
+        if not title.startswith(prefix) or not statement or statement[0].isspace():
+            raise PydanticCustomError("opening", f'the title opens with "{cls.opening}"')
+        return title
+
+
 class Call(_Slide):
     thesis: Annotated[str, _text(320)]
     reasons_for: Annotated[list[Annotated[str, _text(150)]], _count(3, 3)]
@@ -414,11 +432,13 @@ class Point(_Fields):
     proof: Annotated[list[Proof], _count(0, 2)] = []
 
 
-class Bull(_Slide):
+class Bull(_Stated):
+    opening: ClassVar[str] = "The bull case:"
     points: Annotated[list[Point], _count(2, 4)]
 
 
-class Bear(_Slide):
+class Bear(_Stated):
+    opening: ClassVar[str] = "The bear case:"
     points: Annotated[list[Point], _count(2, 5)]
 
 
@@ -438,7 +458,8 @@ class Wait(_Fields):
     what: Annotated[str, _text(80)]
 
 
-class Thesis(_Slide):
+class Thesis(_Stated):
+    opening: ClassVar[str] = "The thesis:"
     model: Annotated[list[ModelRow], _count(2, 5)]
     waits: Annotated[list[Wait], _count(0, 2)] = []
     to_buy: Annotated[str, _text(90)]
