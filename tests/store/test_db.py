@@ -20,11 +20,12 @@ from fairband.store._codec import dump_stamp
 from fairband.store.db import LOCK_WAIT_SECONDS, applied_versions, connect, migrate
 from fairband.store.guidance import GuidanceRow, guidance_row
 from fairband.store.inbox import WorkItem, work_item
+from fairband.store.ledger import OWNER
 from fairband.store.moat import MoatRow, moat_row
 from fairband.store.multiples import log_multiples, multiples_log_for
 from fairband.store.overrides import drop_override, override_row
 from fairband.store.refreshes import create_refresh, finish_refresh, latest_refresh
-from fairband.store.reports import JudgmentRow, judgments_for
+from fairband.store.reports import JudgmentRow, insert_report, judgments_for, report_row
 from fairband.store.research import FindingRow, KillCriterionRow, finding_row, kill_criterion_row
 from fairband.store.tickers import ensure_company, mains_on_file
 from fairband.vendors.normalize_fmp import cik_text
@@ -49,6 +50,7 @@ _TABLES = {
     "tickers",
     "company_ids",
     "transactions",
+    "report_slides",
 }
 _ALL = [
     "001_initial.sql",
@@ -66,6 +68,7 @@ _ALL = [
     "013_results_check.sql",
     "014_share_classes.sql",
     "015_transactions.sql",
+    "016_slides.sql",
 ]
 # The agents' records (spec 2026-11-06 Tier 2, section 17), each table's columns the record's
 # fields in order, as 005 made them and 006, 007, 008 and 014 changed them: a judgment without its
@@ -186,7 +189,7 @@ def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
 
 def test_empty_db_migrates(conn: sqlite3.Connection) -> None:
     assert migrate(conn) == _ALL
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     assert migrate(conn) == []
     names = {r[0] for r in conn.execute("select name from sqlite_master where type='table'")}
     assert _TABLES <= names
@@ -229,7 +232,7 @@ def test_designation_columns_join_a_database_at_001(
         patched.setattr(db, "_MIGRATIONS", _migrations_dir(tmp_path, {}))
         assert migrate(conn) == ["001_initial.sql"]
     assert migrate(conn) == _ALL[1:]
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     columns = {r["name"]: r["type"] for r in conn.execute("pragma table_info(snapshots)")}
     assert (columns["price_to_value"], columns["designation"]) == ("REAL", "TEXT")
     assert (columns["stance5"], columns["stance3"]) == ("TEXT", "TEXT")
@@ -422,7 +425,7 @@ def test_migration_008_gives_a_record_its_currency(
 
     assert migrate(conn) == _ALL[7:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     at = datetime(2026, 11, 11, 9, 30, tzinfo=UTC)
     by_agent = {"principal": "agent", "actor": "claude-opus-5-5", "client": "claude-code/2.1"}
     assert finding_row(conn, 1) == FindingRow(
@@ -502,7 +505,7 @@ def test_migration_009_adds_the_launch_record(
 
     assert migrate(conn) == _ALL[8:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     recorded = conn.execute("select filename, checksum from schema_versions where version = 9")
     assert tuple(recorded.fetchone()) == (
         "009_launches.sql",
@@ -617,7 +620,7 @@ def test_migration_010_moves_the_applied_moat_overrides(
     assert migrate(conn) == _ALL[9:]
     finished = datetime.now(UTC)
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     columns = [
         (r["name"], r["type"], r["notnull"], r["pk"])
         for r in conn.execute("pragma table_info(moat_classes)")
@@ -758,7 +761,7 @@ def test_migration_011_marks_the_made_reviews_and_seeds_the_held_ones(
 
     assert migrate(conn) == _ALL[10:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     kinds = {r["id"]: (r["kind"], r["made_id"]) for r in conn.execute("select * from reviews")}
     assert kinds == {
         of_table: ("made", None),
@@ -874,7 +877,7 @@ def test_migration_012_restates_the_logged_forward_pe_to_the_analysts_eps(
 
     assert migrate(conn) == _ALL[11:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     forward = {
         (r["symbol"], r["day"]): r["pe_forward"]
         for r in conn.execute("select symbol, day, pe_forward from multiples_log")
@@ -917,7 +920,7 @@ def test_migration_013_adds_the_results_checks_records(
 
     assert migrate(conn) == _ALL[12:]
 
-    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     assert latest_refresh(conn) == run
     assert [tuple(r) for r in conn.execute("pragma table_info(refreshes)")] == refresh_columns
 
@@ -1489,7 +1492,7 @@ def test_migration_015_adds_the_transactions_table(
     with monkeypatch.context() as patched:
         patched.setattr(db, "_MIGRATIONS", folder)
         assert migrate(conn) == _ALL[:14]
-    assert migrate(conn) == ["015_transactions.sql"]
+    assert migrate(conn) == _ALL[14:]
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert {
         "transactions",
@@ -1498,6 +1501,39 @@ def test_migration_015_adds_the_transactions_table(
         "transactions_never_deleted",
     } <= names
     assert conn.execute("SELECT count(*) FROM transactions").fetchone()[0] == 0
+
+
+def test_migration_016_adds_the_slides_table_and_keeps_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """A store at 015 with one report takes 016: the table of a report's slide fields, empty, with
+    its index on the report and the row (spec 2026-12-17 slides view, 11); the report reads back
+    as it was."""
+    folder = _migrations_dir(tmp_path, {})
+    for filename in _ALL[1:15]:
+        (folder / filename).write_bytes(_packaged(filename))
+    with monkeypatch.context() as patched:
+        patched.setattr(db, "_MIGRATIONS", folder)
+        assert migrate(conn) == _ALL[:15]
+    sections = [{"heading": "Summary", "parts": ["Phones."]}]
+    at = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
+    report_id = insert_report(
+        conn, "AAPL", "full report", "hold", sections, None, 4, None, None, None, OWNER, at
+    )
+    before = report_row(conn, report_id)
+
+    assert migrate(conn) == ["016_slides.sql"]
+
+    assert before is not None and report_row(conn, report_id) == before
+    assert [r["name"] for r in conn.execute("pragma table_info(report_slides)")] == [
+        *("id", "report_id", "version", "fields", "cites", "principal", "actor", "client"),
+        "created_at",
+    ]
+    [index] = conn.execute("pragma index_list(report_slides)").fetchall()
+    assert index["name"] == "report_slides_report"
+    columns = [c["name"] for c in conn.execute("pragma index_info(report_slides_report)")]
+    assert columns == ["report_id", "id"]
+    assert conn.execute("SELECT count(*) FROM report_slides").fetchone()[0] == 0
 
 
 def test_foreign_keys_enforced(conn: sqlite3.Connection) -> None:
@@ -1628,6 +1664,7 @@ def test_cli_migrate(tmp_path: Path) -> None:
         "Applied 013_results_check.sql",
         "Applied 014_share_classes.sql",
         "Applied 015_transactions.sql",
+        "Applied 016_slides.sql",
     ]
     assert (tmp_path / "data" / "fairband.db").is_file()
     second = run()
