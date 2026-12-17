@@ -1342,6 +1342,7 @@ def test_static_design_system_served_offline(client: TestClient) -> None:
         "/static/company_research_text.js",
         "/static/company_research.js",
         "/static/company_research_records.js",
+        "/static/company_research_slides.js",
         "/static/company_valuation.js",
         "/static/company_valuation_steps.js",
         "/static/company_valuation_revenue.js",
@@ -2908,7 +2909,13 @@ def test_the_appendixes_are_drawn_from_the_records() -> None:
         assert gone not in records, gone
     # the page's code sends no override and no drop, the Research tab's nor the screen's; the
     # screen's one DELETE is the moat box's return to the file's class (spec 2026-11-19 8.8)
-    for name in ("company_research.js", "company_research_records.js", "report_parts.js", "app.js"):
+    for name in (
+        "company_research.js",
+        "company_research_records.js",
+        "company_research_slides.js",
+        "report_parts.js",
+        "app.js",
+    ):
         page = _static_file(name)
         if name == "app.js":
             page = page.replace("api.del(moatPath(box.symbol))", "", 1)

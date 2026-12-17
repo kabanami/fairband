@@ -1761,15 +1761,90 @@
   }
   .app-research__open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .app-research__bridge > td { padding: var(--space-3) 0 var(--space-4); }
+  /* The Research tab's Slides view (spec 2026-12-17 slides view, 9 and 13), as the mockup the
+     founder judged draws it, before the tab's one-column block below, which changes its columns.
+     The slides' list at the left in the place of the Report view's section list, in its look
+     (company_research_slides.js gives it the list's classes), the frames at the right with the
+     steps under them, one column below 980px. One slide shows the frame marked; All slides every
+     frame, one under the other, and above them the switch alone; Full window the frame marked
+     alone over the page on the sunken ground, centred, with its steps and Close under it. A frame
+     is 1200 by 675 CSS px, drawn at that size and scaled whole by its zoom (--zoom, which the
+     script sets on the view), on surface-raised in a hairline border: its number in mono and its
+     name in capitals in ink-faint, over its title, the statement, at 28px, over its body, which
+     takes the room left, over its foot in ink-faint at 11.5px, the ticker, the company, the
+     report's day and its writer, the line of what the figures are in, and at its right the
+     slide's number of all in mono. The switch in the look of the bar's views. No motion: a chart's
+     bar changes at once under the pointer. Print is in the one print block. */
+  .app-slides {
+    display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: var(--space-6);
+    align-items: start;
+  }
+  .app-slides__main {
+    min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+    gap: var(--space-3);
+  }
+  .app-slides__nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .app-slides__count { color: var(--ink-muted); }
+  .app-slides__switch {
+    display: inline-flex; border: 1px solid var(--hairline); border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .app-slides__mode {
+    appearance: none; margin: 0; padding: 4px 10px; color: var(--ink-muted); background: none;
+    border: 0; border-right: 1px solid var(--hairline); cursor: pointer;
+  }
+  .app-slides__mode:last-child { border-right: 0; }
+  .app-slides__mode:hover { color: var(--ink); background: var(--surface-hover); }
+  .app-slides__mode[aria-pressed="true"] { color: var(--ink); background: var(--surface-selected); }
+  .app-slides__mode:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .app-slides__none, .app-slides__wait { margin: 0; color: var(--ink-muted); }
+  .app-slides__frame {
+    box-sizing: border-box; width: 1200px; height: 675px; padding: 32px 44px 18px;
+    display: flex; flex-direction: column; overflow: hidden; zoom: var(--zoom, 1);
+    color: var(--ink); background: var(--surface-raised); border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg); font-family: var(--font-sans);
+  }
+  .app-slides__frame:not(.is-on) { display: none; }
+  .app-slides--all:not(.app-slides--full) .app-slides__frame { display: flex; }
+  .app-slides--all:not(.app-slides--full) .app-slides__nav { order: -1; }
+  .app-slides--all:not(.app-slides--full) .app-slides__nav > :not(.app-slides__switch) {
+    display: none;
+  }
+  .app-slides--full .app-slides__main {
+    position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center;
+    background: var(--surface-sunken);
+  }
+  .app-slides__eyebrow {
+    display: flex; align-items: baseline; gap: 10px; margin: 0; color: var(--ink-faint);
+    font: 500 12px/16px var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .app-slides__n { font-family: var(--font-mono); letter-spacing: 0; }
+  .app-slides__title {
+    margin: 8px 0 0; max-width: 1040px; font: 600 28px/36px var(--font-sans);
+    letter-spacing: -0.01em; text-wrap: balance;
+  }
+  .app-slides__body {
+    flex: 1; min-height: 0; margin-top: 24px; display: flex; flex-direction: column;
+  }
+  .app-slides__foot {
+    flex: none; display: flex; align-items: baseline; gap: var(--space-4); margin: 12px 0 0;
+    color: var(--ink-faint); font: 400 11.5px/16px var(--font-sans);
+  }
+  .app-slides__who { display: flex; align-items: baseline; gap: 8px; }
+  .app-slides__foot .ticker { font-size: 11.5px; line-height: 16px; color: var(--ink-muted); }
+  .app-slides__number { margin-left: auto; font-family: var(--font-mono); }
+  .app-slides .fb-c__bar { transition: none; }
+  @page slides { size: 1200px 675px; margin: 0; }
   /* Below 980px the tab is one column (7.3, 7.4, 7.11), as the mockup has it: the section list a
      row above the report, each of its lists a line that scrolls sideways, the reports on file
      first, in a line under the bar, the name in view and the report shown marked by an accent
      lower edge; a pair's charts under its paragraph, one column, whatever the panel holds (a
      grid, so the row's flex sizes do not apply), as many to a row as the width holds, by the
      charts' rule at every width, whose tracks and blocks are never wider than their column, so
-     nothing is wider than a 400px window; Records one column; the panels' padding 16px. A
-     section's cards take no rule here: the panel's own width sets them beside the text or under
-     it, at every width. */
+     nothing is wider than a 400px window; Records one column; the panels' padding 16px; the
+     Slides view one column, its list a row above the frames as the section list is (spec
+     2026-12-17 slides view, 13). A section's cards take no rule here: the panel's own width sets
+     them beside the text or under it, at every width. */
   @media (width < 980px) {
     .app-research__records { grid-template-columns: minmax(0, 1fr); }
     .app-research__layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
@@ -1784,6 +1859,7 @@
     .app-research__sec, .app-research__panel { padding: var(--space-4); }
     .app-research__summary { padding: var(--space-3) var(--space-4); }
     .app-research__fold { padding: var(--space-1) var(--space-4) var(--space-4); }
+    .app-slides { grid-template-columns: minmax(0, 1fr); }
   }
   /* The company page's Valuation tab (spec 2026-12-05 valuation tab, 6.1 to 6.3), as the mockup's
      version 5 lays it out: two columns, the inputs at the left and the value at the right, which
@@ -2010,6 +2086,23 @@
     .fb-report__scroll { overflow: visible; }
     .app-research .fb-report__table td { font-size: 12px; line-height: 16px; }
     .app-research .fb-report__table td .fb-cite { font-size: 12px; }
+    /* The Research tab's Slides view (spec 2026-12-17 slides view, 13) prints every slide, each
+       frame in the tree whatever the view shows, one a page on the slides' named page of the
+       frame's size (@page slides), so the Report view's print keeps its own page; each at its own
+       size, with no border, in the theme on screen with its grounds; and nothing else of the
+       page: not the company's head (the tabs' row is left out above), the bar, the list or the
+       steps, and no margin or padding around the frames, so the first stands at the page's top;
+       nor what the page hangs after its main (the refresh layer, a menu's or a hover's box),
+       which, empty, would still open a last page of the printer's size. */
+    .app-company:has(.app-research--slides) .app-company__head { display: none !important; }
+    .app-page:has(.app-research--slides) ~ * { display: none !important; }
+    .app-research--slides .app-research__top { display: none !important; }
+    .app-research--slides :is(.app-slides__list, .app-slides__nav) { display: none !important; }
+    .app-company:has(.app-research--slides) { padding: 0; }
+    .app-research.app-research--slides { display: block; margin: 0; }
+    .app-research--slides :is(.app-slides, .app-slides__main) { display: block; position: static; }
+    .app-research--slides .app-slides__frame { display: flex; page: slides; zoom: 1; border: 0;
+      border-radius: 0; break-after: page; print-color-adjust: exact; }
     /* The Investor relations tab (its design, 7.8) prints the view it shows alone, on either view
        without the tab's top row, its switch and the line of the next earnings report. Where the
        tab is drawn, the company's tab list, the head's price and its actions are left out too,
@@ -2085,6 +2178,7 @@
 <script src="/static/company_research_text.js"></script>
 <script src="/static/company_research.js"></script>
 <script src="/static/company_research_records.js"></script>
+<script src="/static/company_research_slides.js"></script>
 <script src="/static/company_valuation.js"></script>
 <script src="/static/company_valuation_steps.js"></script>
 <script src="/static/company_valuation_revenue.js"></script>

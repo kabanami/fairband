@@ -34,6 +34,7 @@ SCRIPTS = (
     STATIC / "company_research_text.js",
     STATIC / "company_research.js",
     STATIC / "company_research_records.js",
+    STATIC / "company_research_slides.js",
 )
 DRIVER = Path(__file__).parent / "research.mjs"
 METER = ("low", "high", "price", "fairValue", "buyLevel", "trimLevel", "gap")

@@ -1,7 +1,8 @@
 // The company page's Research tab driven in node (the Research tab's design, 7.2, 7.3, 7.8 and
 // 7.10; Review Focus 5), for tests/web/test_company_research.py: the bundle, app.js and the
 // scripts named after it (company.js, report_parts.js, company_research_text.js,
-// company_research.js and company_research_records.js) are loaded in the page's order, with a
+// company_research.js, company_research_records.js and company_research_slides.js, the Slides
+// view's, for tests/web/test_company_research_slides.py) are loaded in the page's order, with a
 // stub React whose useState keeps its state from one draw of the tab to the next, as
 // financials.mjs's does; a document whose elements, found by id, are those the tab drew, each
 // recording whether it was opened and scrolled to; a fetch that answers an address from the
@@ -38,6 +39,10 @@
 //   {"do": "unlisten"}                   they are taken away, as the effect's cleanup takes them
 //   {"do": "event", "name"}              the window's listeners for `name` run (beforeprint,
 //                                        afterprint), as the browser runs them around a print
+//   {"do": "call", "helper", "args"}     the page's helper `helper`, named by its path on
+//                                        FairbandPage ("researchSlides.draw"), is called on the
+//                                        list `args`, and the work it sets off is done; its result
+//                                        is what it returned then, each component in it drawn
 // After each step the trace on stdout gains what it returned (storedMarks' choice), whether it
 // threw, the store's items (null for none or one that throws), the requests made (each its
 // method and address) and the headers each was sent with, the elements found by id that were
@@ -231,6 +236,13 @@ for (const step of input.steps) {
       held.splice(at, 1)[0].land();
       await new Promise((done) => later(done, 0));
       draw();
+    } else if (step.do === 'call') {
+      const helper = step.helper.split('.').reduce((held, key) => held[key], window.FairbandPage);
+      const got = helper(...step.args);
+      await new Promise((done) => later(done, 0));
+      inside = true;
+      result = drawn(got);
+      inside = false;
     } else if (step.do === 'listen') unlisten = T.openForPrint();
     else if (step.do === 'unlisten') unlisten();
     else if (step.do === 'event') {

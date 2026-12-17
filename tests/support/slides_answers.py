@@ -1,0 +1,402 @@
+"""The Slides view's answers (spec 2026-12-17 slides view, 12 and 13), which the page's tests hand
+its script: the deck's read, ``GET /api/reports/{id}/slides``, of report 7 on an invented company,
+Nova Works Inc. (``NOVA``), in the shape ``web/slides_page.py``'s ``deck_json`` answers it, key for
+key, and the Research tab's answer with ``hasSlides`` on each revision.
+
+- ``answer``: the thirteen slides on the fields of ``support.slides.worst()``, four of its texts
+  rewritten at the same length so that ``notes`` holds a footnote of each kind the read keys one
+  by: a quantity of words as the number check reads it (``$2,310 million``, ``12.5%``), a figure
+  field's whole figure (``$150.00``) and a range's first figure written with the second's scale
+  word (``$2,310 million`` of ``$2,310 to $2,340 million``). Every server part is filled with
+  invented figures: a value of $120 a share, reviewed from a mechanical $126.50, against a price
+  of $100, so the price is 0.83 times the value; the levels $84, $108, $132 and $162; a forward
+  P/E of 20 at the price and 24 at the value, 21.6 and 26.4 at the fair band's ends, a trailing
+  P/E of 25 and 30; five fiscal years, 2021 to 2025, and eight quarters, Q4 2024 to Q3 2026, the
+  last but one a loss; a bridge of one line, the moat from Wide to Narrow; a grid of three by
+  three; the price against the band by quarter, the band from Q3 2025; 120 months of the trailing
+  P/E, two of them gaps, and its average; the four kill criteria of ``worst()``'s ids 1 to 4, one
+  with a percent threshold, one with an amount, one triggered. A keyword replaces a slide's server
+  part by its key.
+- ``small``: the eleven slides of ``support.slides.deck()``, no outlook and no claims, numbered
+  1 to 11, on the same server parts.
+- ``refused``: ``answer`` on a refused snapshot: no value, no levels, no multiple, no bridge, no
+  grid and no P/E series; the price, the statements and the kill criteria stay.
+- ``research``: the tab's answer of ``support.research_answers`` (LFOX) with its shown report's
+  id ``shown`` and ``hasSlides`` on each revision.
+- ``detail``: the company's detail as ``support.page_answers`` writes it, its company NOVA, Nova
+  Works Inc., in US dollars and no ADR, as a slide's foot names it.
+
+Every company, figure and sentence is invented: no vendor data and no report on file."""
+
+import copy
+from typing import Any
+
+from fairband.reports.slides import NAMES, SLIDES, VERSION
+from support import page_answers, research_answers
+from support.slides import deck, worst
+
+SYMBOL = "NOVA"
+NAME = "Nova Works Inc."
+REPORT_ID = 7
+CREATED = "2026-11-22T14:05:00+00:00"
+AGENT = {"principal": "agent", "actor": "claude-opus-5-5", "client": "claude-code/2.1"}
+
+REPORT: dict[str, Any] = {
+    "id": REPORT_ID,
+    "symbol": SYMBOL,
+    "revision": 2,
+    "mode": "full report",
+    "stance": "hold",
+    "reusesFullReportOf": None,
+    "snapshotId": 40,
+    "reviewId": 9,
+    "secondaryId": None,
+    "workItemId": None,
+    **AGENT,
+    "createdAt": CREATED,
+}
+
+# The texts ``answer`` writes over ``worst()``'s, each at the length of the one it replaces.
+_THESIS = (
+    "Revenue rose 12.5% to $2,310 million in the year and the operating margin held at 21.0%, "
+    "so the value of $120 a share stands above the price of $100. "
+)
+_RANGE = "$2,310 to $2,340 million"
+_FOOTNOTES = {
+    "revenue": "[4] FMP income statement, revenue, fiscal 2025",
+    "growth": "[5] derived: revenue growth, fiscal 2025",
+    "margin": "[6] FMP income statement, operating margin, fiscal 2025",
+    "value": "[1] review 9, the reviewed value",
+    "price": "[2] snapshot 40, the price, priced 20 Nov 2026",
+    "guided": "[9] the call of 30 Oct 2026, management's revenue guidance",
+    "total": "[3] the 10-K for fiscal 2025, revenue by segment",
+}
+NOTES: dict[str, dict[str, str]] = {
+    "call.thesis": {
+        "12.5%": _FOOTNOTES["growth"],
+        "$2,310 million": _FOOTNOTES["revenue"],
+        "21.0%": _FOOTNOTES["margin"],
+        "$120": _FOOTNOTES["value"],
+        "$100": _FOOTNOTES["price"],
+    },
+    "business.total": {"$150.00": _FOOTNOTES["total"]},
+    "quarter.rows[0].now": {"$150.00": _FOOTNOTES["revenue"]},
+    "bull.points[0].proof[0].figure": {
+        "$2,310 million": _FOOTNOTES["guided"],
+        "$2,340 million": _FOOTNOTES["guided"],
+    },
+}
+
+
+def _filled(text: str, length: int) -> str:
+    """``text`` filled out to ``length`` characters with ``worst()``'s words of five letters."""
+    words = text + ("words " * length)
+    return words[: length - 1].rstrip() + "."
+
+
+def _fields() -> dict[str, Any]:
+    """``worst()``'s fields with the texts that carry ``NOTES``' figures."""
+    fields = worst()
+    call = fields["call"]
+    call["thesis"] = _filled(_THESIS, len(call["thesis"]))
+    fields["bull"]["points"][0]["proof"][0]["figure"] = _RANGE
+    return fields
+
+
+def _years() -> list[dict[str, Any]]:
+    """Five fiscal years of the financial record, revenue up and the margin steady."""
+    rows = (
+        ("2021", 1.42e9, 0.188, 0.21e9, 0.142),
+        ("2022", 1.61e9, 0.196, 0.24e9, 0.151),
+        ("2023", 1.83e9, 0.204, 0.29e9, 0.163),
+        ("2024", 2.05e9, 0.207, 0.33e9, 0.171),
+        ("2025", 2.31e9, 0.210, 0.38e9, 0.178),
+    )
+    return [
+        {
+            "period": period,
+            "revenue": revenue,
+            "operatingMargin": margin,
+            "freeCashFlow": cash,
+            "roic": roic,
+            "hurdle": 0.09,
+        }
+        for period, revenue, margin, cash, roic in rows
+    ]
+
+
+def _quarters() -> list[dict[str, Any]]:
+    """Eight quarters, Q4 2024 to Q3 2026, the second quarter of 2026 a loss."""
+    rows = (
+        ("Q4", "24", 0.52e9, 0.205, 0.61),
+        ("Q1", "25", 0.54e9, 0.208, 0.63),
+        ("Q2", "25", 0.56e9, 0.211, 0.66),
+        ("Q3", "25", 0.58e9, 0.212, 0.68),
+        ("Q4", "25", 0.63e9, 0.214, 0.74),
+        ("Q1", "26", 0.60e9, 0.196, 0.62),
+        ("Q2", "26", 0.57e9, -0.031, -0.12),
+        ("Q3", "26", 0.66e9, 0.218, 0.79),
+    )
+    return [
+        {
+            "period": f"{quarter} {year}",
+            "label": f"{quarter} 20{year}",
+            "revenue": revenue,
+            "operatingMargin": margin,
+            "eps": eps,
+        }
+        for quarter, year, revenue, margin, eps in rows
+    ]
+
+
+def _band() -> list[dict[str, Any]]:
+    """The price against the band by quarter, Q1 2024 to Q4 2026: no band before the first
+    snapshot, in Q3 2025."""
+    closes = (92.0, 97.5, 104.0, 99.0, 112.5, 118.0, 109.0, 101.5, 96.0, 103.0, 98.5, 100.0)
+    bands = [None] * 6 + [(104.0, 128.0), (105.5, 129.5), (106.0, 130.0), (107.0, 131.0)]
+    bands += [(107.5, 131.5), (108.0, 132.0)]
+    periods = [f"Q{q} {year}" for year in (2024, 2025, 2026) for q in (1, 2, 3, 4)]
+    return [
+        {
+            "period": period,
+            "price": close,
+            "fairLow": None if band is None else band[0],
+            "fairHigh": None if band is None else band[1],
+        }
+        for period, close, band in zip(periods, closes, bands, strict=True)
+    ]
+
+
+def _pe() -> dict[str, Any]:
+    """The trailing P/E by month, Dec 2016 to Nov 2026, two months gaps, and its average."""
+    months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    points = []
+    for i in range(120):
+        month, year = (11 + i) % 12, 2016 + (11 + i) // 12
+        value = None if i in (40, 41) else round(18.0 + (i % 17) * 0.6 + i * 0.04, 2)
+        points.append({"period": f"{months[month]} {year}", "value": value})
+    return {"points": points, "average": 22.4}
+
+
+def _criterion(criterion_id: int, text: str, **extra: Any) -> dict[str, Any]:
+    """A kill criterion as the kill-criteria read answers it (``agents_api.criterion_json``)."""
+    return {
+        "id": criterion_id,
+        "symbol": SYMBOL,
+        "text": text,
+        "state": "open",
+        "reportId": REPORT_ID,
+        **AGENT,
+        "at": CREATED,
+        "stateReason": None,
+        "stateAt": None,
+        "threshold": None,
+        "unit": None,
+        "currency": None,
+    } | extra
+
+
+def _parts() -> dict[str, Any]:
+    """Every server part, by slide key (``slides_page.server_parts``)."""
+    return {
+        "call": {
+            "value": 120.0,
+            "basis": "reviewed",
+            "note": None,
+            "levels": {"buy": 84.0, "fairLow": 108.0, "fairHigh": 132.0, "trim": 162.0},
+            "priceToValue": 100.0 / 120.0,
+            "designation": "below",
+            "price": 100.0,
+            "priceDate": "2026-11-20",
+            "dataDate": "2026-11-20",
+            "validUntil": "2027-02-18",
+            "mechanicalValue": 126.5,
+            "refusal": None,
+            "peForward": {"atPrice": 20.0, "atValue": 24.0},
+            "peReported": {"atPrice": 25.0, "atValue": 30.0},
+            "gap": 1 - 100.0 / 120.0,
+        },
+        "moat": {"moat": "Narrow", "phase": 4},
+        "financials": {
+            "currency": "USD",
+            "years": _years(),
+            "stats": {
+                "period": "2025",
+                "fcfToNetIncome": 1.12,
+                "stockPayToRevenue": 0.031,
+                "netDebtToEbitda": 0.4,
+                "interestCoverage": 18.5,
+                "altmanZ": 4.2,
+                "piotroskiF": 7,
+            },
+        },
+        "quarter": {"currency": "USD", "quarters": _quarters()},
+        "valuation": {
+            "bridge": {
+                "reviewId": 9,
+                "mechanicalValue": 126.5,
+                "reviewedValue": 120.0,
+                "refusal": None,
+                "lines": [
+                    {
+                        "tag": "moat.class",
+                        "overrideId": 14,
+                        "old": "Wide",
+                        "new": "Narrow",
+                        "delta": -6.5,
+                        "refusal": None,
+                        "label": "moat",
+                    }
+                ],
+            },
+            "grid": {
+                "id": 11,
+                "symbol": SYMBOL,
+                "snapshotId": 40,
+                "reviewId": 9,
+                "createdAt": CREATED,
+                **AGENT,
+                "rowTag": "growth.belief",
+                "colTag": "return.runway",
+                "rowValues": [0.05, 0.06, 0.07],
+                "colValues": [0.15, 0.2, 0.25],
+                "cells": [[104.5, 111.0, 116.0], [113.0, 120.0, 125.5], [122.5, 130.0, 136.0]],
+                "current": [1, 1],
+                "policyVersion": "fairband-policy-v20",
+                "settingsHash": "h",
+                "mainTicker": SYMBOL,
+                "title": "Sensitivity 11: the belief by the runway return",
+                "rowLabel": "belief",
+                "colLabel": "runway return",
+                "rowWords": ["5.0%", "6.0%", "7.0%"],
+                "colWords": ["15.0%", "20.0%", "25.0%"],
+            },
+            "peForward": {"atValue": 24.0, "atFairLow": 21.6, "atFairHigh": 26.4, "atPrice": 20.0},
+        },
+        "price": {
+            "band": _band(),
+            "pe": _pe(),
+            "table": [
+                {"name": "A share", "atPrice": 100.0, "atValue": 120.0},
+                {"name": "Forward P/E", "atPrice": 20.0, "atValue": 24.0},
+                {"name": "Trailing P/E", "atPrice": 25.0, "atValue": 30.0},
+            ],
+        },
+        "risks": {
+            "criteria": [
+                _criterion(1, "Revenue falls two quarters in a row."),
+                _criterion(
+                    2,
+                    "The operating margin falls below the threshold.",
+                    threshold=0.18,
+                    unit="percent",
+                ),
+                _criterion(
+                    3,
+                    "A rival wins the largest customer.",
+                    state="triggered",
+                    stateReason="The customer named a second supplier on 12 Dec 2026.",
+                    stateAt="2026-12-12T16:00:00+00:00",
+                ),
+                _criterion(
+                    4,
+                    "Free cash flow falls below the threshold.",
+                    threshold=250_000_000.0,
+                    unit="currency",
+                    currency="USD",
+                ),
+            ]
+        },
+    }
+
+
+# Each revenue group's share of the year's total and each line's (``slides_page.shares``).
+SHARES = {
+    "groups": [
+        {"share": 0.55, "items": [0.3, 0.15, 0.1]},
+        {"share": 0.3, "items": [0.2, 0.1]},
+        {"share": 0.15, "items": [0.1, 0.05]},
+    ]
+}
+
+
+def _deck(fields: dict[str, Any], parts: dict[str, Any], notes: dict[str, Any]) -> dict[str, Any]:
+    """The read's answer of report 7 on ``fields``: the slides the document gives, in the deck's
+    order, numbered from 1, each with the server part of its key, The business slide its
+    shares."""
+    slides = []
+    for n, key in enumerate((k for k in SLIDES if fields.get(k) is not None), 1):
+        slide = {"key": key, "n": n, "name": NAMES[key], "fields": fields[key]}
+        slide["server"] = parts.get(key)
+        if key == "business":
+            slide["shares"] = copy.deepcopy(SHARES)
+        slides.append(slide)
+    return {
+        "report": copy.deepcopy(REPORT),
+        "slidesAt": "2026-11-22T15:10:00+00:00",
+        "slidesBy": {"principal": "agent", "actor": "claude-opus-5-5"},
+        "version": VERSION,
+        "slides": slides,
+        "notes": copy.deepcopy(notes),
+    }
+
+
+def answer(**server: Any) -> dict[str, Any]:
+    """The thirteen slides of ``worst()`` (module docstring); a keyword replaces the server part
+    of the slide it names, ``None`` taking it away."""
+    return _deck(_fields(), _parts() | server, NOTES)
+
+
+def small(**server: Any) -> dict[str, Any]:
+    """The eleven slides of ``deck()``, no outlook and no claims, on ``answer``'s server parts."""
+    notes = {"call.thesis": {"$150.00": _FOOTNOTES["price"]}}
+    return _deck(deck(), _parts() | server, notes)
+
+
+def refused() -> dict[str, Any]:
+    """``answer`` on a refused snapshot (module docstring)."""
+    parts = _parts()
+    call = parts["call"] | {
+        key: None
+        for key in ("value", "basis", "levels", "priceToValue", "designation", "mechanicalValue")
+    }
+    call |= {
+        "refusal": "fewer than three fiscal years of statements on file",
+        "peForward": {"atPrice": None, "atValue": None},
+        "peReported": {"atPrice": None, "atValue": None},
+        "gap": None,
+    }
+    valuation = {
+        "bridge": None,
+        "grid": None,
+        "peForward": {"atValue": None, "atFairLow": None, "atFairHigh": None, "atPrice": None},
+    }
+    band = [q | {"fairLow": None, "fairHigh": None} for q in parts["price"]["band"]]
+    table = [
+        {"name": "A share", "atPrice": 100.0, "atValue": None},
+        {"name": "Forward P/E", "atPrice": None, "atValue": None},
+        {"name": "Trailing P/E", "atPrice": None, "atValue": None},
+    ]
+    price = {"band": band, "pe": None, "table": table}
+    return answer(call=call, valuation=valuation, price=price)
+
+
+def research(has_slides: bool = True, shown: int = REPORT_ID) -> dict[str, Any]:
+    """The Research tab's answer of ``support.research_answers`` (LFOX), its shown report's id
+    ``shown``, each revision with ``hasSlides``."""
+    tab = research_answers.answer()
+    own = tab["report"]["id"]
+    tab["report"]["id"] = shown
+    tab["reports"] = [
+        r | {"id": shown if r["id"] == own else r["id"], "hasSlides": has_slides}
+        for r in tab["reports"]
+    ]
+    return tab
+
+
+def detail() -> dict[str, Any]:
+    """The company's detail (module docstring)."""
+    company = page_answers.DETAIL["company"] | {"symbol": SYMBOL, "name": NAME, "isAdr": False}
+    return page_answers.detail(
+        company=company, currency="USD", isAdr=False, adrRatio=None, fxRate=None
+    )

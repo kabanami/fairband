@@ -2278,6 +2278,11 @@ RESEARCH_HEAD = (
     ".app-company:has(.app-research) :is(.app-company__quote, .app-company__actions,"
     " .app-company__tabs) { display: none !important; }"
 )
+# The Research tab's Slides view's: the company's whole head, so each printed page is a slide
+# (spec 2026-12-17 slides view, 13).
+SLIDES_HEAD = (
+    ".app-company:has(.app-research--slides) .app-company__head { display: none !important; }"
+)
 # This tab's: the tab list, the head's price and its actions, the row's caption kept.
 INVESTOR_HEAD = (
     ".app-company:has(.app-ir) :is(.app-company__quote, .app-company__actions,"
@@ -2289,14 +2294,15 @@ def test_print_leaves_out_the_tab_list_the_price_and_the_actions() -> None:
     """The whole-branch review's ruling on 7.8: printed where this tab is drawn, the company's tab
     list, the head's price and its actions are left out, and the row's caption, the data date,
     prints: a printed call or filing list has no other date of its data. The Research tab's rule,
-    which leaves out its whole row, the caption with it, is as it was, and no other tab's print
-    rule names the company's head or row."""
+    which leaves out its whole row, the caption with it, is as it was; its Slides view's leaves
+    out the whole head, so each printed page is a slide; and no other tab's print rule names the
+    company's head or row."""
     block = _media(_static_file("index.html"), "print")
     code = " ".join(re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL).split())
     assert INVESTOR_HEAD in code and RESEARCH_HEAD in code
     rules = re.findall(r"([^{}]*)\{([^}]*)\}", code)
     heads = [f"{s.strip()} {{ {b.strip()} }}" for s, b in rules if "app-company__" in s]
-    assert heads == [RESEARCH_HEAD, INVESTOR_HEAD]
+    assert heads == [RESEARCH_HEAD, SLIDES_HEAD, INVESTOR_HEAD]
     assert "app-company__asof" not in code
     # the names the rules key on are those the page draws its row and its head with
     script = _static_file("company.js")

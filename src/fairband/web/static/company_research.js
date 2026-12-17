@@ -5,16 +5,19 @@
    company's reports on file. It draws and writes nothing else: no override, no kill criterion's
    state, no note and no Request research, which the head has.
 
-   Under the tabs' row, the bar (7.2): Report and Records, the tab's two views, Records with the
-   count of the rows its panels draw after a space; in the Report view the report's line, its
-   stance in the Stance column's chip, faded once its validity ended, its mode, its revision, its
-   date and time, who wrote it, valid until and, for a valuation review, the full report it
-   reuses; at its right Footnote marks and Download .md; under it, for a company in another
-   currency or an ADR, what its figures are in (FairbandPage.currencyLine of the detail, the
-   drawer's line, every figure a share per ADS on an ADR; spec 2026-11-10, 6.2 and 7.4, and spec
-   2026-11-19 6.2), a valuation review's note that it reuses none and the Markdown's refusal. In
-   the Records view the line's sentence, and under the bar the company's records on file (7.10),
-   which company_research_records.js draws
+   Under the tabs' row, the bar (7.2): Report, Slides and Records, the tab's three views, Records
+   with the count of the rows its panels draw after a space; in the Report and the Slides views
+   the report's line, its stance in the Stance column's chip, faded once its validity ended, its
+   mode, its revision, its date and time, who wrote it, valid until and, for a valuation review,
+   the full report it reuses; at its right Footnote marks and Download .md in the Report view,
+   Full window and Save as PDF in the Slides view; under it, for a company in another currency or
+   an ADR, what its figures are in (FairbandPage.currencyLine of the detail, the drawer's line,
+   every figure a share per ADS on an ADR; spec 2026-11-10, 6.2 and 7.4, and spec 2026-11-19
+   6.2), and in the Report view a valuation review's note that it reuses none and the Markdown's
+   refusal. In the Slides view, under the bar, the report's slides (spec 2026-12-17 slides view,
+   13), which company_research_slides.js draws (FairbandPage.researchSlides). In the Records view
+   the line's sentence, and under the bar the company's records on file (7.10), which
+   company_research_records.js draws
    (FairbandPage.researchRecords, loaded after this script and called as the tab draws). Then, in
    the Report view, the section list at the left (7.3): the report's headings, the three parts
    kept closed, References with their count, and the reports on file, the one shown marked, each
@@ -120,34 +123,47 @@
 
   /* -------------------------------------------------------------------------------- the bar */
 
-  /* The bar (7.2) on `answer` in the view `view`, 'report' or 'records', Footnote marks `marks`
-     on or off, Records with the count of the rows its panels draw (company_research_records.js).
-     `act` holds what it draws with and what its controls call: `today`, the detail's day, against
-     which the report's validity has ended; `currency`, what the company's figures are in, '' for
-     a company in US dollars that is no ADR; `failed`, the Markdown's refusal or null; view(next),
-     marks() and download(). Under it, in the Report view of a report, the line of what the
-     figures are in (spec 2026-11-10, 6.2 and 7.4), as the report page's head had it, a valuation
-     review's note that it reuses no full report, and the Markdown's refusal. */
+  /* The bar (7.2) on `answer` in the view `view`, 'report', 'slides' or 'records', Footnote marks
+     `marks` on or off, Records with the count of the rows its panels draw
+     (company_research_records.js). `act` holds what it draws with and what its controls call:
+     `today`, the detail's day, against which the report's validity has ended; `currency`, what
+     the company's figures are in, '' for a company in US dollars that is no ADR; `failed`, the
+     Markdown's refusal or null; view(next), marks() and download(); and for the Slides view
+     slidesState and slides(next) (company_research_slides.js). In the Report and the Slides
+     views of a report, the report's line; at its right Footnote marks and Download .md in the
+     Report view, and in the Slides view, for a report with slides, Full window and Save as PDF
+     (FairbandPage.researchSlides.actions; spec 2026-12-17 slides view, 13). Under it, in those
+     two views, the line of what the figures are in (spec 2026-11-10, 6.2 and 7.4), as the report
+     page's head had it; in the Report view a valuation review's note that it reuses no full
+     report, and the Markdown's refusal. */
   function bar(answer, view, marks, act) {
     var report = answer.report;
     var shown = view === 'report';
+    var lined = view !== 'records';
     var count = P.researchRecords.count(answer.records);
+    var actions = !report ? null
+      : shown ? [
+        h(F.Button, {
+          key: 'marks', size: 'sm', className: 'app-research__marks',
+          'aria-pressed': marks ? 'true' : 'false', onClick: act.marks
+        }, 'Footnote marks'),
+        h(F.Button, {
+          key: 'download', size: 'sm', className: 'app-research__download',
+          onClick: act.download
+        }, 'Download .md')
+      ]
+        : lined && hasSlides(answer) ? P.researchSlides.actions(act) : null;
     return h('div', { className: 'app-research__top' },
       h('div', { className: 'app-research__bar' },
         h('div', {
           className: 'app-research__views', role: 'tablist', 'aria-label': 'What the tab shows'
         }, viewButton('report', 'Report', view, act),
+          viewButton('slides', 'Slides', view, act),
           viewButton('records', 'Records', view, act, count)),
-        !shown ? h('p', { className: 'caption app-research__line' }, RECORDS)
+        !lined ? h('p', { className: 'caption app-research__line' }, RECORDS)
           : report ? line(answer, act.today) : null,
-        shown && report ? h('div', { className: 'app-research__actions' },
-          h(F.Button, {
-            size: 'sm', className: 'app-research__marks', 'aria-pressed': marks ? 'true' : 'false',
-            onClick: act.marks
-          }, 'Footnote marks'),
-          h(F.Button, { size: 'sm', className: 'app-research__download', onClick: act.download },
-            'Download .md')) : null),
-      shown && report && act.currency
+        actions ? h('div', { className: 'app-research__actions' }, actions) : null),
+      lined && report && act.currency
         ? h('p', { className: 'caption app-muted app-research__currency' }, act.currency) : null,
       shown && report && report.mode === 'valuation review' && report.reusesFullReportOf == null
         ? h('p', { className: 'caption app-research__note' }, 'No full report to reuse.') : null,
@@ -155,7 +171,13 @@
         : null);
   }
 
-  /* One of the bar's two views, selected where it is `view`, with the count `n` after its name
+  /* Whether the tab's report has slides: its revision in the list of reports on file says so. */
+  function hasSlides(answer) {
+    var id = answer.report.id;
+    return answer.reports.some(function (r) { return r.id === id && r.hasSlides; });
+  }
+
+  /* One of the bar's three views, selected where it is `view`, with the count `n` after its name
      and a space where given, as a Records panel's head has its count ("Records 23"). */
   function viewButton(id, words, view, act, n) {
     return h('button', {
@@ -201,8 +223,7 @@
   /* ------------------------------------------------------------------------------- the list */
 
   /* The section list (7.3) of `answer`'s report, the name of the panel `shown` marked: the
-     report's headings, the three parts kept closed, then the reports on file, their group named
-     (app-research__group--files). */
+     report's headings, the three parts kept closed, then the reports on file (files). */
   function list(answer, shown) {
     var report = answer.report;
     var names = report.sections.map(function (s, i) {
@@ -216,10 +237,17 @@
     return h('nav', { className: 'app-research__list', 'aria-label': 'The report\'s sections' },
       group('The report', h('ul', { className: 'app-research__links' }, names)),
       group('Kept closed', h('ul', { className: 'app-research__links' }, kept)),
-      group('Reports on file · ' + C.count(answer.reports.length),
-        h('ul', { className: 'app-research__files' }, answer.reports.map(function (r) {
-          return h('li', { key: r.id }, file(r, report.id, answer.symbol));
-        })), 'app-research__group--files'));
+      files(answer));
+  }
+
+  /* The group of the reports on file of `answer`, their count in its head, the report shown
+     marked, their group named (app-research__group--files); the Slides view's list stands it
+     under the slides' names. */
+  function files(answer) {
+    return group('Reports on file · ' + C.count(answer.reports.length),
+      h('ul', { className: 'app-research__files' }, answer.reports.map(function (r) {
+        return h('li', { key: r.id }, file(r, answer.report.id, answer.symbol));
+      })), 'app-research__group--files');
   }
 
   /* A group of the list: its head, `title`, over its `body`; `modifier`, where given, a class of
@@ -918,12 +946,15 @@
 
   /* The tab on `props.answer` and the company's `props.detail`: the bar, then in the Report view
      the list and the panels with their cards and charts, the report's series read as it is drawn
-     (series), or "No report yet."; in the Records view the company's records on file
-     (FairbandPage.researchRecords). It keeps the view, Report at first; Footnote marks, as the
-     browser keeps them; the panel in view, the first at first; the Markdown's refusal, with the
-     report it is of, so another report draws none; and the review whose bridge Records draws,
-     none at first, a press on its row again closing it. While it is drawn it opens its closed
-     parts for print (openForPrint). */
+     (series), or "No report yet."; in the Slides view the report's slides
+     (FairbandPage.researchSlides), or "No report yet."; in the Records view the company's
+     records on file (FairbandPage.researchRecords). It keeps the view, Report at first; Footnote
+     marks, as the browser keeps them; the panel in view, the first at first; the Markdown's
+     refusal, with the report it is of, so another report draws none; the review whose bridge
+     Records draws, none at first, a press on its row again closing it; and the slides' state, the
+     slide shown, the first at first, and whether All slides and Full window are on, each off at
+     first. In the Slides view its root is named (app-research--slides), by which print draws the
+     slides alone. While it is drawn it opens its closed parts for print (openForPrint). */
   function Research(props) {
     var answer = props.answer;
     var report = answer.report;
@@ -932,6 +963,7 @@
     var shown = React.useState(panelId(0));
     var failed = React.useState(null);
     var opened = React.useState(null);
+    var slides = React.useState({ at: 0, all: false, full: false });
     var root = React.useRef(null);
     var refs = React.useRef(null);
     refs.current = report ? report.references : [];
@@ -954,23 +986,31 @@
         var id = report.id;
         failed[1](null);
         P.reportParts.download(report, function (text) { failed[1]({ id: id, text: text }); });
-      }
+      },
+      slidesState: slides[0],
+      slides: function (next) { slides[1](next); }
     };
     var drawn = view[0] === 'report' && report;
     var landed = drawn ? series(report, HELD, answer.symbol) : null;
     var cards = drawn ? cardsOf(answer, props.detail, landed) : null;
     var open = function (id) { opened[1](opened[0] === id ? null : id); };
+    var body;
+    if (view[0] === 'records') body = P.researchRecords.draw(answer.records, opened[0], open);
+    else if (!report) body = h('p', { className: 'body app-research__none' }, 'No report yet.');
+    else if (view[0] === 'slides') {
+      body = P.researchSlides.draw(answer, props.detail, slides[0], act);
+    } else {
+      body = h('div', { className: 'app-research__layout' },
+        list(answer, shown[0]),
+        h('div', { className: 'app-research__main' },
+          report.sections.map(function (s, i) { return section(s, i, report, cards, landed); }),
+          closed(report)));
+    }
     return h('div', {
-      ref: root, className: 'app-research' + (marks[0] ? ' app-research--marks' : '')
-    },
-      bar(answer, view[0], marks[0], act),
-      view[0] !== 'report' ? P.researchRecords.draw(answer.records, opened[0], open)
-        : report ? h('div', { className: 'app-research__layout' },
-          list(answer, shown[0]),
-          h('div', { className: 'app-research__main' },
-            report.sections.map(function (s, i) { return section(s, i, report, cards, landed); }),
-            closed(report)))
-          : h('p', { className: 'body app-research__none' }, 'No report yet.'));
+      ref: root,
+      className: 'app-research' + (marks[0] ? ' app-research--marks' : '') +
+        (view[0] === 'slides' ? ' app-research--slides' : '')
+    }, bar(answer, view[0], marks[0], act), body);
   }
 
   /* The tab's function, draw.research(answer, detail): the tab keyed on the company of its
@@ -981,7 +1021,7 @@
 
   /* What the page and the tests use. */
   P.research = {
-    bar: bar, list: list, section: section, closed: closed, source: source,
+    bar: bar, list: list, files: files, section: section, closed: closed, source: source,
     storedMarks: storedMarks, keepMarks: keepMarks, Research: Research,
     valueCard: valueCard, changesCard: changesCard, killCard: killCard, newsCard: newsCard,
     judgmentCards: judgmentCards, series: series, openForPrint: openForPrint

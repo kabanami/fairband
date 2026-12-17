@@ -32,6 +32,7 @@ SCRIPTS = (
     STATIC / "company_research_text.js",
     STATIC / "company_research.js",
     STATIC / "company_research_records.js",
+    STATIC / "company_research_slides.js",
 )
 DRIVER = Path(__file__).parent / "research.mjs"
 KEY = "fairband.research.marks"
@@ -560,10 +561,10 @@ def test_the_count_after_records_is_set_off_by_its_space_alone() -> None:
 
 
 def test_the_view_is_report_first_and_a_press_shows_records() -> None:
-    """The tab opens on Report: the bar's line, its two controls, the list and the panels. A
-    press on Records puts its sentence in the line's place; Footnote marks, Download .md, the
-    list and the panels leave. Another report of the company keeps the view; another company's
-    tab opens on Report."""
+    """The tab offers three views, Report, Slides and Records, and opens on Report: the bar's
+    line, its two controls, the list and the panels. A press on Records puts its sentence in the
+    line's place; Footnote marks, Download .md, the list and the panels leave. Another report of
+    the company keeps the view; another company's tab opens on Report."""
     other = answers.answer()
     other["symbol"] = "BRK.B"
     mounted, records, revision, company = _drive(
@@ -578,9 +579,10 @@ def test_the_view_is_report_first_and_a_press_shows_records() -> None:
     views = classed(mounted["tree"], "app-research__view")
     assert [(text(v), v["props"]["aria-selected"]) for v in views] == [
         ("Report", "true"),
+        ("Slides", "false"),
         (RECORDS_VIEW, "false"),
     ]
-    assert [v["props"]["role"] for v in views] == ["tab", "tab"]
+    assert [v["props"]["role"] for v in views] == ["tab", "tab", "tab"]
     assert classed(mounted["tree"], "fb-stance")
     assert classed(mounted["tree"], "app-research__marks")
     assert classed(mounted["tree"], "app-research__download")
@@ -590,6 +592,7 @@ def test_the_view_is_report_first_and_a_press_shows_records() -> None:
     for shows in (records, revision):
         tree = shows["tree"]
         assert [v["props"]["aria-selected"] for v in classed(tree, "app-research__view")] == [
+            "false",
             "false",
             "true",
         ]
@@ -614,19 +617,34 @@ def _report_19() -> dict[str, Any]:
 
 def test_a_company_with_no_report() -> None:
     """With no report, the Report view draws No report yet. and nothing else: no line, no list,
-    no controls and no Request research of the tab's own, which the head has. Records is still
-    a view."""
+    no controls and no Request research of the tab's own, which the head has; the Slides view
+    the same sentence, and reads no deck. Records is still a view."""
     answer = answers.answer() | {"report": None, "call": None, "reports": []}
-    mounted, records = _drive({}, [_mount(answer), _press("app-research__view", RECORDS_VIEW)])
+    mounted, records, slides = _drive(
+        {},
+        [
+            _mount(answer),
+            _press("app-research__view", RECORDS_VIEW),
+            _press("app-research__view", "Slides"),
+        ],
+    )
     tree = mounted["tree"]
     assert text(_one(tree, "app-research__none")) == "No report yet."
     for gone in ("app-research__line", "app-research__list", "app-research__marks"):
         assert classed(tree, gone) == [], gone
     assert "Request research" not in text(tree)
     assert "Download .md" not in text(tree)
-    assert [text(v) for v in classed(tree, "app-research__view")] == ["Report", RECORDS_VIEW]
+    assert [text(v) for v in classed(tree, "app-research__view")] == [
+        "Report",
+        "Slides",
+        RECORDS_VIEW,
+    ]
     assert text(_one(records["tree"], "app-research__line")) == RECORDS
     assert classed(records["tree"], "app-research__none") == []
+    assert text(_one(slides["tree"], "app-research__none")) == "No report yet."
+    assert classed(slides["tree"], "app-research__line") == []
+    assert classed(slides["tree"], "fb-btn") == []
+    assert slides["fetched"] == []
 
 
 def test_download_s_refusal() -> None:
