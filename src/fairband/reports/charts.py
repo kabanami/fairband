@@ -56,6 +56,10 @@ tab draws the page's own ticker's (spec 2026-12-02 share classes, 5.5, 5.10 and 
   series began (``reports.multiples``), a row a series, and each series' last point in each
   calendar year of the ten years, a column a series; a series' row and its column are named as
   the page's chart of it (``SERIES_TITLES``: "Trailing P/E", "Forward P/E").
+
+The cited readings (``cited_readings``), the band's quarters (``band_quarters``) and a series' last
+point of each period (``multiples.last_points``) are read as numbers, which a report's slides read
+too (``web.slides_page``), so the export's tables and the deck read one series.
 """
 
 import sqlite3
@@ -71,7 +75,14 @@ from fairband.policy.tax import TaxTable
 from fairband.refresh.inputs import stored_closes
 from fairband.refresh.inputs_statements import stored_quarters
 from fairband.reports.check import parts, shown
-from fairband.reports.multiples import SERIES, STATS, Series, stored_series, years_before
+from fairband.reports.multiples import (
+    SERIES,
+    STATS,
+    Series,
+    last_points,
+    stored_series,
+    years_before,
+)
 from fairband.reports.refs import day_words, field_words, unit_of
 from fairband.reports.tables import (
     ANALYSTS_BASIS,
@@ -121,6 +132,23 @@ class ChartTable:
     header: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
     line: str | None = None
+
+
+@dataclass(frozen=True)
+class BandQuarter:
+    """A calendar quarter of the price against the band (``band_quarters``): its year and its
+    quarter, its last close and the ends of the fair band in force, each ``None`` without one."""
+
+    year: int
+    quarter: int
+    close: float
+    fair_low: float | None
+    fair_high: float | None
+
+    @property
+    def period(self) -> str:
+        """The quarter in words, "Q3 2026"."""
+        return f"Q{self.quarter} {self.year}"
 
 
 @dataclass(frozen=True)
@@ -232,9 +260,10 @@ def _cell(cell: Cell, currency: str) -> str:
     return _shown(cell.value, cell.unit, currency)
 
 
-def _sensitivities(conn: sqlite3.Connection, report: ReportRow, currency: str) -> list[ChartTable]:
-    """The sensitivity readings of the company the sections cite, written under any of its
-    tickers, once each, in cite order, a money axis in the company's ``currency``."""
+def cited_readings(conn: sqlite3.Connection, report: ReportRow) -> list[SensitivityRow]:
+    """The sensitivity readings of the company the report's sections cite (a ``sensitivity:``
+    ref), written under any of its tickers, once each, in the order first cited: the export's
+    tables of them and the slides' grid read them here."""
     cited: list[int] = []
     for _, part in parts(report.sections):
         ref = str(part.get("ref", "")).strip() if isinstance(part, Mapping) else ""
@@ -243,8 +272,13 @@ def _sensitivities(conn: sqlite3.Connection, report: ReportRow, currency: str) -
         if form == "sensitivity" and head.isdecimal() and int(head) not in cited:
             cited.append(int(head))
     readings = (sensitivity_row(conn, reading_id) for reading_id in cited)
-    ours = [r for r in readings if r is not None and same_company(conn, r.symbol, report.symbol)]
-    return [_reading(r, currency) for r in ours]
+    return [r for r in readings if r is not None and same_company(conn, r.symbol, report.symbol)]
+
+
+def _sensitivities(conn: sqlite3.Connection, report: ReportRow, currency: str) -> list[ChartTable]:
+    """The cited readings' tables (``cited_readings``), a money axis in the company's
+    ``currency``."""
+    return [_reading(r, currency) for r in cited_readings(conn, report)]
 
 
 def _reading(reading: SensitivityRow, currency: str) -> ChartTable:
@@ -273,29 +307,46 @@ def _secondary_grid(conn: sqlite3.Connection, report: ReportRow) -> list[ChartTa
     return [ChartTable(GRID_TITLE.format(secondary.id), header, rows)]
 
 
-def _band(conn: sqlite3.Connection, symbol: str) -> ChartTable:
-    """Each calendar quarter's last close of the five years to the newest, with the fair band in
-    force at the quarter's end; empty before the first snapshot and on a refusal's."""
+def band_quarters(
+    conn: sqlite3.Connection, symbol: str, until: date | None = None
+) -> list[BandQuarter]:
+    """Each calendar quarter's last close of the ``BAND_YEARS`` years to the newest close on file,
+    oldest first, with the fair band in force at the quarter's end, the newest snapshot priced on
+    or before it (``snapshots.band_points``): no band before the first snapshot and on a
+    refusal's. With ``until``, a report's price date, the closes on or before it alone, and the
+    band in force at the quarter's end or on ``until``, whichever comes first, so the series stops
+    where the report does. The export's table and the slides' chart read it here."""
     closes = stored_closes(conn, symbol)
+    if until is not None:
+        closes = tuple(c for c in closes if c[0] <= until)
     since = years_before(closes[-1][0], BAND_YEARS) if closes else date.min
     last: dict[tuple[int, int], float] = {}
     for day, close in closes:  # oldest first: the quarter's last close wins
         if day >= since:
             last[day.year, (day.month - 1) // 3 + 1] = close
     points = band_points(conn, symbol)
-    rows = []
+    found = []
     for (year, quarter), close in last.items():
-        levels = _in_force(points, date(year, *_QUARTER_ENDS[quarter]))
+        end = date(year, *_QUARTER_ENDS[quarter])
+        levels = _in_force(points, end if until is None else min(end, until))
         low, high = (None, None) if levels is None else (levels.fair_low, levels.fair_high)
-        rows.append(
-            (
-                f"Q{quarter} {year}",
-                shown(close, "per-share"),
-                _shown(low, "per-share"),
-                _shown(high, "per-share"),
-            )
+        found.append(BandQuarter(year, quarter, close, low, high))
+    return found
+
+
+def _band(conn: sqlite3.Connection, symbol: str) -> ChartTable:
+    """The price against the band by quarter (``band_quarters``), each figure as a cite of it
+    reads."""
+    rows = tuple(
+        (
+            q.period,
+            shown(q.close, "per-share"),
+            _shown(q.fair_low, "per-share"),
+            _shown(q.fair_high, "per-share"),
         )
-    return ChartTable(BAND_TITLE, ("Quarter", "Price", "Band low", "Band high"), tuple(rows))
+        for q in band_quarters(conn, symbol)
+    )
+    return ChartTable(BAND_TITLE, ("Quarter", "Price", "Band low", "Band high"), rows)
 
 
 def _in_force(points: Sequence[BandPoint], day: date) -> Levels | None:
@@ -321,13 +372,12 @@ def _multiples(conn: sqlite3.Connection, symbol: str) -> tuple[ChartTable, Chart
         for name, s in series.items()
     )
     header = ("Series", "Ten-year average", "Median", "High", "Low", "Since")
-    year_end: dict[int, dict[str, float]] = {}
-    for name, s in series.items():
-        for day, value in () if s is None else s.points:  # oldest first: the year's last wins
-            year_end.setdefault(day.year, {})[name] = value
+    year_end = {
+        name: last_points(() if s is None else s.points, _year) for name, s in series.items()
+    }
     years = tuple(
-        (str(year), *(_shown(year_end[year].get(name), "multiple") for name in SERIES))
-        for year in sorted(year_end)
+        (str(year), *(_shown(year_end[name].get(year), "multiple") for name in SERIES))
+        for year in sorted({year for ends in year_end.values() for year in ends})
     )
     return (
         ChartTable("The P/E over ten years", header, stats),
@@ -337,6 +387,10 @@ def _multiples(conn: sqlite3.Connection, symbol: str) -> tuple[ChartTable, Chart
             years,
         ),
     )
+
+
+def _year(day: date) -> int:
+    return day.year
 
 
 def row_name(name: str) -> str:

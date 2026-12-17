@@ -36,7 +36,7 @@ import json
 import math
 import sqlite3
 from bisect import bisect_right
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from statistics import fmean, median
@@ -243,6 +243,18 @@ def _series(rows: Iterable[tuple[date, float | None]]) -> Series:
             "low_10y": min(values),
         }
     return Series(tuple(points), stats, days[0])
+
+
+def last_points[K: Hashable](
+    points: Iterable[tuple[date, float]], period: Callable[[date], K]
+) -> dict[K, float]:
+    """The last of ``points``, oldest first, in each period ``period`` names a day by, the periods
+    in the order they first come: a series' last point of each year, as the export's table reads
+    it, or of each month, as the slides' chart does."""
+    found: dict[K, float] = {}
+    for day, value in points:  # oldest first: the period's last point wins
+        found[period(day)] = value
+    return found
 
 
 def years_before(day: date, years: int) -> date:

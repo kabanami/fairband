@@ -1,0 +1,549 @@
+"""The server's parts of a report's deck (spec 2026-12-17 slides view, 9 and 12) on the database of
+``conftest.py``: AAPL (the Mature Growth golden: a price of $150, a value of $127.68), AAL (Young
+Growth, refused for its target margin) and HGCO (High Growth), each valued on data of 30 Oct 2026.
+The refresh tests' synthetic statements (``refresh.synthetic``) are stored for AAPL and AAL:
+fiscal 2014 to 2025 and five quarters to 30 Sep 2026, each ended before that data date;
+``later_year`` adds AAPL's fiscal 2026 and its fourth quarter, both ended after it. The report on
+AAPL is published through the report route, as ``test_reports_api.py`` publishes one; the report
+on AAL's refused snapshot is stored whole, resting on no secondary valuation, so no record gives
+it a value. A report on HGCO, whose stored periods are half-years, and one on FXCO, which reports
+in SEK, are stored whole too."""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from refresh.synthetic import (
+    QUARTERS,
+    balance_annual,
+    bodies,
+    cashflow_annual,
+    cashflow_quarter,
+    income_annual,
+    income_quarter,
+)
+from support.engine_companies import fx_inputs, universe_deciles
+from support.payloads import store_payloads
+from support.pe_history import closes_payload, store_pe_history, unit_quarters
+from support.reports import body, published, snapshot_id
+from support.slides import deck
+from support.web import CREATED, NOW, TODAY
+
+from fairband.engine.route import value_company
+from fairband.engine.sensitivity import SensitivityGrid
+from fairband.policy import load_policy
+from fairband.policy.tax import load_tax_table
+from fairband.reports.check import HEADINGS, headings
+from fairband.reports.render import references
+from fairband.reports.slides import SLIDES, VERSION, deck_currency, holds, same_figure
+from fairband.store.db import connect
+from fairband.store.ledger import Writer
+from fairband.store.reports import ReportRow, insert_report, report_row
+from fairband.store.secondary import secondary_row
+from fairband.store.sensitivities import insert_sensitivity
+from fairband.store.slides import SlidesRow, insert_slides, latest_slides
+from fairband.store.snapshots import insert_snapshot, latest_snapshot
+from fairband.web.slides_page import deck_json, server_parts, shares, text_figures
+
+# The policy and the tax table the app under test runs on: the packaged ones.
+POLICY = load_policy()
+TAX = load_tax_table()
+WRITER = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
+
+
+@dataclass(frozen=True)
+class Later:
+    """The periods ``later_year`` stores, as the read names them."""
+
+    year: str
+    quarter: str
+
+
+@pytest.fixture
+def conn(db_path: Path) -> Iterator[sqlite3.Connection]:
+    with closing(connect(db_path)) as conn:
+        yield conn
+
+
+@pytest.fixture
+def statements(conn: sqlite3.Connection) -> None:
+    """The synthetic statements of the refresh tests, stored for AAPL and for AAL."""
+    payloads = {e: p for e, p in bodies().items() if e != "earnings"}
+    for symbol in ("AAPL", "AAL"):
+        store_payloads(conn, symbol, payloads, NOW)
+
+
+@pytest.fixture
+def aapl_report(
+    client: TestClient,
+    conn: sqlite3.Connection,
+    statements: None,
+    secondaries: dict[str, int],
+    verdicts: None,
+    reviewed: None,
+) -> ReportRow:
+    """A full report on AAPL as the report route publishes it: section 1 cites the price $150.00,
+    the value $128 and the rate 9.0%, its references 1 to 3; it rests on the mechanical value
+    entered as the reviewed value."""
+    found = report_row(conn, published(client, body(snapshot_id(client)))["id"])
+    assert found is not None
+    return found
+
+
+def _report(
+    conn: sqlite3.Connection,
+    symbol: str,
+    parts: dict[int, list[Any]],
+    mode: str = "full report",
+    reuses: int | None = None,
+) -> ReportRow:
+    """A report of ``symbol`` on its latest snapshot stored whole, resting on no review and no
+    secondary valuation: each section plain words but those ``parts`` gives by index."""
+    snapshot = latest_snapshot(conn, symbol)
+    assert snapshot is not None
+    sections: list[dict[str, Any]] = [
+        {"heading": h, "parts": parts.get(i, ["Plain words."])}
+        for i, h in enumerate(headings(mode))
+    ]
+    report_id = insert_report(
+        conn, symbol, mode, "hold", sections, reuses, snapshot.id, None, None, None, WRITER, NOW
+    )
+    found = report_row(conn, report_id)
+    assert found is not None
+    return found
+
+
+@pytest.fixture
+def aal_report(conn: sqlite3.Connection, statements: None) -> ReportRow:
+    """A full report on AAL's refused snapshot, its section 1 citing the price, which a refusal
+    keeps; it rests on no review and no secondary valuation."""
+    snapshot = latest_snapshot(conn, "AAL")
+    assert snapshot is not None
+    price = {"cite": "$150.00", "ref": f"snapshot:{snapshot.id}/price"}
+    return _report(conn, "AAL", {0: ["The price of ", price, " stands where the route refuses."]})
+
+
+@pytest.fixture
+def aapl_deck_row(conn: sqlite3.Connection, aapl_report: ReportRow) -> SlidesRow:
+    """The smallest deck, stored for the AAPL report with no cites of its own."""
+    insert_slides(conn, aapl_report.id, VERSION, deck(), [], WRITER, NOW)
+    found = latest_slides(conn, aapl_report.id)
+    assert found is not None
+    return found
+
+
+@pytest.fixture
+def later_year(conn: sqlite3.Connection, statements: None) -> Later:
+    """AAPL's fiscal 2026 and the quarter that ends it, each ended 31 Dec 2026, after the data
+    date, stored beside the rest."""
+    end = date(2026, 12, 31)
+    periods = (*QUARTERS, end)
+    payloads = {
+        "income-annual": income_annual([2026]),
+        "cashflow-annual": cashflow_annual([2026]),
+        "balance-annual": balance_annual([2026]),
+        "income-quarter": income_quarter([end], periods),
+        "cashflow-quarter": cashflow_quarter([end], periods),
+    }
+    store_payloads(conn, "AAPL", payloads, NOW)
+    return Later(year="2026", quarter="Q4 26")
+
+
+@pytest.fixture
+def half_year_report(conn: sqlite3.Connection) -> ReportRow:
+    """A report on HGCO, whose stored periods are the four half-years of the refresh tests'
+    half-yearly reporter, to 30 Jun 2026, each named by the store as FMP names a half-year: H1 for
+    one that ends in June, H2 for one that ends in December."""
+    payloads = {e: p for e, p in bodies(cadence="half-yearly").items() if e != "earnings"}
+    for endpoint in ("income-quarter", "cashflow-quarter", "balance-quarter"):
+        for row in payloads[endpoint]:
+            row["period"] = "H1" if row["date"][5:7] == "06" else "H2"
+    store_payloads(conn, "HGCO", payloads, NOW)
+    return _report(conn, "HGCO", {})
+
+
+@pytest.fixture
+def sek_report(conn: sqlite3.Connection) -> tuple[ReportRow, int]:
+    """A report on FXCO, which reports in SEK (``support.engine_companies.fx_inputs``), with its
+    synthetic statements in SEK, and the id of the sensitivity reading its Valuation section
+    cites: the value outside the business, in SEK, by the belief."""
+    aapl = latest_snapshot(conn, "AAPL")
+    assert aapl is not None
+    valued = value_company(fx_inputs(), universe_deciles(), POLICY, TODAY)
+    sid = insert_snapshot(conn, valued, aapl.refresh_id, clock=lambda: CREATED)
+    payloads = {e: p for e, p in bodies(currency="SEK").items() if e != "earnings"}
+    store_payloads(conn, "FXCO", payloads, NOW)
+    grid = SensitivityGrid((40.0, 80.0), (0.08,), ((110.0,), (115.25,)), None)
+    reading = insert_sensitivity(
+        conn, "FXCO", sid, None, "value.outside", "growth.belief", grid, "v", "h", WRITER, NOW
+    )
+    price = {"cite": "$50.00", "ref": f"snapshot:{sid}/price"}
+    cell = {"cite": "$110", "ref": f"sensitivity:{reading}/1/1"}
+    return _report(conn, "FXCO", {0: [price], HEADINGS.index("Valuation"): [cell]}), reading
+
+
+def test_the_call_and_the_multiples(conn: sqlite3.Connection, aapl_report: ReportRow) -> None:
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    call = parts["call"]
+    assert (call["price"], call["value"]) == (150.0, pytest.approx(127.68, abs=0.005))
+    at_price = call["peForward"]["atPrice"]
+    assert call["peForward"]["atValue"] == pytest.approx(at_price * call["value"] / 150.0)
+    assert parts["valuation"]["peForward"]["atPrice"] == at_price
+    assert call["gap"] == pytest.approx(1 - 150.0 / call["value"])
+    assert [row["name"] for row in parts["price"]["table"]] == [
+        "A share",
+        "Forward P/E",
+        "Trailing P/E",
+    ]
+
+
+def test_the_text_figures_are_written_as_cites(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    figures = text_figures(server_parts(conn, aapl_report, POLICY, TAX))
+    assert {"$150.00", "$127.68"} <= set(figures)
+    assert all(same_figure(f, f) for f in figures)
+
+
+def test_a_refused_snapshot_gives_no_value_parts(
+    conn: sqlite3.Connection, aal_report: ReportRow
+) -> None:
+    parts = server_parts(conn, aal_report, POLICY, TAX)
+    assert parts["call"]["value"] is None and parts["call"]["peForward"]["atValue"] is None
+    assert parts["valuation"]["bridge"] is None and parts["valuation"]["grid"] is None
+    assert parts["financials"]["years"]  # the statements are on file
+
+
+def test_a_period_after_the_data_date_is_not_served(
+    conn: sqlite3.Connection, aapl_report: ReportRow, later_year: Later
+) -> None:
+    # later_year stores one more fiscal year and one more quarter, ended after the data date
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    assert later_year.year not in [y["period"] for y in parts["financials"]["years"]]
+    assert later_year.quarter not in [q["period"] for q in parts["quarter"]["quarters"]]
+
+
+def test_half_years_are_named_as_stored(
+    conn: sqlite3.Connection, half_year_report: ReportRow
+) -> None:
+    quarters = server_parts(conn, half_year_report, POLICY, TAX)["quarter"]["quarters"]
+    assert all(q["period"].startswith("H") for q in quarters)
+
+
+def test_the_shares_of_the_business() -> None:
+    business = {
+        "total": "$200 million",
+        "groups": [
+            {
+                "revenue": "$120 million",
+                "items": [{"revenue": "$70 million"}, {"revenue": "$0.05 billion"}],
+            },
+            {"revenue": "EUR 80", "items": [{"revenue": "n/a"}]},
+        ],
+    }
+    found = shares(business)
+    assert found["groups"][0] == {
+        "share": pytest.approx(0.6),
+        "items": [pytest.approx(0.35), pytest.approx(0.25)],
+    }
+    assert found["groups"][1]["items"] == [None]
+
+
+def test_the_read_s_answer(
+    conn: sqlite3.Connection, aapl_report: ReportRow, aapl_deck_row: SlidesRow
+) -> None:
+    answer = deck_json(conn, aapl_report, aapl_deck_row, POLICY, TAX)
+    assert [s["key"] for s in answer["slides"]] == [
+        k for k in SLIDES if k not in ("outlook", "claims")
+    ]
+    assert [s["n"] for s in answer["slides"]] == list(range(1, 12))
+    assert answer["slides"][0]["name"] == "The call"
+    assert answer["slides"][0]["server"]["price"] == 150.0
+    note = answer["notes"]["call.thesis"]["$150.00"]
+    assert note.startswith("[1] ")
+
+
+def test_the_series_run_by_the_stored_periods_to_the_data_date(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """The last five fiscal years, each by its year, and the stored quarters, each by its quarter
+    and the last two digits of its year under the bar and in full beside it; the six figures of
+    the newest year; the statements' currency."""
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    financials, quarter = parts["financials"], parts["quarter"]
+    assert financials["currency"] == quarter["currency"] == "USD"
+    assert [y["period"] for y in financials["years"]] == ["2021", "2022", "2023", "2024", "2025"]
+    newest = financials["years"][-1]
+    assert newest["revenue"] == pytest.approx(2_100e6)  # $1,000 m in 2014, up $100 m a year
+    assert newest["operatingMargin"] == pytest.approx(0.2)
+    assert newest["hurdle"] == pytest.approx(POLICY.required_return)
+    assert financials["stats"]["period"] == "2025"
+    assert financials["stats"]["fcfToNetIncome"] == pytest.approx((525 - 126) / 315)
+    assert [(q["period"], q["label"]) for q in quarter["quarters"]] == [
+        ("Q3 25", "Q3 2025"),
+        ("Q4 25", "Q4 2025"),
+        ("Q1 26", "Q1 2026"),
+        ("Q2 26", "Q2 2026"),
+        ("Q3 26", "Q3 2026"),
+    ]
+    assert quarter["quarters"][0]["operatingMargin"] == pytest.approx(60 / 300)
+
+
+def test_the_later_periods_are_on_file(
+    conn: sqlite3.Connection, aapl_report: ReportRow, later_year: Later
+) -> None:
+    """``later_year``'s periods stand in the store's own read, so the served series leave them
+    out by the data date alone: the years stop at 2025, four of the tables' five, and the
+    quarters at the third of 2026."""
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    assert [y["period"] for y in parts["financials"]["years"]] == ["2022", "2023", "2024", "2025"]
+    assert parts["financials"]["stats"]["period"] == "2025"
+    assert parts["quarter"]["quarters"][-1]["period"] == "Q3 26"
+
+
+def test_the_band_stops_at_the_price_date(conn: sqlite3.Connection, aapl_report: ReportRow) -> None:
+    """Each calendar quarter's last close to the snapshot's price date, 30 Oct 2026, a later close
+    of the same quarter not read, with the fair band in force at the quarter's end or at the price
+    date: none before the snapshot, AAPL's own after it."""
+    closes = [  # newest first, as FMP sends them
+        {"symbol": "AAPL", "date": "2026-12-15", "close": 170.0},  # after the price date
+        {"symbol": "AAPL", "date": "2026-10-30", "close": 150.0},
+        {"symbol": "AAPL", "date": "2025-11-03", "close": 190.0},
+        {"symbol": "AAPL", "date": "2024-06-28", "close": 180.0},
+    ]
+    store_payloads(conn, "AAPL", {"price-history": closes}, NOW)
+    snapshot = latest_snapshot(conn, "AAPL")
+    assert snapshot is not None
+    band = server_parts(conn, aapl_report, POLICY, TAX)["price"]["band"]
+    assert band == [
+        {"period": "Q2 2024", "price": 180.0, "fairLow": None, "fairHigh": None},
+        {"period": "Q4 2025", "price": 190.0, "fairLow": None, "fairHigh": None},
+        {
+            "period": "Q4 2026",
+            "price": 150.0,
+            "fairLow": snapshot.fair_low,
+            "fairHigh": snapshot.fair_high,
+        },
+    ]
+
+
+def test_the_trailing_p_e_by_month_to_the_price_date(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """The stored series' last reading of each month to the price date, a month with none a gap,
+    and its stored ten-year average; none where no series is stored (B-266). Each year of four
+    quarters sums to an EPS of 1.00, so a day's P/E is its close."""
+    assert server_parts(conn, aapl_report, POLICY, TAX)["price"]["pe"] is None
+    closes = {"2026-08-14": 20.0, "2026-08-31": 22.0, "2026-10-30": 24.0, "2026-11-20": 30.0}
+    payloads = {"closes": closes_payload("AAPL", closes), "quarters": unit_quarters("AAPL")}
+    store_pe_history(conn, "AAPL", payloads, NOW)
+    pe = server_parts(conn, aapl_report, POLICY, TAX)["price"]["pe"]
+    assert pe == {
+        "points": [
+            {"period": "Aug 2026", "value": pytest.approx(22.0)},
+            {"period": "Sep 2026", "value": None},
+            {"period": "Oct 2026", "value": pytest.approx(24.0)},
+        ],
+        "average": pytest.approx(24.0),  # the stored series', the later day's in it
+    }
+
+
+def test_the_moat_and_the_phase_and_the_report_s_kill_criteria(
+    client: TestClient, conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """The class the review was valued on and its phase's number; the kill criteria the report's
+    cards draw, each as the kill-criteria read answers it."""
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    assert parts["moat"] == {"moat": "Wide", "phase": 4}  # Mature Growth
+    assert parts["risks"] == {"criteria": []}
+    posted = body(snapshot_id(client), killCriteria=[{"text": "Sales fall two years running."}])
+    report = report_row(conn, published(client, posted)["id"])
+    assert report is not None
+    criteria = server_parts(conn, report, POLICY, TAX)["risks"]["criteria"]
+    read = client.get("/api/companies/AAPL/kill-criteria").json()["killCriteria"]
+    assert criteria == [c for c in read if c["reportId"] == report.id]
+    assert [c["text"] for c in criteria] == ["Sales fall two years running."]
+
+
+def test_a_report_on_a_secondary_valuation_has_its_value(
+    client: TestClient,
+    conn: sqlite3.Connection,
+    statements: None,
+    secondaries: dict[str, int],
+    verdicts: None,
+    reviewed: None,
+) -> None:
+    """A report published on AAL's refused snapshot rests on the secondary valuation the route
+    asks for there, and its call takes that value, as the Research tab's card does
+    (``research_page.report_call``)."""
+    sid = snapshot_id(client, "AAL")
+    price = {"cite": "$150.00", "ref": f"snapshot:{sid}/price"}
+    sections = [
+        {
+            "heading": "Summary",
+            "parts": ["The price of ", price, " stands where the route refuses."],
+        },
+        *({"heading": h, "parts": ["Plain words."]} for h in HEADINGS[1:]),
+    ]
+    judgments = [
+        {"judgment": kind, "decision": f"keep the {kind}"}
+        for kind in ("phase", "moat", "belief", "target_margin")
+    ]
+    posted = body(sid, sections=sections, judgments=judgments)
+    report = report_row(conn, published(client, posted, "AAL")["id"])
+    assert report is not None and report.secondary_id == secondaries["AAL"]
+    secondary = secondary_row(conn, secondaries["AAL"])
+    assert secondary is not None
+    call = server_parts(conn, report, POLICY, TAX)["call"]
+    assert (call["value"], call["note"]) == (secondary.value_per_share, "secondary valuation")
+
+
+def test_a_company_in_another_currency(
+    conn: sqlite3.Connection, sek_report: tuple[ReportRow, int]
+) -> None:
+    """FXCO's statements are in SEK, its price and value in US dollars; the reading its report
+    cites is the grid, its money axis in SEK."""
+    report, reading = sek_report
+    parts = server_parts(conn, report, POLICY, TAX)
+    assert (parts["financials"]["currency"], parts["quarter"]["currency"]) == ("SEK", "SEK")
+    assert parts["call"]["price"] == 50.0
+    grid = parts["valuation"]["grid"]
+    assert (grid["id"], grid["rowWords"], grid["colWords"]) == (
+        reading,
+        ["SEK 40.00", "SEK 80.00"],
+        ["8.0%"],
+    )
+
+
+def test_every_text_figure_is_one_figure_the_check_reads(
+    conn: sqlite3.Connection, aapl_report: ReportRow, sek_report: tuple[ReportRow, int]
+) -> None:
+    """The number check drops a server figure its reading of a figure cannot read, so each text
+    of ``text_figures`` holds itself, on AAPL in dollars and on FXCO, whose grid's money axis
+    carries the code SEK and no ``$``."""
+    for report in (aapl_report, sek_report[0]):
+        figures = text_figures(server_parts(conn, report, POLICY, TAX))
+        currency = deck_currency(conn, report)
+        assert figures and all(holds(t, t, currency) for t in figures), report.symbol
+    sek = text_figures(server_parts(conn, sek_report[0], POLICY, TAX))
+    assert {"SEK 40.00", "SEK 80.00", "$110.00", "$115.25", "$50.00"} <= set(sek)
+
+
+def test_the_text_figures_of_each_part(conn: sqlite3.Connection, aapl_report: ReportRow) -> None:
+    """The value, the levels, the price, the price over the value and its gap, the multiples at
+    the price, the value and the band's ends, the six figures of the newest year, the bridge's
+    values and a share, each once; a chart's figure is not one."""
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    call = parts["call"]
+    figures = text_figures({**parts, "business": shares(deck()["business"])})
+    levels = [f"${call['levels'][k]:,.2f}" for k in ("buy", "fairLow", "fairHigh", "trim")]
+    assert set(levels) <= set(figures)
+    assert f"{call['priceToValue']:.2f}x" in figures
+    assert f"−{abs(call['gap']) * 100:.1f}%" in figures
+    assert f"{call['peForward']['atPrice']:.2f}x" in figures
+    assert f"{parts['valuation']['peForward']['atFairLow']:.2f}x" in figures
+    assert f"{parts['financials']['stats']['fcfToNetIncome']:.2f}x" in figures
+    assert "100.0%" in figures  # the one line's share of the total
+    assert len(figures) == len(set(figures))
+    revenue = parts["financials"]["years"][-1]["revenue"]
+    assert f"${revenue:,.0f}" not in figures  # a bar's figure
+
+
+def test_a_figure_s_footnote_is_the_first_cite_that_holds_it(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """A figure the report published takes its reference's number and source; one of the deck's
+    own cites, its stored source; one the server alone writes, none."""
+    refs = {
+        r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, aapl_report, POLICY, TAX)
+    }
+    sid = aapl_report.snapshot_id
+    fields = deck()
+    fields["valuation"]["title"] = "The value of $128, or $127.68 a share, sits below the price."
+    fields["price"]["title"] = "The price is 1.17 times the value."
+    source = "the value at belief of snapshot"
+    cites = [{"cite": "$127.68", "ref": f"snapshot:{sid}/value", "source": source}]
+    insert_slides(conn, aapl_report.id, VERSION, fields, cites, WRITER, NOW)
+    row = latest_slides(conn, aapl_report.id)
+    assert row is not None
+    notes = deck_json(conn, aapl_report, row, POLICY, TAX)["notes"]
+    assert notes["call.thesis"] == {"$150.00": refs[f"snapshot:{sid}/price"]}
+    assert notes["valuation.title"] == {
+        "$128": refs[f"snapshot:{sid}/value"],
+        "$127.68": source,
+    }
+    assert notes["business.total"] == {"$150.00": refs[f"snapshot:{sid}/price"]}
+    assert "price.title" not in notes
+
+
+def test_a_cite_stated_after_a_code_keeps_its_reference_s_footnote(
+    conn: sqlite3.Connection, sek_report: tuple[ReportRow, int]
+) -> None:
+    """A plain amount the report states after a currency's code reads with that code
+    (``slides.published``: "SEK 50.00"); its footnote is still its reference's number and source,
+    never that text. Words give the number alone, as the report check reads a quantity
+    (``check.quantities``); a figure field, taken whole, keeps its code."""
+    sid = sek_report[0].snapshot_id
+    price = {"cite": "50.00", "ref": f"snapshot:{sid}/price"}
+    stated = _report(conn, "FXCO", {0: ["A price of SEK ", price, "."]})
+    fields = deck()
+    fields["call"]["thesis"] = "A price of SEK 50.00 against the value."
+    group = fields["business"]["groups"][0]
+    fields["business"]["total"] = group["revenue"] = group["items"][0]["revenue"] = "SEK 50.00"
+    insert_slides(conn, stated.id, VERSION, fields, [], WRITER, NOW)
+    row = latest_slides(conn, stated.id)
+    assert row is not None
+    [reference] = references(conn, stated, POLICY, TAX)
+    note = f"[1] {reference['source']}"
+    notes = deck_json(conn, stated, row, POLICY, TAX)["notes"]
+    assert notes["call.thesis"] == {"50.00": note}
+    assert notes["business.total"] == {"SEK 50.00": note}
+    assert "SEK" not in note
+
+
+def test_a_review_s_figure_from_the_full_report_takes_that_report_s_source(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """A valuation review's deck may use the full report it reuses: a figure only that report
+    published takes its source, without a number, since the review's references do not list it;
+    one the review cites too takes the review's number."""
+    sid = aapl_report.snapshot_id
+    price = {"cite": "$150.00", "ref": f"snapshot:{sid}/price"}
+    review = _report(
+        conn, "AAPL", {0: ["A price of ", price, "."]}, "valuation review", aapl_report.id
+    )
+    fields = deck()
+    fields["call"]["thesis"] = "Growth of 9% at a price of $150."
+    insert_slides(conn, review.id, VERSION, fields, [], WRITER, NOW)
+    row = latest_slides(conn, review.id)
+    assert row is not None
+    notes = deck_json(conn, review, row, POLICY, TAX)["notes"]["call.thesis"]
+    full = {r["ref"]: r["source"] for r in references(conn, aapl_report, POLICY, TAX)}
+    assert notes == {
+        "9%": full["policy:required_return"],
+        "$150": f"[1] {full[f'snapshot:{sid}/price']}",
+    }
+
+
+def test_the_read_s_head_and_its_slides(
+    conn: sqlite3.Connection, aapl_report: ReportRow, aapl_deck_row: SlidesRow
+) -> None:
+    """The report's line as the revisions list answers it, the deck's writer, time and version;
+    each slide's fields as stored and the server's part, the business slide its shares."""
+    answer = deck_json(conn, aapl_report, aapl_deck_row, POLICY, TAX)
+    assert answer["report"]["id"] == aapl_report.id and "sections" not in answer["report"]
+    assert answer["slidesAt"] == NOW.isoformat()
+    assert answer["slidesBy"] == {"principal": "agent", "actor": "claude-opus-5-5"}
+    assert answer["version"] == VERSION
+    slides = {s["key"]: s for s in answer["slides"]}
+    assert slides["bull"]["fields"] == deck()["bull"] and slides["bull"]["server"] is None
+    assert slides["business"]["shares"] == {"groups": [{"share": 1.0, "items": [1.0]}]}
+    assert [k for k, s in slides.items() if "shares" in s] == ["business"]
+    parts = server_parts(conn, aapl_report, POLICY, TAX)
+    assert {k: s["server"] for k, s in slides.items() if s["server"] is not None} == parts

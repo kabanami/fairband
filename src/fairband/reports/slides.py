@@ -54,7 +54,9 @@ tables read it) and that currency is not USD: the report may name the currency b
 in SEK, nor ``EPS 1.20`` or ``FCF 150`` by a plain amount, nor ``EUR 15.3`` by a multiple; and on a
 company that reports in dollars a code needs a figure with that code. A figure with no code is
 compared by its number, as the report's words carry its currency. ``holds`` is that condition,
-the check's own, for every reader that matches a deck's figure.
+the check's own, for every reader that matches a deck's figure, and ``deck_currency`` the
+reporting currency it reads a code against, read once for all of them. ``amount_of`` reads a
+revenue of The business slide, the form check's and the shares' one reading of it.
 """
 
 import re
@@ -202,13 +204,21 @@ def _unit(figure: tuple[str, _Cite]) -> tuple[str, str]:
     return code, read.suffix
 
 
-def _currency(amount: str) -> str | None:
-    """The currency of an amount: its code, ``$`` or ``""`` for none; ``None`` for a figure that is
-    not an amount (a percentage, a multiple, years) or a text that is no figure."""
-    read = _figure(amount)
+def amount_of(text: str) -> tuple[str, float] | None:
+    """An amount as The business slide's revenues are read, for their shares: its currency, a code,
+    ``$`` or ``""`` for none, and its number in units, a scale word read (``$0.05 billion`` is
+    50,000,000); ``None`` for a figure that is not an amount (a percentage, a multiple, years) or a
+    text that is no figure."""
+    read = _figure(text)
     if read is None or read[1].suffix not in ("$", ""):
         return None
-    return read[0] or read[1].suffix
+    return read[0] or read[1].suffix, read[1].number
+
+
+def _currency(amount: str) -> str | None:
+    """The currency of an amount (``amount_of``); ``None`` for a text that is not one."""
+    read = amount_of(amount)
+    return None if read is None else read[0]
 
 
 def _text(most: int) -> AfterValidator:
@@ -665,8 +675,7 @@ def check_deck(
             f" snapshot {latest_id}: a deck of this report holds no cites"
         )
     found, stored = _checked_cites(conn, report.symbol, latest_id, cites, policy, tax)
-    snapshot = snapshot_row(conn, report.snapshot_id)
-    currency = None if snapshot is None else money_of(snapshot.result)[1]
+    currency = deck_currency(conn, report)
     cited = [*published(report.sections), *published(reused.sections if reused else ()), *cites]
     candidates = [_figure(str(c.get("cite", ""))) for c in cited] + [_figure(s) for s in server]
     held = [c for c in candidates if c is not None]
@@ -680,6 +689,14 @@ def check_deck(
             detail = f"{criterion.id} is no kill criterion of this report"
             found.append(Finding(f"risks.criteria[{i}].id", WRONG_FORM, detail))
     return found, stored
+
+
+def deck_currency(conn: sqlite3.Connection, report: ReportRow) -> str | None:
+    """The reporting currency of the report's snapshot (``engine.types.money_of``), the
+    ``currency`` against which ``holds`` reads a figure's code: the number check's, and that of
+    every reader that makes its match again; ``None`` where the snapshot is not on file."""
+    snapshot = snapshot_row(conn, report.snapshot_id)
+    return None if snapshot is None else money_of(snapshot.result)[1]
 
 
 def _checked_cites(
