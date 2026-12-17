@@ -18,10 +18,13 @@ the unit on each or on the second alone (``$2,310 to $2,340 million``). The bull
 thesis titles open with "The bull case: ", "The bear case: " and "The thesis: " before a statement
 (section 9), the limit of 125 counting the opening. The rules across fields: a
 quarter's row gives ``estimate`` and ``surprise`` together or neither, the price slide ``needs``
-and ``assumes``; The business slide holds 7 lines in all at most and the outlook 6 rows; on The
+and ``assumes``; The business slide holds 7 lines in all at most and the outlook 6 rows; The
+business slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1 and the
+facts, one or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The
 business slide ``total``, each group's ``revenue`` and each line's are amounts of one currency,
 ``$``, one code or none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month,
-``YYYY-MM``. A rule across fields runs once the fields under it pass. A kill criterion's ``id`` is
+``YYYY-MM``. A rule across fields runs once the fields under it pass, the business slide's rows
+before its currency. A kill criterion's ``id`` is
 an integer here; whether it is one of the report's is the number check's.
 
 ``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
@@ -337,8 +340,8 @@ class _Stated(_Slide):
 
 class Call(_Slide):
     thesis: Annotated[str, _text(320)]
-    reasons_for: Annotated[list[Annotated[str, _text(150)]], _count(3, 3)]
-    main_risks: Annotated[list[Annotated[str, _text(150)]], _count(3, 3)]
+    reasons_for: Annotated[list[Annotated[str, _text(110)]], _count(3, 3)]
+    main_risks: Annotated[list[Annotated[str, _text(110)]], _count(3, 3)]
     needs: Annotated[str, _text(150)] | None = None
 
 
@@ -348,7 +351,7 @@ class ProductLine(_Fields):
     name: Annotated[str, _text(32)]
     revenue: Figure
     growth: Figure
-    driver: Annotated[str, _text(90)]
+    driver: Annotated[str, _text(85)]
 
 
 class RevenueGroup(_Fields):
@@ -359,15 +362,20 @@ class RevenueGroup(_Fields):
 
 
 class Fact(_Fields):
-    """A figure and its label: a fact of the business, a figure the moat rating sets."""
+    """A fact of the business, a figure and its label in two lines at most."""
 
     figure: Figure
-    label: Annotated[str, _text(80)]
+    label: Annotated[str, _text(75)]
 
 
 class Note(_Fields):
     name: Annotated[str, _text(20)]
-    text: Annotated[str, _text(180)]
+    text: Annotated[str, _text(145)]
+
+
+# The rows of The business slide's budget (section 10): a group's band, a line, the note, the facts.
+ROWS = 13
+ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
 
 
 class Business(_Slide):
@@ -386,6 +394,17 @@ class Business(_Slide):
         if lines > 7:
             raise PydanticCustomError("lines", f"7 lines at most: {lines}")
         return groups
+
+    @model_validator(mode="after")
+    def _thirteen_rows(self) -> Self:
+        w = ROW_WEIGHTS
+        rows = w["group"] * len(self.groups) + w["line"] * sum(len(g.items) for g in self.groups)
+        rows += (w["note"] if self.note else 0) + (w["facts"] if self.facts else 0)
+        if rows > ROWS:
+            weights = f"a group takes {w['group']}, a line {w['line']}, the note {w['note']}"
+            detail = f"{ROWS} rows at most: {rows} ({weights}, the facts {w['facts']})"
+            raise PydanticCustomError("rows", detail)
+        return self
 
     @model_validator(mode="after")
     def _one_currency(self) -> Self:
@@ -412,10 +431,17 @@ class MoatSources(_Fields):
     efficient_scale: MoatSource
 
 
+class MoatSet(_Fields):
+    """A figure the moat rating sets in the value and its label, on one line."""
+
+    figure: Figure
+    label: Annotated[str, _text(30)]
+
+
 class Moat(_Slide):
     sources: MoatSources
     decision: Annotated[str, _text(220)]
-    sets: Annotated[list[Fact], _count(0, 3)] = []
+    sets: Annotated[list[MoatSet], _count(0, 3)] = []
     phase: Annotated[str, _text(180)]
 
 
@@ -464,8 +490,8 @@ class Outlook(_Slide):
     feeds: Annotated[str, _text(130)] | None = None
     move: Figure
     move_note: Annotated[str, _text(100)]
-    positives: Annotated[list[Annotated[str, _text(70)]], _count(0, 3)] = []
-    negatives: Annotated[list[Annotated[str, _text(70)]], _count(0, 3)] = []
+    positives: Annotated[list[Annotated[str, _text(40)]], _count(0, 3)] = []
+    negatives: Annotated[list[Annotated[str, _text(40)]], _count(0, 3)] = []
 
     @field_validator("groups")
     @classmethod

@@ -12,7 +12,8 @@ the tree it draws.
 
 And its two options for the slides (spec 2026-12-17 slides view, 14): ``values``, a figure on
 each bar and no value axis; a point's ``line``, a second measure drawn as a line over the bars
-on a scale of its own whose zero is the bars' baseline, a point below zero under it.
+on a scale of its own whose zero is the bars' baseline, a point below zero under it. And
+``SpreadChart``'s ``tidy``, its end labels with no all-zero decimals (the same spec, 9).
 
 And the page's charts past the fiscal year and by quarter (spec 2026-11-15 6.5, 6.6): charts.js's
 ``points`` makes a point of each cell under its column, its tick, its kind and its label;
@@ -594,6 +595,17 @@ def test_the_roic_chart_prints_as_many_year_ticks_as_its_width_holds() -> None:
     assert narrow[0] == "2021" and narrow[-1] == "2025"
     wide = [words for words, _ in _xticks("SpreadChart", 550, SPREAD)]
     assert wide == ["2021", "2022", "2023", "2024", "2025"]
+
+
+def test_tidy_takes_the_zero_decimals_off_the_roic_chart_s_end_labels() -> None:
+    """Spec 2026-12-17 slides view, 9: a round figure shows no ".0". With ``tidy`` SpreadChart's
+    two end labels lose their all-zero decimals, a figure with any other decimal keeps them; the
+    table twin keeps its own; without it the labels are as before."""
+    series = [*SPREAD[:-1], {"period": "2025", "roic": 17.8, "wacc": 9.0}]
+    tidy = node("Fairband.SpreadChart", [{"series": series, "tidy": True}])
+    assert [text(t) for t in classed(tidy, "fb-c__endlabel")] == ["17.8%", "9%"]
+    plain = node("Fairband.SpreadChart", [{"series": series}])
+    assert [text(t) for t in classed(plain, "fb-c__endlabel")] == ["17.8%", "9.0%"]
 
 
 def test_an_axis_with_no_trailing_point_prints_as_before() -> None:

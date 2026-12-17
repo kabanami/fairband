@@ -1,6 +1,6 @@
 """The slide tests' fields documents (spec 2026-12-17 slides view, 10), synthetic: ``deck``, the
 smallest a deck may be, and ``worst``, the worst case the limits allow, every field given and at
-its limit, which the page's tests draw. Every figure of both is ``$150.00``, the price a report on
+its limit but the business slide's note, which the page's tests draw. Every figure of both is ``$150.00``, the price a report on
 the tests' AAPL cites."""
 
 from typing import Any
@@ -144,12 +144,14 @@ def worst() -> dict[str, Any]:
     """The worst case the limits allow: every slide and every optional field given, every count at
     its most, every text at its limit in words of five letters, every figure ``$150.00`` and every
     field that takes a range a range of two; five claims, two Accepted, two Held open and one
-    Rejected; the outlook's six rows, four and two, of each of the four steps; the business's three
-    groups of 3, 2 and 2 lines; two waits, each a day; four kill criteria, ids 1 to 4, a count
-    with no most. The bull, the bear and the thesis titles hold their openings within the 125."""
+    Rejected; the outlook's six rows, four and two, of each of the four steps; two waits, each a
+    day; four kill criteria, ids 1 to 4, a count with no most. The bull, the bear and the thesis
+    titles hold their openings within the 125. The business slide is the tallest its 13 rows
+    allow by the Slides view's measure (spec 2026-12-17 slides view, 10): two groups of 4 and 3
+    lines and three facts, 13 rows, and no note, the one optional field left out."""
 
     def lines(count: int) -> list[dict[str, Any]]:
-        line = {"name": _words(32), "revenue": FIGURE, "growth": FIGURE, "driver": _words(90)}
+        line = {"name": _words(32), "revenue": FIGURE, "growth": FIGURE, "driver": _words(85)}
         return [dict(line) for _ in range(count)]
 
     def points(count: int) -> list[dict[str, Any]]:
@@ -171,8 +173,8 @@ def worst() -> dict[str, Any]:
     slides: dict[str, dict[str, Any]] = {
         "call": {
             "thesis": _words(320),
-            "reasons_for": [_words(150) for _ in range(3)],
-            "main_risks": [_words(150) for _ in range(3)],
+            "reasons_for": [_words(110) for _ in range(3)],
+            "main_risks": [_words(110) for _ in range(3)],
             "needs": _words(150),
         },
         "business": {
@@ -180,10 +182,9 @@ def worst() -> dict[str, Any]:
             "total": FIGURE,
             "groups": [
                 {"name": _words(30), "revenue": FIGURE, "line": _words(60), "items": lines(n)}
-                for n in (3, 2, 2)
+                for n in (4, 3)
             ],
-            "facts": [{"figure": FIGURE, "label": _words(80)} for _ in range(3)],
-            "note": {"name": _words(20), "text": _words(180)},
+            "facts": [{"figure": FIGURE, "label": _words(75)} for _ in range(3)],
         },
         "moat": {
             "sources": {
@@ -191,7 +192,7 @@ def worst() -> dict[str, Any]:
                 for source, strength in zip(MOAT_SOURCES, (3, 2, 1, 3, 2), strict=True)
             },
             "decision": _words(220),
-            "sets": [{"figure": FIGURE, "label": _words(80)} for _ in range(3)],
+            "sets": [{"figure": FIGURE, "label": _words(30)} for _ in range(3)],
             "phase": _words(180),
         },
         "financials": {},
@@ -217,8 +218,8 @@ def worst() -> dict[str, Any]:
             "feeds": _words(130),
             "move": FIGURE,
             "move_note": _words(100),
-            "positives": [_words(70) for _ in range(3)],
-            "negatives": [_words(70) for _ in range(3)],
+            "positives": [_words(40) for _ in range(3)],
+            "negatives": [_words(40) for _ in range(3)],
         },
         "claims": {
             "frame": _words(180),

@@ -317,7 +317,11 @@ def test_the_call() -> None:
         "Forward P/E at the value": "24x",
         "Forward P/E at the price": "20x",
     }
-    assert len(classed(tree, "app-slides__meter")) == 1
+    [meter] = classed(tree, "app-slides__meter")
+    # a round figure shows no ".0" on the bundle's meter either (its ``tidy``)
+    labels = [text(t) for t in classed(meter, "fb-band__tier-label--low")]
+    labels += [text(t) for t in classed(meter, "fb-band__tier-label--high")]
+    assert labels == ["$108", "$132"] and text(_one(meter, "fb-band__price")) == "$100"
 
 
 @pytest.mark.xfail(strict=True, reason="the valuation and the price are Task 10's slides")
@@ -377,8 +381,10 @@ def test_the_business() -> None:
     assert len(groups) == len(answer()["slides"][1]["fields"]["groups"])
     assert "%" in text(groups[0])  # the group's share, the server's
     assert len(classed(tree, "app-slides__strip-part")) == 7  # a part a line
-    assert len(classed(tree, "app-slides__note")) == 1
+    assert classed(tree, "app-slides__note") == []  # the tallest slide has none
     deck = answer()
+    deck["slides"][1]["fields"]["note"] = {"name": "Interest", "text": "Income on funds held."}
+    assert len(classed(_body("business", deck), "app-slides__note")) == 1
     deck["slides"][1]["shares"]["groups"][0]["items"][0] = 0.25  # the server's, not the fields'
     first = classed(_body("business", deck), "app-slides__strip-part")[0]
     assert first["props"]["style"]["flexBasis"] == "25%"
@@ -403,6 +409,7 @@ def test_the_moat_s_sources_stand_the_strongest_first() -> None:
 def test_the_financial_record() -> None:
     tree = _body("financials")
     assert len(classed(tree, "fb-c")) == 3
+    assert text(classed(tree, "fb-c__endlabel")[-1]) == "9%"  # the hurdle rate's, tidied
     assert len(classed(tree, "fb-c__over")) == 1  # the margin, on the revenue chart alone
     assert [text(label) for label in classed(tree, "app-slides__stat-label")] == [
         "free cash flow over net income",

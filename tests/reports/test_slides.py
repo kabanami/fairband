@@ -129,9 +129,69 @@ def test_the_rules_across_fields(path: tuple[Any, ...], value: Any, where: str) 
 
 def test_the_counts_across_groups() -> None:
     fields = worst()
-    fields["business"]["groups"][0]["items"].append(fields["business"]["groups"][0]["items"][0])
+    fields["business"]["groups"][1]["items"].append(fields["business"]["groups"][1]["items"][0])
     _, findings = read_fields(fields)
     assert [(f.where, f.detail) for f in findings] == [("business.groups", "7 lines at most: 8")]
+
+
+def _business(lines: tuple[int, ...], note: bool, facts: bool) -> dict[str, Any]:
+    """``worst()`` with The business slide's groups of ``lines`` lines, the note and the facts
+    given or not."""
+    fields = worst()
+    business = fields["business"]
+    group, line = business["groups"][0], business["groups"][0]["items"][0]
+    business["groups"] = [group | {"items": [dict(line) for _ in range(n)]} for n in lines]
+    if note:
+        business["note"] = {"name": "w" * 20, "text": "w" * 145}
+    if not facts:
+        del business["facts"]
+    return fields
+
+
+# The heaviest compositions of 13 rows, each fitting its body under a two-line title, and of 14,
+# none fitting with 8px to spare at 1366 and 1920px (spec 2026-12-17 slides view, 10).
+@pytest.mark.parametrize(
+    ("lines", "note", "facts"),
+    [
+        ((3, 2, 2), False, False),
+        ((2, 2, 2), True, False),
+        ((2, 2, 1), False, True),
+        ((3, 3), True, True),
+        ((4, 3), False, True),
+        ((2, 1, 1), True, True),
+    ],
+)
+def test_the_business_slide_holds_thirteen_rows(
+    lines: tuple[int, ...], note: bool, facts: bool
+) -> None:
+    assert read_fields(_business(lines, note, facts))[1] == []
+
+
+@pytest.mark.parametrize(
+    ("lines", "note", "facts"),
+    [
+        ((4, 3), True, True),
+        ((3, 2, 2), True, False),
+        ((2, 2, 2), False, True),
+        ((2, 2, 1), True, True),
+    ],
+)
+def test_a_fourteenth_row_on_the_business_slide_is_a_finding(
+    lines: tuple[int, ...], note: bool, facts: bool
+) -> None:
+    _, findings = read_fields(_business(lines, note, facts))
+    detail = "13 rows at most: 14 (a group takes 2, a line 1, the note 1, the facts 2)"
+    assert [(f.where, f.what, f.detail) for f in findings] == [("business", WRONG_FORM, detail)]
+
+
+def test_the_facts_count_two_rows_however_many() -> None:
+    fields = _business((4, 3), False, True)
+    fields["business"]["facts"] = fields["business"]["facts"][:1]
+    fields["business"]["note"] = {"name": "Interest", "text": "Income on funds held."}
+    _, findings = read_fields(fields)
+    assert [f.detail for f in findings] == [
+        "13 rows at most: 14 (a group takes 2, a line 1, the note 1, the facts 2)"
+    ]
 
 
 def test_a_date_is_a_day_or_a_month() -> None:
@@ -322,7 +382,8 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     fields = worst()
     assert fields.keys() == {"version", *SLIDES}
     assert len(fields["call"]["title"]) == 125 and len(fields["call"]["thesis"]) == 320
-    assert [len(g["items"]) for g in fields["business"]["groups"]] == [3, 2, 2]
+    assert [len(g["items"]) for g in fields["business"]["groups"]] == [4, 3]  # 13 rows
+    assert len(fields["business"]["facts"]) == 3 and "note" not in fields["business"]
     assert sum(len(g["rows"]) for g in fields["outlook"]["groups"]) == 6
     steps = {r["step"] for g in fields["outlook"]["groups"] for r in g["rows"]}
     assert steps == {"Raised", "Held", "Cut", "First given"}
@@ -335,6 +396,45 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     findings = read_fields(fields)[1]
     assert [(f.where, f.detail) for f in findings] == [
         (f"{slide}.title", "at most 125 characters: 126 written") for slide in SLIDES
+    ]
+
+
+# The limits of slides 1 to 6's texts that the Slides view's measure set (spec 2026-12-17 slides
+# view, 10): each fits its room under a two-line title with 8px to spare.
+@pytest.mark.parametrize(
+    ("path", "limit"),
+    [
+        ("call.reasons_for[*]", 110),
+        ("call.main_risks[*]", 110),
+        ("business.groups[*].items[*].driver", 85),
+        ("business.facts[*].label", 75),
+        ("moat.sets[*].label", 30),
+        ("outlook.positives[*]", 40),
+        ("outlook.negatives[*]", 40),
+    ],
+)
+def test_a_text_of_slides_1_to_6_is_held_to_its_limit(path: str, limit: int) -> None:
+    fields = worst()
+    assert {len(text) for text in _at(fields, path)} == {limit}
+    steps: list[Any] = [0 if s == "[*]" else s for s in re.findall(r"[^.\[\]]+|\[\*\]", path)]
+    node: Any = fields
+    for step in steps[:-1]:
+        node = node[step]
+    node[steps[-1]] += "s"  # the first item's text, one character over
+    findings = read_fields(fields)[1]
+    assert [(f.where, f.detail) for f in findings] == [
+        (path.replace("[*]", "[0]"), f"at most {limit} characters: {limit + 1} written")
+    ]
+
+
+def test_the_business_slide_s_note_is_held_to_its_limit() -> None:
+    fields = worst()
+    del fields["business"]["facts"]
+    fields["business"]["note"] = {"name": "w" * 20, "text": "w" * 145}
+    assert read_fields(fields)[1] == []
+    fields["business"]["note"]["text"] += "w"
+    assert [(f.where, f.detail) for f in read_fields(fields)[1]] == [
+        ("business.note.text", "at most 145 characters: 146 written")
     ]
 
 

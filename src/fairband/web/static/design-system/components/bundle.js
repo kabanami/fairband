@@ -129,6 +129,11 @@
 
   function pct(v, dp) { return v.toFixed(dp === undefined ? 1 : dp) + '%'; }
 
+  // fairband: a figure's all-zero decimals taken off, $108.00 as $108 and 9.0% as 9%, a figure
+  // with any other decimal kept ($12.50, 1.20x): a round figure shows no ".0" (spec 2026-12-17
+  // slides view, 9). BandMeter's and SpreadChart's `tidy` option.
+  function tidyZeros(text) { return String(text).replace(/(\d)\.0+(?!\d)/g, '$1'); }
+
   function markFor(freshness) {
     return FRESHNESS[freshness] && freshness !== 'current' ? FRESHNESS[freshness].mark : '';
   }
@@ -461,6 +466,9 @@
     // price is; the caption names it. No word is derived from it: the head's word stays the
     // caller's.
     var reviewed = p.reviewedValue == null ? null : Number(p.reviewedValue);
+    // fairband: `tidy` takes the all-zero decimals off the band's two labels and the head's
+    // price, $108.00 as $108 (spec 2026-12-17 slides view, 9); absent, they are as before.
+    var shown = p.tidy ? function (v) { return tidyZeros(money(v)); } : money;
 
     // fairband: the scale comes from the value, never from the price (spec 2026-11-23 refresh
     // experience, 4.7): 0.45 to 1.55 times the fair value, widened for a level outside it or
@@ -517,12 +525,12 @@
     // other label's (the tier is mono).
     var side = price < low ? 'under' : price > high ? 'over' : 'in';
     var label = function (v, end, other) {
-      var text = money(v);
+      var text = shown(v);
       return h('span', {
         className: 'fb-band__tier-label--' + end,
         style: {
           '--tick': at(v) + '%', '--price': place(price), '--len': text.length + 'ch',
-          '--other': money(other).length + 'ch'
+          '--other': shown(other).length + 'ch'
         }
       }, text);
     };
@@ -540,7 +548,7 @@
         // fairband: under a page's one headline figure, `hero: false` sets the price in figure
         // (CompanyReport's one hero; spec 2026-11-06 Tier 2, 18.4).
         h('span', { className: 'fb-band__price ' + (p.hero === false ? 'figure' : 'figure-lg') },
-          money(price)),
+          shown(price)),
         gap ? h('span', { className: 'fb-band__gap caption' }, gap) : null
       ),
 
@@ -2859,6 +2867,9 @@
     // "WACC" when absent: the Research tab's is the policy's required return, "Hurdle rate" as the
     // export's returns table names it (spec 2026-11-06 Tier 2, 18.4).
     var hurdle = p.hurdleLabel || 'WACC';
+    // fairband: `tidy` takes the all-zero decimals off the two end labels, 9.0% as 9% (spec
+    // 2026-12-17 slides view, 9); absent, they are as before.
+    var endLabel = function (v) { return p.tidy ? tidyZeros(pct(v)) : pct(v); };
 
     return h('figure', { className: 'fb-c' },
       h('figcaption', { className: 'fb-c__head' },
@@ -2895,8 +2906,8 @@
           }),
           cur ? h('line', { className: 'fb-c__crosshair', x1: X(at), x2: X(at), y1: T, y2: B }) : null,
           h('circle', { className: 'fb-c__dot fb-c__dot--1', cx: X(n - 1), cy: Y(last.roic), r: 4.5 }),
-          h('text', { className: 'fb-c__endlabel', x: X(n - 1) + 12, y: Y(last.roic) + 4 }, pct(last.roic)),
-          h('text', { className: 'fb-c__endlabel fb-c__endlabel--context', x: X(n - 1) + 12, y: Y(last.wacc) + 4 }, pct(last.wacc)),
+          h('text', { className: 'fb-c__endlabel', x: X(n - 1) + 12, y: Y(last.roic) + 4 }, endLabel(last.roic)),
+          h('text', { className: 'fb-c__endlabel fb-c__endlabel--context', x: X(n - 1) + 12, y: Y(last.wacc) + 4 }, endLabel(last.wacc)),
           // fairband: the axis carries as many ticks as the plot's width holds, one to 56px, a
           // year's tick, so no chart of the Research tab prints more year ticks than its width
           // holds (spec 2026-11-17 research tab, 7.9).

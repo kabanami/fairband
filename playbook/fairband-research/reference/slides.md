@@ -42,12 +42,12 @@ the kill criteria's text and state): write no field for them.
 | Key | The slide | Fields |
 |---|---|---|
 | every slide | | `title` ≤ 125, the slide's statement in one or two sentences |
-| `call` | The call | `thesis` ≤ 320, in two or three sentences; `reasons_for`, 3 exactly, each ≤ 150; `main_risks`, 3 exactly, each ≤ 150; `needs` ≤ 150, optional, what the price needs in one sentence |
-| `business` | The business | `period` ≤ 20, the fiscal year in words; `total`, a figure; `groups`, 1 to 3, each `name` ≤ 30, `revenue` a figure, `line` ≤ 60 optional, and `items`, 1 to 4 (7 lines in all at most), each `name` ≤ 32, `revenue` a figure, `growth` a figure, `driver` ≤ 90; `facts`, 0 to 3, each `figure` and `label` ≤ 80; `note`, optional, `name` ≤ 20 and `text` ≤ 180 |
-| `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 80, a figure the rating sets in the value; `phase` ≤ 180 |
+| `call` | The call | `thesis` ≤ 320, in two or three sentences; `reasons_for`, 3 exactly, each ≤ 110; `main_risks`, 3 exactly, each ≤ 110; `needs` ≤ 150, optional, what the price needs in one sentence |
+| `business` | The business | `period` ≤ 20, the fiscal year in words; `total`, a figure; `groups`, 1 to 3, each `name` ≤ 30, `revenue` a figure, `line` ≤ 60 optional, and `items`, 1 to 4 (7 lines in all at most), each `name` ≤ 32, `revenue` a figure, `growth` a figure, `driver` ≤ 85; `facts`, 0 to 3, each `figure` and `label` ≤ 75; `note`, optional, `name` ≤ 20 and `text` ≤ 145; thirteen rows at most, below |
+| `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 30, a figure the rating sets in the value; `phase` ≤ 180 |
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, `range` a range or a figure, `step` one of `Raised`, `Held`, `Cut` and `First given`, `note` ≤ 22 optional, `against` a figure optional; `feeds` ≤ 130 optional, what the outlook feeds in the value; `move` a figure, the price's change on the next trading day; `move_note` ≤ 100; `positives`, 0 to 3, each ≤ 70; `negatives`, 0 to 3, each ≤ 70 |
+| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, `range` a range or a figure, `step` one of `Raised`, `Held`, `Cut` and `First given`, `note` ≤ 22 optional, `against` a figure optional; `feeds` ≤ 130 optional, what the outlook feeds in the value; `move` a figure, the price's change on the next trading day; `move_note` ≤ 100; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
 | `claims` | Management's claims | `frame` ≤ 180 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 90, `shows` ≤ 110, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
 | `bear` | The bear case | `points`, 2 to 5, the same form |
@@ -59,7 +59,9 @@ the kill criteria's text and state): write no field for them.
 On The business slide, `total`, each group's `revenue` and each line's `revenue` are amounts of one
 currency: all `$`, all one code, or all with none. The server computes each group's and each
 line's share of the total from them, and checks no sum, since a slide may leave small lines out.
-The moat's sources are drawn the strongest first. A kill criterion of this report is one the report
+The slide has room for thirteen rows; a group takes two, a line one, the note one, the facts two,
+whether one fact or three. Three groups and seven lines fill it, and so do two groups, six lines,
+the note and the facts; one more row is a finding at `business`. The moat's sources are drawn the strongest first. A kill criterion of this report is one the report
 recorded in its `kill_criteria`, or one it cites as `kill:<id>`; `kill_criteria(symbol)` gives the
 ids.
 
@@ -342,11 +344,11 @@ empty.
       "move": "+6.1%",
       "move_note": "The price rose on the next trading day, with the outlook above the analysts' average.",
       "positives": [
-        "Multi-year contracts rose in new bookings.",
-        "The EPS outlook is above the analysts' average."
+        "Multi-year contracts rose in bookings.",
+        "EPS outlook above the analysts' average."
       ],
       "negatives": [
-        "The count of new customers is no longer given.",
+        "New customers are no longer counted.",
         "Payroll's growth was not given."
       ]
     },

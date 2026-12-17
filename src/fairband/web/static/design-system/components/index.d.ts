@@ -247,6 +247,12 @@ export interface BandMeterProps {
    * (spec 2026-11-19 7.5). Absent, the caption has none.
    */
   captionTitle?: string;
+  /**
+   * fairband: `true` takes the all-zero decimals off the band's two labels and the head's price,
+   * $108.00 as $108, a figure with any other decimal kept ($12.50); the caption and the markers'
+   * titles keep theirs. Absent, every figure is as before (spec 2026-12-17 slides view, 9).
+   */
+  tidy?: boolean;
 }
 
 export interface ValidityWindowProps {
@@ -929,6 +935,12 @@ export interface SpreadChartProps {
   height?: number;
   width?: number;
   tableView?: boolean;
+  /**
+   * fairband: `true` takes the all-zero decimals off the two end labels, ROIC's and the hurdle's,
+   * 9.0% as 9%, a figure with any other decimal kept (17.8%); the tooltip and the table twin keep
+   * theirs. Absent, the labels are as before (spec 2026-12-17 slides view, 9).
+   */
+  tidy?: boolean;
 }
 
 export interface SensitivityGridProps {

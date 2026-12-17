@@ -275,12 +275,12 @@ unit on each or on the second alone.
 | Key | Fields |
 |---|---|
 | every slide | `title` ≤ 125, one or two sentences |
-| `call` | `thesis` ≤ 320; `reasons_for` 3 × ≤ 150; `main_risks` 3 × ≤ 150; `needs` ≤ 150, optional |
-| `business` | `period` ≤ 20; `total` figure; `groups` 1 to 3, each `name` ≤ 30, `revenue` figure, `line` ≤ 60 optional and `items` 1 to 4 (7 in all at most), each `name` ≤ 32, `revenue` figure, `growth` figure, `driver` ≤ 90; `facts` 0 to 3, each `figure`, `label` ≤ 80; `note` optional: `name` ≤ 20, `text` ≤ 180 |
-| `moat` | `sources`, the five keys `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale` (the report template's five sources), each `strength` 1, 2 or 3 and `text` ≤ 150, drawn the strongest first and equal ones in that order; `decision` ≤ 220; `sets` 0 to 3, each `figure`, `label` ≤ 80; `phase` ≤ 180 |
+| `call` | `thesis` ≤ 320; `reasons_for` 3 × ≤ 110; `main_risks` 3 × ≤ 110; `needs` ≤ 150, optional |
+| `business` | `period` ≤ 20; `total` figure; `groups` 1 to 3, each `name` ≤ 30, `revenue` figure, `line` ≤ 60 optional and `items` 1 to 4 (7 in all at most), each `name` ≤ 32, `revenue` figure, `growth` figure, `driver` ≤ 85; `facts` 0 to 3, each `figure`, `label` ≤ 75; `note` optional: `name` ≤ 20, `text` ≤ 145; 13 rows at most, a group counting 2, a line 1, the note 1 and the facts 2 |
+| `moat` | `sources`, the five keys `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale` (the report template's five sources), each `strength` 1, 2 or 3 and `text` ≤ 150, drawn the strongest first and equal ones in that order; `decision` ≤ 220; `sets` 0 to 3, each `figure`, `label` ≤ 30; `phase` ≤ 180 |
 | `financials` | the title alone |
 | `quarter` | `period` ≤ 70; `rows` 2 to 5, each `name` ≤ 20, `now` figure, `before` figure, `change` figure optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, `range` or figure, `step` one of Raised, Held, Cut, First given, `note` ≤ 22 optional, `against` figure optional; `feeds` ≤ 130 optional; `move` figure; `move_note` ≤ 100; `positives` 0 to 3 × ≤ 70; `negatives` 0 to 3 × ≤ 70 |
+| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, `range` or figure, `step` one of Raised, Held, Cut, First given, `note` ≤ 22 optional, `against` figure optional; `feeds` ≤ 130 optional; `move` figure; `move_note` ≤ 100; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
 | `claims` | `frame` ≤ 180, optional; `rows` 1 to 5, each `position` one of Accepted, Held open, Rejected, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 90, `shows` ≤ 110, `test` ≤ 80 |
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
@@ -289,6 +289,12 @@ unit on each or on the second alone.
 | `price` | `needs` and `assumes`, two figures given together or not at all; `year` 0 to 5, each `label` ≤ 40, `figure` or range |
 | `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 or more, each `id` of a kill criterion of this report, `event` ≤ 85 optional, `latest` figure optional, `latest_label` ≤ 24 optional |
 | `segments` | reserved for part 2; refused |
+
+The limits of slides 1 to 6 and The business slide's 13 rows are the build's measure (Task 9,
+2026-12-18): each body fits its room under a two-line title, at 1366 and 1920px wide and with 8px
+to spare, with every field at its limit and every count at its most, The business slide at the
+tallest composition its rows allow (two groups of 4 and 3 lines and the facts); one row more
+does not fit.
 
 `outlook` and `claims` may be left out, for a company that gives no outlook and a call with no
 claims table; their slides are then left out. Every other key is required, also for a valuation

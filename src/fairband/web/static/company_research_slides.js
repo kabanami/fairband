@@ -518,6 +518,7 @@
         drawn ? h('div', { className: 'app-slides__meter' }, h(F.BandMeter, {
           low: levels.fairLow, high: levels.fairHigh, price: s.price, fairValue: s.value,
           buyLevel: levels.buy, trimLevel: levels.trim, showScale: false, hero: false,
+          tidy: true,
           gap: P.gapText(s.priceToValue, 'the ' + valueName(s).toLowerCase())
         })) : null,
         pairs([
@@ -675,7 +676,7 @@
   }
 
   var CHART = 214; /* a chart's plot on the Financial record slide, CSS px */
-  var QUARTER_CHART = 126; /* on The last quarter's */
+  var QUARTER_CHART = 116; /* on The last quarter's */
 
   /* A chart of money's bars, a figure on each, the operating margin as a line over them where a
      point has one; its plot `height` less the 30 px the chart adds under a line below zero. */
@@ -738,7 +739,7 @@
       [cash.length ? bars('Free cash flow', unit, cash, CHART, next()) : null, 1],
       [spread.length ? h(F.SpreadChart, {
         title: 'ROIC', subtitle: 'against the hurdle rate', series: spread,
-        hurdleLabel: 'Hurdle rate', height: CHART - 22, width: next()
+        hurdleLabel: 'Hurdle rate', height: CHART - 22, width: next(), tidy: true
       }) : null, 1]
     ];
     var st = s.stats || {};

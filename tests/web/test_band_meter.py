@@ -5,7 +5,8 @@ marker's dot covered "$179.11"). The scale runs from 0.45 to 1.55 times the valu
 level outside it or within 0.10 times the value of an end, so each level keeps a tenth of the
 value clear of either end and an outer zone keeps a width; a price beyond it is pinned at its end
 behind a break mark, and the band's two labels sit outside their ticks (spec 2026-11-23 refresh
-experience, 4.7). The bundle runs in node with a stub React (``render.mjs``), so the test reads
+experience, 4.7). With ``tidy`` the labels and the head's price show no all-zero decimals (spec
+2026-12-17 slides view, 9). The bundle runs in node with a stub React (``render.mjs``), so the test reads
 the HTML ``BandMeter`` builds."""
 
 import json
@@ -327,3 +328,31 @@ def test_a_reviewed_value_beyond_the_scale_is_pinned_as_the_price_is() -> None:
     assert [b["class"] for b in _marks(html, "fb-band__break")] == [
         "fb-band__break fb-band__break--high"
     ]
+
+
+ROUND = {
+    "low": 108.0,
+    "high": 132.0,
+    "price": 100.0,
+    "fairValue": 120.0,
+    "buyLevel": 84.0,
+    "trimLevel": 162.0,
+    "showScale": False,
+    "hero": False,
+}
+
+
+def test_tidy_takes_the_zero_decimals_off_the_labels_and_the_price() -> None:
+    """Spec 2026-12-17 slides view, 9: a round figure shows no ".0". With ``tidy`` the band's two
+    labels and the head's price lose their all-zero decimals, a figure with any other decimal
+    keeps them; the markers' titles keep theirs."""
+    html = render({**ROUND, "tidy": True, "low": 108.5})
+    assert '<span class="fb-band__price figure">$100</span>' in html
+    assert ">$108.50</span>" in html and ">$132</span>" in html
+    assert _mark(html, "fb-band__price-mark")["title"] == "Price $100.00"
+
+
+def test_without_tidy_the_meter_writes_every_figure_as_before() -> None:
+    html = render(ROUND)
+    assert '<span class="fb-band__price figure">$100.00</span>' in html
+    assert ">$108.00</span>" in html and ">$132.00</span>" in html
