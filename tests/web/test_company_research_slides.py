@@ -937,7 +937,7 @@ def test_a_report_with_more_kill_criteria_than_rows_shows_the_ones_named() -> No
 
 
 def test_the_keys_and_print_are_wired_as_text() -> None:
-    script = (STATIC / "company_research_slides.js").read_text()
+    script = (STATIC / "company_research_slides.js").read_text(encoding="utf-8")
     assert "document.addEventListener('keydown'" in script
     for key in ("'ArrowLeft'", "'ArrowRight'", "'Escape'"):
         assert key in script
@@ -945,7 +945,7 @@ def test_the_keys_and_print_are_wired_as_text() -> None:
 
 
 def test_print_draws_every_slide_one_a_page() -> None:
-    page = (STATIC / "index.html").read_text()
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
     assert page.count("@page slides { size: 1200px 675px; margin: 0; }") == 1
     printed = _media("print")
     assert ".app-research--slides .app-slides__frame { display: flex; page: slides;" in printed
