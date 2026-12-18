@@ -746,12 +746,14 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   range whose one end is round read unevenly, `$12.00 to $12.50` as "$12 to $12.50". Claude
   recommended that a range keep the decimals of both its ends where either end needs them, and
   lose them on both only where neither end has another; the founder answered "ok proceed". The
-  rule holds wherever the page draws a range: a figure or a range field drawn whole, two figures
-  of one unit joined by " to " in a field of words, a currency's code before the second or not,
-  and two figures of the server's drawn as a range, the call's "Close to the value" and the
-  valuation's multiples and prices across the band. A single figure, a bar's figure and a table's
-  cell keep decision 4 as it was, two figures with other words between them or of two units are
-  two figures, and the page adds no decimal.
+  rule holds wherever the page draws a range: a figure or a range field drawn whole, and two
+  figures of the server's drawn as a range, the call's "Close to the value" and the valuation's
+  multiples and prices across the band. A single figure, a bar's figure and a table's cell keep
+  decision 4 as it was, and the page adds no decimal. Claude's ruling, the founder's to overturn,
+  on a field of words: two figures of one unit, on each end or on the second alone, joined by
+  " to ", a currency's code before the second or not, are a range, as a range field's are; two
+  figures with other words between them or of two units are two figures, so "grew 8.5% to
+  $2.0 billion" keeps decision 4.
 
 ## Acceptance readout
 

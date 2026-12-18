@@ -309,20 +309,59 @@ def test_a_range_field_keeps_the_decimals_of_both_its_ends(written: str, drawn: 
     assert text(first) == drawn
 
 
-def test_a_range_in_words_keeps_the_decimals_of_both_its_ends() -> None:
-    """Two figures of one unit joined by " to " in a field of words are a range, a currency's code
-    between " to " and the second figure or not; two with other words between them, or of two
-    units, are two figures, each tidied alone."""
-    words = (
-        "An outlook of $12.00 to $12.50 a share, after $7.00 to $9.00; EUR 5.00 to EUR 5.25 million"
-        " and 31.0% to 43.5% of it, 31.0% to 43.0% before; from $12.00 in May to $12.50 in June;"
-        " up 43.5% to $12.00."
-    )
-    assert text(_research_slides("cited", "call.thesis", words, {})) == (
-        "An outlook of $12.00 to $12.50 a share, after $7 to $9; EUR 5.00 to EUR 5.25 million"
-        " and 31.0% to 43.5% of it, 31% to 43% before; from $12 in May to $12.50 in June;"
-        " up 43.5% to $12."
-    )
+def _slide_of(deck: dict[str, Any], key: str) -> dict[str, Any]:
+    [slide] = [s for s in deck["slides"] if s["key"] == key]
+    return slide
+
+
+def test_an_earlier_outlook_and_a_proof_keep_the_decimals_of_both_ends() -> None:
+    """Every figure or range field is drawn whole by one rule: an outlook row's ``before`` and a
+    case's proof as its ``range`` is."""
+    deck = answer()
+    _slide_of(deck, "outlook")["fields"]["groups"][0]["rows"][0]["before"] = "$12.00 to $12.50"
+    _slide_of(deck, "bull")["fields"]["points"][0]["proof"][0]["figure"] = "18.0x to 22.5x"
+    [was, *_] = classed(_body("outlook", deck), "app-slides__outlook-before")
+    assert text(was) == "was $12.00 to $12.50"
+    [proof, *_] = classed(_body("bull", deck), "app-slides__proof")
+    assert text(_one(proof, "app-slides__figure")) == "18.0x to 22.5x"
+
+
+@pytest.mark.parametrize(
+    ("words", "drawn"),
+    [
+        ("An outlook of $12.00 to $12.50 a share.", "An outlook of $12.00 to $12.50 a share."),
+        ("An outlook of $7.00 to $9.00 a share.", "An outlook of $7 to $9 a share."),
+        ("Some EUR 5.00 to EUR 5.25 million.", "Some EUR 5.00 to EUR 5.25 million."),
+        ("A margin of 31.0% to 43.5% of it.", "A margin of 31.0% to 43.5% of it."),
+        ("A margin of 31.0% to 43.0% before.", "A margin of 31% to 43% before."),
+        # the unit on the second end alone, as a range field may write it
+        ("A margin of 31.0 to 43.5% next year.", "A margin of 31.0 to 43.5% next year."),
+        ("A multiple of 18.0 to 22.5x.", "A multiple of 18.0 to 22.5x."),
+        # other words between, or two units: two figures, each tidied alone
+        ("From $12.00 in May to $12.50 in June.", "From $12 in May to $12.50 in June."),
+        ("Up 43.5% to $12.00.", "Up 43.5% to $12."),
+    ],
+)
+def test_a_range_in_words_keeps_the_decimals_of_both_its_ends(words: str, drawn: str) -> None:
+    """Two figures of one unit, on each end or on the second alone, joined by " to " in a field of
+    words are a range, a currency's code between " to " and the second figure or not; two with
+    other words between them, or of two units, are two figures, each tidied alone."""
+    assert text(_research_slides("cited", "call.thesis", words, {})) == drawn
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "drawn"),
+    [
+        ("$1,200.00", "$1,250.50", ["$1,200.00", "$1,250.50"]),
+        ("$1,200.00", "$1,250.00", ["$1,200", "$1,250"]),
+        ("−7.0%", "+4.25%", ["−7.0%", "+4.25%"]),
+        ("+11.0%", "−13.0%", ["+11%", "−13%"]),
+    ],
+)
+def test_a_range_s_two_ends_are_tidied_as_one(low: str, high: str, drawn: list[str]) -> None:
+    """``tidyEnds``, the one rule of the three places: a thousands separator and a sign are no
+    decimal, so an uneven pair keeps both ends as written and an even pair is tidied."""
+    assert _research_slides("tidyEnds", low, high) == drawn
 
 
 def test_a_range_s_figures_in_words_keep_their_hover() -> None:

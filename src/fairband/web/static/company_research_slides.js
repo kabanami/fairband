@@ -166,13 +166,14 @@
      it (reports/slides.py, _NO_SIGN_AFTER). */
   var NO_SIGN_AFTER = /[A-Za-z0-9_.,\/$€£¥]/;
 
-  /* What stands between a range's two quantities in words: " to ", and a currency's code or
-     sign before the second or not. */
-  var TO = /^ to (?:[A-Z]{3} |[$€£¥] ?)?$/;
+  /* What stands between a range's two quantities in words: " to ", and a currency's code before
+     the second or not (EUR 5.00 to EUR 5.25 million); a currency's sign is its quantity's own. */
+  var TO = /^ to (?:[A-Z]{3} )?$/;
 
   /* What a quantity of words is in, for a range's two ends: its currency's sign, and its
-     points', percentage's or multiple's sign, a scale word aside, which a range may write on its
-     second end alone ($1.70 to $1.80 billion). */
+     points', percentage's or multiple's sign, a scale word aside. A range of one unit writes it on
+     each end or on the second alone, as a range field may (reports/slides.py, _range), so a first
+     end in none pairs with a second in any: 31.0 to 43.5%, $1.70 to $1.80 billion. */
   function unit(quantity) {
     var money = (/[$€£¥]/.exec(quantity) || [''])[0];
     return money + (/points?\b|\bpp\b|\bbps?\b/i.test(quantity) ? 'points'
@@ -183,8 +184,9 @@
      colour on it, the + written directly before it in the span too where that + is its sign, as
      the number check reads it, and its hover the footnote `notes` hold under the path and the
      quantity as the check reads it, that + included, where there is one. Two quantities of one
-     unit joined by " to " are a range, tidied as one (tidyEnds); only what a span shows changes,
-     never the key its hover and its colour are found by. */
+     unit, on each end or on the second alone (unit), joined by " to " are a range, tidied as one
+     (tidyEnds); only what a span shows changes, never the key its hover and its colour are found
+     by. */
   function cited(path, words, notes) {
     var text = String(words);
     var own = (notes && notes[path]) || {};
@@ -200,8 +202,9 @@
     for (var i = 0; i + 1 < found.length; i++) {
       var a = found[i];
       var b = found[i + 1];
+      var first = unit(a.text);
       if (TO.test(text.slice(a.at + a.text.length, b.at - plus[i + 1].length)) &&
-        unit(a.text) === unit(b.text)) {
+        (first === '' || first === unit(b.text))) {
         var ends = tidyEnds(a.text, b.text);
         shown[i] = ends[0];
         shown[++i] = ends[1];
