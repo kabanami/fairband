@@ -45,9 +45,10 @@ API reads them. ``slides_submit``'s fields are sent as written: the document's k
 ``reasons_for``, and the check refuses a key it does not name. A symbol in a path is upper-cased
 and must be letters, digits, dots and dashes with a letter or a digit among them, else the tool
 answers ``{"refused": BAD_SYMBOL}`` and calls nothing: a slash or a dot segment (``..``) would
-reach another route. A section is sent escaped, as one path segment. ``report`` without an id reads the company's latest report: its revisions
-newest first, then the first whole; with none, ``{"refused": "no report for <symbol>", "status":
-404}``. ``methodology`` without a section lists the page's sections (``GET /api/methodology``).
+reach another route. A section is sent escaped, as one path segment. ``report`` without an id reads
+the company's latest report: its revisions newest first, then the first whole; with none,
+``{"refused": "no report for <symbol>", "status": 404}``. ``methodology`` without a section lists
+the page's sections (``GET /api/methodology``).
 
 Every tool takes any ticker of a company (spec 2026-12-02 share classes, 5.11), as its route does:
 a write and a read of the company's data or records answer under its main ticker, and

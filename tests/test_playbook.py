@@ -564,8 +564,14 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
         "has room for 5 inputs. Leave `bridge_note` out then",
         "read from the statements on file when the deck is read",
         "Where two facts are written the same, the footnote may name the other.",
+        # the final review's corrections: a review's own cites, the price's period, the set
+        "A valuation review does not carry over the own `cites` of the full report's deck",
+        "`needs` and `assumes` are each a yearly growth after the analysts' forecast years",
+        "A valuation review so counts the full report's criteria beside its own",
+        'in a field of words too, where the `+` stands directly before the number ("grew +0.7%")',
     ):
         assert words in flat, words
+    assert "the full report's open criteria" not in flat
     blocks = [json.loads(b) for b in _fenced(text, "json")]
     cited = [c["cite"] for c in blocks[-2]["report_cites"]]  # the example report's cites
     read, findings = read_fields(blocks[-1]["fields"])  # the example deck

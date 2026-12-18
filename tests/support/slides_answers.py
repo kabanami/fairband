@@ -10,19 +10,18 @@ key, and the Research tab's answer with ``hasSlides`` on each revision.
   word (``$2,310 million`` of ``$2,310 to $2,340 million``). The business slide's revenues differ
   and add up, each as long as ``worst()``'s: lines of $100.00 to $210.00, groups of $560.00 and
   $430.00 and a total of $990.00, so its shares, which ``slides_page.shares`` computes from them,
-  differ; each quarter's row has a change of +12.50% and a surprise of
-  −12.50%, one of each direction. Every server part is filled with
-  invented figures: a value of $120 a share, reviewed from a mechanical $126.50, against a price
-  of $100, so the price is 0.83 times the value; the levels $84, $108, $132 and $162; a forward
-  P/E of 20 at the price and 24 at the value, 21.6 and 26.4 at the fair band's ends, a trailing
-  P/E of 25 and 30; five fiscal years, 2021 to 2025, and eight quarters, Q4 2024 to Q3 2026, the
-  last but one a loss; a bridge of one line, the moat from Wide to Narrow; a grid of five by
-  five, the most the engine reads, the pair in force in its middle; the price against the band by
-  quarter, the band from Q3 2025; 120 months of the trailing P/E, two of them gaps, and its
-  average; the six kill criteria of ``worst()``'s ids 1 to 6, one with a percent threshold, one
-  with an amount, one with a price a share, one with a multiple, one triggered; the first's event
-  opens with the words the risks slide's test reads. A keyword replaces a slide's server part by
-  its key.
+  differ; each quarter's row has a change of +12.50% and a surprise of −12.50%, one of each
+  direction. Every server part is filled with invented figures: a value of $120 a share, reviewed
+  from a mechanical $126.50, against a price of $100, so the price is 0.83 times the value; the
+  levels $84, $108, $132 and $162; a forward P/E of 20 at the price and 24 at the value, 21.6 and
+  26.4 at the fair band's ends, a trailing P/E of 25 and 30; five fiscal years, 2021 to 2025, and
+  eight quarters, Q4 2024 to Q3 2026, the last but one a loss; a bridge of one line, the moat from
+  Wide to Narrow; a grid of five by five, the most the engine reads, the pair in force in its
+  middle; the price against the band by quarter, the band from Q3 2025; 120 months of the trailing
+  P/E, two of them gaps, and its average; the six kill criteria of ``worst()``'s ids 1 to 6, one
+  with a percent threshold, one with an amount, one with a price a share, one with a multiple, one
+  triggered; the first's event opens with the words the risks slide's test reads. A keyword
+  replaces a slide's server part by its key.
 - ``small``: the eleven slides of ``support.slides.deck()``, no outlook, no claims and no optional
   field (a line's growth, what would lead to a buy), numbered 1 to 11, on the same server parts.
 - ``refused``: ``answer`` on a refused snapshot: no value, no levels, no multiple, no bridge, no

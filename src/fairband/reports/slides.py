@@ -31,50 +31,51 @@ pass, the business slide's rows before its currency. A kill criterion's ``id`` i
 whether it is one of the report's is the number check's.
 
 ``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
-report check finds in a plain part (``check.quantities``), a figure field its figure and a range
-its two (``figures_of``); a choice of words (a step, a position), a strength, a wait's date and a
-kill criterion's id give none (``texts``). A number passes where it is the same figure as one of
-these: a cite the report published, and for a valuation review one of the full report it reuses,
-as the sections hold it, no reference read again (``published``); a cite of the document's own
-``cites``, each checked first by the report's cite check as it is, under the heading "Risks and
-kill criteria", and stored with its source; or a figure the server writes on the deck, as text.
-Else it is a finding, ``a number the report does not hold``, at the field's path and the number
-(``call.thesis: $131``). A document with cites on a report whose snapshot is no longer the
-company's latest, or one that reprices it, is refused with one sentence, since the report's cite
-check reads a reference on the latest alone. The report's kill criteria are the ones the risks
-slide may show (``slides_page.slide_criteria``): those it recorded or cites, and the company's
-others recorded at or before it and not retired by then. A kill criterion's id that is none of
-them is a finding of form, and so is a document that names no kill criterion in ``criteria`` for
-a report with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document
-names. A criterion the slide shows, all the report's up to ``KILL_ROWS`` and the ones the document
-names beyond, whose own text runs past a row's ``EVENT`` characters and that has no ``event`` is a
-finding of form too, at its entry where the document names it, else at ``risks.criteria``; and so
-are more inputs on the valuation slide than the room its bridge leaves (``inputs_room``), which
-lists the bridge's changes two to a row under its two values.
+report check finds in a plain part (``check.quantities``), each with a ``+`` written directly
+before it as its sign, a figure field its figure and a range its two (``figures_of``); a choice of
+words (a step, a position), a strength, a wait's date and a kill criterion's id give none
+(``texts``). A number passes where it is the same figure as one of these: a cite the report
+published, and for a valuation review one of the full report it reuses, as the sections hold it, no
+reference read again (``published``); a cite of the document's own ``cites``, each checked first by
+the report's cite check as it is, under the heading "Risks and kill criteria", and stored with its
+source; or a figure the server writes on the deck, as text. Else it is a finding, ``a number the
+report does not hold``, at the field's path and the number (``call.thesis: $131``). A document with
+cites on a report whose snapshot is no longer the company's latest, or one that reprices it, is
+refused with one sentence, since the report's cite check reads a reference on the latest alone. The
+report's kill criteria are the ones the risks slide may show (``slides_page.slide_criteria``):
+those it recorded or cites, and the company's others recorded at or before it and not retired by
+then. A kill criterion's id that is none of them is a finding of form, and so is a document that
+names no kill criterion in ``criteria`` for a report with more than the slide's ``KILL_ROWS``: the
+slide then shows the ones the document names. A criterion the slide shows, all the report's up to
+``KILL_ROWS`` and the ones the document names beyond, whose own text runs past a row's ``EVENT``
+characters and that has no ``event`` is a finding of form too, at its entry where the document
+names it, else at ``risks.criteria``; and so are more inputs on the valuation slide than the room
+its bridge leaves (``inputs_room``), which lists the bridge's changes two to a row under its two
+values.
 
-``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or
-a plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
+``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or a
+plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
 ``$`` alone; written no finer than the cite, its scale over its decimals (``$18.4 billion`` against
 ``$18,448 million``, not the reverse); the cite's number rounded to the written decimals in the
 written scale; and a written sign, ``+`` among them, the cite's sign, while a number with none is
-compared by its size ("cut by 0.7%"). Two codes are compared where both texts carry one. The
-report names a figure's currency in its text before the cite and writes the number alone in the
-cite (``method.md`` 16.3), so ``published`` gives a plain amount that follows a code in its part's
-text that code before its number, ``SEK 1,500,000,000``. A deck's figure that carries a code is
-then held by a figure in that currency, or by a plain amount with no code where the code is the
+compared by its size ("cut by 0.7%"). Two codes are compared where both texts carry one. The report
+names a figure's currency in its text before the cite and writes the number alone in the cite
+(``method.md`` 16.3), so ``published`` gives a plain amount that follows a code in its part's text
+that code before its number, ``SEK 1,500,000,000``. A deck's figure that carries a code is then
+held by a figure in that currency, or by a plain amount with no code where the code is the
 reporting currency of the report's snapshot (``engine.types.money_of``, as the report's chart
-tables read it) and that currency is not USD: the report may name the currency by its sign
-(``€``) and a document's cite carries no code. So ``EUR 1,200 million`` is not held by an amount
-in SEK, nor ``EPS 1.20`` or ``FCF 150`` by a plain amount, nor ``EUR 15.3`` by a multiple; and on a
-company that reports in dollars a code needs a figure with that code. A figure with no code is
-compared by its number, as the report's words carry its currency. ``holds`` is that condition,
-the check's own, for every reader that matches a deck's figure, and ``deck_currency`` the
-reporting currency it reads a code against, read once for all of them. The read's footnotes
-order the figures a number stands on by three more tests (``slides_page``): ``same_unit_word``,
-whether the two are written in points both or in percent both; ``same_rounding``, whether the
-number is written at the figure's own rounding, not one that rounds it; and ``same_signing``,
-whether both carry a sign or neither does. ``amount_of`` reads a revenue of The business slide, the form check's and the shares'
-one reading of it.
+tables read it) and that currency is not USD: the report may name the currency by its sign (``€``)
+and a document's cite carries no code. So ``EUR 1,200 million`` is not held by an amount in SEK,
+nor ``EPS 1.20`` or ``FCF 150`` by a plain amount, nor ``EUR 15.3`` by a multiple; and on a company
+that reports in dollars a code needs a figure with that code. A figure with no code is compared by
+its number, as the report's words carry its currency. ``holds`` is that condition, the check's own,
+for every reader that matches a deck's figure, and ``deck_currency`` the reporting currency it
+reads a code against, read once for all of them. The read's footnotes order the figures a number
+stands on by three more tests (``slides_page``): ``same_unit_word``, whether the two are written in
+points both or in percent both; ``same_rounding``, whether the number is written at the figure's
+own rounding, not one that rounds it; and ``same_signing``, whether both carry a sign or neither
+does. ``amount_of`` reads a revenue of The business slide, the form check's and the shares' one
+reading of it.
 """
 
 import re
@@ -111,7 +112,7 @@ from fairband.reports.check import (
     _parsed,
     _within,
     check_sections,
-    quantities,
+    quantities_at,
 )
 from fairband.reports.refs import Resolver, same_snapshot
 from fairband.store.reports import ReportRow
@@ -178,6 +179,10 @@ _CODE_BEFORE = re.compile(r"(?<![A-Za-z])(?P<code>[A-Z]{3}) ?$")
 _AROUND = re.compile(r"(?P<lead>\D*)(?P<number>\d[\d,]*(?:\.\d+)?)(?P<tail>\D*)")
 # The currency before a figure's number: ``$`` or a code.
 _MONEY = re.compile(r"\$|[A-Z]{3} ")
+# A character after which a ``+`` before a quantity of words is no sign: a letter, a digit, a
+# point, a comma, a slash or a currency's sign, as the report check reads a minus (``R&D+12.5%``,
+# ``3+6.25%``). The page reads it the same (``company_research_slides.js``, ``cited``).
+_NO_SIGN_AFTER = re.compile(r"[A-Za-z0-9_.,/$€£¥]")
 # The suffixes of a cite a plain number written matches beside its own: "15.3 times", "10 years".
 _PLAIN = frozenset({"x", "years"})
 # The words of a figure field's failure and of a field's that takes a range.
@@ -908,13 +913,28 @@ def figures_of(text: str, whole: bool) -> list[str]:
     """The figures of one text: a figure field's one; a range's two, the first written with the
     second's currency where it names none and the second's scale word and suffix where it has
     neither (``$2,310 to $2,340 million`` gives ``$2,310 million`` and ``$2,340 million``); or the
-    quantities of words, by the report check's rule (``check.quantities``)."""
+    quantities of words, by the report check's rule (``check.quantities``), each with a ``+``
+    written directly before it as its sign (``_words``)."""
     if not whole:
-        return quantities(text)
+        return _words(text)
     if _figure(text) is not None or _range(text) is None:
         return [text]
     low, _, high = text.strip().partition(" to ")
     return [_completed(low, high), high]
+
+
+def _words(text: str) -> list[str]:
+    """The quantities of a field of words (``check.quantities``), each with the ``+`` written
+    directly before it, its sign, where that ``+`` follows no letter, digit, point, comma, slash
+    or currency's sign (``_NO_SIGN_AFTER``): "grew +0.7%" gives ``+0.7%``, while a sum
+    ("2.25% + 1.5%"), ``R&D+12.5%`` and "10+ years" give no sign."""
+    found = []
+    for at, quantity in quantities_at(text):
+        before = text[at - 2 : at - 1] if at >= 2 else ""
+        if text[at - 1 : at] == "+" and not _NO_SIGN_AFTER.match(before):
+            quantity = "+" + quantity
+        found.append(quantity)
+    return found
 
 
 def _completed(first: str, second: str) -> str:

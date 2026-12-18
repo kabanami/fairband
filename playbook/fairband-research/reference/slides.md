@@ -73,22 +73,24 @@ stand in `price.year`. `feeds` is drawn under the outlook's table with no label,
 whole sentence. Where the report gives no move of the price on the next trading day, leave out
 `move` and `move_note`: the slide leaves out "The price on the next trading day", and the points
 for and against take its place. Where the report's stance is already buy, leave out `to_buy`: the
-thesis slide leaves out its row "To buy". On a company the report values on revenue, `needs` and
-`assumes` are revenue growth: write `"growth_of": "revenue"`, and the price slide's row reads
-"Revenue growth" in place of "Earnings growth".
+thesis slide leaves out its row "To buy". `needs` and `assumes` are each a yearly growth after
+the analysts' forecast years, as the price slide's row says under them ("a year, after the
+analysts' forecast years"): write the report's figures of that period. On a company the report
+values on revenue, `needs` and `assumes` are revenue growth: write `"growth_of": "revenue"`, and
+the price slide's row reads "Revenue growth" in place of "Earnings growth".
 
 The kill criteria of this report, for its slides, are the ones it recorded in its `kill_criteria`
-or cites as `kill:<id>`, and the company's others recorded at or before the report and not
-retired at or before it, each in its state today: one retired after the report shows as retired,
-and a triggered one counts in the set like any other and may be named. A valuation review so
-counts the full report's open criteria beside its own. `kill_criteria(symbol)` lists them among
-the company's criteria, each with the report that recorded it, its time and its state; `reports`
-gives the report's own time. `slides(report_id)` lists the whole set under the risks slide's
-`server.criteria`. The risks slide draws all of the set up to six, the oldest first; where the set
-passes six, it draws the ones you name in `criteria`, six at most, and naming none is a finding at
-`risks.criteria`. A row holds 85 characters: give an `event` to each criterion the slide draws
-whose own text runs past 85, else it is a finding, at the criterion's entry in `criteria` where it
-is named there, else at `risks.criteria`.
+or cites as `kill:<id>`, and the company's others recorded at or before the report and not retired
+at or before it, each in its state today: one retired after the report shows as retired, and a
+triggered one counts in the set like any other and may be named. A valuation review so counts the
+full report's criteria beside its own, unless retired at or before the review.
+`kill_criteria(symbol)` lists them among the company's criteria, each with the report that recorded
+it, its time and its state; `reports` gives the report's own time. `slides(report_id)` lists the
+whole set under the risks slide's `server.criteria`. The risks slide draws all of the set up to
+six, the oldest first; where the set passes six, it draws the ones you name in `criteria`, six at
+most, and naming none is a finding at `risks.criteria`. A row holds 85 characters: give an `event`
+to each criterion the slide draws whose own text runs past 85, else it is a finding, at the
+criterion's entry in `criteria` where it is named there, else at `risks.criteria`.
 
 The valuation slide's bridge, from the mechanical value to the reviewed value, is the server's,
 from the review, as the report's Appendix A shows it. One change with a short label is drawn as
@@ -135,7 +137,10 @@ ways.
    of the company since, by a refresh that values it or a revalue, closes it, and a document with
    `cites` is then refused, "the report rests on snapshot <id> and the company's latest is
    snapshot <id>: a deck of this report holds no cites": leave `cites` out and write the deck on
-   the report's figures and the server's alone.
+   the report's figures and the server's alone. A valuation review does not carry over the own
+   `cites` of the full report's deck: `slides` gives a number's footnote as text, not its `ref`,
+   so where a figure you keep stood on one of them, make that cite again in the review's `cites`,
+   with its reference.
 3. **A figure the server itself writes on the slides, outside a chart,** at the rounding the
    slide shows or a coarser one: the value, the mechanical value, a level, the price, the price
    over the value and its gap in percent, the forward and the trailing P/E at the price and at the
@@ -151,7 +156,8 @@ ways.
 Two more conditions hold on every number:
 
 - **The sign.** A figure written with a sign, `+` or a minus, must have the sign of the figure it
-  stands on: `+0.7%` does not stand on the report's `−0.7%`. A figure written with no sign is
+  stands on: `+0.7%` does not stand on the report's `−0.7%`, in a field of words too, where the
+  `+` stands directly before the number ("grew +0.7%"). A figure written with no sign is
   compared by its size, where the words carry the direction: "cut by 0.7%" stands on `−0.7%`. The
   report's own check refuses such an unsigned change, `wrong unit`, where the slides' check takes
   it by its size: in the report, write the cite with its sign (`−0.7%`).

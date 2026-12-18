@@ -59,17 +59,18 @@ share. ``shares`` reads The business slide's revenues, each over the total.
 ``deck_json`` is the read's answer: the report's line as the revisions list answers it, the deck's
 time, writer and version, the slides in the deck's order with their numbers, names, fields and
 server parts, a slide the document leaves out skipped, and ``notes``: by a field's path and a
-number of it, the footnote of a figure it stands on (``slides.holds``, on the reporting currency
-of ``slides.deck_currency``), the first of them by five steps, each breaking the ties of the one
-before: a cite in the number's own unit word, points or percent (``slides.same_unit_word``); one
-written at the number's own rounding before one the number rounds (``slides.same_rounding``); one
-of the deck's own before the report's and the reused full report's; one signed as the number is,
-or unsigned as it is (``slides.same_signing``); and last the order of the deck's cites, then the
-number check's, the report's cites before those of the full report a valuation review reuses. A
-cite the report published gives ``[n] source`` from
-its references (``render.references``), a cite of the reused full report its source in that
-report (the review's own number where the review cites the reference too), a cite of the deck's
-own its stored source, and a figure of the server none.
+number of it as the number check reads it (``slides.figures_of``, a ``+`` written directly before a
+quantity of words its sign), the footnote of a figure it stands on (``slides.holds``, on the
+reporting currency of ``slides.deck_currency``), the first of them by five steps, each breaking the
+ties of the one before: a cite in the number's own unit word, points or percent
+(``slides.same_unit_word``); one written at the number's own rounding before one the number rounds
+(``slides.same_rounding``); one of the deck's own before the report's and the reused full report's;
+one signed as the number is, or unsigned as it is (``slides.same_signing``); and last the order of
+the deck's cites, then the number check's, the report's cites before those of the full report a
+valuation review reuses. A cite the report published gives ``[n] source`` from its references
+(``render.references``), a cite of the reused full report its source in that report (the review's
+own number where the review cites the reference too), a cite of the deck's own its stored source,
+and a figure of the server none.
 """
 
 import re
@@ -349,7 +350,8 @@ def slide_criteria(conn: sqlite3.Connection, report: ReportRow) -> list[KillCrit
     today: the ones the report's cards draw, which it recorded or cites (``research_page
     .of_report``), and the company's others recorded at or before the report and not retired at or
     before it, so a criterion retired later shows, retired, and a triggered one shows. A valuation
-    review so shows the full report's open criteria. The read's and the number check's one set."""
+    review so shows the full report's criteria, unless retired at or before the review. The read's
+    and the number check's one set."""
     company = kill_criteria_for(conn, report.symbol)
     own = {k.id for k in of_report(report, company, ())[0]}
     at = report.created_at

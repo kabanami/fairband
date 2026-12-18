@@ -386,7 +386,7 @@ def test_the_cases_and_the_thesis_title_open_with_their_words(slide: str, openin
     for title in (
         "Demand outlasts the cycle.",
         f"{opening}demand outlasts the cycle.",  # no space
-        f"{opening}  demand outlasts the cycle.",  # one space
+        f"{opening}  demand outlasts the cycle.",  # two spaces
         opening,  # the opening alone
         f"{opening} ",
         f"{opening.lower()} demand outlasts the cycle.",
@@ -594,6 +594,12 @@ def test_a_figure_s_unit_word_and_sign_for_its_footnote(
         ("2,310 to EUR 2,340 million", True, ["EUR 2,310 million", "EUR 2,340 million"]),
         ("2,310 to $2,340 million", True, ["$2,310 million", "$2,340 million"]),
         ("Growth of 9% at a price of $150 in 2026.", False, ["9%", "$150"]),
+        # a + directly before a quantity of words is its sign, before a currency's sign too
+        ("Revenue grew +0.7% in the quarter.", False, ["+0.7%"]),
+        ("A gain of +$150 on +12 stores.", False, ["+$150", "+12"]),
+        # a + that is no sign: a sum, one after a word or a number, one after a word glued on
+        ("2.25% + 1.5% from R&D+ over 10+ years", False, ["2.25%", "1.5%", "10"]),
+        ("R&D+12.5% of sales and 3+6.25% a year", False, ["12.5%", "6.25%"]),
     ],
 )
 def test_the_figures_of_a_text(text: str, whole: bool, figures: list[str]) -> None:
@@ -708,6 +714,40 @@ def test_the_report_s_figures_pass_and_another_fails(
     fields["call"]["thesis"] = "The value is $131 a share against a price of $150."
     findings, _ = _run(conn, report, fields)
     assert [(f.where, f.what) for f in findings] == [("call.thesis: $131", NOT_THE_REPORTS)]
+
+
+@pytest.mark.parametrize(("cite", "held"), [("−0.7%", False), ("0.7%", True), ("+0.7%", True)])
+def test_a_plus_in_words_is_the_figure_s_sign(
+    conn: sqlite3.Connection, snapshots: dict[str, int], cite: str, held: bool
+) -> None:
+    """A + written directly before a quantity in a field of words is its sign, as in a figure
+    field (section 11, rule 1): "+0.7%" in a title and in a point's text fails on a reported
+    "−0.7%" and passes on "0.7%" and on "+0.7%"."""
+    report = _report(
+        conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"}, {"cite": cite, "ref": "x:2"}
+    )
+    fields = deck()
+    fields["bull"]["title"] = "The bull case: sales grew +0.7% in the quarter."
+    fields["bull"]["points"][0]["text"] = "Orders grew +0.7% on a year before."
+    findings, _ = _run(conn, report, fields)
+    wrong = [
+        ("bull.title: +0.7%", NOT_THE_REPORTS),
+        ("bull.points[0].text: +0.7%", NOT_THE_REPORTS),
+    ]
+    assert [(f.where, f.what) for f in findings] == ([] if held else wrong)
+
+
+def test_a_plus_before_an_amount_or_a_plain_number_in_words_is_its_sign(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    sid = snapshots["AAPL"]
+    report = _report(conn, sid, {"cite": "$150.00", "ref": "x:1"}, {"cite": "-12", "ref": "x:2"})
+    fields = deck()
+    fields["call"]["thesis"] = "A gain of +$150 on +12 stores."
+    findings, _ = _run(conn, report, fields)
+    assert [(f.where, f.what) for f in findings] == [("call.thesis: +12", NOT_THE_REPORTS)]
+    fields["call"]["thesis"] = "A gain of +$150 on 12 stores, R&D+12 and 3+12 rivals."
+    assert _run(conn, report, fields)[0] == []
 
 
 def test_a_report_s_figure_passes_whatever_the_store_holds_now(

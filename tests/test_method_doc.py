@@ -3723,6 +3723,14 @@ def test_16_10_states_the_slides_check_as_built() -> None:
         ),
         "one of the deck's own cites before the others; one signed as the number is",
         "The financial record is the exception: it draws the fiscal years that ended by the data date",
+        # the final review's corrections (2026-12-18): a + in words is a sign, and the answers'
+        # order is the route's
+        "a `+` written directly before a quantity read as its sign, as a figure field's is",
+        (
+            "Its answers, in this order: a 400 naming the field for a body whose `cites` is not a"
+            " list of `{cite, ref, period?}`, since the body is read before the report; 404"
+        ),
+        "once the form passes, 400 with the one sentence of a document with `cites` on a report",
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides

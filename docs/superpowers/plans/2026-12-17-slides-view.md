@@ -274,9 +274,9 @@ def test_a_date_is_a_day_or_a_month() -> None:
   - `texts(deck: Deck) -> Iterator[tuple[str, str, bool]]`: each text of the deck with its path, `True` for a figure or range field (taken whole), `False` for words (read by `quantities`). It leaves out `strength`, `position`, `step`, `date` and `risks.criteria[*].id`.
   - `check_deck(conn, report: ReportRow, reused: ReportRow | None, deck: Deck, cites: Sequence[Mapping[str, object]], server: Sequence[str], criteria: Collection[int], latest_id: int, policy: Policy, tax: TaxTable | None) -> tuple[list[Finding], list[dict[str, Any]]]`: the findings, and the cites each with its `source`. `server` is the server's figures as text (Task 4); `criteria` the ids of the report's kill criteria.
   - `published(sections: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]`: every cite part of a report's sections, in order.
-  - `figures_of(text: str, whole: bool) -> list[str]`: the figures of one text: a figure field's one, a range's two (the first takes the second's scale word and suffix when it has none), or the `quantities` of words.
+  - `figures_of(text: str, whole: bool) -> list[str]`: the figures of one text: a figure field's one, a range's two (the first takes the second's scale word and suffix when it has none), or the `quantities` of words, each with a `+` written directly before it as its sign.
 
-The comparison, the design's section 11 rule 1. Both texts are read with `_parsed` after the currency code and a leading `+` are taken off and `points` is read as `percentage points`.
+The comparison, the design's section 11 rule 1. Both texts are read with `_parsed` after the currency code is taken off and `points` is read as `percentage points`; a `+` stays, the figure's sign, as a minus does.
 
 1. **The unit.** The two suffixes are equal; or the written one has none and the cite's is `x` or `years` ("15.3 times" against `15.26x`). A `$` never matches a figure without one.
 2. **No finer than the cite.** `written.scale / 10**written.decimals >= cite.scale / 10**cite.decimals`.

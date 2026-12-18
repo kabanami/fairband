@@ -38,8 +38,8 @@ Each tab's read answers ``quote``, the head's figures on every tab (``page_fmp.h
   reports, report, call, ofReport, records}``, ``dataDate`` ``null`` since the report's call
   carries its own days: ``reports``, the company's revisions newest first as the list read answers
   them (``reports_api.report_list``), each with ``hasSlides``, whether it has a deck, read for all
-  of them at once (spec 2026-12-17 slides view, 12; ``slides_api``); ``report``, the revision
-  ``report`` names, else the latest, whole as the report read answers it
+  of them at once (spec 2026-12-17 slides view, 12; ``store.slides.reports_with_slides``);
+  ``report``, the revision ``report`` names, else the latest, whole as the report read answers it
   (``reports_api.report_json``), on the effective policy;
   ``call``, its value card's figures from the snapshot it rests on and the review and the
   secondary valuation it names (``research_page.report_call``, on that record's stored levels);

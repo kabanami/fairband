@@ -47,8 +47,8 @@
    with act.slides(next); draw(answer, detail, state, act), the view, the slides' state `state`
    { at, all, full }, act.currency the line of what the figures are in; slide(slide, deck, foot,
    on), one frame, marked where it is `on`; slides, the bodies by key, (slide, deck) -> element;
-   tidy(text); cited(path, words, notes), a field of words with its figures; and NONE, the
-   sentence of a report with no deck. */
+   tidy(text); cited(path, words, notes), a field of words with its figures; compact(v), an
+   amount as a chart's bar writes it; and NONE, the sentence of a report with no deck. */
 (function () {
   'use strict';
 
@@ -140,21 +140,29 @@
     return dir ? ' ' + dir : '';
   }
 
+  /* A character after which a + before a quantity of words is no sign: a letter, a digit, a
+     point, a comma, a slash or a currency's sign (R&D+12.5%, 3+6.25%), as the number check reads
+     it (reports/slides.py, _NO_SIGN_AFTER). */
+  var NO_SIGN_AFTER = /[A-Za-z0-9_.,\/$€£¥]/;
+
   /* `words`, the field of words at `path`, with each quantity in a span.figure, tidied, its sign's
-     colour on it, a + before it in the span too, and its hover the footnote `notes` hold under
-     the path and the quantity as written, where there is one. */
+     colour on it, the + written directly before it in the span too where that + is its sign, as
+     the number check reads it, and its hover the footnote `notes` hold under the path and the
+     quantity as the check reads it, that + included, where there is one. */
   function cited(path, words, notes) {
     var text = String(words);
     var own = (notes && notes[path]) || {};
     var out = [];
     var last = 0;
     quantities(text).forEach(function (q, i) {
-      var plus = q.at > last && text.charAt(q.at - 1) === '+' ? '+' : '';
+      var plus = q.at > last && text.charAt(q.at - 1) === '+' &&
+        !NO_SIGN_AFTER.test(text.charAt(q.at - 2)) ? '+' : '';
       var start = q.at - plus.length;
+      var key = plus + q.text;
       if (start > last) out.push(text.slice(last, start));
       out.push(h('span', {
-        key: i, className: 'figure app-slides__num' + tone(plus + q.text),
-        title: Object.prototype.hasOwnProperty.call(own, q.text) ? own[q.text] : undefined
+        key: i, className: 'figure app-slides__num' + tone(key),
+        title: Object.prototype.hasOwnProperty.call(own, key) ? own[key] : undefined
       }, plus + tidy(q.text)));
       last = q.at + q.text.length;
     });
@@ -614,7 +622,7 @@
         }))),
       parts.length ? h('div', { className: 'app-slides__strip' }, parts) : null,
       h('table', { className: 'app-slides__table app-slides__table--grouped' },
-        head([['Product line'], ['Revenue', true], ['Share', true], ['Growth in the year', true],
+        head([['Product line'], ['Revenue', true], ['Share', true], ['Year on year', true],
           ['What drives it']]),
         h('tbody', null, rows)),
       f.note ? h('p', { className: 'app-slides__small app-slides__note' },

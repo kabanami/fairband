@@ -631,24 +631,31 @@ def _footnote(
     figure: str,
     published: Sequence[tuple[str, str]],
     own: Sequence[tuple[str, str]] = (),
+    *,
+    words: bool = False,
 ) -> str | None:
-    """The footnote the read gives ``figure``, written as the valuation slide's first input, on a
-    new report on AAPL that cites ``published`` and a deck that cites ``own``, each a cite's text
-    and the snapshot's figure it names, ``price`` or ``value``: ``own`` for the deck's own source,
-    else the name of the report's reference, ``None`` for none."""
+    """The footnote the read gives ``figure``, written as the valuation slide's first input, or
+    in the call's thesis for ``words``, on a new report on AAPL that cites ``published`` and a
+    deck that cites ``own``, each a cite's text and the snapshot's figure it names, ``price`` or
+    ``value``: ``own`` for the deck's own source, else the name of the report's reference,
+    ``None`` for none."""
     snapshot = latest_snapshot(conn, "AAPL")
     assert snapshot is not None
     ref = {name: f"snapshot:{snapshot.id}/{name}" for name in ("price", "value")}
     parts: list[Any] = [p for c, n in published for p in ({"cite": c, "ref": ref[n]}, " ")]
     report = _report(conn, "AAPL", {0: parts})
     fields = deck()
-    fields["valuation"]["inputs"][0]["figure"] = figure
+    path = "call.thesis" if words else "valuation.inputs[0].figure"
+    if words:
+        fields["call"]["thesis"] = f"Sales grew {figure} in the quarter."
+    else:
+        fields["valuation"]["inputs"][0]["figure"] = figure
     cites = [{"cite": c, "ref": ref[n], "source": OWN_SOURCE} for c, n in own]
     insert_slides(conn, report.id, VERSION, fields, cites, WRITER, NOW)
     row = latest_slides(conn, report.id)
     assert row is not None
     notes = deck_json(conn, report, row, POLICY, TAX)["notes"]
-    note = notes.get("valuation.inputs[0].figure", {}).get(figure)
+    note = notes.get(path, {}).get(figure)
     if note is None or note == OWN_SOURCE:
         return None if note is None else "own"
     named = {f"[{r['n']}] {r['source']}": r["ref"] for r in references(conn, report, POLICY, TAX)}
@@ -691,6 +698,16 @@ def test_a_footnote_takes_a_cite_signed_as_the_figure_is(
     same digits, and an unsigned figure an unsigned cite before an earlier signed one."""
     assert _footnote(conn, "+13.0%", [("13.0%", "value"), ("+13.0%", "price")]) == "price"
     assert _footnote(conn, "13.0%", [("+13.0%", "price"), ("13.0%", "value")]) == "value"
+
+
+def test_a_plus_in_words_keeps_its_footnote_and_its_sign_step(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """In a field of words the read keys a figure with the + written directly before it, as the
+    check reads it, so the page's hover finds its footnote; and the fourth step sees that sign."""
+    published = [("13.0%", "value"), ("+13.0%", "price")]
+    assert _footnote(conn, "+13.0%", published, words=True) == "price"
+    assert _footnote(conn, "13.0%", list(reversed(published)), words=True) == "value"
 
 
 def test_a_footnote_otherwise_takes_the_first_cite_in_the_report(

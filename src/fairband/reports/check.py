@@ -448,19 +448,25 @@ def cited_records(
 
 def quantities(text: str) -> list[str]:
     """The quantities of a plain part, as written (module docstring)."""
+    return [token for _, token in quantities_at(text)]
+
+
+def quantities_at(text: str) -> list[tuple[int, str]]:
+    """The quantities of a plain part, as written, each with the index in ``text`` where it
+    starts: ``quantities``, for a reader that reads the text around a quantity."""
     blanked = _NOT_QUANTITIES.sub(lambda m: " " * len(m.group(0)), text)
     found = []
     for match in _QUANTITY.finditer(blanked):
         token = match.group(0)
         if any(sign in token for sign in _SIGNS) or _CARRIES_A_UNIT.search(token):
-            found.append(token)
+            found.append((match.start(), token))
             continue
         if _SECTION_NUMBER.search(blanked[: match.start()]):
             continue
         core = token.strip("()")
         digits = core.lstrip("−-").replace(",", "")
         if "." in core or (len(digits) >= 2 and not _year(core)):
-            found.append(token)
+            found.append((match.start(), token))
     return found
 
 

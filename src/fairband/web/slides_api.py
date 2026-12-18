@@ -3,25 +3,26 @@ report's slide fields and the read of its deck. Neither calls a vendor or a mode
 
 ``POST /api/reports/{id}/slides`` takes ``{fields, cites?}`` from any writer: ``fields`` the
 document of ``reports.slides`` (version ``fairband-slides/1``), ``cites`` a list of ``{cite, ref,
-period?}`` (``reports_api.Cite``), none when left out; a body whose ``cites`` is not such a list is
-the body's 400, naming the field. The answers, in order: 404 "no report <id>"; 400 with the check's
-one sentence for a document it does not read (``reports.slides.Refused``: not an object, another
-version, the reserved key or a key the fields do not name, and a document with cites on a report
-whose snapshot is no longer the company's latest); 422 ``{findings: [{where, what, detail}]}`` for
-every failure of form (``read_fields``), else for every failure of the numbers (``check_deck``),
-with one ``slides`` ledger row "rejected: <n> finding(s)" that points at no record, and nothing
-stored. The numbers are checked against the report's published cites, and for a valuation review
-those of the full report it reuses (``reuses_full_report_of``), the document's own cites on the
-company's latest snapshot, and the figures the server writes on the deck as text
-(``slides_page.text_figures``), The business slide's shares of the document's revenues among them; a
-kill criterion of the risks slide must be one the slide may show (``slides_page.slide_criteria``,
-the read's own set), and the check reads their texts too; the valuation slide's inputs are held to
-the room its bridge leaves, by the count of changes the page draws. A clean document is stored
-whole as one row of ``report_slides``, its texts as the check read them (stripped) and its cites
-each with the source the check resolved, under a ``slides`` ledger row, "slides of <mode> revision
-<n>", both on the report's company and snapshot, and answers 201 ``{id, reportId, createdAt}``. A
-second submit adds a row; the newest is the deck. The whole write is one immediate transaction, as
-a report's submission is.
+period?}`` (``reports_api.Cite``), none when left out. The answers, in order: the body's 400,
+naming the field, for a body whose ``cites`` is not such a list, since the body is read first; 404
+"no report <id>"; 400 with the check's one sentence for a document whose form it does not read
+(``reports.slides.Refused``: not an object, another version, the reserved key or a key the fields
+do not name); 422 ``{findings: [{where, what, detail}]}`` for every failure of form
+(``read_fields``); once the form passes, 400 with the check's one sentence for a document with
+cites on a report whose snapshot is no longer the company's latest; and 422 for every failure of
+the numbers (``check_deck``). A 422 writes one ``slides`` ledger row "rejected: <n> finding(s)"
+that points at no record, and stores nothing. The numbers are checked against the report's
+published cites, and for a valuation review those of the full report it reuses
+(``reuses_full_report_of``), the document's own cites on the company's latest snapshot, and the
+figures the server writes on the deck as text (``slides_page.text_figures``), The business slide's
+shares of the document's revenues among them; a kill criterion of the risks slide must be one the
+slide may show (``slides_page.slide_criteria``, the read's own set), and the check reads their
+texts too; the valuation slide's inputs are held to the room its bridge leaves, by the count of
+changes the page draws. A clean document is stored whole as one row of ``report_slides``, its texts
+as the check read them (stripped) and its cites each with the source the check resolved, under a
+``slides`` ledger row, "slides of <mode> revision <n>", both on the report's company and snapshot,
+and answers 201 ``{id, reportId, createdAt}``. A second submit adds a row; the newest is the deck.
+The whole write is one immediate transaction, as a report's submission is.
 
 ``GET /api/reports/{id}/slides`` answers the deck, its newest row, as ``slides_page.deck_json``
 gives it, on the effective policy; 404 "no report <id>" for an unknown report and 404 ``{reason:

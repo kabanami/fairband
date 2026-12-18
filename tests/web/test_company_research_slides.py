@@ -31,8 +31,7 @@ from support.page import BUNDLE, NODE, STATIC, classed, node, text
 from support.slides_answers import answer, detail, refused, research, small
 from support.web import _static_file
 
-from fairband.reports.check import quantities
-from fairband.reports.slides import MOAT_SOURCES, SLIDES
+from fairband.reports.slides import MOAT_SOURCES, SLIDES, figures_of
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
@@ -284,18 +283,23 @@ def test_a_round_figure_shows_no_zero_decimals() -> None:
 
 def test_the_page_finds_each_quantity_the_check_reads() -> None:
     """The read keys a footnote by a quantity as the number check reads it in a field of words
-    (``check.quantities``), so the page finds the same quantities, each as written: a sign, a
-    currency's letters, a scale word and a parenthesis kept; a year, a date, a day beside a
-    month, a one-digit count and a section's number none."""
+    (``slides.figures_of``), so the page finds the same quantities, each as written: a sign, a
+    + written directly before it among them, a currency's letters, a scale word and a
+    parenthesis kept; a year, a date, a day beside a month, a one-digit count and a section's
+    number none; and a + that is no sign, in a sum, after a word or after a number, is left
+    out of the figure and its colour."""
     words = (
         "Revenue rose 12.5% to $2,310 million in fiscal 2025, and to SEK 50.00 billion (−3.0%) by "
         "12 Nov 2026; 15.3 times earnings, 1.25x, 2.1 percentage points, EUR 1,200 million, "
-        "US$4.2bn, 3 rivals, section 12, 2026-11-20, a 10-K and 401k plans; +6.1% on 1.8 bn."
+        "US$4.2bn, 3 rivals, section 12, 2026-11-20, a 10-K and 401k plans; +6.1% on 1.8 bn, "
+        "+$150 on +12 stores; 2.25% + 1.5% from R&D+ over 10+ years, R&D+12.5% and 3+6.25%."
     )
-    found = quantities(words)
+    found = figures_of(words, False)
     notes = {"call.thesis": {q: q for q in found}}
     drawn = _research_slides("cited", "call.thesis", words, notes)
     assert [f["props"]["title"] for f in classed(drawn, "figure")] == found
+    rising = [text(f) for f in classed(drawn, "app-slides__dir--up")]
+    assert rising == ["+6.1%", "+$150", "+12"]
     # what a figure shows is tidied, never the key it is looked up by
     shown = words.replace("50.00 billion", "50 billion").replace("(−3.0%)", "(−3%)")
     assert text(drawn) == shown
@@ -421,6 +425,23 @@ def test_the_business() -> None:
     deck["slides"][1]["shares"]["groups"][0]["items"][0] = 0.25  # the server's, not the fields'
     first = classed(_body("business", deck), "app-slides__strip-part")[0]
     assert first["props"]["style"]["flexBasis"] == "25%"
+
+
+def test_the_business_s_growth_column_is_true_of_a_year_and_of_a_quarter() -> None:
+    """A line's growth is over the period the slide names against the same period a year before,
+    a fiscal year or a quarter, so the column's head names no period: "Year on year", no wider
+    than the head it replaced, since the worst case's drivers fill their column to the pixel."""
+    deck = answer()
+    for period in ("Fiscal 2026", "The quarter to 30 Sep 2026"):
+        deck["slides"][1]["fields"]["period"] = period
+        heads = [text(c) for c in classed(_body("business", deck), "app-slides__th")]
+        assert heads == [
+            "Product line",
+            "Revenue",
+            "Share",
+            "Year on year",
+            "What drives it",
+        ]
 
 
 def test_a_line_with_no_growth_shows_a_dash() -> None:

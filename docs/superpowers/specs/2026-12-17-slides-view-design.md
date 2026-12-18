@@ -222,7 +222,7 @@ a figure the server computes from records for the slide.
 | # | Slide | The body |
 |---|---|---|
 | 1 | The call | F: the thesis in two or three sentences; three reasons for; three main risks; one sentence of what the price needs. R: the stance, the reviewed value and its basis, the meter with the levels of the report's call (`research_page.report_call`), the price and the three dates. S: the price over the value; the forward P/E at the value and at the price. |
-| 2 | The business | F: a fiscal year's revenue by product line in one to three groups, each group with its revenue, each line with its revenue, its growth and one sentence of what drives it; up to three facts; a note. S: each group's and each line's share of the year's total, as a strip and a column. |
+| 2 | The business | F: the revenue of a period, the last fiscal year or the quarter where the report splits a quarter alone, by product line in one to three groups, each group with its revenue, each line with its revenue, its growth on the same period a year before where the report gives one (a dash where not) and one sentence of what drives it; up to three facts; a note. S: each group's and each line's share of the period's total, as a strip and a column. The growth's column reads "Year on year", true of a year and of a quarter. |
 | 3 | Moat and phase | F: the five sources of a moat, each with a strength of 1 to 3 and a sentence; the decision on the rating; up to three figures the rating sets in the value; a sentence on the phase. R: the report's moat class and phase. |
 | 4 | Financial record | R: by fiscal year, revenue as bars with the operating margin as a line (section 14), free cash flow as bars, the ROIC against the hurdle rate; six figures of the last fiscal year: free cash flow over net income, stock pay over revenue, net debt over EBITDA, interest coverage, Altman Z″, Piotroski F. F: the title alone. |
 | 5 | The last quarter | R: by quarter, up to eight, revenue as bars with the operating margin as a line, and reported EPS as bars. F: the period in words; the table of the quarter against expectations, two to five rows. |
@@ -656,38 +656,34 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   has no revision menu, so in the Slides view the reports on file stand in the list at the
   left (section 13); and the report check reads "percentage points", so a field's "points" is
   read as that (section 10).
-- 2026-12-18, Claude's rulings during the build of part 1, none put to the founder yet, each his
-  to overturn. The limits of section 10 were cut by measure: with every field at its limit under
-  a two-line title, slides overflowed their room of 475px (the call's body measured 584px, the
-  business's 730px). The rule: a title keeps 125 characters and two lines; each slide fits with
-  8px to spare at 1366 and 1920px wide in both themes; a text's limit is cut before a part that
-  carries data; no type is made smaller. The business slide holds 13 rows, a group counting 2, a
-  line 1, the note 1 and the facts 2. The risks slide holds six kill criteria, and a report with
-  more names the ones it shows; a criterion shown whose own text runs past 85 characters needs an
-  `event`, since 218 of the 451 criteria on file run past 85. The valuation slide's bridge has two
-  forms, the mockup's walk for one change whose label has 20 characters or fewer and a compact
-  form for every other bridge, and the inputs are capped by the bridge's count of changes: 5 under
-  up to four changes, 4 under five to eight, 3 under nine to twelve and 2 from thirteen on; of the
-  117 reports on file with a review, 53 have three changes or more, and the walk as first built
-  held two. The form check holds the three title openings of section 9. A figure written with a
-  sign must have the sign of the figure it stands on (section 11), since `+0.7%` for the report's
-  `−0.7%` is a number the report does not hold. A round figure shows no ".0" on the design
-  system's charts too, by their `tidy` option, and a bar's figure reads "8.7B" and "4B", while an
-  EPS bar keeps its cents ("0.70").
+- 2026-12-18, Claude's rulings during the build of part 1, none put to the founder yet, each his to
+  overturn. The limits of section 10 were cut by measure: with every field at its limit under a
+  two-line title, slides overflowed their room of 475px (the call's body measured 584px, the
+  business's 730px). The rule: a title keeps 125 characters and two lines; each slide fits with 8px
+  to spare at 1366 and 1920px wide in both themes; a text's limit is cut before a part that carries
+  data; no type is made smaller. The business slide holds 13 rows, a group counting 2, a line 1,
+  the note 1 and the facts 2. The risks slide holds six kill criteria, and a report with more names
+  the ones it shows; a criterion shown whose own text runs past 85 characters needs an `event`,
+  since 218 of the 451 criteria on file run past 85. The valuation slide's bridge has two forms,
+  the mockup's walk for one change whose label has 20 characters or fewer and a compact form for
+  every other bridge, and the inputs are capped by the bridge's count of changes: 5 under up to
+  four changes, 4 under five to eight, 3 under nine to twelve and 2 from thirteen on, though from
+  seventeen changes even 2 run past the room; of the 117 reports on file with a review, 53 have
+  three changes or more, and the walk as first built held two. The form check holds the three title
+  openings of section 9. A figure written with a sign must have the sign of the figure it stands on
+  (section 11), since `+0.7%` for the report's `−0.7%` is a number the report does not hold. A
+  round figure shows no ".0" on the design system's charts too, by their `tidy` option, and a bar's
+  figure reads "8.7B" and "4B", while an EPS bar keeps its cents ("0.70").
 - 2026-12-18, the acceptance's findings (section 19), from the first four decks two agents wrote
   on a copy of the founder's store, and Claude's rulings on them, each his to overturn. The risks
   slide shows the report's own kill criteria and the company's others recorded at or before the
   report and not retired at or before it, each in its state today, and the check takes the same
   set: on the copy 29 of the 123 reports lacked 2 to 9 such criteria, 10 of them have more than
   six under the rule and so name the six their slide shows, and a valuation review that records
-  none showed no criterion at all. A number's footnote is the first cite of its value by the steps
-  of section 12: its own unit word, since the check reads percentage points and percent as one
-  unit and a change in points took a percent's footnote (B-416); its own rounding, since a whole
-  percent took the cite of the half above it though one of the whole was on file; the deck's own
-  cite before the report's, after the rounding, so "$128" takes the report's "$128" before the
-  deck's "$127.68"; its own sign, since a signed change took an unsigned fact's footnote of the
-  same digits; then the report's order. Two facts of one value written alike stay one footnote
-  (B-412).
+  none showed no criterion at all. A number's footnote is a cite of the deck's own first, then a
+  cite of the report at the number's own rounding, then one it rounds, since a whole percent took
+  the cite of the half above it though one of the whole was on file; two facts of one value stay
+  one footnote (B-412). The entry after the second send, below, replaced this order.
   A line's growth on The business slide is optional and shows a dash, since a report may hold a
   growth for none of its lines and an agent wrote a two-year figure to fill one. The price slide's
   growth row names its growth, earnings or revenue (`growth_of`), since a company valued on
@@ -706,13 +702,13 @@ how to build it. Its fields file is not in the repository, since it holds a repo
 
 ## Acceptance readout
 
-Run on 18 Dec 2026 on the build's code at `0937b73`. The server ran from the worktree with
-`--no-schedule` on port 8498, on a copy of the live store made by sqlite's backup, which only
+Run on 18 Dec 2026 on the build's code after the last corrections. The server ran from the worktree
+with `--no-schedule` on port 8498, on a copy of the live store made by sqlite's backup, which only
 reads the live file. The browser was the cached Chromium, with the scrollbars shown and reduced
 motion. The decks, the agents' logs, the screenshots and the PDFs show real companies and their
 figures, so they stay outside the repository, in the acceptance's own folder.
 
-**1. The full check passes** at `0937b73`: ruff, ruff's format check, mypy, and the tests, 7,828
+**1. The full check passes** on that code: ruff, ruff's format check, mypy, and the tests, 7,828
 passed and 8 skipped.
 
 **2. The decks.** Two agents on Opus 5.5 at xhigh wrote the decks by the playbook's step alone,
@@ -777,13 +773,13 @@ unless a backlog item is named:
   number, so its label must carry the "more than".
 
 **3. The fit.** `accept.mjs` ran on the tests' synthetic worst case and on the four decks. The
-worst case was answered in the browser in place of the read of report 121, which has no deck.
-The script ran at 1366 and 1920 px wide, in both themes. It printed 287 lines, every one
-`PASS`, with no script error and no request but a GET, in 78 seconds. Every slide's body fits its
-room and every frame its width. A look at each slide of deck 1 in each theme, and at the risks
-and valuation slides of all four, found nothing out of place. The empty parts were left out as
-section 9 says: deck 1's outlook had no move, deck 2's thesis had no "To buy", deck 3 had no
-bridge and no forward P/E, and deck 4 had no outlook, so twelve slides.
+worst case was answered in the browser in place of the read of report 121, which has no deck. The
+script ran at 1366 and 1920 px wide, in both themes. It printed 287 checks, every one `PASS`, and a
+line before and after them, with no script error and no request but a GET, in 78 seconds. Every
+slide's body fits its room and every frame its width. A look at each slide of deck 1 in each theme,
+and at the risks and valuation slides of all four, found nothing out of place. The empty parts were
+left out as section 9 says: deck 1's outlook had no move, deck 2's thesis had no "To buy", deck 3
+had no bridge and no forward P/E, and deck 4 had no outlook, so twelve slides.
 
 **4. Print.** Save as PDF gives one page a slide, each 1200 × 675, in each theme, for the worst
 case and every deck.
