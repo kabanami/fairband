@@ -779,7 +779,10 @@ line before and after them, with no script error and no request but a GET, in 78
 slide's body fits its room and every frame its width. A look at each slide of deck 1 in each theme,
 and at the risks and valuation slides of all four, found nothing out of place. The empty parts were
 left out as section 9 says: deck 1's outlook had no move, deck 2's thesis had no "To buy", deck 3
-had no bridge and no forward P/E, and deck 4 had no outlook, so twelve slides.
+had no bridge and no forward P/E, and deck 4 had no outlook, so twelve slides. After the final
+review's corrections the script ran again on the same five: 287 checks, every one `PASS`, once The
+business slide's growth column was headed "Year on year", since "Growth, year on year" pushed each
+of the worst case's drivers onto a second line.
 
 **4. Print.** Save as PDF gives one page a slide, each 1200 × 675, in each theme, for the worst
 case and every deck.
