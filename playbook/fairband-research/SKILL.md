@@ -833,11 +833,12 @@ own words. A rejection (422) lists the findings: fix each one and submit again.
 
 ### 13. The slides
 
-The report has a second form, its slides: thirteen slides on the company page, from the call to
-the risks, which the server draws from fields you write. After `report_submit` answers the
-report's id, write the fields of `reference/slides.md` from the report you have just written, and
-send them with `slides_submit(report_id, fields)`. Each slide states one point of the report in
-its title and a few short fields; the server draws the charts and its own figures beside them.
+The report has a second form, its slides: up to thirteen slides on the company page (the outlook
+and the claims may be left out), from the call to the risks, which the server draws from fields you
+write. After `report_submit` answers the report's id, write the fields of `reference/slides.md`
+from the report you have just written, and send them with `slides_submit(report_id, fields)`. Each
+slide states one point of the report in its title and a few short fields; the server draws the
+charts and its own figures beside them.
 
 Every number you write must stand on one of three: a figure the report cites, at its rounding or
 a coarser one (`9%` for the report's `9.0%`); a cite you add in `cites`, with its reference, for a

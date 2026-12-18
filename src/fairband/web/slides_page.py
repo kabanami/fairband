@@ -60,10 +60,13 @@ share. ``shares`` reads The business slide's revenues, each over the total.
 time, writer and version, the slides in the deck's order with their numbers, names, fields and
 server parts, a slide the document leaves out skipped, and ``notes``: by a field's path and a
 number of it, the footnote of a figure it stands on (``slides.holds``, on the reporting currency
-of ``slides.deck_currency``). A cite written at the number's own rounding
-(``slides.same_rounding``) comes before one the number rounds; within each, a cite of the deck's
-own comes first, then the others in the number check's order, the report's cites before those of
-the full report a valuation review reuses. A cite the report published gives ``[n] source`` from
+of ``slides.deck_currency``), the first of them by five steps, each breaking the ties of the one
+before: a cite in the number's own unit word, points or percent (``slides.same_unit_word``); one
+written at the number's own rounding before one the number rounds (``slides.same_rounding``); one
+of the deck's own before the report's and the reused full report's; one signed as the number is,
+or unsigned as it is (``slides.same_signing``); and last the order of the deck's cites, then the
+number check's, the report's cites before those of the full report a valuation review reuses. A
+cite the report published gives ``[n] source`` from
 its references (``render.references``), a cite of the reused full report its source in that
 report (the review's own number where the review cites the reference too), a cite of the deck's
 own its stored source, and a figure of the server none.
@@ -96,6 +99,8 @@ from fairband.reports.slides import (
     published,
     read_fields,
     same_rounding,
+    same_signing,
+    same_unit_word,
     texts,
 )
 from fairband.reports.tables import (
@@ -477,11 +482,9 @@ def _notes(
     tax: TaxTable,
 ) -> dict[str, dict[str, str]]:
     """Each number of the deck's fields by its path, with the footnote of the figure it stands on
-    (module docstring): among the figures it stands on, a cite written at the number's own
-    rounding before one the number rounds, and within each, a cite of the deck's own before one
-    of the report or of the reused full report, those in the number check's order, the report's
-    cites before the reused full report's. A figure of the server, the check's last, gives no
-    footnote, so a number it alone holds has none and the server's figures are not read here."""
+    that comes first by the five steps of the module docstring (``_note``), the report's cites
+    before the reused full report's. A figure of the server, the check's last, gives no footnote,
+    so a number it alone holds has none and the server's figures are not read here."""
     currency = deck_currency(conn, report)
     numbered = {
         r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, policy, tax)
@@ -510,18 +513,28 @@ def _note(
     report: Sequence[tuple[str, str | None]],
     currency: str | None,
 ) -> str | None:
-    """The footnote of the first figure ``quantity`` stands on in ``_notes``' order: of ``own``,
-    the deck's cites, then of ``report``, one at its own rounding; of ``own``, then of
-    ``report``, one it rounds."""
-    mine = [(cite, n) for cite, n in own if holds(quantity, cite, currency)]
-    held = [(cite, n) for cite, n in report if holds(quantity, cite, currency)]
-    order = [
-        *[(cite, n) for cite, n in mine if same_rounding(quantity, cite)],
-        *[(cite, n) for cite, n in held if same_rounding(quantity, cite)],
-        *mine,
-        *held,
+    """The footnote of the figure ``quantity`` stands on that comes first, each step breaking the
+    ties of the one before: a cite in the number's own unit word; one at its own rounding; one of
+    ``own``, the deck's cites, before one of ``report``; one signed as the number is; then the
+    order of ``own`` and of ``report``, which ``min`` keeps among equals."""
+    held = [
+        (cite, note, mine)
+        for cites, mine in ((own, True), (report, False))
+        for cite, note in cites
+        if holds(quantity, cite, currency)
     ]
-    return order[0][1] if order else None
+
+    def rank(candidate: tuple[str, str | None, bool]) -> tuple[bool, bool, bool, bool]:
+        cite, _, mine = candidate
+        return (
+            not same_unit_word(quantity, cite),
+            not same_rounding(quantity, cite),
+            not mine,
+            not same_signing(quantity, cite),
+        )
+
+    first = min(held, key=rank, default=None)
+    return None if first is None else first[1]
 
 
 def _text(cite: Mapping[str, object]) -> str:

@@ -1,10 +1,11 @@
 # The slides
 
-A published report has a second form, its slides: thirteen slides on the company page's Research
-tab, in the order of an investor's questions, from the call to the risks and kill criteria. You
-write their text into fixed fields of one JSON document, and the server checks every number in it
-against the report, stores it and draws each slide with the charts and the figures of the records
-the report rests on. The slides change no value, no level and no record of the report.
+A published report has a second form, its slides: up to thirteen slides on the company page's
+Research tab, in the order of an investor's questions, from the call to the risks and kill
+criteria. You write their text into fixed fields of one JSON document, and the server checks every
+number in it against the report, stores it and draws each slide with its charts and its own
+figures: those of the records the report rests on, and the financial record's from the statements
+on file (below). The slides change no value, no level and no record of the report.
 
 `SKILL.md`, step 13, says when to write them. This file gives the fields, the numbers that pass,
 the writing rules and an example deck that passes the check.
@@ -17,8 +18,8 @@ keys exactly as the table below does, in snake_case (`reasons_for`), never camel
 table does not name is refused, at any depth, and so is `segments`, which is reserved.
 
 `outlook` and `claims` may be left out: `outlook` for a company that gives no outlook, `claims` for
-a call with no claims to weigh. Their slides are then left out. Every other slide is required, for
-a valuation review as for a full report.
+a call with no claims to weigh. Their slides are then left out, so a deck holds eleven to thirteen
+slides. Every other slide is required, for a valuation review as for a full report.
 
 Each field is one of four kinds:
 
@@ -79,14 +80,15 @@ thesis slide leaves out its row "To buy". On a company the report values on reve
 The kill criteria of this report, for its slides, are the ones it recorded in its `kill_criteria`
 or cites as `kill:<id>`, and the company's others recorded at or before the report and not
 retired at or before it, each in its state today: one retired after the report shows as retired,
-and a triggered one shows. A valuation review so shows the full report's open criteria beside its
-own. `kill_criteria(symbol)` lists them among the company's criteria, each with the report that
-recorded it, its time and its state; `reports` gives the report's own time. The risks slide shows
-all the report's kill criteria up to six, the oldest first; a report with more names in `criteria`
-the six or fewer the slide shows, and one that names none is a finding at `risks.criteria`. A row
-holds 85 characters: give an `event` to each criterion the slide shows whose own text runs past
-85, else it is a finding, at the criterion's entry in `criteria` where it is named there, else at
-`risks.criteria`.
+and a triggered one counts in the set like any other and may be named. A valuation review so
+counts the full report's open criteria beside its own. `kill_criteria(symbol)` lists them among
+the company's criteria, each with the report that recorded it, its time and its state; `reports`
+gives the report's own time. `slides(report_id)` lists the whole set under the risks slide's
+`server.criteria`. The risks slide draws all of the set up to six, the oldest first; where the set
+passes six, it draws the ones you name in `criteria`, six at most, and naming none is a finding at
+`risks.criteria`. A row holds 85 characters: give an `event` to each criterion the slide draws
+whose own text runs past 85, else it is a finding, at the criterion's entry in `criteria` where it
+is named there, else at `risks.criteria`.
 
 The valuation slide's bridge, from the mechanical value to the reviewed value, is the server's,
 from the review, as the report's Appendix A shows it. One change with a short label is drawn as
@@ -94,8 +96,14 @@ three steps; any other bridge as a line of the mechanical value and the reviewed
 changes listed under it, two to a row, and the list takes the room of inputs: at most 5 inputs
 under a bridge of up to four changes, 4 under five to eight, 3 under nine to twelve, and 2 from
 thirteen on. More inputs than the bridge leaves room for is a finding at `valuation.inputs`.
-Where Fairband's own valuation gives no value, the valuation slide draws no bridge, and with it no
-`bridge_note`.
+Where Fairband's own valuation gives no value, the valuation slide draws no bridge and has room
+for 5 inputs. Leave `bridge_note` out then: one sent anyway is checked and stored like any field,
+and not drawn.
+
+The financial record slide draws the fiscal years that ended by the report's data date, read from
+the statements on file when the deck is read, with the six figures of the newest of them. The
+store keeps no statements by snapshot, so a year's figure completed or restated after the report
+can differ from the report's text: write the slide's title on what the report says.
 
 ## What a number may be
 
@@ -161,10 +169,19 @@ A number that stands on none of the three is a finding, `a number the report doe
 the field's path and the number (`call.thesis: $131`): "write a figure the report cites, at its
 rounding or a coarser one, or name its reference in cites".
 
-The page footnotes a number with a cite of its value: a cite written at the number's own
-rounding before one the number rounds, and within each, one of the document's own `cites` before
-one of the report, in the report's order. Where two facts share a value, write the sentence so
-the subject is plain.
+The page footnotes each number, in a figure field as in a sentence, with a cite of the same
+value. Where several hold it, it takes the first by these steps, each breaking the ties of the one
+before:
+
+1. a cite in the number's own unit word: percentage points (`points`, `pp` or
+   `percentage points`) or percent (`%`);
+2. a cite written as the number is written, before one it rounds;
+3. one of the document's own `cites` before one of the report;
+4. a cite with a sign for a number with a sign, and one with none for a number with none;
+5. the report's order.
+
+Where two facts are written the same, the footnote may name the other. Where two facts share a
+value, write the sentence so the subject is plain.
 
 ## The answers
 

@@ -10,7 +10,7 @@ it a value. A report on HGCO, whose stored periods are half-years, and one on FX
 in SEK, are stored whole too."""
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -623,43 +623,83 @@ def test_a_figure_s_footnote_is_a_cite_at_its_rounding_before_one_it_rounds(
     assert notes["call.thesis"] == {"$150": refs[price], "$150.0": refs[value]}
 
 
-@pytest.mark.parametrize(
-    ("published", "own", "note"),
-    [
-        pytest.param([("$150", "price")], [("$150", "value")], "own", id="own-exact-first"),
-        pytest.param([("$150", "price")], [("$150.04", "value")], "price", id="report-exact"),
-        pytest.param([("$150.40", "price")], [("$150.04", "value")], "own", id="own-rounded"),
-        pytest.param(
-            [("$150.40", "value"), ("$149.96", "price")], [], "value", id="report-rounded"
-        ),
-    ],
-)
-def test_a_figure_s_footnote_is_an_exact_cite_first_then_the_deck_s_own(
+OWN_SOURCE = "the deck's own source"
+
+
+def _footnote(
     conn: sqlite3.Connection,
-    statements: None,
-    published: list[tuple[str, str]],
-    own: list[tuple[str, str]],
-    note: str,
-) -> None:
-    """Among the cites "$150" stands on, the footnote takes one written at its own rounding before
-    one it rounds, and within each the deck's own before the report's: the deck's "$150" before the
-    report's "$150"; the report's "$150" before the deck's "$150.04"; the deck's "$150.04" before
-    the report's "$150.40"; and of the report's it rounds, the first in the report."""
+    figure: str,
+    published: Sequence[tuple[str, str]],
+    own: Sequence[tuple[str, str]] = (),
+) -> str | None:
+    """The footnote the read gives ``figure``, written as the valuation slide's first input, on a
+    new report on AAPL that cites ``published`` and a deck that cites ``own``, each a cite's text
+    and the snapshot's figure it names, ``price`` or ``value``: ``own`` for the deck's own source,
+    else the name of the report's reference, ``None`` for none."""
     snapshot = latest_snapshot(conn, "AAPL")
     assert snapshot is not None
     ref = {name: f"snapshot:{snapshot.id}/{name}" for name in ("price", "value")}
     parts: list[Any] = [p for c, n in published for p in ({"cite": c, "ref": ref[n]}, " ")]
     report = _report(conn, "AAPL", {0: parts})
     fields = deck()
-    fields["call"]["thesis"] = "A price of $150."
-    source = "the deck's own source"
-    cites = [{"cite": c, "ref": ref[n], "source": source} for c, n in own]
+    fields["valuation"]["inputs"][0]["figure"] = figure
+    cites = [{"cite": c, "ref": ref[n], "source": OWN_SOURCE} for c, n in own]
     insert_slides(conn, report.id, VERSION, fields, cites, WRITER, NOW)
     row = latest_slides(conn, report.id)
     assert row is not None
-    refs = {r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, POLICY, TAX)}
     notes = deck_json(conn, report, row, POLICY, TAX)["notes"]
-    assert notes["call.thesis"] == {"$150": source if note == "own" else refs[ref[note]]}
+    note = notes.get("valuation.inputs[0].figure", {}).get(figure)
+    if note is None or note == OWN_SOURCE:
+        return None if note is None else "own"
+    named = {f"[{r['n']}] {r['source']}": r["ref"] for r in references(conn, report, POLICY, TAX)}
+    return {r: name for name, r in ref.items()}[named[note]]
+
+
+def test_a_footnote_takes_a_cite_in_the_figure_s_unit_word_first(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """The footnote's first step: the number check holds a change in percentage points on a
+    percent of the same number, so a figure in points takes a cite in points before one in
+    percent, even one it only rounds against the deck's own percent written exactly; and a
+    percent takes a percent before an earlier cite in points."""
+    assert _footnote(conn, "-16.6 points", [("-16.64 pp", "value")], [("-16.6%", "price")]) == (
+        "value"
+    )
+    assert _footnote(conn, "-16.6%", [("-16.6 pp", "price"), ("-16.64%", "value")]) == "value"
+
+
+def test_a_footnote_takes_an_exact_cite_before_one_the_figure_rounds(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """The second step: a cite written at the figure's own rounding before one the figure rounds,
+    the deck's own among them: "$150" takes the report's "$150" before the deck's "$150.04"."""
+    assert _footnote(conn, "$150", [("$150", "price")], [("$150.04", "value")]) == "price"
+
+
+def test_a_footnote_takes_the_deck_s_own_cite_before_the_report_s(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """The third step: the deck's own cite before the report's, even one whose sign the figure
+    does not carry: "+9.0%" takes the deck's "9.0%" before the report's "+9.0%"."""
+    assert _footnote(conn, "+9.0%", [("+9.0%", "price")], [("9.0%", "value")]) == "own"
+
+
+def test_a_footnote_takes_a_cite_signed_as_the_figure_is(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """The fourth step: a signed figure takes a signed cite before an earlier unsigned one of the
+    same digits, and an unsigned figure an unsigned cite before an earlier signed one."""
+    assert _footnote(conn, "+16.0%", [("16.0%", "value"), ("+16.0%", "price")]) == "price"
+    assert _footnote(conn, "16.0%", [("+16.0%", "price"), ("16.0%", "value")]) == "value"
+
+
+def test_a_footnote_otherwise_takes_the_first_cite_in_the_report(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """The last step: where the four tie, the report's order stands, "$150" taking the first of
+    two cites it rounds, whichever comes first."""
+    assert _footnote(conn, "$150", [("$150.40", "value"), ("$149.96", "price")]) == "value"
+    assert _footnote(conn, "$150", [("$149.96", "price"), ("$150.40", "value")]) == "price"
 
 
 def test_a_cite_stated_after_a_code_keeps_its_reference_s_footnote(

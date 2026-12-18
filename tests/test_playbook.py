@@ -542,7 +542,7 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
     assert "fairband-slides/1" in text
     flat = _flat(text)
     # the slide's rows of kill criteria, and where the finding of a long one goes
-    assert "The risks slide shows all the report's kill criteria up to six" in flat
+    assert "The risks slide draws all of the set up to six" in flat
     assert (
         "at the criterion's entry in `criteria` where it is named there, else at `risks.criteria`"
         in flat
@@ -557,6 +557,13 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
             " `company(symbol)` answers"
         ),
         'write `"growth_of": "revenue"`',
+        # the second send's corrections: the count, the set, the bridge, the record, the footnote
+        "so a deck holds eleven to thirteen slides",
+        "a triggered one counts in the set like any other and may be named",
+        "`slides(report_id)` lists the whole set under the risks slide's `server.criteria`",
+        "has room for 5 inputs. Leave `bridge_note` out then",
+        "read from the statements on file when the deck is read",
+        "Where two facts are written the same, the footnote may name the other.",
     ):
         assert words in flat, words
     blocks = [json.loads(b) for b in _fenced(text, "json")]

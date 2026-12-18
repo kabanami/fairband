@@ -3718,9 +3718,11 @@ def test_16_10_states_the_slides_check_as_built() -> None:
         "the outlook `move` and `move_note`",
         "with `growth_of` (`earnings` or `revenue`, the growth they are of) given with them alone",
         (
-            "a cite written at the number's own rounding before one the number rounds, and within"
-            " each, one of the deck's own cites before the others"
+            "a cite in the number's own unit word, percentage points (`points`, `pp`, `percentage"
+            " points`) or percent (`%`)"
         ),
+        "one of the deck's own cites before the others; one signed as the number is",
+        "The financial record is the exception: it draws the fiscal years that ended by the data date",
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides

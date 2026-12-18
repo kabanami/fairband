@@ -69,9 +69,11 @@ in SEK, nor ``EPS 1.20`` or ``FCF 150`` by a plain amount, nor ``EUR 15.3`` by a
 company that reports in dollars a code needs a figure with that code. A figure with no code is
 compared by its number, as the report's words carry its currency. ``holds`` is that condition,
 the check's own, for every reader that matches a deck's figure, and ``deck_currency`` the
-reporting currency it reads a code against, read once for all of them. ``same_rounding`` tells
-a number written at a figure's own rounding from one that rounds it, which the read's footnotes
-order by. ``amount_of`` reads a revenue of The business slide, the form check's and the shares'
+reporting currency it reads a code against, read once for all of them. The read's footnotes
+order the figures a number stands on by three more tests (``slides_page``): ``same_unit_word``,
+whether the two are written in points both or in percent both; ``same_rounding``, whether the
+number is written at the figure's own rounding, not one that rounds it; and ``same_signing``,
+whether both carry a sign or neither does. ``amount_of`` reads a revenue of The business slide, the form check's and the shares'
 one reading of it.
 """
 
@@ -164,6 +166,9 @@ _RESERVED = "segments"
 _CODE = re.compile(r"(?P<lead>\(?[−+-]?)(?P<code>[A-Z]{3}) (?P<number>.+)")
 _POINTS = re.compile(r"(?<![A-Za-z])points?$")
 _PERCENTAGE_POINTS = re.compile(r"percentage\s+points?$")
+# A figure written in percentage points: ``points``, ``pp`` or ``percentage points`` after its
+# number, a closing parenthesis after them or not.
+_IN_POINTS = re.compile(r"\d\s*(?:pp|(?:percentage\s+)?points?)\s*\)?$")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _MONTH = re.compile(r"\d{4}-(?:0[1-9]|1[0-2])")
 # A currency's code that ends a report's text, the currency of the cite after it.
@@ -945,6 +950,24 @@ def same_rounding(written: str, figure: str) -> bool:
         return False
     w, c = first[1], second[1]
     return bool(w.scale * 10**c.decimals == c.scale * 10**w.decimals)  # the same last place
+
+
+def same_unit_word(written: str, figure: str) -> bool:
+    """Whether the number ``written`` on a slide and ``figure`` are written in the same of the two
+    unit words the number check reads as one, percentage points (``points``, ``pp``,
+    ``percentage points``) and percent (``%``), as the report's own check does: a change in
+    points stands on a percent of the same number. The read's footnote takes a cite in the
+    number's own word first (``slides_page``). ``True`` for any other unit."""
+    return bool(_IN_POINTS.search(written.strip())) == bool(_IN_POINTS.search(figure.strip()))
+
+
+def same_signing(written: str, figure: str) -> bool:
+    """Whether the number ``written`` on a slide and ``figure`` both carry a sign, ``+``, a minus
+    or parentheses, or neither: a signed change stands on an unsigned fact of the same digits too,
+    and the read's footnote takes a cite signed as the number is before one that is not
+    (``slides_page``). ``False`` where either text is not one figure."""
+    first, second = _figure(written), _figure(figure)
+    return first is not None and second is not None and first[1].signed == second[1].signed
 
 
 def _same(written: tuple[str, _Cite], cite: tuple[str, _Cite]) -> bool:

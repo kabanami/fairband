@@ -406,8 +406,9 @@ so an agent can read a deck back and start a review's deck from the full report'
 - for each figure of a field, the footnotes it matched (section 9): the match of section 11
   made again at the read against the report's cites, whose list of references the Report view
   generates at each read today (`render.references`), and against the deck's stored `cites`; a
-  figure takes a cite at its own rounding before one it rounds, and within each, the deck's own
-  cite before one of the report.
+  figure takes the first cite by five steps, each breaking the ties of the one before: its own
+  unit word, percentage points or percent; its own rounding before one it rounds; the deck's own
+  cite before the report's; its own sign, or none where it has none; then the report's order.
 
 A report with no deck answers 404 with a body the page tells from an unknown report. The read
 uses the stored records and the series the Research tab reads today (the financial tables, the
@@ -679,10 +680,13 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   report and not retired at or before it, each in its state today, and the check takes the same
   set: on the copy 29 of the 123 reports lacked 2 to 9 such criteria, 10 of them have more than
   six under the rule and so name the six their slide shows, and a valuation review that records
-  none showed no criterion at all. A number's footnote is a cite at the number's own rounding
-  before one it rounds, since "9%" took a cite of 9.5% though one of 9.0% was on file, and within
-  each, the deck's own cite before one of the report, so "$128" takes the report's "$128" before
-  the deck's "$127.68"; two facts of one value stay one footnote (B-412).
+  none showed no criterion at all. A number's footnote is the first cite of its value by the
+  steps of section 12: its own unit word, since the check reads percentage points and percent as
+  one unit and a change in points took a percent's footnote (B-416); its own rounding, since "9%"
+  took a cite of 9.5% though one of 9.0% was on file; the deck's own cite before the report's,
+  after the rounding, so "$128" takes the report's "$128" before the deck's "$127.68"; its own
+  sign, since a signed change took an unsigned fact's footnote of the same digits; then the
+  report's order. Two facts of one value written alike stay one footnote (B-412).
   A line's growth on The business slide is optional and shows a dash, since a report may hold a
   growth for none of its lines and an agent wrote a two-year figure to fill one. The price slide's
   growth row names its growth, earnings or revenue (`growth_of`), since a company valued on

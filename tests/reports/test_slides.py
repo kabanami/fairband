@@ -40,6 +40,8 @@ from fairband.reports.slides import (
     published,
     read_fields,
     same_figure,
+    same_signing,
+    same_unit_word,
     texts,
 )
 from fairband.store.inbox import Mode
@@ -559,6 +561,27 @@ def test_a_figure_against_a_cite(written: str, cite: str, same: bool) -> None:
 )
 def test_a_figure_s_code_and_sign_against_a_cite_s(written: str, cite: str, same: bool) -> None:
     assert same_figure(written, cite) is same
+
+
+@pytest.mark.parametrize(
+    ("written", "cite", "word", "signing"),
+    [
+        ("−16.6 points", "-16.6 pp", True, True),
+        ("−16.6 points", "−16.6%", False, True),  # the check holds it, the footnote ranks it last
+        ("(16.6 percentage points)", "16.6pp", True, False),
+        ("16.6%", "16.6 percent", True, True),
+        ("+16.0%", "16.0%", True, False),
+        ("$150", "+$150", True, False),
+        ("1.20x", "1.2x", True, True),  # no word of points: other units are not concerned
+    ],
+)
+def test_a_figure_s_unit_word_and_sign_for_its_footnote(
+    written: str, cite: str, word: bool, signing: bool
+) -> None:
+    """The footnote's two readers beside the rounding (``slides_page``): points against percent,
+    and a sign against none."""
+    assert same_unit_word(written, cite) is word
+    assert same_signing(written, cite) is signing
 
 
 @pytest.mark.parametrize(
