@@ -145,8 +145,8 @@ def worst() -> dict[str, Any]:
     its most, every text at its limit in words of five letters, every figure ``$150.00`` and every
     field that takes a range a range of two; five claims, two Accepted, two Held open and one
     Rejected; the outlook's six rows, four and two, of each of the four steps; two waits, each a
-    day; four kill criteria, ids 1 to 4, a count with no most. The bull, the bear and the thesis
-    titles hold their openings within the 125. The business slide is the tallest its 13 rows
+    day; six kill criteria, ids 1 to 6, the most the risks slide holds. The bull, the bear and the
+    thesis titles hold their openings within the 125. The business slide is the tallest its 13 rows
     allow by the Slides view's measure (spec 2026-12-17 slides view, 10): two groups of 4 and 3
     lines and three facts, 13 rows, and no note, the one optional field left out."""
 
@@ -222,13 +222,13 @@ def worst() -> dict[str, Any]:
             "negatives": [_words(40) for _ in range(3)],
         },
         "claims": {
-            "frame": _words(180),
+            "frame": _words(130),
             "rows": [
                 {
                     "position": position,
                     "strength": strength,
-                    "claim": _words(90),
-                    "shows": _words(110),
+                    "claim": _words(80),
+                    "shows": _words(95),
                     "test": _words(80),
                 }
                 for position, strength in zip(positions, (3, 2, 2, 1, 1), strict=True)
@@ -242,7 +242,7 @@ def worst() -> dict[str, Any]:
                     "judgment": _words(45),
                     "takes": _words(115),
                     "figure": FIGURE,
-                    "label": _words(70),
+                    "label": _words(65),
                 }
                 for _ in range(5)
             ],
@@ -252,9 +252,9 @@ def worst() -> dict[str, Any]:
         },
         "valuation": {
             "inputs": [{"name": _words(52), "figure": FIGURE} for _ in range(5)],
-            "bridge_note": _words(100),
-            "grid_note": _words(105),
-            "moats": [{"figure": FIGURE, "label": _words(40)} for _ in range(2)],
+            "bridge_note": _words(85),
+            "grid_note": _words(70),
+            "moats": [{"figure": FIGURE, "label": _words(30)} for _ in range(2)],
         },
         "price": {
             "needs": FIGURE,
@@ -265,7 +265,7 @@ def worst() -> dict[str, Any]:
             "risks": [{"head": _words(32), "text": _words(125)} for _ in range(4)],
             "criteria": [
                 {"id": i, "event": _words(85), "latest": FIGURE, "latest_label": _words(24)}
-                for i in range(1, 5)
+                for i in range(1, 7)
             ],
         },
     }

@@ -39,7 +39,8 @@ Else it is a finding, ``a number the report does not hold``, at the field's path
 (``call.thesis: $131``). A document with cites on a report whose snapshot is no longer the
 company's latest, or one that reprices it, is refused with one sentence, since the report's cite
 check reads a reference on the latest alone. A kill criterion's id that is none of the report's is
-a finding of form.
+a finding of form, and so is a document that names no kill criterion in ``criteria`` for a report
+with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document names.
 
 ``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or
 a plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
@@ -375,6 +376,9 @@ class Note(_Fields):
 
 # The rows of The business slide's budget (section 10): a group's band, a line, the note, the facts.
 ROWS = 13
+# The rows of kill criteria the risks slide holds under a two-line title. A report with more names
+# in the deck's ``criteria`` the ones the slide shows (``check_deck``).
+KILL_ROWS = 6
 ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
 
 
@@ -507,13 +511,13 @@ class Claim(_Fields):
 
     position: Literal["Accepted", "Held open", "Rejected"]
     strength: Strength
-    claim: Annotated[str, _text(90)]
-    shows: Annotated[str, _text(110)]
+    claim: Annotated[str, _text(80)]
+    shows: Annotated[str, _text(95)]
     test: Annotated[str, _text(80)]
 
 
 class Claims(_Slide):
-    frame: Annotated[str, _text(180)] | None = None
+    frame: Annotated[str, _text(130)] | None = None
     rows: Annotated[list[Claim], _count(1, 5)]
 
 
@@ -548,7 +552,7 @@ class ModelRow(_Fields):
     judgment: Annotated[str, _text(45)]
     takes: Annotated[str, _text(115)]
     figure: Figure
-    label: Annotated[str, _text(70)]
+    label: Annotated[str, _text(65)]
 
 
 class Wait(_Fields):
@@ -577,13 +581,13 @@ class AtMoat(_Fields):
     """The value at another moat rating."""
 
     figure: Figure
-    label: Annotated[str, _text(40)]
+    label: Annotated[str, _text(30)]
 
 
 class Valuation(_Slide):
     inputs: Annotated[list[ValueInput], _count(2, 5)]
-    bridge_note: Annotated[str, _text(100)] | None = None
-    grid_note: Annotated[str, _text(105)] | None = None
+    bridge_note: Annotated[str, _text(85)] | None = None
+    grid_note: Annotated[str, _text(70)] | None = None
     moats: Annotated[list[AtMoat], _count(0, 2)] = []
 
 
@@ -620,7 +624,7 @@ class Criterion(_Fields):
 
 class Risks(_Slide):
     risks: Annotated[list[Risk], _count(2, 4)]
-    criteria: list[Criterion] = []
+    criteria: Annotated[list[Criterion], _count(0, KILL_ROWS)] = []
 
 
 class Deck(_Fields):
@@ -714,6 +718,12 @@ def check_deck(
         if criterion.id not in criteria:
             detail = f"{criterion.id} is no kill criterion of this report"
             found.append(Finding(f"risks.criteria[{i}].id", WRONG_FORM, detail))
+    if len(criteria) > KILL_ROWS and not deck.risks.criteria:
+        detail = (
+            f"the report has {len(criteria)} kill criteria and the slide has room for"
+            f" {KILL_ROWS}: name in criteria the ones it shows"
+        )
+        found.append(Finding("risks.criteria", WRONG_FORM, detail))
     return found, stored
 
 

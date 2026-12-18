@@ -281,20 +281,23 @@ unit on each or on the second alone.
 | `financials` | the title alone |
 | `quarter` | `period` ≤ 70; `rows` 2 to 5, each `name` ≤ 20, `now` figure, `before` figure, `change` figure optional, and `estimate` and `surprise`, two figures given together or not at all |
 | `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, `range` or figure, `step` one of Raised, Held, Cut, First given, `note` ≤ 22 optional, `against` figure optional; `feeds` ≤ 130 optional; `move` figure; `move_note` ≤ 100; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
-| `claims` | `frame` ≤ 180, optional; `rows` 1 to 5, each `position` one of Accepted, Held open, Rejected, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 90, `shows` ≤ 110, `test` ≤ 80 |
+| `claims` | `frame` ≤ 130, optional; `rows` 1 to 5, each `position` one of Accepted, Held open, Rejected, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, `test` ≤ 80 |
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
-| `thesis` | `model` 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, `figure`, `label` ≤ 70; `waits` 0 to 2, each `date` (a day or a month) and `what` ≤ 80; `to_buy` ≤ 90; `proved_wrong` ≤ 90 |
-| `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`; `bridge_note` ≤ 100 optional; `grid_note` ≤ 105 optional; `moats` 0 to 2, each `figure`, `label` ≤ 40 |
+| `thesis` | `model` 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, `figure`, `label` ≤ 65; `waits` 0 to 2, each `date` (a day or a month) and `what` ≤ 80; `to_buy` ≤ 90; `proved_wrong` ≤ 90 |
+| `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats` 0 to 2, each `figure`, `label` ≤ 30 |
 | `price` | `needs` and `assumes`, two figures given together or not at all; `year` 0 to 5, each `label` ≤ 40, `figure` or range |
-| `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 or more, each `id` of a kill criterion of this report, `event` ≤ 85 optional, `latest` figure optional, `latest_label` ≤ 24 optional |
+| `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 to 6, each `id` of a kill criterion of this report, `event` ≤ 85 optional, `latest` figure optional, `latest_label` ≤ 24 optional |
 | `segments` | reserved for part 2; refused |
 
 The limits of slides 1 to 6 and The business slide's 13 rows are the build's measure (Task 9,
 2026-12-18): each body fits its room under a two-line title, at 1366 and 1920px wide and with 8px
 to spare, with every field at its limit and every count at its most, The business slide at the
 tallest composition its rows allow (two groups of 4 and 3 lines and the facts); one row more
-does not fit.
+does not fit. The limits of slides 7 to 13 are the same measure (Task 10), with the grid at its
+five by five and six kill criteria: the risks slide holds six rows of them. It shows every kill
+criterion of the report up to six; a report with more names in `criteria` the ones the slide
+shows, and a document that names none for it is a finding of form at `risks.criteria`.
 
 `outlook` and `claims` may be left out, for a company that gives no outlook and a call with no
 claims table; their slides are then left out. Every other key is required, also for a valuation

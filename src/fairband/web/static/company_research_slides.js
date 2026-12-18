@@ -281,7 +281,7 @@
   function draw(answer, detail, state, act) {
     var got = deck(answer.report, entryOf(answer));
     if (got.none) return h('p', { className: 'body app-slides__none' }, NONE);
-    if (got.loading) return h('p', { className: 'body app-slides__wait' }, READING);
+    if (got.loading) return h('p', { className: 'body app-slides__reading' }, READING);
     if (got.error) {
       return h('p', { className: 'body app-refusal app-slides__error' },
         'The slides did not load: ' + String(got.error).replace(/\.$/, '') + '.');
@@ -883,12 +883,392 @@
           band('Against', 'down'), numbered('outlook.negatives', negatives, notes)) : null));
   }
 
+  /* The server's part of the deck's slide of `key`, the call's for the price and the levels; an
+     empty one where the read has none. */
+  function part(deck, key) {
+    var found = deck.slides.filter(function (s) { return s.key === key; })[0];
+    return (found && found.server) || {};
+  }
+
+  /* The report's positions on a claim in the slide's order, each with its band's tone and what
+     it means; the strength of the evidence in words. */
+  var POSITIONS = [
+    ['Accepted', 'up', 'taken as true'],
+    ['Held open', 'flat', 'open until the test'],
+    ['Rejected', 'down', 'not taken as true']
+  ];
+  var EVIDENCE = { 1: 'Possible', 2: 'Plausible', 3: 'Probable' };
+
+  /* 7. Management's claims: management's frame in its own words, where the document gives it;
+     the claims by the report's position, Accepted, Held open and Rejected in that order, each
+     group's band with its count and what the position means, a position with no claim left out;
+     a row a claim, what the figures show, the test, and the strength of the evidence in three
+     steps with its word. */
+  function claims(slide, deck) {
+    var f = slide.fields;
+    var notes = deck.notes;
+    var rows = [];
+    POSITIONS.forEach(function (p) {
+      var mine = [];
+      f.rows.forEach(function (r, i) { if (r.position === p[0]) mine.push(i); });
+      if (!mine.length) return;
+      rows.push(h('tr', { key: p[0], className: 'app-slides__group' },
+        h('td', { colSpan: 4 }, band(p[0], p[1],
+          mine.length + (mine.length === 1 ? ' claim, ' : ' claims, ') + p[2]))));
+      mine.forEach(function (i) {
+        var r = f.rows[i];
+        var at = 'claims.rows[' + i + ']';
+        rows.push(h('tr', { key: i, className: 'app-slides__tr' },
+          h('td', { className: 'app-slides__claim' }, cited(at + '.claim', r.claim, notes)),
+          h('td', { className: 'app-slides__shows' }, cited(at + '.shows', r.shows, notes)),
+          h('td', { className: 'app-slides__test' }, cited(at + '.test', r.test, notes)),
+          h('td', { className: 'app-slides__evidence' }, notches(r.strength), h('span', {
+            className: 'app-slides__word app-slides__strength-word app-slides__word--' + r.strength
+          }, EVIDENCE[r.strength]))));
+      });
+    });
+    return h('div', { className: 'app-slides__stack app-slides__claims' },
+      f.frame ? h('blockquote', { className: 'app-slides__frame-quote' },
+        '“', cited('claims.frame', f.frame, notes), '”') : null,
+      h('table', { className: 'app-slides__table app-slides__table--grouped' },
+        head([['Management says'], ['What the figures show'], ['The test'], ['The evidence']]),
+        h('tbody', null, rows)));
+  }
+
+  /* 8 and 9. The bull case and the bear case, `side`: a point a row, its number in the case's
+     colour, its head and its sentence or two, and its proof, each figure or range over its
+     label. */
+  function points(side) {
+    return function (slide, deck) {
+      var notes = deck.notes;
+      return h('div', {
+        className: 'app-slides__points app-slides__tone--' + (side === 'bull' ? 'up' : 'down')
+      }, slide.fields.points.map(function (p, i) {
+        var at = side + '.points[' + i + ']';
+        return h('section', { key: i, className: 'app-slides__point' },
+          h('span', { className: 'app-slides__point-n' }, two(i + 1)),
+          h('div', null,
+            h('h3', { className: 'app-slides__point-head' }, cited(at + '.head', p.head, notes)),
+            h('p', { className: 'app-slides__point-text' }, cited(at + '.text', p.text, notes))),
+          h('div', { className: 'app-slides__proofs' }, (p.proof || []).map(function (x, j) {
+            var path = at + '.proof[' + j + ']';
+            return h('div', { key: j, className: 'app-slides__stat app-slides__proof' },
+              figure(path + '.figure', x.figure, notes, 'app-slides__figure'),
+              h('span', { className: 'app-slides__stat-label' },
+                cited(path + '.label', x.label, notes)));
+          })));
+      }));
+    };
+  }
+
+  /* A wait's date in words: a day, 25 Feb 2027, or a month, Feb 2027. */
+  function when(date) {
+    return date.length > 7 ? C.day(date) : C.day(date + '-01').replace(/^\d+ /, '');
+  }
+
+  /* 10. The thesis: how it enters the value, a row a judgment with what the model takes from it
+     and the figure it puts in the model with its label; under them what the view waits for, each
+     event with its day or its month, left out where the document gives none, and what would
+     change the view, to buy and proved wrong, in their colours. */
+  function thesis(slide, deck) {
+    var f = slide.fields;
+    var notes = deck.notes;
+    var waits = f.waits || [];
+    var ends = [
+      waits.length ? h('div', { key: 'waits' }, band('What the view waits for'),
+        waits.map(function (w, i) {
+          return h('div', { key: i, className: 'app-slides__wait' },
+            h('span', { className: 'app-slides__when' }, when(w.date)),
+            h('span', null, cited('thesis.waits[' + i + '].what', w.what, notes)));
+        })) : null,
+      h('div', { key: 'change' }, band('What would change it'),
+        h('div', { className: 'app-slides__if' },
+          h('span', { className: 'app-slides__word app-slides__dir--up' }, 'To buy'),
+          h('span', null, cited('thesis.to_buy', f.to_buy, notes))),
+        h('div', { className: 'app-slides__if' },
+          h('span', { className: 'app-slides__word app-slides__dir--down' }, 'Proved wrong'),
+          h('span', null, cited('thesis.proved_wrong', f.proved_wrong, notes))))
+    ].filter(Boolean);
+    return h('div', { className: 'app-slides__stack app-slides__thesis' },
+      band('How the thesis enters the value'),
+      h('table', { className: 'app-slides__table app-slides__model' },
+        h('thead', null, h('tr', null,
+          h('th', { className: 'app-slides__th' }, 'The judgment'),
+          h('th', { className: 'app-slides__th' }, 'What the model takes'),
+          h('th', { className: 'app-slides__th app-slides__fig', colSpan: 2 },
+            'The figure in the model'))),
+        h('tbody', null, f.model.map(function (m, i) {
+          var at = 'thesis.model[' + i + ']';
+          return h('tr', { key: i, className: 'app-slides__tr' },
+            h('td', { className: 'app-slides__name' }, cited(at + '.judgment', m.judgment, notes)),
+            h('td', { className: 'app-slides__takes' }, cited(at + '.takes', m.takes, notes)),
+            h('td', { className: 'app-slides__fig' },
+              figure(at + '.figure', m.figure, notes, 'app-slides__model-figure')),
+            h('td', { className: 'app-slides__model-label' },
+              cited(at + '.label', m.label, notes)));
+        }))),
+      h('div', {
+        className: 'app-slides__cols app-slides__end app-slides__waits',
+        style: { gridTemplateColumns: ends.length > 1 ? '1fr 1fr' : '1fr' }
+      }, ends));
+  }
+
+  /* A figure, a range of two figures or none of the server's: the multiples at the value, at the
+     fair band's two ends and at the price. */
+  function multiples(low, high) {
+    return low == null || high == null ? null : multiple(low) + ' to ' + multiple(high);
+  }
+
+  /* 11. Valuation: at the left the walk from the mechanical value to the reviewed value, a step a
+     line of the review's bridge, each change signed, and its note; the forward P/E at the value,
+     across the fair band and at the price; the inputs of the value by name and figure. At the
+     right the sensitivity grid the report cites and its note, and the value at another moat
+     rating. The bridge with its note, the multiples and the grid with its note are left out where
+     the read has none, the moat ratings where the document gives none; a column with nothing
+     left out, and a part at a column's foot stands at its top where nothing stands over it. */
+  function valuation(slide, deck) {
+    var f = slide.fields;
+    var s = slide.server || {};
+    var notes = deck.notes;
+    var call = part(deck, 'call');
+    var levels = call.levels || {};
+    var pe = s.peForward || {};
+    var bridge = s.bridge;
+    var walked = bridge && bridge.mechanicalValue != null && bridge.reviewedValue != null;
+    var grid = s.grid;
+    var moats = f.moats || [];
+    var lines = walked ? bridge.lines : [];
+    var steps = walked ? [step('mechanical', money(bridge.mechanicalValue), 'mechanical value')]
+      .concat(lines.map(function (line, i) {
+        var shown = line.delta == null ? null
+          : (line.delta > 0 ? '+' : '') + money(line.delta);
+        return step(i, shown, (lines.length === 1 ? 'one change: the ' : 'the ') + line.label);
+      }), [step('reviewed', money(bridge.reviewedValue), 'reviewed value')]) : [];
+    var stats = [
+      pe.atValue == null ? null : stat('value', h('span', { className: 'app-slides__figure' },
+        multiple(pe.atValue)), 'at the value'),
+      multiples(pe.atFairLow, pe.atFairHigh) == null ? null : stat('band',
+        h('span', { className: 'app-slides__figure' }, multiples(pe.atFairLow, pe.atFairHigh)),
+        levels.fairLow == null || levels.fairHigh == null ? 'across the band'
+          : h(React.Fragment, null, 'across the band, ',
+            h('span', { className: 'app-slides__num' }, money(levels.fairLow)), ' to ',
+            h('span', { className: 'app-slides__num' }, money(levels.fairHigh)))),
+      pe.atPrice == null ? null : stat('price', h('span', { className: 'app-slides__figure' },
+        multiple(pe.atPrice)), 'at the price')
+    ].filter(Boolean);
+    var left = h('div', { className: 'app-slides__stack' },
+      walked ? band('From the mechanical value to the reviewed value') : null,
+      walked ? h('div', { className: 'app-slides__bridge' }, steps) : null,
+      walked && f.bridge_note ? h('p', { className: 'app-slides__small app-slides__walk-note' },
+        cited('valuation.bridge_note', f.bridge_note, notes)) : null,
+      stats.length ? band('Forward P/E') : null,
+      stats.length ? h('div', { className: 'app-slides__stats app-slides__pe' }, stats) : null,
+      band('The inputs of the value'),
+      h('ul', { className: 'app-slides__pairs' }, f.inputs.map(function (x, i) {
+        var at = 'valuation.inputs[' + i + ']';
+        return h('li', { key: i, className: 'app-slides__pair app-slides__input' },
+          h('span', { className: 'app-slides__label' }, cited(at + '.name', x.name, notes)),
+          figure(at + '.figure', x.figure, notes, 'app-slides__figure'));
+      })));
+    var rated = moats.length ? h('div', { className: grid ? 'app-slides__end' : null },
+      band('The value at another moat rating'),
+      h('div', { className: 'app-slides__stats' }, moats.map(function (x, i) {
+        var at = 'valuation.moats[' + i + ']';
+        return stat(i, figure(at + '.figure', x.figure, notes, 'app-slides__figure'),
+          cited(at + '.label', x.label, notes));
+      }))) : null;
+    var right = grid || rated ? h('aside', { className: 'app-slides__side app-slides__stack' },
+      grid ? h('div', { className: 'app-slides__grid' }, h(F.SensitivityGrid, {
+        title: 'Value a share by assumption', rows: grid.rowWords.map(tidy),
+        cols: grid.colWords.map(tidy), cells: grid.cells, price: call.price,
+        current: grid.current ? { row: grid.current[0] - 1, col: grid.current[1] - 1 } : undefined,
+        rowLabel: upper(grid.rowLabel) + ', down', colLabel: grid.colLabel + ', across',
+        basis: deck.report.reviewId == null ? 'mechanical' : 'reviewed', tidy: true
+      })) : null,
+      grid && f.grid_note ? h('p', { className: 'app-slides__small app-slides__grid-note' },
+        cited('valuation.grid_note', f.grid_note, notes)) : null,
+      rated) : null;
+    return h('div', { className: 'app-slides__cols app-slides__valuation' + (right ? '' : ' app-slides__cols--one') },
+      left, right);
+  }
+
+  /* A step of the walk: its figure, its change's colour on a signed one, over its words. */
+  function step(key, shown, words) {
+    return h('div', { key: key, className: 'app-slides__walk-step' },
+      shown == null ? dash() : h('span', { className: 'app-slides__walk-figure' + tone(shown) }, shown),
+      h('span', { className: 'app-slides__walk-label' }, words));
+  }
+
+  function upper(words) { return words.charAt(0).toUpperCase() + words.slice(1); }
+
+  var PRICE_CHART = 168; /* the plot of each chart on Price against value, CSS px */
+  /* The room the trailing P/E's chart leaves at its right: the bundle writes the average's label,
+     "10-year average", 34px past the right end of its svg, and the chart takes the width of its
+     box, so the box keeps this much of its column and the label ends inside it. */
+  var AVERAGE_ROOM = 40;
+
+  /* 12. Price against value: the price against the band by quarter and the trailing P/E against
+     its ten-year average, each left out where the read has no band or no P/E; under them the
+     price against the value, a row a share, the forward P/E and the trailing P/E, each at the
+     price and at the value, a row with neither left out and a missing figure a dash, and the
+     earnings growth the price needs against what the value assumes where the document gives
+     them; and the past year's figures. Where no chart is drawn the table stands at the top. */
+  function price(slide, deck) {
+    var f = slide.fields;
+    var s = slide.server || {};
+    var notes = deck.notes;
+    var call = part(deck, 'call');
+    var quarters = s.band || [];
+    var banded = quarters.some(function (q) { return q.fairLow != null && q.fairHigh != null; });
+    var pe = s.pe;
+    var lined = !!pe && pe.points.some(function (p) { return p.value != null; });
+    var wide = widths([banded ? 1 : 0, lined ? 1 : 0].filter(Boolean));
+    var drawn = [
+      [banded ? h(F.BandHistory, {
+        title: 'Price against the band', subtitle: 'by quarter', series: quarters,
+        basis: 'mechanical', height: PRICE_CHART, width: wide[0], tidy: true
+      }) : null, 1],
+      [lined ? h('div', { style: { paddingRight: AVERAGE_ROOM } }, h(F.MultipleHistory, {
+        title: 'Trailing P/E', subtitle: 'against its ten-year average', series: pe.points,
+        average: pe.average == null ? undefined : pe.average, averageLabel: '10-year average',
+        basis: 'mechanical', height: PRICE_CHART, width: wide[wide.length - 1] - AVERAGE_ROOM,
+        tidy: true
+      })) : null, 1]
+    ];
+    var said = {
+      'A share': call.priceToValue == null ? null
+        : 'the price is ' + tidy(P.gapText(call.priceToValue, 'the value')),
+      'Forward P/E': 'on the analysts\' earnings of the next twelve months',
+      'Trailing P/E': pe && pe.average != null ? 'ten-year average ' + multiple(pe.average) : null
+    };
+    var shown = { 'A share': money, 'Forward P/E': multiple, 'Trailing P/E': multiple };
+    var rows = (s.table || []).filter(function (r) {
+      return r.atPrice != null || r.atValue != null;
+    }).map(function (r) {
+      var write = shown[r.name] || String;
+      return row(r.name, r.atPrice == null ? null : write(r.atPrice),
+        r.atValue == null ? null : write(r.atValue), said[r.name]);
+    });
+    if (f.needs != null && f.assumes != null) {
+      rows.push(row('Earnings growth', figure('price.needs', f.needs, notes),
+        figure('price.assumes', f.assumes, notes), 'a year, after the analysts\' forecast years'));
+    }
+    var year = f.year || [];
+    var charted = charts(drawn);
+    return h('div', { className: 'app-slides__stack app-slides__price' },
+      charted,
+      h('div', {
+        className: 'app-slides__cols app-slides__price-end' + (charted ? ' app-slides__end' : '') +
+          (year.length ? '' : ' app-slides__cols--one')
+      },
+        rows.length ? h('div', { className: 'app-slides__stack' },
+          band('The price against the value'),
+          h('table', { className: 'app-slides__table' },
+            head([[''], ['At the price', true], ['At the value', true], ['']]),
+            h('tbody', null, rows))) : null,
+        year.length ? h('div', { className: 'app-slides__stack' },
+          band('The past year'),
+          h('ul', { className: 'app-slides__pairs' }, year.map(function (x, i) {
+            var at = 'price.year[' + i + ']';
+            return h('li', { key: i, className: 'app-slides__pair' },
+              h('span', { className: 'app-slides__label' }, cited(at + '.label', x.label, notes)),
+              figure(at + '.figure', x.figure, notes, 'app-slides__figure'));
+          }))) : null));
+  }
+
+  /* A row of the price against the value: its name, its figure at the price and at the value,
+     each a dash where there is none, and its note. */
+  function row(name, atPrice, atValue, note) {
+    return h('tr', { key: name, className: 'app-slides__tr' },
+      h('td', { className: 'app-slides__name app-slides__row-name' }, name),
+      cell('price', atPrice, 'app-slides__now'), cell('value', atValue, 'app-slides__now'),
+      h('td', { className: 'app-slides__row-note' }, note || null));
+  }
+
+  /* A kill criterion's line, its threshold as the page writes a figure of its unit, with its
+     currency; none where it holds none. */
+  function line(k) {
+    var v = k.threshold;
+    if (v == null) return null;
+    var m = { value: v, currency: k.currency || 'USD' };
+    switch (k.unit) {
+      case 'percent': return percent(v);
+      case 'currency': return tidy(C.big(m));
+      case 'per-share': case 'price': return tidy(C.money(m));
+      case 'multiple': return multiple(v);
+      case 'years': return tidy(C.decimal(v, 1)) + ' years';
+      case 'score': return tidy(C.decimal(v, 2));
+      case 'count': return C.count(v);
+      default: return tidy(String(v));
+    }
+  }
+
+  /* The rows of kill criteria the risks slide holds, reports/slides.py's KILL_ROWS. */
+  var KILL_ROWS = 6;
+
+  /* 13. Risks and kill criteria: at the left the main risks, each a head and a sentence; at the
+     right the report's kill criteria, the oldest first, each its event, the document's short form
+     where it gives one, else the criterion's own text, its line, its latest reading with its words
+     where the document gives one, and its state; the criteria left out, and the risks then the
+     slide's width, where the report has none. A report with more criteria than the slide's rows
+     shows the ones the document names, as the check asks (the oldest rows, where it names none). */
+  function risks(slide, deck) {
+    var f = slide.fields;
+    var s = slide.server || {};
+    var notes = deck.notes;
+    var given = {};
+    (f.criteria || []).forEach(function (c, i) {
+      if (!Object.prototype.hasOwnProperty.call(given, c.id)) given[c.id] = i;
+    });
+    var all = (s.criteria || []).slice().sort(function (a, b) { return a.id - b.id; });
+    var named = all.filter(function (k) { return given[k.id] != null; });
+    var criteria = all.length <= KILL_ROWS ? all
+      : (named.length ? named : all).slice(0, KILL_ROWS);
+    var kill = criteria.length ? h('aside', { className: 'app-slides__side app-slides__stack' },
+      band('Kill criteria: the thesis is wrong if'),
+      h('table', { className: 'app-slides__table app-slides__kill' },
+        head([['The event'], ['The line', true], ['Latest', true], ['State']]),
+        h('tbody', null, criteria.map(function (k) {
+          var i = given[k.id];
+          var own = i == null ? {} : f.criteria[i];
+          var at = 'risks.criteria[' + i + ']';
+          var threshold = line(k);
+          return h('tr', { key: k.id, className: 'app-slides__tr' },
+            h('td', null, own.event ? cited(at + '.event', own.event, notes)
+              : cited(null, k.text, null)),
+            cell('line', threshold == null ? null : h('span', { className: 'app-slides__num' },
+              threshold), 'app-slides__then'),
+            cell('latest', own.latest == null ? null : h(React.Fragment, null,
+              figure(at + '.latest', own.latest, notes, 'app-slides__latest'),
+              own.latest_label ? h('span', { className: 'app-slides__latest-label' },
+                cited(at + '.latest_label', own.latest_label, notes)) : null), 'app-slides__now'),
+            h('td', null, h('span', { className: 'app-slides__word app-slides__state' }, k.state)));
+        })))) : null;
+    return h('div', { className: 'app-slides__cols app-slides__risks' + (kill ? '' : ' app-slides__cols--one') },
+      h('div', { className: 'app-slides__stack' },
+        band('The main risks', 'down'),
+        f.risks.map(function (r, i) {
+          var at = 'risks.risks[' + i + ']';
+          return h('div', { key: i, className: 'app-slides__risk' },
+            h('h4', null, cited(at + '.head', r.head, notes)),
+            h('p', null, cited(at + '.text', r.text, notes)));
+        })),
+      kill);
+  }
+
   slides.call = call;
   slides.business = business;
   slides.moat = moat;
   slides.financials = financials;
   slides.quarter = quarter;
   slides.outlook = outlook;
+  slides.claims = claims;
+  slides.bull = points('bull');
+  slides.bear = points('bear');
+  slides.thesis = thesis;
+  slides.valuation = valuation;
+  slides.price = price;
+  slides.risks = risks;
 
   P.researchSlides = {
     deck: deck, actions: actions, draw: draw, slide: slide, slides: slides, tidy: tidy,

@@ -608,6 +608,83 @@ def test_tidy_takes_the_zero_decimals_off_the_roic_chart_s_end_labels() -> None:
     assert [text(t) for t in classed(plain, "fb-c__endlabel")] == ["17.8%", "9.0%"]
 
 
+def test_tidy_takes_the_zero_decimals_off_the_band_chart_s_figures() -> None:
+    """Spec 2026-12-17 slides view, 9: with ``tidy`` BandHistory's end label and its axis's ticks
+    lose their all-zero decimals, a figure with any other decimal keeps them; the tooltip and the
+    table twin keep their own; without it every figure is as before."""
+    prices = (950.0, 1250.0, 1600.0, 2000.0)
+    series = [
+        {"period": f"Q{q} 2026", "price": price, "fairLow": 900.0, "fairHigh": 1100.0}
+        for q, price in enumerate(prices, 1)
+    ]
+
+    def figures(tidy: bool) -> tuple[list[str], list[str]]:
+        tree = node("Fairband.BandHistory", [{"series": series, "width": 540, "tidy": tidy}])
+        [grid] = classed(tree, "fb-c__grid")
+        return [text(t) for t in classed(grid, "fb-c__tick")], [
+            text(t) for t in classed(tree, "fb-c__endlabel")
+        ]
+
+    assert figures(True) == (["500", "1K", "1.5K", "2K"], ["$2000"])
+    assert figures(False) == (["500", "1.0K", "1.5K", "2.0K"], ["$2000.00"])
+
+
+def test_tidy_takes_the_zero_decimals_off_the_p_e_chart_s_labels() -> None:
+    """Spec 2026-12-17 slides view, 9: with ``tidy`` MultipleHistory's last value and its
+    average lose their all-zero decimals, a figure with any other decimal keeps them; without it
+    they are as before."""
+    series = [
+        {"period": f"{month} 2026", "value": v} for month, v in (("Oct", 24.4), ("Nov", 25.0))
+    ]
+
+    def labels(tidy: bool) -> list[str]:
+        props = {"series": series, "average": 22.0, "title": "Trailing P/E", "tidy": tidy}
+        tree = node("Fairband.MultipleHistory", [props])
+        return [text(t) for t in classed(tree, "fb-c__endlabel")]
+
+    assert labels(True) == ["average22x", "25x"]
+    assert labels(False) == ["average22.0x", "25.0x"]
+    tree = node("Fairband.MultipleHistory", [{"series": series[:1], "average": 22.4, "tidy": True}])
+    assert [text(t) for t in classed(tree, "fb-c__endlabel")] == ["average22.4x", "24.4x"]
+
+
+def test_tidy_takes_the_zero_decimals_off_the_grid_s_cells() -> None:
+    """Spec 2026-12-17 slides view, 9: with ``tidy`` SensitivityGrid's cells and the price in its
+    subtitle lose their all-zero decimals, a figure with any other decimal keeps them; a cell's
+    title keeps its own; without it every figure is as before."""
+    props = {
+        "rows": ["5.0%"],
+        "cols": ["15.0%", "20.0%"],
+        "cells": [[104.5, 120.0]],
+        "price": 100.0,
+    }
+
+    def figures(tidy: bool) -> tuple[str, list[str], str]:
+        tree = node("Fairband.SensitivityGrid", [props | {"tidy": tidy}])
+        cells = classed(tree, "fb-sens__cell")
+        return (
+            text(_only(classed(tree, "fb-c__sub"))),
+            [text(c) for c in cells],
+            cells[1]["props"]["title"],
+        )
+
+    assert figures(True) == (
+        "against a price of $100",
+        ["$104.50", "$120"],
+        "g 5.0% · r 20.0% → $120.00",
+    )
+    assert figures(False) == (
+        "against a price of $100.00",
+        ["$104.50", "$120.00"],
+        "g 5.0% · r 20.0% → $120.00",
+    )
+
+
+def _only(found: list[Any]) -> Any:
+    [one] = found
+    return one
+
+
 def test_an_axis_with_no_trailing_point_prints_as_before() -> None:
     """The other charts pass no `kind`: eight bars of fiscal years and estimates, or eight
     quarters, print every other tick and the last, as before the patch."""

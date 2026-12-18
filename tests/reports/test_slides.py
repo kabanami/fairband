@@ -427,6 +427,34 @@ def test_a_text_of_slides_1_to_6_is_held_to_its_limit(path: str, limit: int) -> 
     ]
 
 
+# The limits of slides 7 to 13's texts that the Slides view's measure set (spec 2026-12-17 slides
+# view, 10): each fits its room under a two-line title with 8px to spare.
+@pytest.mark.parametrize(
+    ("path", "limit"),
+    [
+        ("claims.frame", 130),
+        ("claims.rows[*].claim", 80),
+        ("claims.rows[*].shows", 95),
+        ("thesis.model[*].label", 65),
+        ("valuation.bridge_note", 85),
+        ("valuation.grid_note", 70),
+        ("valuation.moats[*].label", 30),
+    ],
+)
+def test_a_text_of_slides_7_to_13_is_held_to_its_limit(path: str, limit: int) -> None:
+    test_a_text_of_slides_1_to_6_is_held_to_its_limit(path, limit)
+
+
+def test_the_risks_slide_holds_six_kill_criteria() -> None:
+    """Six rows of kill criteria fit the slide under a two-line title; a seventh is a finding."""
+    fields = worst()
+    assert [c["id"] for c in fields["risks"]["criteria"]] == [1, 2, 3, 4, 5, 6]
+    fields["risks"]["criteria"].append({"id": 7})
+    assert [(f.where, f.detail) for f in read_fields(fields)[1]] == [
+        ("risks.criteria", "0 to 6: 7 written")
+    ]
+
+
 def test_the_business_slide_s_note_is_held_to_its_limit() -> None:
     fields = worst()
     del fields["business"]["facts"]
@@ -520,7 +548,7 @@ def test_the_texts_of_a_deck_leave_out_its_choices_dates_and_ids() -> None:
     assert not [p for p in found if p.rpartition(".")[2] in left_out]
     slides = list(dict.fromkeys(path.partition(".")[0] for path in found))
     assert slides == list(SLIDES)  # in the deck's order
-    assert list(found)[-1] == "risks.criteria[3].latest_label"
+    assert list(found)[-1] == "risks.criteria[5].latest_label"
 
 
 def test_a_published_cite_carries_the_code_the_text_before_it_names() -> None:
@@ -806,3 +834,20 @@ def test_a_kill_criterion_of_another_report_is_a_finding(
     fields = deck()
     fields["risks"]["criteria"] = [{"id": 999, "event": "Growth falls below the line."}]
     assert [f.where for f in _run(conn, report, fields)[0]] == ["risks.criteria[0].id"]
+
+
+def test_a_report_with_more_kill_criteria_than_the_slide_holds_names_the_ones_shown(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    """A report with more kill criteria than the slide's six rows names in ``criteria`` the ones
+    the slide shows; up to six it needs none."""
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
+    assert _run(conn, report, deck(), criteria=range(1, 7))[0] == []
+    findings = _run(conn, report, deck(), criteria=range(1, 8))[0]
+    detail = "the report has 7 kill criteria and the slide has room for 6: name in criteria"
+    assert [(f.where, f.detail) for f in findings] == [
+        ("risks.criteria", detail + " the ones it shows")
+    ]
+    fields = deck()
+    fields["risks"]["criteria"] = [{"id": 7}]
+    assert _run(conn, report, fields, criteria=range(1, 8))[0] == []

@@ -48,13 +48,13 @@ the kill criteria's text and state): write no field for them.
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
 | `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, `range` a range or a figure, `step` one of `Raised`, `Held`, `Cut` and `First given`, `note` ≤ 22 optional, `against` a figure optional; `feeds` ≤ 130 optional, what the outlook feeds in the value; `move` a figure, the price's change on the next trading day; `move_note` ≤ 100; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
-| `claims` | Management's claims | `frame` ≤ 180 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 90, `shows` ≤ 110, what the figures show, `test` ≤ 80 |
+| `claims` | Management's claims | `frame` ≤ 130 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
 | `bear` | The bear case | `points`, 2 to 5, the same form |
-| `thesis` | The thesis | `model`, 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, what the model takes from it, `figure` and `label` ≤ 70, the figure in the model; `waits`, 0 to 2, each `date` and `what` ≤ 80, a dated event the view waits for; `to_buy` ≤ 90, what would lead to a buy; `proved_wrong` ≤ 90, what would prove the thesis wrong |
-| `valuation` | Valuation | `inputs`, 2 to 5, each `name` ≤ 52 and `figure`; `bridge_note` ≤ 100 optional; `grid_note` ≤ 105 optional; `moats`, 0 to 2, each `figure` and `label` ≤ 40, the value at another moat rating |
+| `thesis` | The thesis | `model`, 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, what the model takes from it, `figure` and `label` ≤ 65, the figure in the model; `waits`, 0 to 2, each `date` and `what` ≤ 80, a dated event the view waits for; `to_buy` ≤ 90, what would lead to a buy; `proved_wrong` ≤ 90, what would prove the thesis wrong |
+| `valuation` | Valuation | `inputs`, 2 to 5, each `name` ≤ 52 and `figure`; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats`, 0 to 2, each `figure` and `label` ≤ 30, the value at another moat rating |
 | `price` | Price against value | `needs` and `assumes`, two figures given together or not at all: the yearly earnings growth the price needs and the growth the value assumes; `year`, 0 to 5, each `label` ≤ 40 and `figure` (a figure or a range), a figure of the past year |
-| `risks` | Risks and kill criteria | `risks`, 2 to 4, each `head` ≤ 32 and `text` ≤ 125; `criteria`, any count, each `id`, a kill criterion of this report, `event` ≤ 85 optional, a short form of its event, `latest` a figure optional and `latest_label` ≤ 24 optional, its latest reading |
+| `risks` | Risks and kill criteria | `risks`, 2 to 4, each `head` ≤ 32 and `text` ≤ 125; `criteria`, 0 to 6, each `id`, a kill criterion of this report, `event` ≤ 85 optional, a short form of its event, `latest` a figure optional and `latest_label` ≤ 24 optional, its latest reading |
 
 On The business slide, `total`, each group's `revenue` and each line's `revenue` are amounts of one
 currency: all `$`, all one code, or all with none. The server computes each group's and each
@@ -63,7 +63,9 @@ The slide has room for thirteen rows; a group takes two, a line one, the note on
 whether one fact or three. Three groups and seven lines fill it, and so do two groups, six lines,
 the note and the facts; one more row is a finding at `business`. The moat's sources are drawn the strongest first. A kill criterion of this report is one the report
 recorded in its `kill_criteria`, or one it cites as `kill:<id>`; `kill_criteria(symbol)` gives the
-ids.
+ids. The risks slide shows all the report's kill criteria up to six; a report with more names in
+`criteria` the six or fewer the slide shows, and one that names none is a finding at
+`risks.criteria`.
 
 ## What a number may be
 

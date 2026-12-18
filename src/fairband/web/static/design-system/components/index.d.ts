@@ -835,6 +835,12 @@ export interface BandHistoryProps {
   height?: number;
   width?: number;
   tableView?: boolean;
+  /**
+   * fairband: `true` takes the all-zero decimals off the price's end label and the axis's ticks,
+   * $100.00 as $100 and 1.0K as 1K, a figure with any other decimal kept; the tooltip and the
+   * table twin keep theirs. Absent, every figure is as before (spec 2026-12-17 slides view, 9).
+   */
+  tidy?: boolean;
 }
 
 export interface BarPoint {
@@ -913,6 +919,13 @@ export interface MultipleHistoryProps {
   height?: number;
   width?: number;
   tableView?: boolean;
+  /**
+   * fairband: `true` takes the all-zero decimals off every figure the chart writes with its unit,
+   * the last value's and the average's labels, the tooltip's and the table twin's, 25.0x as 25x,
+   * a figure with any other decimal kept. Absent, every figure is as before (spec 2026-12-17
+   * slides view, 9).
+   */
+  tidy?: boolean;
 }
 
 export interface SpreadPoint {
@@ -959,6 +972,12 @@ export interface SensitivityGridProps {
   basis?: Basis;
   title?: string;
   subtitle?: string;
+  /**
+   * fairband: `true` takes the all-zero decimals off each cell's figure and the subtitle's price,
+   * $120.00 as $120, a figure with any other decimal kept ($104.50); the cells' titles keep
+   * theirs. Absent, every figure is as before (spec 2026-12-17 slides view, 9).
+   */
+  tidy?: boolean;
 }
 
 export declare function AppHeader(props: AppHeaderProps): unknown;

@@ -16,11 +16,13 @@ key, and the Research tab's answer with ``hasSlides`` on each revision.
   of $100, so the price is 0.83 times the value; the levels $84, $108, $132 and $162; a forward
   P/E of 20 at the price and 24 at the value, 21.6 and 26.4 at the fair band's ends, a trailing
   P/E of 25 and 30; five fiscal years, 2021 to 2025, and eight quarters, Q4 2024 to Q3 2026, the
-  last but one a loss; a bridge of one line, the moat from Wide to Narrow; a grid of three by
-  three; the price against the band by quarter, the band from Q3 2025; 120 months of the trailing
-  P/E, two of them gaps, and its average; the four kill criteria of ``worst()``'s ids 1 to 4, one
-  with a percent threshold, one with an amount, one triggered. A keyword replaces a slide's server
-  part by its key.
+  last but one a loss; a bridge of one line, the moat from Wide to Narrow; a grid of five by
+  five, the most the engine reads, the pair in force in its middle; the price against the band by
+  quarter, the band from Q3 2025; 120 months of the trailing P/E, two of them gaps, and its
+  average; the six kill criteria of ``worst()``'s ids 1 to 6, one with a percent threshold, one
+  with an amount, one with a price a share, one with a multiple, one triggered; the first's event
+  opens with the words the risks slide's test reads. A keyword replaces a slide's server part by
+  its key.
 - ``small``: the eleven slides of ``support.slides.deck()``, no outlook and no claims, numbered
   1 to 11, on the same server parts.
 - ``refused``: ``answer`` on a refused snapshot: no value, no levels, no multiple, no bridge, no
@@ -67,6 +69,8 @@ _THESIS = (
     "so the value of $120 a share stands above the price of $100. "
 )
 _RANGE = "$2,310 to $2,340 million"
+# The short form of the first kill criterion's event, which its row on the risks slide reads.
+_EVENT = "Growth falls below the line. "
 # The business slide's revenues, each as long as ``worst()``'s "$150.00": the total, and each
 # group's with its lines', the lines adding up to their group and the groups to the total.
 _TOTAL = "$990.00"
@@ -121,6 +125,8 @@ def _fields() -> dict[str, Any]:
             line["revenue"] = amount
     for row in fields["quarter"]["rows"]:
         row["change"], row["surprise"] = "+12.50%", "−12.50%"
+    criterion = fields["risks"]["criteria"][0]
+    criterion["event"] = _filled(_EVENT, len(criterion["event"]))
     return fields
 
 
@@ -279,18 +285,24 @@ def _parts() -> dict[str, Any]:
                 **AGENT,
                 "rowTag": "growth.belief",
                 "colTag": "return.runway",
-                "rowValues": [0.05, 0.06, 0.07],
-                "colValues": [0.15, 0.2, 0.25],
-                "cells": [[104.5, 111.0, 116.0], [113.0, 120.0, 125.5], [122.5, 130.0, 136.0]],
-                "current": [1, 1],
+                "rowValues": [0.04, 0.05, 0.06, 0.07, 0.08],
+                "colValues": [0.1, 0.15, 0.2, 0.25, 0.3],
+                "cells": [
+                    [88.5, 96.0, 101.5, 105.0, 108.5],
+                    [97.0, 104.5, 111.0, 116.0, 119.5],
+                    [104.0, 113.0, 120.0, 125.5, 130.0],
+                    [111.5, 122.5, 130.0, 136.0, 141.5],
+                    [118.0, 131.0, 140.5, 148.0, 154.5],
+                ],
+                "current": [3, 3],
                 "policyVersion": "fairband-policy-v20",
                 "settingsHash": "h",
                 "mainTicker": SYMBOL,
                 "title": "Sensitivity 11: the belief by the runway return",
                 "rowLabel": "belief",
                 "colLabel": "runway return",
-                "rowWords": ["5.0%", "6.0%", "7.0%"],
-                "colWords": ["15.0%", "20.0%", "25.0%"],
+                "rowWords": ["4.0%", "5.0%", "6.0%", "7.0%", "8.0%"],
+                "colWords": ["10.0%", "15.0%", "20.0%", "25.0%", "30.0%"],
             },
             "peForward": {"atValue": 24.0, "atFairLow": 21.6, "atFairHigh": 26.4, "atPrice": 20.0},
         },
@@ -325,6 +337,16 @@ def _parts() -> dict[str, Any]:
                     threshold=250_000_000.0,
                     unit="currency",
                     currency="USD",
+                ),
+                _criterion(
+                    5,
+                    "Earnings a share fall below the threshold.",
+                    threshold=4.5,
+                    unit="per-share",
+                    currency="USD",
+                ),
+                _criterion(
+                    6, "The forward P/E rises above the threshold.", threshold=30.0, unit="multiple"
                 ),
             ]
         },

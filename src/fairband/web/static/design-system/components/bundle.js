@@ -131,7 +131,8 @@
 
   // fairband: a figure's all-zero decimals taken off, $108.00 as $108 and 9.0% as 9%, a figure
   // with any other decimal kept ($12.50, 1.20x): a round figure shows no ".0" (spec 2026-12-17
-  // slides view, 9). BandMeter's and SpreadChart's `tidy` option.
+  // slides view, 9). The `tidy` option of BandMeter, SpreadChart, BandHistory, MultipleHistory
+  // and SensitivityGrid.
   function tidyZeros(text) { return String(text).replace(/(\d)\.0+(?!\d)/g, '$1'); }
 
   function markFor(freshness) {
@@ -2351,6 +2352,11 @@
     var node = React.useRef(null);
     var hover = React.useState(null);
     var at = hover[0], setAt = hover[1];
+    // fairband: `tidy` takes the all-zero decimals off the price's end label and the axis's
+    // ticks, $100.00 as $100 and 1.0K as 1K (spec 2026-12-17 slides view, 9); the tooltip and the
+    // table twin keep theirs. Absent, they are as before.
+    var shown = p.tidy ? function (v) { return tidyZeros(money(v)); } : money;
+    var axis = p.tidy ? function (v) { return tidyZeros(compact(v)); } : compact;
 
     // fairband: a period with no band in force, before the first snapshot or on a refused one,
     // draws the price alone: the band and its edges run over the periods that have one, a lone
@@ -2401,7 +2407,7 @@
           onMouseMove: function (e) { setAt(nearestIndex(e, node.current, n, L, R)); },
           onMouseLeave: function () { setAt(null); }
         },
-          h(Grid, { ticks: ticks, scale: Y, left: L, right: R, format: compact }),
+          h(Grid, { ticks: ticks, scale: Y, left: L, right: R, format: axis }),
           runs.map(function (r, k) {
             var top = edge(r, 'fairHigh'), bottom = edge(r, 'fairLow');
             return h(React.Fragment, { key: k },
@@ -2413,7 +2419,7 @@
           cur ? h('line', { className: 'fb-c__crosshair', x1: X(at), x2: X(at), y1: T, y2: B }) : null,
           cur ? h('circle', { className: 'fb-c__dot fb-c__dot--price', cx: X(at), cy: Y(cur.price), r: 4.5 }) : null,
           h('circle', { className: 'fb-c__dot fb-c__dot--price', cx: X(n - 1), cy: Y(last.price), r: 4.5 }),
-          h('text', { className: 'fb-c__endlabel', x: X(n - 1) + 12, y: Y(last.price) + 4 }, money(last.price)),
+          h('text', { className: 'fb-c__endlabel', x: X(n - 1) + 12, y: Y(last.price) + 4 }, shown(last.price)),
           // fairband: the axis carries as many ticks as the plot's width holds, one to 64px, a
           // quarter's tick ("Q4 2021") being wider than a year's, so the Research tab's price
           // chart, about 372px wide at a 1,440px window, prints no tick into the next
@@ -2461,7 +2467,15 @@
     var hover = React.useState(null);
     var at = hover[0], setAt = hover[1];
     var unit = p.unit == null ? 'x' : p.unit;
-    var label = function (v) { return v == null ? '—' : signed(Number(v).toFixed(1)) + unit; };
+    // fairband: `tidy` takes the all-zero decimals off every figure `label` writes, the last
+    // value's and the average's labels, the tooltip's and the table twin's, 25.0x as 25x (spec
+    // 2026-12-17 slides view, 9); a figure with any other decimal keeps it. Absent, they are as
+    // before. Its ticks write none below a thousand.
+    var label = function (v) {
+      if (v == null) return '—';
+      var written = signed(Number(v).toFixed(1)) + unit;
+      return p.tidy ? tidyZeros(written) : written;
+    };
 
     var vals = [];
     series.forEach(function (d) { if (d.value != null) vals.push(d.value); });
@@ -2951,12 +2965,16 @@
     var p = props || {};
     var rows = p.rows || [], cols = p.cols || [], cells = p.cells || [];
     var price = p.price, current = p.current || {};
+    // fairband: `tidy` takes the all-zero decimals off each cell's figure and the subtitle's
+    // price, $120.00 as $120 (spec 2026-12-17 slides view, 9); the cells' titles keep theirs.
+    // Absent, every figure is as before.
+    var shown = p.tidy ? function (v) { return tidyZeros(money(v)); } : money;
 
     return h('figure', { className: 'fb-c fb-sens' },
       h('figcaption', { className: 'fb-c__head' },
         h('span', { className: 'fb-c__title heading' }, p.title || 'Value per share by assumption'),
         h('span', { className: 'fb-c__sub caption' },
-          p.subtitle || ('against a price of ' + money(price))),
+          p.subtitle || ('against a price of ' + shown(price))),
         h(BasisChip, { basis: p.basis || 'mechanical', compact: true })
       ),
       h('table', { className: 'fb-sens__grid' },
@@ -2979,7 +2997,7 @@
                 className: cx('fb-sens__cell', 'fb-sens__cell--' + step, isNow && 'is-current'),
                 title: (p.rowLabel || 'g') + ' ' + r + ' · ' + (p.colLabel || 'r') + ' ' + c +
                   ' → ' + money(v) + (isNow ? ' · in force' : '')
-              }, h('span', { className: 'figure-sm' }, money(v)));
+              }, h('span', { className: 'figure-sm' }, shown(v)));
             })
           );
         }))

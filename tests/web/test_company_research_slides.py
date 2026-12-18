@@ -259,7 +259,7 @@ def test_a_read_that_cannot_be_parsed_says_the_slides_did_not_load() -> None:
     assert text(_one(tree, "app-slides__error")) == (
         "The slides did not load: the body is not JSON."
     )
-    assert classed(tree, "app-slides__wait") == []
+    assert classed(tree, "app-slides__reading") == []
 
 
 def test_another_revision_reads_its_own_deck() -> None:
@@ -358,7 +358,6 @@ def test_a_bar_s_figure_is_three_figures_in_its_scale(amount: float, shown: str)
     assert _research_slides("compact", amount) == shown
 
 
-@pytest.mark.xfail(strict=True, reason="the valuation and the price are Task 10's slides")
 def test_a_part_with_nothing_to_show_is_left_out() -> None:
     tree = _body("call", refused())
     assert classed(tree, "app-slides__meter") == [] and classed(tree, "app-slides__pair") == []
@@ -405,7 +404,7 @@ def test_a_figure_field_has_every_footnote_under_its_path() -> None:
 
 
 def test_no_body_draws_a_footnote_mark() -> None:
-    for key in ("call", "business", "moat", "financials", "quarter", "outlook"):
+    for key in SLIDES:
         assert classed(_body(key), "fb-cite") == [], key
 
 
@@ -476,6 +475,104 @@ def test_the_outlook_s_steps_take_their_tone() -> None:
     assert "app-slides__dir--up" in tones["Raised"] and "app-slides__dir--down" in tones["Cut"]
     assert "app-slides__dir" not in tones["Held"] and "app-slides__dir" not in tones["First given"]
     assert [text(b) for b in classed(tree, "app-slides__band")][-2:] == ["For", "Against"]
+
+
+def test_the_claims_stand_by_the_report_s_position() -> None:
+    tree = _body("claims")
+    heads = [text(b) for b in classed(tree, "app-slides__band")]
+    assert heads == [
+        "Accepted2 claims, taken as true",
+        "Held open2 claims, open until the test",
+        "Rejected1 claim, not taken as true",
+    ]
+    assert {text(w) for w in classed(tree, "app-slides__strength-word")} <= {
+        "Probable",
+        "Plausible",
+        "Possible",
+    }
+    assert len(classed(tree, "app-slides__frame-quote")) == 1
+
+
+def test_a_case_s_points_carry_their_proof() -> None:
+    for key, most in (("bull", 4), ("bear", 5)):
+        tree = _body(key)
+        assert len(classed(tree, "app-slides__point")) == most
+        assert len(classed(tree, "app-slides__proof")) == most * 2
+
+
+def test_the_thesis_ties_each_judgment_to_its_figure() -> None:
+    tree = _body("thesis")
+    assert [text(h) for h in classed(tree, "app-slides__th")] == [
+        "The judgment",
+        "What the model takes",
+        "The figure in the model",
+    ]
+    assert len(classed(tree, "app-slides__tr")) == 5 and len(classed(tree, "app-slides__wait")) == 2
+
+
+def test_the_valuation() -> None:
+    tree = _body("valuation")
+    assert (
+        len(classed(tree, "app-slides__bridge")) == 1
+        and len(classed(tree, "app-slides__grid")) == 1
+    )
+    figures = [text(f) for f in classed(_one(tree, "app-slides__pe"), "app-slides__figure")]
+    assert figures == ["24x", "21.6x to 26.4x", "20x"]
+    assert len(classed(tree, "app-slides__input")) == 5
+
+
+def test_the_price_against_the_value() -> None:
+    tree = _body("price")
+    assert len(classed(tree, "fb-c")) == 2
+    names = [text(n) for n in classed(tree, "app-slides__row-name")]
+    assert names == ["A share", "Forward P/E", "Trailing P/E", "Earnings growth"]
+    no_growth = answer()
+    del no_growth["slides"][11]["fields"]["needs"], no_growth["slides"][11]["fields"]["assumes"]
+    assert len(classed(_body("price", no_growth), "app-slides__row-name")) == 3
+
+
+def test_the_risks_and_the_kill_criteria() -> None:
+    tree = _body("risks")
+    assert len(classed(tree, "app-slides__risk")) == 4
+    assert [text(h) for h in classed(tree, "app-slides__th")] == [
+        "The event",
+        "The line",
+        "Latest",
+        "State",
+    ]
+    rows = classed(tree, "app-slides__tr")
+    assert len(rows) == len(answer()["slides"][12]["server"]["criteria"])
+    assert "Growth falls below the line." in text(rows[0])  # the field's short form of the event
+
+
+def test_the_kill_criteria_read_their_own_text_and_their_line() -> None:
+    """A row with no short form reads the criterion's own text; its line is its threshold as the
+    page writes a figure of its unit, a dash where it has none; the oldest stands first."""
+    rows = classed(_body("risks"), "app-slides__tr")
+    fields = answer()["slides"][12]["fields"]
+    del fields["criteria"][1]["event"]
+    shown = answer()
+    shown["slides"][12]["fields"] = fields
+    assert text(classed(_body("risks", shown), "app-slides__tr")[1]).startswith(
+        "The operating margin falls below the threshold."
+    )
+    lines = [text(r["props"]["children"][1]) for r in rows]
+    assert lines == ["—", "18%", "—", "$250M", "$4.50", "30x"]
+    assert [text(_one(r, "app-slides__state")) for r in rows][2] == "triggered"
+
+
+def test_a_report_with_more_kill_criteria_than_rows_shows_the_ones_named() -> None:
+    """Six rows at most (reports/slides.py's KILL_ROWS): a report with more shows the ones the
+    document names, the oldest first."""
+    deck = answer()
+    risks = deck["slides"][12]
+    risks["server"]["criteria"].append(dict(risks["server"]["criteria"][0], id=7, text="Seventh."))
+    risks["fields"]["criteria"] = [{"id": 7}, {"id": 2}]
+    rows = classed(_body("risks", deck), "app-slides__tr")
+    assert [text(r["props"]["children"][0]) for r in rows] == [
+        "The operating margin falls below the threshold.",
+        "Seventh.",
+    ]
 
 
 # ------------------------------------------------------------------------- the keys and print

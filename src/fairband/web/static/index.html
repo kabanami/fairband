@@ -1797,7 +1797,7 @@
   .app-slides__mode:hover { color: var(--ink); background: var(--surface-hover); }
   .app-slides__mode[aria-pressed="true"] { color: var(--ink); background: var(--surface-selected); }
   .app-slides__mode:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .app-slides__none, .app-slides__wait { margin: 0; color: var(--ink-muted); }
+  .app-slides__none, .app-slides__reading { margin: 0; color: var(--ink-muted); }
   .app-slides__frame {
     box-sizing: border-box; width: 1200px; height: 675px; padding: 32px 44px 18px;
     display: flex; flex-direction: column; overflow: hidden; zoom: var(--zoom, 1);
@@ -2047,6 +2047,106 @@
   .app-slides__outlook .app-slides__side > div > .app-slides__band { margin: 18px -12px 10px; }
   .app-slides__move { margin: 0 0 8px; }
   .app-slides__move-figure { font: 500 30px/34px var(--font-mono); white-space: nowrap; }
+  /* Slides 7 to 13, as the mockup draws them, in the build's measure (spec 2026-12-17 slides
+     view, 10): a few rows a pixel tighter than the mockup's (the thesis's, the risks', the price
+     table's and the past year's), so every body fits its room under a two-line title. A body of
+     two columns with nothing in the second is one column. A signed figure of a pair takes its
+     colour over the pair's ink. The claims stand by position, each group a band; a case's points
+     share their columns, each proof's 190px or as wide as its widest figure; the bridge's walk,
+     the steps behind hairlines. */
+  .app-slides__cols.app-slides__cols--one { grid-template-columns: minmax(0, 1fr); }
+  .app-slides__pair .app-slides__figure.app-slides__dir--up { color: var(--move-up); }
+  .app-slides__pair .app-slides__figure.app-slides__dir--down { color: var(--move-down); }
+  .app-slides__table td.app-slides__row-note {
+    color: var(--ink-muted); font-family: var(--font-sans); font-size: 13px;
+  }
+  /* 7. Management's claims */
+  .app-slides__frame-quote {
+    max-width: 1000px; margin: 0 0 16px; padding: 2px 0 2px 16px; color: var(--ink-muted);
+    border-left: 2px solid var(--border); font: 400 15px/22px var(--font-sans);
+  }
+  .app-slides__claims .app-slides__table td {
+    padding-top: 9px; padding-bottom: 9px; font-size: 13.5px; line-height: 19px;
+  }
+  .app-slides__claims .app-slides__group .app-slides__band { margin-top: 10px; }
+  .app-slides__table td.app-slides__claim { width: 28%; font-weight: 600; }
+  .app-slides__table td.app-slides__shows { width: 31%; color: var(--ink-muted); }
+  .app-slides__table td.app-slides__test { width: 27%; color: var(--ink-muted); }
+  .app-slides__evidence { white-space: nowrap; }
+  /* 8 and 9. The bull case and the bear case */
+  .app-slides__points {
+    display: grid; flex: 1; min-height: 0; grid-auto-rows: 1fr; column-gap: 20px;
+    grid-template-columns: 34px minmax(0, 1fr) repeat(2, minmax(190px, min-content));
+  }
+  .app-slides__point {
+    display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+    min-height: 0; border-top: 1px solid var(--hairline);
+  }
+  .app-slides__point-n { color: var(--ink-faint); font: 600 13px/20px var(--font-mono); }
+  .app-slides__tone--up .app-slides__point-n { color: var(--move-up); }
+  .app-slides__tone--down .app-slides__point-n { color: var(--move-down); }
+  .app-slides__point-head { margin: 0 0 3px; font: 600 17px/24px var(--font-sans); }
+  .app-slides__point-text {
+    max-width: 640px; margin: 0; color: var(--ink-muted); font: 400 14px/20px var(--font-sans);
+  }
+  .app-slides__proofs {
+    display: grid; grid-column: 3 / span 2; grid-template-columns: subgrid; align-items: start;
+  }
+  .app-slides__proof .app-slides__figure { font-size: 24px; line-height: 30px; }
+  /* 10. The thesis */
+  .app-slides__model td { padding-top: 5px; padding-bottom: 5px; font-size: 13.5px; line-height: 19px; }
+  .app-slides__model .app-slides__name { width: 23%; font-size: 14px; }
+  .app-slides__takes { color: var(--ink-muted); }
+  .app-slides__model td.app-slides__fig { width: 104px; padding-right: 14px; }
+  .app-slides__model-figure { font: 600 19px/24px var(--font-mono); white-space: nowrap; }
+  .app-slides__model td.app-slides__model-label {
+    width: 20%; color: var(--ink-muted); font-size: 12.5px; line-height: 17px;
+    vertical-align: middle;
+  }
+  .app-slides__waits { flex: none; gap: 0 48px; }
+  .app-slides__waits > div > .app-slides__band:first-child { margin-top: 12px; }
+  .app-slides__wait, .app-slides__if {
+    display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 0 12px; padding: 0 0 6px;
+    font: 400 14px/20px var(--font-sans);
+  }
+  .app-slides__when { font: 500 12.5px/20px var(--font-mono); white-space: nowrap; }
+  .app-slides__if .app-slides__word { font: 600 11.5px/20px var(--font-sans); }
+  /* 11. Valuation */
+  .app-slides__valuation { grid-template-columns: minmax(0, 1fr) 500px; }
+  .app-slides__bridge { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 0 8px; }
+  .app-slides__walk-step { display: flex; flex-direction: column; gap: 2px; padding-right: 22px; }
+  .app-slides__walk-step + .app-slides__walk-step {
+    padding-left: 22px; border-left: 1px solid var(--hairline);
+  }
+  .app-slides__walk-figure { font: 500 26px/32px var(--font-mono); white-space: nowrap; }
+  .app-slides__walk-label { color: var(--ink-muted); font: 400 12.5px/17px var(--font-sans); }
+  .app-slides__walk-note { margin-top: 0; }
+  :is(.app-slides__valuation, .app-slides__price) .app-slides__pairs { margin-top: 0; }
+  .app-slides__pe { grid-auto-columns: auto; justify-content: start; gap: 0 36px; }
+  .app-slides__grid .fb-c { margin: 0; }
+  .app-slides__grid-note { margin-top: 10px; }
+  /* 12. Price against value */
+  .app-slides__price-end {
+    flex: none; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 0 56px;
+  }
+  .app-slides__price-end.app-slides__end { padding-top: 14px; }
+  .app-slides__price .app-slides__table td { padding-top: 6px; padding-bottom: 6px; }
+  .app-slides__price .app-slides__name { white-space: nowrap; }
+  .app-slides__price td.app-slides__fig { font-size: 15px; }
+  /* 13. Risks and kill criteria */
+  .app-slides__risks { grid-template-columns: 370px minmax(0, 1fr); }
+  .app-slides__risk { padding: 12px 0; border-top: 1px solid var(--hairline); }
+  .app-slides__risk h4 { margin: 0 0 2px; font: 600 15px/21px var(--font-sans); }
+  .app-slides__risk p {
+    margin: 0; color: var(--ink-muted); font: 400 13.5px/19px var(--font-sans);
+  }
+  .app-slides__kill td { padding-top: 12px; padding-bottom: 12px; }
+  .app-slides__latest-label {
+    display: block; color: var(--ink-muted); font: 400 13px/19px var(--font-sans);
+  }
+  .app-slides__state {
+    padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  }
   @page slides { size: 1200px 675px; margin: 0; }
   /* Below 980px the tab is one column (7.3, 7.4, 7.11), as the mockup has it: the section list a
      row above the report, each of its lists a line that scrolls sideways, the reports on file
