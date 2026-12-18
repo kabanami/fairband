@@ -237,7 +237,7 @@ def test_what_a_report_may_not_hold_may_be_left_out() -> None:
 
 @pytest.mark.parametrize("left_out", ["move", "move_note"])
 def test_the_move_and_its_note_are_given_together(left_out: str) -> None:
-    outlook = outlook_with("$150.00") | {"move": "+6.1%", "move_note": "The shares rose."}
+    outlook = outlook_with("$150.00") | {"move": "+4.3%", "move_note": "The shares rose."}
     del outlook[left_out]
     _, findings = read_fields(deck(outlook=outlook))
     assert [(f.where, f.detail) for f in findings] == [
@@ -249,7 +249,7 @@ def test_the_price_s_growth_names_what_grows() -> None:
     """``growth_of`` names the growth of ``needs`` and ``assumes``, the earnings' or the revenue's,
     and goes with them."""
     fields = deck()
-    fields["price"] |= {"needs": "5.9%", "assumes": "9.0%", "growth_of": "revenue"}
+    fields["price"] |= {"needs": "4.8%", "assumes": "7.0%", "growth_of": "revenue"}
     read, findings = read_fields(fields)
     assert findings == [] and read is not None and read.price.growth_of == "revenue"
     fields["price"]["growth_of"] = "sales"
@@ -566,11 +566,11 @@ def test_a_figure_s_code_and_sign_against_a_cite_s(written: str, cite: str, same
 @pytest.mark.parametrize(
     ("written", "cite", "word", "signing"),
     [
-        ("−16.6 points", "-16.6 pp", True, True),
-        ("−16.6 points", "−16.6%", False, True),  # the check holds it, the footnote ranks it last
-        ("(16.6 percentage points)", "16.6pp", True, False),
-        ("16.6%", "16.6 percent", True, True),
-        ("+16.0%", "16.0%", True, False),
+        ("−12.3 points", "-12.3 pp", True, True),
+        ("−12.3 points", "−12.3%", False, True),  # the check holds it, the footnote ranks it last
+        ("(12.3 percentage points)", "12.3pp", True, False),
+        ("12.3%", "12.3 percent", True, True),
+        ("+14.0%", "14.0%", True, False),
         ("$150", "+$150", True, False),
         ("1.20x", "1.2x", True, True),  # no word of points: other units are not concerned
     ],

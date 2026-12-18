@@ -445,7 +445,7 @@ def test_the_risks_slide_shows_the_company_s_kill_criteria_at_the_report_s_time(
         return add_kill_criterion(conn, "AAPL", text, WRITER, at, report_id)
 
     kept = added("Sales fall two years running.", report_id=first.id)
-    gone = added("The margin falls below 20%.")
+    gone = added("The margin falls below 23%.")
     set_kill_criterion(conn, gone, "retired", "The margin no longer drives the view.", NOW)
     retired = added("Debt rises above twice EBITDA.")
     set_kill_criterion(conn, retired, "retired", "The debt was repaid.", after)
@@ -662,10 +662,10 @@ def test_a_footnote_takes_a_cite_in_the_figure_s_unit_word_first(
     percent of the same number, so a figure in points takes a cite in points before one in
     percent, even one it only rounds against the deck's own percent written exactly; and a
     percent takes a percent before an earlier cite in points."""
-    assert _footnote(conn, "-16.6 points", [("-16.64 pp", "value")], [("-16.6%", "price")]) == (
+    assert _footnote(conn, "-12.3 points", [("-12.34 pp", "value")], [("-12.3%", "price")]) == (
         "value"
     )
-    assert _footnote(conn, "-16.6%", [("-16.6 pp", "price"), ("-16.64%", "value")]) == "value"
+    assert _footnote(conn, "-12.3%", [("-12.3 pp", "price"), ("-12.34%", "value")]) == "value"
 
 
 def test_a_footnote_takes_an_exact_cite_before_one_the_figure_rounds(
@@ -680,8 +680,8 @@ def test_a_footnote_takes_the_deck_s_own_cite_before_the_report_s(
     conn: sqlite3.Connection, statements: None
 ) -> None:
     """The third step: the deck's own cite before the report's, even one whose sign the figure
-    does not carry: "+9.0%" takes the deck's "9.0%" before the report's "+9.0%"."""
-    assert _footnote(conn, "+9.0%", [("+9.0%", "price")], [("9.0%", "value")]) == "own"
+    does not carry: "+7.0%" takes the deck's "7.0%" before the report's "+7.0%"."""
+    assert _footnote(conn, "+7.0%", [("+7.0%", "price")], [("7.0%", "value")]) == "own"
 
 
 def test_a_footnote_takes_a_cite_signed_as_the_figure_is(
@@ -689,8 +689,8 @@ def test_a_footnote_takes_a_cite_signed_as_the_figure_is(
 ) -> None:
     """The fourth step: a signed figure takes a signed cite before an earlier unsigned one of the
     same digits, and an unsigned figure an unsigned cite before an earlier signed one."""
-    assert _footnote(conn, "+16.0%", [("16.0%", "value"), ("+16.0%", "price")]) == "price"
-    assert _footnote(conn, "16.0%", [("+16.0%", "price"), ("16.0%", "value")]) == "value"
+    assert _footnote(conn, "+14.0%", [("14.0%", "value"), ("+14.0%", "price")]) == "price"
+    assert _footnote(conn, "14.0%", [("+14.0%", "price"), ("14.0%", "value")]) == "value"
 
 
 def test_a_footnote_otherwise_takes_the_first_cite_in_the_report(
