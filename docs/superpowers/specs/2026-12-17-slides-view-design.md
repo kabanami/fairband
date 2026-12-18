@@ -693,3 +693,116 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   revenue sets revenue growth against the price. The outlook's move on the next trading day and
   its note, and the thesis's "To buy", are optional, since a report may give no move and a stance
   may already be buy.
+- 2026-12-18, after the second send of the four decks, Claude's rulings on what it found, each the
+  founder's to overturn. A number's footnote takes the order of section 12: a cite in the number's
+  own unit word, then one at its own rounding, then the deck's own before the report's, then one
+  signed as the number is, then the report's order. On the real decks, a change in percentage
+  points took the footnote of a percent of the same number, and a signed change took that of an
+  unsigned fact of the same digits. The number check stays as it is (B-416). The financial record
+  draws the fiscal years that ended by the report's data date from the statements on file when the
+  deck is read, since the store keeps no statements by snapshot; a year's figure completed or
+  restated after the report can differ from the report's text, and the reference says so (B-417).
+
+## Acceptance readout
+
+Run on 18 Dec 2026 on the build's code at `0937b73`. The server ran from the worktree with
+`--no-schedule` on port 8498, on a copy of the live store made by sqlite's backup, which only
+reads the live file. The browser was the cached Chromium, with the scrollbars shown and reduced
+motion. The decks, the agents' logs, the screenshots and the PDFs show real companies and their
+figures, so they stay outside the repository, in the acceptance's own folder.
+
+**1. The full check passes** at `0937b73`: ruff, ruff's format check, mypy, and the tests, 7,828
+passed and 8 skipped.
+
+**2. The decks.** Two agents on Opus 5.5 at xhigh wrote the decks by the playbook's step alone,
+each through the copy's MCP server, in two rounds. Between the rounds the step, the reference and
+the server were corrected on what the first round found.
+
+| Deck | Company | Report | Kind | Stored sends | Corrections |
+|---|---|---|---|---|---|
+| 1 | Adobe (ADBE) | 119 | full report, with an outlook and a claims table | 2 | 0 |
+| 2 | Adobe (ADBE) | 123 | valuation review of report 119, written on the copy | 2 | 0 |
+| 3 | Hims & Hers Health (HIMS) | 108 | full report on a refused snapshot | 2 | 0 |
+| 4 | SK hynix (SKHY) | 90 | full report of a company that reports in KRW, an ADR | 2 | 0 |
+
+Every send was stored at once: eight in all, no correction. One more send was a probe, made after
+deck 2 was stored. It named a criterion of the full report on the review's risks slide and was
+refused, as the rule of that day said. That refusal is one of the first round's findings below.
+Report 123 rested on the company's latest snapshot when its deck was sent, so it used the
+document's own `cites`, and the check accepted them. The other three reports rest on older
+snapshots, and their decks hold no `cites`, as the step says.
+
+**The first round's findings**, each since settled in the reference, the step or the server
+unless a backlog item is named:
+
+- The risks slide drew only the criteria the report recorded itself. It now draws the company's
+  criteria in force at the report's time. Before, a valuation review that records none drew no
+  criterion.
+- The business slide asked for a fiscal year and a growth on every line. A report may split only
+  a quarter, or hold a growth of another period or none, so one writer put a two-year growth
+  beside a year's revenue. The period may now be a quarter, and a line's growth covers the slide's
+  period or is left out.
+- The outlook required the price's move on the next trading day, which a report may not give. An
+  outlook in words alone had no place. The move is now optional and may stand among the past
+  year's figures, and an outlook in words alone has no slide.
+- The price slide named its growth row earnings growth on a company valued on revenue. The deck
+  now names which growth it is.
+- "What would lead to a buy" was required on a report whose stance is already buy. It is now
+  optional.
+- A report with no mechanical value left the writer to guess at the bridge. The reference now
+  says that no bridge is drawn.
+- The writers could not tell whether `cites` was open, nor what "a snapshot the latest reprices"
+  means. The reference and the tool's description now say how to tell.
+- A number was footnoted to another fact of the same value, and a number stood on a figure at an
+  exact half (B-412, B-413).
+- A review's kept figure can pass on the full report's cites after the review has changed it. The
+  step now asks the writer to check each one.
+- The report's own check refuses an unsigned change that the slides' check takes by its size. The
+  reference now says so.
+- After `review_again`, an agent cannot read the review's intermediates (B-414).
+
+**The second round's findings:**
+
+- A change in percentage points was footnoted to a percent of the same number, and a signed
+  change to an unsigned fact of the same digits. The footnote's order is now final (section 12,
+  B-416). On the copy, the change in points and the signed quarterly changes now take the
+  footnotes of the facts they are.
+- The reference said "thirteen slides" where a deck holds up to thirteen. It read a triggered
+  criterion as one the slide must show. It did not say where the read lists the whole set, what
+  becomes of a bridge note with no bridge, or how many inputs fit then. Its footnote paragraph
+  was hard to follow. It said the financial record draws the records the report rests on, which
+  is not true of the statements (B-417). Each is corrected.
+- Still open, with no item: a figure the report states as "more than" a number passes as that
+  number, so its label must carry the "more than".
+
+**3. The fit.** `accept.mjs` ran on the tests' synthetic worst case and on the four decks. The
+worst case was answered in the browser in place of the read of report 121, which has no deck.
+The script ran at 1366 and 1920 px wide, in both themes. It printed 287 lines, every one
+`PASS`, with no script error and no request but a GET, in 78 seconds. Every slide's body fits its
+room and every frame its width. A look at each slide of deck 1 in each theme, and at the risks
+and valuation slides of all four, found nothing out of place. The empty parts were left out as
+section 9 says: deck 1's outlook had no move, deck 2's thesis had no "To buy", deck 3 had no
+bridge and no forward P/E, and deck 4 had no outlook, so twelve slides.
+
+**4. Print.** Save as PDF gives one page a slide, each 1200 × 675, in each theme, for the worst
+case and every deck.
+
+**5. The multiples.** On decks 1, 2 and 4, the forward P/E at the price is the snapshot's
+`pe_forward`, on the call, valuation and price slides alike. The P/E at the value times the price
+equals the P/E at the price times the value, to twelve places. Deck 3's snapshot has no such
+multiple, and its rows are left out.
+
+**6. The other views are as before.** The page's tests of the Research tab, the report read and
+the render pass. For one look, the same script opened deck 1's report twice, once with the
+branch's page files and once with main's served in their place, against the same server. The
+Download .md was byte for byte the same. The print's layout was the same to the pixel in both
+themes, and so was its count of pages. On screen, the Report and Records views differ only where
+the bar gains its Slides button.
+
+**No vendor call.** A deck's read reads the store alone. Since the server's last start, the log
+holds 24 deck reads, among them the four called on their own, the accept run's and the look at
+the other views, and no vendor line and no write. The vendor lines before that came from the
+Report view's charts, which read the price history and the statements through the vendor where
+the copy's are stale, and from the writers' own research run.
+
+**7. The founder's look** comes before the merge.
