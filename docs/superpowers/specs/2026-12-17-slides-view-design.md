@@ -6,10 +6,11 @@ repository, `fairband-video`, draws; that an agent writes its text and the serve
 (way A of section 7); and, on a mockup of thirteen and then fourteen slides, the points of
 section 3. He said of the last mockup "for now all looks good". Every other choice below is
 Claude's, marked *my call* where it is more than a reading of those decisions, and can be
-overturned as any other. The founder approved this design on 2026-12-17. Part 1 is built on the
+overturned as any other. The founder approved this design on 2026-12-17. Part 1 was built on the
 branch `worktree-slides-view` (2026-12-17 and 2026-12-18) from the plan
-`docs/superpowers/plans/2026-12-17-slides-view.md`; its acceptance (section 19), the founder's
-look, the merge, the restart and the push wait. Sections 10 and 11 say what the build decided,
+`docs/superpowers/plans/2026-12-17-slides-view.md` and accepted (section 19). On the founder's
+word of 2026-12-18 it is merged to main and live: the service restarted that day and took
+migration 016. Sections 10 and 11 say what the build decided,
 and the decision log's entry of 2026-12-18 lists its rulings, for the founder to overturn.
 
 No valuation moves. Nothing here touches the engine, the classifier, the universe rule or a
@@ -892,3 +893,11 @@ multiples on deck 2, and a comparison of the screenshots, pixel by pixel, found 
 `accept.mjs` ran again on the worst case and on the four decks: 287 checks passed and none failed.
 The full check passes on that code: 7,898 tests passed and 8 skipped. What the two reviews of this
 change left open is in B-442 and B-443.
+
+**Merged and live, 2026-12-18.** On the founder's word ("Merge, restart, push") main moved to the
+branch's head by a fast-forward of 43 commits, and the full check passed on main: 7,898 tests
+passed and 8 skipped. The live service restarted at 15:42 UTC and took migration 016: the live
+store holds the table `report_slides` with no row, since no report on file has a deck yet (B-405).
+The live page loads with no error, and the Slides view of a report on file says that the report
+has no slides. A session open before the restart serves the slides' two tools only after its
+`fairband` MCP process starts again.
