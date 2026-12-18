@@ -1038,11 +1038,16 @@
     var grid = s.grid;
     var moats = f.moats || [];
     var lines = walked ? bridge.lines : [];
-    var listed = lines.length > LISTED;
-    var steps = walked ? [step('mechanical', money(bridge.mechanicalValue), 'mechanical value')]
-      .concat(listed ? [changes(lines)] : lines.map(function (line, i) {
-        return step(i, change(line), (lines.length === 1 ? 'one change: the ' : 'the ') + line.label);
-      }), [step('reviewed', money(bridge.reviewedValue), 'reviewed value')]) : [];
+    var walk = lines.length === 1 && lines[0].label.length <= WALKED;
+    var drawn = !walked ? null : walk ? h('div', { className: 'app-slides__bridge' },
+      step('mechanical', money(bridge.mechanicalValue), 'mechanical value'),
+      step('change', change(lines[0]), 'one change: the ' + lines[0].label),
+      step('reviewed', money(bridge.reviewedValue), 'reviewed value'))
+      : h('div', { className: 'app-slides__bridge app-slides__bridge--compact' },
+        h('div', { className: 'app-slides__bridge-head' },
+          ends(money(bridge.mechanicalValue), 'mechanical value'),
+          ends(money(bridge.reviewedValue), 'reviewed value')),
+        lines.length ? changes(lines) : null);
     var stats = [
       pe.atValue == null ? null : stat('value', h('span', { className: 'app-slides__figure' },
         multiple(pe.atValue)), 'at the value'),
@@ -1055,11 +1060,11 @@
       pe.atPrice == null ? null : stat('price', h('span', { className: 'app-slides__figure' },
         multiple(pe.atPrice)), 'at the price')
     ].filter(Boolean);
-    var left = h('div', { className: 'app-slides__stack' },
+    var left = h('div', {
+      className: 'app-slides__stack' + (walked && !walk ? ' app-slides__stack--compact' : '')
+    },
       walked ? band('From the mechanical value to the reviewed value') : null,
-      walked ? h('div', {
-        className: 'app-slides__bridge' + (listed ? ' app-slides__bridge--listed' : '')
-      }, steps) : null,
+      drawn,
       walked && f.bridge_note ? h('p', { className: 'app-slides__small app-slides__walk-note' },
         cited('valuation.bridge_note', f.bridge_note, notes)) : null,
       stats.length ? band('Forward P/E') : null,
@@ -1100,19 +1105,28 @@
       h('span', { className: 'app-slides__walk-label' }, words));
   }
 
-  /* The changes the walk draws a step each; a bridge of more lists them between its two values. */
-  var LISTED = 2;
+  /* The most characters of the label of a bridge's one change that the walk draws on one line,
+     with values of nine characters and a change of ten; a bridge of one change with a longer label,
+     and one of none or of two or more, takes the compact form. */
+  var WALKED = 20;
+
+  /* A value of the compact bridge: its figure, its words beside it on the same line. */
+  function ends(shown, words) {
+    return h('div', { key: words, className: 'app-slides__bridge-value' },
+      h('span', { className: 'app-slides__walk-figure' }, shown),
+      h('span', { className: 'app-slides__walk-label' }, words));
+  }
 
   /* A bridge line's change a share, signed; none where the line holds none. */
   function change(line) {
     return line.delta == null ? null : (line.delta > 0 ? '+' : '') + money(line.delta);
   }
 
-  /* A bridge of more than LISTED changes between its two values: a list in two columns, down the
-     first and then the second, in the bridge's order, each change its signed figure in its colour
-     and its label on one line, the label wrapping in its column where it is long. The list is one
-     grid, the figures of a column in one track and its labels in the next, so they line up; a
-     track of 10px stands between the two columns. */
+  /* The changes of a compact bridge, under its two values: a list in two columns across the left
+     column, down the first and then the second, in the bridge's order, each change its signed
+     figure in its colour and its label, on one line. The list is one grid, the figures of a column
+     in one track and its labels in the next, so they line up, each label's track at least as wide
+     as its longest label. */
   function changes(lines) {
     var rows = Math.ceil(lines.length / 2);
     return h('div', { key: 'changes', className: 'app-slides__changes' }, lines.map(function (line, i) {

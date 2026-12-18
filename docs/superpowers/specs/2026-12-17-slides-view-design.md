@@ -285,7 +285,7 @@ unit on each or on the second alone.
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
 | `thesis` | `model` 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, `figure`, `label` ≤ 65; `waits` 0 to 2, each `date` (a day or a month) and `what` ≤ 80; `to_buy` ≤ 90; `proved_wrong` ≤ 90 |
-| `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`, and no more than the room the bridge leaves: 5 under a bridge of up to two changes, 4 under three or four, 3 under five or six, 2 from seven on; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats` 0 to 2, each `figure`, `label` ≤ 30 |
+| `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`, and no more than the room the bridge leaves: 5 under a bridge of up to four changes, 4 under five to eight, 3 under nine to twelve, 2 from thirteen on; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats` 0 to 2, each `figure`, `label` ≤ 30 |
 | `price` | `needs` and `assumes`, two figures given together or not at all; `year` 0 to 5, each `label` ≤ 40, `figure` or range |
 | `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 to 6, each `id` of a kill criterion of this report, `event` ≤ 85 optional, required where the criterion's own text runs past 85, `latest` figure optional, `latest_label` ≤ 24 optional |
 | `segments` | reserved for part 2; refused |
@@ -301,17 +301,22 @@ shows, and a document that names none for it is a finding of form at `risks.crit
 holds 85 characters of a criterion, its `event` where the document gives one, else its own text:
 a criterion the slide shows, the ones `criteria` names or else all the report's, whose own text
 runs past 85 and that has no `event` is a finding of form, at its entry in `criteria` where it is
-named there and at `risks.criteria` where it is not. The valuation slide walks a bridge of one or
-two changes a step each and lists one of three or more between its two values, in two columns,
-each change its signed figure and its label. The list takes the room of inputs: by the same
-measure (the round on Task 10's concerns), with every field at its limit and the bridge's longest
-labels, which wrap in a column, the slide holds 4 inputs under a bridge of three or four changes,
-3 under five or six, and from seven on the 2 it needs at least, though at seven even 2 keep 6px
-to spare, not 8. Under a walk of one or two changes it holds 5 while each change's words stay on
-one line; a longer label, such as the 34 characters of "one-time item in the NTM consensus",
-takes a second line in its step and leaves 5 inputs 7px past the room, which no rule holds yet.
-More inputs than the bridge leaves room for is a finding of form at `valuation.inputs` ("the
-report's bridge has 5 changes and the slide has room for 3 inputs").
+named there and at `risks.criteria` where it is not. The valuation slide walks a bridge of one
+change whose label has 20 characters or fewer in three steps, as the mockup; the label stays on
+one line with values of nine characters and a change of ten, the steps 16px either side of their
+hairlines. Every other bridge, of none, of one change with a longer label (today "one-time item
+in the NTM consensus" alone) or of two or more, takes the compact form: a line of the mechanical
+value and the reviewed value, each figure with its words beside it, and under it the changes, two
+columns across the left column, down the first and then the second, each its signed figure and
+its label on one line, no label cut or wrapped; a label's column is at least as wide as its
+longest label. The compact form keeps 14px above a band of the left column and 10px under it.
+The list takes the room of inputs by its rows, half the changes rounded up: by the same measure
+(the second round on Task 10's concerns), with every field at its limit, the bridge note, one
+label of 34 characters, the others of 20, changes of ten characters and values of nine, the slide
+holds 5 inputs under up to two rows (four changes), 4 under three or four rows (eight), 3 under
+five or six (twelve) and 2 under seven or eight (sixteen); from nine rows, seventeen changes, even
+2 run past the room. More inputs than the bridge leaves room for is a finding of form at
+`valuation.inputs` ("the report's bridge has 5 changes and the slide has room for 4 inputs").
 
 `outlook` and `claims` may be left out, for a company that gives no outlook and a call with no
 claims table; their slides are then left out. Every other key is required, also for a valuation

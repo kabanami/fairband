@@ -521,40 +521,59 @@ def test_the_valuation() -> None:
     assert len(classed(tree, "app-slides__input")) == 5
 
 
-def _bridged(*changes: tuple[str, float]) -> dict[str, Any]:
-    """``answer()`` with the review's bridge of its one line, the moat's, and ``changes`` after it,
-    each a label and its change a share."""
+def _bridged(*changes: tuple[str, float], first: str = "moat") -> dict[str, Any]:
+    """``answer()`` with the review's bridge of its one line, the moat's, labelled ``first``, and
+    ``changes`` after it, each a label and its change a share."""
     deck = answer()
     bridge = deck["slides"][10]["server"]["bridge"]
     [line] = bridge["lines"]
-    bridge["lines"] += [dict(line, label=label, delta=delta) for label, delta in changes]
+    bridge["lines"] = [dict(line, label=first)] + [
+        dict(line, label=label, delta=delta) for label, delta in changes
+    ]
     return deck
 
 
-def test_a_bridge_of_two_changes_walks_a_step_a_change() -> None:
-    tree = _body("valuation", _bridged(("stock-pay basis", 87.0)))
+def _compact(tree: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
+    """The two values of a compact bridge, each its figure and its words, and its changes."""
+    assert classed(tree, "app-slides__walk-step") == []  # no step for a change, nor for a value
+    values = [text(v) for v in classed(tree, "app-slides__bridge-value")]
+    return values, classed(tree, "app-slides__change")
+
+
+def test_one_change_of_a_short_label_walks_three_steps() -> None:
+    """One change whose label has 20 characters or fewer: the walk of the mockup, the mechanical
+    value, the change and the reviewed value, a step each."""
+    tree = _body("valuation", _bridged(first="outside the business"))
     steps = [text(s) for s in classed(tree, "app-slides__walk-step")]
     assert steps == [
         "$126.50mechanical value",
-        "−$6.50the moat",
-        "+$87the stock-pay basis",
+        "−$6.50one change: the outside the business",
         "$120reviewed value",
     ]
-    assert classed(tree, "app-slides__change") == []
+    assert classed(tree, "app-slides__bridge-value") == classed(tree, "app-slides__change") == []
 
 
-def test_a_bridge_of_three_changes_lists_them_between_the_two_values() -> None:
-    """Three changes or more: the mechanical value's step, the changes as a list in two columns,
-    down the first and then the second, each its signed figure in its change's colour and its
-    label, and the reviewed value's step; no step for a change and no net figure."""
-    tree = _body("valuation", _bridged(("stock-pay basis", 87.0), ("runway return", -12.5)))
-    steps = [text(s) for s in classed(tree, "app-slides__walk-step")]
-    assert steps == ["$126.50mechanical value", "$120reviewed value"]
-    items = classed(tree, "app-slides__change")
-    assert [text(i) for i in items] == ["−$6.50moat", "+$87stock-pay basis", "−$12.50runway return"]
+def test_one_change_of_a_longer_label_takes_the_compact_form() -> None:
+    tree = _body("valuation", _bridged(first="one-time item in the NTM consensus"))
+    values, items = _compact(tree)
+    assert values == ["$126.50mechanical value", "$120reviewed value"]
+    assert [text(i) for i in items] == ["−$6.50one-time item in the NTM consensus"]
+
+
+def test_two_changes_take_the_compact_form() -> None:
+    """Two changes or more: a line of the two values, each its figure and its words beside it,
+    and under it the changes as a list in two columns, down the first and then the second, each its
+    signed figure in its change's colour and its label; no step for a change and no net figure."""
+    tree = _body("valuation", _bridged(("stock-pay basis", 87.0)))
+    values, items = _compact(tree)
+    assert values == ["$126.50mechanical value", "$120reviewed value"]
+    assert [text(i) for i in items] == ["−$6.50moat", "+$87stock-pay basis"]
     tones = [_one(i, "app-slides__change-figure")["props"]["className"].split() for i in items]
-    assert ["app-slides__dir--down" in t for t in tones] == [True, False, True]
-    assert ["app-slides__dir--up" in t for t in tones] == [False, True, False]
+    assert ["app-slides__dir--down" in t for t in tones] == [True, False]
+    assert ["app-slides__dir--up" in t for t in tones] == [False, True]
+    deck = _bridged(("stock-pay basis", 87.0), ("runway return", -12.5))
+    _, items = _compact(_body("valuation", deck))
+    assert [text(i) for i in items] == ["−$6.50moat", "+$87stock-pay basis", "−$12.50runway return"]
     styles = [_one(i, "app-slides__change-label")["props"]["style"] for i in items]
     places = [(style["gridColumn"], style["gridRow"]) for style in styles]
     assert places == [(2, 1), (2, 2), (5, 1)]  # down the first column, then the second

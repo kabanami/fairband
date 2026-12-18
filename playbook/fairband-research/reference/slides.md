@@ -70,11 +70,11 @@ whose own text runs past 85, else it is a finding, at the criterion's entry in `
 `criteria` names none, at `risks.criteria`.
 
 The valuation slide's bridge, from the mechanical value to the reviewed value, is the server's,
-from the review, as the report's Appendix A shows it. Where it has three changes or more the slide
-lists them between the mechanical value and the reviewed value, and the list takes the room of
-inputs: at most 5 inputs under a bridge of up to two changes, 4 under three or four, 3 under five
-or six, and 2 from seven on.
-More inputs than the bridge leaves room for is a finding at `valuation.inputs`.
+from the review, as the report's Appendix A shows it. One change with a short label is drawn as
+three steps; any other bridge as a line of the mechanical value and the reviewed value with its
+changes listed under it, two to a row, and the list takes the room of inputs: at most 5 inputs
+under a bridge of up to four changes, 4 under five to eight, 3 under nine to twelve, and 2 from
+thirteen on. More inputs than the bridge leaves room for is a finding at `valuation.inputs`.
 
 ## What a number may be
 

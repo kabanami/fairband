@@ -901,9 +901,10 @@ def test_a_kill_criterion_whose_text_runs_past_a_row_is_given_an_event(
 def test_a_bridge_of_more_changes_leaves_room_for_fewer_inputs(
     conn: sqlite3.Connection, snapshots: dict[str, int]
 ) -> None:
-    """The valuation slide walks a bridge of one or two changes and lists one of three or more
-    between its two values, which takes the room of inputs: five at two changes or fewer, four at
-    three or four, three at five or six, and from seven on the two the slide needs at least."""
+    """The valuation slide lists a bridge's changes in two columns under its two values, which
+    takes the room of inputs by the list's rows, half the changes rounded up: five at two rows or
+    fewer (four changes), four at three or four rows (eight), three at five or six (twelve), and
+    from seven rows on the two the slide needs at least."""
     report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
 
     def inputs(count: int) -> dict[str, Any]:
@@ -912,7 +913,7 @@ def test_a_bridge_of_more_changes_leaves_room_for_fewer_inputs(
         fields["valuation"]["inputs"] = [dict(one) for _ in range(count)]
         return fields
 
-    rooms = {0: 5, 1: 5, 2: 5, 3: 4, 4: 4, 5: 3, 6: 3, 7: 2, 9: 2}
+    rooms = {0: 5, 1: 5, 4: 5, 5: 4, 8: 4, 9: 3, 12: 3, 13: 2, 16: 2, 17: 2}
     for changes, room in rooms.items():
         assert _run(conn, report, inputs(room), changes=changes)[0] == []
         if room < 5:

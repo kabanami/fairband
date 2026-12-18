@@ -243,20 +243,20 @@ def test_the_check_reads_the_texts_of_the_report_s_kill_criteria(
 def test_the_check_holds_the_inputs_to_the_room_the_bridge_leaves(
     client: TestClient, db_path: Path
 ) -> None:
-    """A review whose bridge has three changes leaves the valuation slide room for four inputs
+    """A review whose bridge has five changes leaves the valuation slide room for four inputs
     (``reports.slides.inputs_room``)."""
     with closing(connect(db_path)) as conn:
         snapshot = latest_snapshot(conn, "AAPL")
         assert snapshot is not None and snapshot.value is not None
         line = BridgeLine("moat.class", None, "Wide", "Narrow", 0.0, None)
-        review = Review(snapshot.result, snapshot.value, (line, line, line), ())
+        review = Review(snapshot.result, snapshot.value, (line,) * 5, ())
         insert_review(conn, review, "AAPL", snapshot.id, None, clock=lambda: CREATED)
     report_id = published(client, body(snapshot_id(client)))["id"]
     fields = deck()
     [one, _] = fields["valuation"]["inputs"]
     fields["valuation"]["inputs"] = [dict(one) for _ in range(5)]
     r = _post(client, report_id, fields)
-    detail = "the report's bridge has 3 changes and the slide has room for 4 inputs"
+    detail = "the report's bridge has 5 changes and the slide has room for 4 inputs"
     assert (r.status_code, r.json()["findings"]) == (
         422,
         [{"where": "valuation.inputs", "what": WRONG_FORM, "detail": detail}],

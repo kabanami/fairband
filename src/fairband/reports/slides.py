@@ -44,8 +44,8 @@ with more than the slide's ``KILL_ROWS``: the slide then shows the ones the docu
 criterion the slide shows, the ones the document names or else all the report's, whose own text
 runs past a row's ``EVENT`` characters and that has no ``event`` is a finding of form too, at its
 entry where the document names it, else at ``risks.criteria``; and so are more inputs on the
-valuation slide than the room its bridge leaves (``inputs_room``), which lists a bridge of three
-changes or more between its two values.
+valuation slide than the room its bridge leaves (``inputs_room``), which lists the bridge's
+changes two to a row under its two values.
 
 ``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or
 a plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
@@ -387,12 +387,13 @@ KILL_ROWS = 6
 # The characters a row of the risks slide holds of a kill criterion's event, and of its own text
 # where the deck gives no event (``check_deck``).
 EVENT = 85
-# The inputs the valuation slide holds under its bridge, by the bridge's count of changes, as the
-# Slides view measures it with the bridge's longest labels (spec 2026-12-17 slides view, 10): five
-# under a walk of one or two changes, four under a list of three or four, three under one of five
-# or six, and from seven on the two the slide needs at least, though at seven even two keep less
-# than the 8 px the measure keeps to spare.
-INPUTS_ROOM = (5, 5, 5, 4, 4, 3, 3)
+# The inputs the valuation slide holds under its bridge, by the rows of the list of its changes,
+# two to a row, as the Slides view measures it with the bridge's longest labels and widest figures
+# (spec 2026-12-17 slides view, 10): five under none, the walk of one change or a list of one or
+# two rows (up to four changes), four under three or four rows (five to eight changes), three under
+# five or six (nine to twelve) and two under seven or eight (thirteen to sixteen). From nine rows
+# on even the two the slide needs at least run past its room.
+INPUTS_ROOM = (5, 5, 5, 4, 4, 3, 3, 2, 2)
 FEWEST_INPUTS = 2
 ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
 
@@ -752,9 +753,10 @@ def check_deck(
 
 
 def inputs_room(changes: int) -> int:
-    """The inputs the valuation slide has room for under a bridge of ``changes`` changes
-    (``INPUTS_ROOM``)."""
-    return INPUTS_ROOM[changes] if changes < len(INPUTS_ROOM) else FEWEST_INPUTS
+    """The inputs the valuation slide has room for under a bridge of ``changes`` changes, by the
+    rows of their list, half of them rounded up (``INPUTS_ROOM``)."""
+    rows = -(-changes // 2)
+    return INPUTS_ROOM[rows] if rows < len(INPUTS_ROOM) else FEWEST_INPUTS
 
 
 def _long_criteria(named: Sequence[Criterion], criteria: Mapping[int, str]) -> list[Finding]:
