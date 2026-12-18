@@ -1038,11 +1038,10 @@
     var grid = s.grid;
     var moats = f.moats || [];
     var lines = walked ? bridge.lines : [];
+    var listed = lines.length > LISTED;
     var steps = walked ? [step('mechanical', money(bridge.mechanicalValue), 'mechanical value')]
-      .concat(lines.map(function (line, i) {
-        var shown = line.delta == null ? null
-          : (line.delta > 0 ? '+' : '') + money(line.delta);
-        return step(i, shown, (lines.length === 1 ? 'one change: the ' : 'the ') + line.label);
+      .concat(listed ? [changes(lines)] : lines.map(function (line, i) {
+        return step(i, change(line), (lines.length === 1 ? 'one change: the ' : 'the ') + line.label);
       }), [step('reviewed', money(bridge.reviewedValue), 'reviewed value')]) : [];
     var stats = [
       pe.atValue == null ? null : stat('value', h('span', { className: 'app-slides__figure' },
@@ -1058,7 +1057,9 @@
     ].filter(Boolean);
     var left = h('div', { className: 'app-slides__stack' },
       walked ? band('From the mechanical value to the reviewed value') : null,
-      walked ? h('div', { className: 'app-slides__bridge' }, steps) : null,
+      walked ? h('div', {
+        className: 'app-slides__bridge' + (listed ? ' app-slides__bridge--listed' : '')
+      }, steps) : null,
       walked && f.bridge_note ? h('p', { className: 'app-slides__small app-slides__walk-note' },
         cited('valuation.bridge_note', f.bridge_note, notes)) : null,
       stats.length ? band('Forward P/E') : null,
@@ -1097,6 +1098,36 @@
     return h('div', { key: key, className: 'app-slides__walk-step' },
       shown == null ? dash() : h('span', { className: 'app-slides__walk-figure' + tone(shown) }, shown),
       h('span', { className: 'app-slides__walk-label' }, words));
+  }
+
+  /* The changes the walk draws a step each; a bridge of more lists them between its two values. */
+  var LISTED = 2;
+
+  /* A bridge line's change a share, signed; none where the line holds none. */
+  function change(line) {
+    return line.delta == null ? null : (line.delta > 0 ? '+' : '') + money(line.delta);
+  }
+
+  /* A bridge of more than LISTED changes between its two values: a list in two columns, down the
+     first and then the second, in the bridge's order, each change its signed figure in its colour
+     and its label on one line, the label wrapping in its column where it is long. The list is one
+     grid, the figures of a column in one track and its labels in the next, so they line up; a
+     track of 10px stands between the two columns. */
+  function changes(lines) {
+    var rows = Math.ceil(lines.length / 2);
+    return h('div', { key: 'changes', className: 'app-slides__changes' }, lines.map(function (line, i) {
+      var at = { gridRow: i % rows + 1 };
+      var first = i < rows ? 1 : 4;
+      var shown = change(line);
+      return h('div', { key: i, className: 'app-slides__change' },
+        h('span', {
+          className: 'app-slides__change-figure' + (shown == null ? '' : tone(shown)),
+          style: Object.assign({ gridColumn: first }, at)
+        }, shown == null ? dash() : shown),
+        h('span', {
+          className: 'app-slides__change-label', style: Object.assign({ gridColumn: first + 1 }, at)
+        }, line.label));
+    }));
   }
 
   function upper(words) { return words.charAt(0).toUpperCase() + words.slice(1); }

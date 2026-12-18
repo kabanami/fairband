@@ -145,10 +145,11 @@ def worst() -> dict[str, Any]:
     its most, every text at its limit in words of five letters, every figure ``$150.00`` and every
     field that takes a range a range of two; five claims, two Accepted, two Held open and one
     Rejected; the outlook's six rows, four and two, of each of the four steps; two waits, each a
-    day; six kill criteria, ids 1 to 6, the most the risks slide holds. The bull, the bear and the
-    thesis titles hold their openings within the 125. The business slide is the tallest its 13 rows
-    allow by the Slides view's measure (spec 2026-12-17 slides view, 10): two groups of 4 and 3
-    lines and three facts, 13 rows, and no note, the one optional field left out."""
+    day; five inputs, the most the valuation slide holds under a bridge of two changes or fewer
+    (``inputs_room``); six kill criteria, ids 1 to 6, the most the risks slide holds. The bull, the
+    bear and the thesis titles hold their openings within the 125. The business slide is the tallest
+    its 13 rows allow by the Slides view's measure (spec 2026-12-17 slides view, 10): two groups of
+    4 and 3 lines and three facts, 13 rows, and no note, the one optional field left out."""
 
     def lines(count: int) -> list[dict[str, Any]]:
         line = {"name": _words(32), "revenue": FIGURE, "growth": FIGURE, "driver": _words(85)}

@@ -521,6 +521,45 @@ def test_the_valuation() -> None:
     assert len(classed(tree, "app-slides__input")) == 5
 
 
+def _bridged(*changes: tuple[str, float]) -> dict[str, Any]:
+    """``answer()`` with the review's bridge of its one line, the moat's, and ``changes`` after it,
+    each a label and its change a share."""
+    deck = answer()
+    bridge = deck["slides"][10]["server"]["bridge"]
+    [line] = bridge["lines"]
+    bridge["lines"] += [dict(line, label=label, delta=delta) for label, delta in changes]
+    return deck
+
+
+def test_a_bridge_of_two_changes_walks_a_step_a_change() -> None:
+    tree = _body("valuation", _bridged(("stock-pay basis", 87.0)))
+    steps = [text(s) for s in classed(tree, "app-slides__walk-step")]
+    assert steps == [
+        "$126.50mechanical value",
+        "−$6.50the moat",
+        "+$87the stock-pay basis",
+        "$120reviewed value",
+    ]
+    assert classed(tree, "app-slides__change") == []
+
+
+def test_a_bridge_of_three_changes_lists_them_between_the_two_values() -> None:
+    """Three changes or more: the mechanical value's step, the changes as a list in two columns,
+    down the first and then the second, each its signed figure in its change's colour and its
+    label, and the reviewed value's step; no step for a change and no net figure."""
+    tree = _body("valuation", _bridged(("stock-pay basis", 87.0), ("runway return", -12.5)))
+    steps = [text(s) for s in classed(tree, "app-slides__walk-step")]
+    assert steps == ["$126.50mechanical value", "$120reviewed value"]
+    items = classed(tree, "app-slides__change")
+    assert [text(i) for i in items] == ["−$6.50moat", "+$87stock-pay basis", "−$12.50runway return"]
+    tones = [_one(i, "app-slides__change-figure")["props"]["className"].split() for i in items]
+    assert ["app-slides__dir--down" in t for t in tones] == [True, False, True]
+    assert ["app-slides__dir--up" in t for t in tones] == [False, True, False]
+    styles = [_one(i, "app-slides__change-label")["props"]["style"] for i in items]
+    places = [(style["gridColumn"], style["gridRow"]) for style in styles]
+    assert places == [(2, 1), (2, 2), (5, 1)]  # down the first column, then the second
+
+
 def test_the_price_against_the_value() -> None:
     tree = _body("price")
     assert len(classed(tree, "fb-c")) == 2

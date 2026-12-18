@@ -10,7 +10,7 @@ the document's own cites or one the server writes."""
 
 import re
 import sqlite3
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -604,16 +604,31 @@ def _run(
     reused: ReportRow | None = None,
     cites: Sequence[Mapping[str, object]] = (),
     server: Sequence[str] = (),
-    criteria: Collection[int] = (),
+    criteria: Mapping[int, str] | None = None,
+    changes: int = 0,
     latest_id: int | None = None,
 ) -> tuple[list[Any], list[dict[str, Any]]]:
     """The number check of ``fields`` against ``report``, the company's latest snapshot the
-    report's own unless ``latest_id`` is given."""
+    report's own unless ``latest_id`` is given; ``criteria`` the report's kill criteria by id, none
+    unless given, and ``changes`` its bridge's."""
     read, findings = read_fields(fields)
     assert findings == [] and read is not None
     latest = report.snapshot_id if latest_id is None else latest_id
     policy = load_policy()
-    return check_deck(conn, report, reused, read, cites, server, criteria, latest, policy, None)
+    kills = criteria or {}
+    return check_deck(
+        conn, report, reused, read, cites, server, kills, changes, latest, policy, None
+    )
+
+
+def _criteria(count: int) -> dict[int, str]:
+    """Kill criteria of ids 1 to ``count``, each a short text."""
+    return {i: "Growth falls below the line." for i in range(1, count + 1)}
+
+
+def _text(length: int) -> str:
+    """A kill criterion's text of ``length`` characters."""
+    return ("Sales fall. " * 30)[:length]
 
 
 def test_the_report_s_figures_pass_and_another_fails(
@@ -842,12 +857,70 @@ def test_a_report_with_more_kill_criteria_than_the_slide_holds_names_the_ones_sh
     """A report with more kill criteria than the slide's six rows names in ``criteria`` the ones
     the slide shows; up to six it needs none."""
     report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
-    assert _run(conn, report, deck(), criteria=range(1, 7))[0] == []
-    findings = _run(conn, report, deck(), criteria=range(1, 8))[0]
+    assert _run(conn, report, deck(), criteria=_criteria(6))[0] == []
+    findings = _run(conn, report, deck(), criteria=_criteria(7))[0]
     detail = "the report has 7 kill criteria and the slide has room for 6: name in criteria"
     assert [(f.where, f.detail) for f in findings] == [
         ("risks.criteria", detail + " the ones it shows")
     ]
     fields = deck()
     fields["risks"]["criteria"] = [{"id": 7}]
-    assert _run(conn, report, fields, criteria=range(1, 8))[0] == []
+    assert _run(conn, report, fields, criteria=_criteria(7))[0] == []
+
+
+def test_a_kill_criterion_whose_text_runs_past_a_row_is_given_an_event(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    """A kill criterion the slide shows, the ones ``criteria`` names or else all the report's,
+    whose own text runs past the 85 characters of a row needs an ``event``: a finding at its entry
+    where it is named with none, else at ``risks.criteria``."""
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
+    kills = {3: _text(140), 4: _text(20)}
+    detail = (
+        "kill criterion 3's text has 140 characters and a row has room for 85: give it an event"
+    )
+    findings = _run(conn, report, deck(), criteria=kills)[0]
+    assert [(f.where, f.what, f.detail) for f in findings] == [
+        ("risks.criteria", WRONG_FORM, detail)
+    ]
+    fields = deck()
+    fields["risks"]["criteria"] = [{"id": 4}, {"id": 3}]
+    findings = _run(conn, report, fields, criteria=kills)[0]
+    assert [(f.where, f.what, f.detail) for f in findings] == [
+        ("risks.criteria[1]", WRONG_FORM, detail)
+    ]
+    fields["risks"]["criteria"][1]["event"] = "Sales fall two quarters in a row."
+    assert _run(conn, report, fields, criteria=kills)[0] == []
+    fields["risks"]["criteria"] = [{"id": 4}]  # the slide does not show criterion 3
+    assert _run(conn, report, fields, criteria=kills)[0] == []
+    assert _run(conn, report, deck(), criteria={3: _text(85), 4: _text(20)})[0] == []
+    findings = _run(conn, report, deck(), criteria={3: _text(86)})[0]
+    assert [f.detail for f in findings] == [detail.replace("140", "86")]
+
+
+def test_a_bridge_of_more_changes_leaves_room_for_fewer_inputs(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    """The valuation slide walks a bridge of one or two changes and lists one of three or more
+    between its two values, which takes the room of inputs: five at two changes or fewer, four at
+    three or four, three at five or six, and from seven on the two the slide needs at least."""
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
+
+    def inputs(count: int) -> dict[str, Any]:
+        fields = deck()
+        [one, _] = fields["valuation"]["inputs"]
+        fields["valuation"]["inputs"] = [dict(one) for _ in range(count)]
+        return fields
+
+    rooms = {0: 5, 1: 5, 2: 5, 3: 4, 4: 4, 5: 3, 6: 3, 7: 2, 9: 2}
+    for changes, room in rooms.items():
+        assert _run(conn, report, inputs(room), changes=changes)[0] == []
+        if room < 5:
+            findings = _run(conn, report, inputs(room + 1), changes=changes)[0]
+            detail = (
+                f"the report's bridge has {changes} changes and the slide has room for"
+                f" {room} inputs"
+            )
+            assert [(f.where, f.what, f.detail) for f in findings] == [
+                ("valuation.inputs", WRONG_FORM, detail)
+            ]

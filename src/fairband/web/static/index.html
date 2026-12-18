@@ -2053,7 +2053,8 @@
      two columns with nothing in the second is one column. A signed figure of a pair takes its
      colour over the pair's ink. The claims stand by position, each group a band; a case's points
      share their columns, each proof's 190px or as wide as its widest figure; the bridge's walk,
-     the steps behind hairlines. */
+     the steps behind hairlines, on one row, a long label wrapping in its step; a bridge of three
+     changes or more lists them between its two values, in two columns, 12px on 17px lines. */
   .app-slides__cols.app-slides__cols--one { grid-template-columns: minmax(0, 1fr); }
   .app-slides__pair .app-slides__figure.app-slides__dir--up { color: var(--move-up); }
   .app-slides__pair .app-slides__figure.app-slides__dir--down { color: var(--move-down); }
@@ -2113,13 +2114,27 @@
   .app-slides__if .app-slides__word { font: 600 11.5px/20px var(--font-sans); }
   /* 11. Valuation */
   .app-slides__valuation { grid-template-columns: minmax(0, 1fr) 500px; }
-  .app-slides__bridge { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 0 8px; }
+  .app-slides__bridge { display: flex; align-items: stretch; margin: 0 0 8px; }
   .app-slides__walk-step { display: flex; flex-direction: column; gap: 2px; padding-right: 22px; }
   .app-slides__walk-step + .app-slides__walk-step {
     padding-left: 22px; border-left: 1px solid var(--hairline);
   }
   .app-slides__walk-figure { font: 500 26px/32px var(--font-mono); white-space: nowrap; }
   .app-slides__walk-label { color: var(--ink-muted); font: 400 12.5px/17px var(--font-sans); }
+  .app-slides__bridge--listed > .app-slides__walk-step:last-child { padding-right: 0; }
+  .app-slides__changes {
+    display: grid; flex: 1; align-content: center; min-width: 0; gap: 0 5px; padding: 0 14px;
+    grid-template-columns: auto minmax(0, 1fr) 4px auto minmax(0, 1fr);
+    border-left: 1px solid var(--hairline); font: 400 12px/17px var(--font-sans);
+  }
+  .app-slides__change { display: contents; }
+  .app-slides__change-figure {
+    text-align: right; white-space: nowrap; font: 500 12px/17px var(--font-mono);
+  }
+  .app-slides__change-label { min-width: 0; color: var(--ink-muted); }
+  .app-slides__changes + .app-slides__walk-step {
+    padding-left: 14px; border-left: 1px solid var(--hairline);
+  }
   .app-slides__walk-note { margin-top: 0; }
   :is(.app-slides__valuation, .app-slides__price) .app-slides__pairs { margin-top: 0; }
   .app-slides__pe { grid-auto-columns: auto; justify-content: start; gap: 0 36px; }

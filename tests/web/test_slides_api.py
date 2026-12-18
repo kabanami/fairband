@@ -5,14 +5,23 @@ route, as ``test_reports_api.py`` publishes one. Its section 1 cites the price $
 $128 and the rate 9.0%. A clean deck is stored whole and read back; a rejected one stores nothing
 but its ledger row."""
 
+from contextlib import closing
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from support.reports import AGENT, body, published, snapshot_id
 from support.slides import deck
-from support.web import HEADER
+from support.web import CREATED, HEADER, NOW
 
+from fairband.engine.review import BridgeLine, Review
+from fairband.reports.slides import WRONG_FORM
+from fairband.store.db import connect
+from fairband.store.ledger import Writer
+from fairband.store.research import add_kill_criterion
+from fairband.store.reviews import insert_review
+from fairband.store.snapshots import latest_snapshot
 from fairband.web.identity import IDENTIFY_FIRST, PRINCIPAL_HEADER
 
 pytestmark = pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")
@@ -208,3 +217,49 @@ def test_the_ledger_rows_rest_on_the_report_s_snapshot(client: TestClient) -> No
     )
     assert rejected["summary"] == "rejected: 1 finding"
     assert stored["createdAt"] == made["at"]
+
+
+def test_the_check_reads_the_texts_of_the_report_s_kill_criteria(
+    client: TestClient, db_path: Path
+) -> None:
+    """A kill criterion of the report whose own text runs past a row of the risks slide is given
+    an event there (``reports.slides.check_deck``)."""
+    report_id = published(client, body(snapshot_id(client)))["id"]
+    text = ("Sales fall two quarters in a row. " * 4).strip()
+    writer = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
+    with closing(connect(db_path)) as conn:
+        kill = add_kill_criterion(conn, "AAPL", text, writer, NOW, report_id)
+    r = _post(client, report_id, deck())
+    detail = f"kill criterion {kill}'s text has 135 characters and a row has room for 85"
+    assert (r.status_code, r.json()["findings"]) == (
+        422,
+        [{"where": "risks.criteria", "what": WRONG_FORM, "detail": detail + ": give it an event"}],
+    )
+    fields = deck()
+    fields["risks"]["criteria"] = [{"id": kill, "event": "Sales fall two quarters in a row."}]
+    assert _post(client, report_id, fields).status_code == 201
+
+
+def test_the_check_holds_the_inputs_to_the_room_the_bridge_leaves(
+    client: TestClient, db_path: Path
+) -> None:
+    """A review whose bridge has three changes leaves the valuation slide room for four inputs
+    (``reports.slides.inputs_room``)."""
+    with closing(connect(db_path)) as conn:
+        snapshot = latest_snapshot(conn, "AAPL")
+        assert snapshot is not None and snapshot.value is not None
+        line = BridgeLine("moat.class", None, "Wide", "Narrow", 0.0, None)
+        review = Review(snapshot.result, snapshot.value, (line, line, line), ())
+        insert_review(conn, review, "AAPL", snapshot.id, None, clock=lambda: CREATED)
+    report_id = published(client, body(snapshot_id(client)))["id"]
+    fields = deck()
+    [one, _] = fields["valuation"]["inputs"]
+    fields["valuation"]["inputs"] = [dict(one) for _ in range(5)]
+    r = _post(client, report_id, fields)
+    detail = "the report's bridge has 3 changes and the slide has room for 4 inputs"
+    assert (r.status_code, r.json()["findings"]) == (
+        422,
+        [{"where": "valuation.inputs", "what": WRONG_FORM, "detail": detail}],
+    )
+    fields["valuation"]["inputs"] = fields["valuation"]["inputs"][:4]
+    assert _post(client, report_id, fields).status_code == 201

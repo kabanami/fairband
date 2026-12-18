@@ -285,9 +285,9 @@ unit on each or on the second alone.
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
 | `thesis` | `model` 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, `figure`, `label` ≤ 65; `waits` 0 to 2, each `date` (a day or a month) and `what` ≤ 80; `to_buy` ≤ 90; `proved_wrong` ≤ 90 |
-| `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats` 0 to 2, each `figure`, `label` ≤ 30 |
+| `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`, and no more than the room the bridge leaves: 5 under a bridge of up to two changes, 4 under three or four, 3 under five or six, 2 from seven on; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats` 0 to 2, each `figure`, `label` ≤ 30 |
 | `price` | `needs` and `assumes`, two figures given together or not at all; `year` 0 to 5, each `label` ≤ 40, `figure` or range |
-| `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 to 6, each `id` of a kill criterion of this report, `event` ≤ 85 optional, `latest` figure optional, `latest_label` ≤ 24 optional |
+| `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 to 6, each `id` of a kill criterion of this report, `event` ≤ 85 optional, required where the criterion's own text runs past 85, `latest` figure optional, `latest_label` ≤ 24 optional |
 | `segments` | reserved for part 2; refused |
 
 The limits of slides 1 to 6 and The business slide's 13 rows are the build's measure (Task 9,
@@ -297,7 +297,21 @@ tallest composition its rows allow (two groups of 4 and 3 lines and the facts); 
 does not fit. The limits of slides 7 to 13 are the same measure (Task 10), with the grid at its
 five by five and six kill criteria: the risks slide holds six rows of them. It shows every kill
 criterion of the report up to six; a report with more names in `criteria` the ones the slide
-shows, and a document that names none for it is a finding of form at `risks.criteria`.
+shows, and a document that names none for it is a finding of form at `risks.criteria`. A row
+holds 85 characters of a criterion, its `event` where the document gives one, else its own text:
+a criterion the slide shows, the ones `criteria` names or else all the report's, whose own text
+runs past 85 and that has no `event` is a finding of form, at its entry in `criteria` where it is
+named there and at `risks.criteria` where it is not. The valuation slide walks a bridge of one or
+two changes a step each and lists one of three or more between its two values, in two columns,
+each change its signed figure and its label. The list takes the room of inputs: by the same
+measure (the round on Task 10's concerns), with every field at its limit and the bridge's longest
+labels, which wrap in a column, the slide holds 4 inputs under a bridge of three or four changes,
+3 under five or six, and from seven on the 2 it needs at least, though at seven even 2 keep 6px
+to spare, not 8. Under a walk of one or two changes it holds 5 while each change's words stay on
+one line; a longer label, such as the 34 characters of "one-time item in the NTM consensus",
+takes a second line in its step and leaves 5 inputs 7px past the room, which no rule holds yet.
+More inputs than the bridge leaves room for is a finding of form at `valuation.inputs` ("the
+report's bridge has 5 changes and the slide has room for 3 inputs").
 
 `outlook` and `claims` may be left out, for a company that gives no outlook and a call with no
 claims table; their slides are then left out. Every other key is required, also for a valuation

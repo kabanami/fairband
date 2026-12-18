@@ -40,7 +40,12 @@ Else it is a finding, ``a number the report does not hold``, at the field's path
 company's latest, or one that reprices it, is refused with one sentence, since the report's cite
 check reads a reference on the latest alone. A kill criterion's id that is none of the report's is
 a finding of form, and so is a document that names no kill criterion in ``criteria`` for a report
-with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document names.
+with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document names. A
+criterion the slide shows, the ones the document names or else all the report's, whose own text
+runs past a row's ``EVENT`` characters and that has no ``event`` is a finding of form too, at its
+entry where the document names it, else at ``risks.criteria``; and so are more inputs on the
+valuation slide than the room its bridge leaves (``inputs_room``), which lists a bridge of three
+changes or more between its two values.
 
 ``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or
 a plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
@@ -65,7 +70,7 @@ revenue of The business slide, the form check's and the shares' one reading of i
 
 import re
 import sqlite3
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import date
 from typing import Annotated, Any, ClassVar, Literal, Self, get_args, get_origin
@@ -379,6 +384,16 @@ ROWS = 13
 # The rows of kill criteria the risks slide holds under a two-line title. A report with more names
 # in the deck's ``criteria`` the ones the slide shows (``check_deck``).
 KILL_ROWS = 6
+# The characters a row of the risks slide holds of a kill criterion's event, and of its own text
+# where the deck gives no event (``check_deck``).
+EVENT = 85
+# The inputs the valuation slide holds under its bridge, by the bridge's count of changes, as the
+# Slides view measures it with the bridge's longest labels (spec 2026-12-17 slides view, 10): five
+# under a walk of one or two changes, four under a list of three or four, three under one of five
+# or six, and from seven on the two the slide needs at least, though at seven even two keep less
+# than the 8 px the measure keeps to spare.
+INPUTS_ROOM = (5, 5, 5, 4, 4, 3, 3)
+FEWEST_INPUTS = 2
 ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
 
 
@@ -585,7 +600,7 @@ class AtMoat(_Fields):
 
 
 class Valuation(_Slide):
-    inputs: Annotated[list[ValueInput], _count(2, 5)]
+    inputs: Annotated[list[ValueInput], _count(FEWEST_INPUTS, INPUTS_ROOM[0])]
     bridge_note: Annotated[str, _text(85)] | None = None
     grid_note: Annotated[str, _text(70)] | None = None
     moats: Annotated[list[AtMoat], _count(0, 2)] = []
@@ -617,7 +632,7 @@ class Criterion(_Fields):
     reading."""
 
     id: StrictInt
-    event: Annotated[str, _text(85)] | None = None
+    event: Annotated[str, _text(EVENT)] | None = None
     latest: Figure | None = None
     latest_label: Annotated[str, _text(24)] | None = None
 
@@ -687,18 +702,20 @@ def check_deck(
     deck: Deck,
     cites: Sequence[Mapping[str, object]],
     server: Sequence[str],
-    criteria: Collection[int],
+    criteria: Mapping[int, str],
+    changes: int,
     latest_id: int,
     policy: Policy,
     tax: TaxTable | None,
 ) -> tuple[list[Finding], list[dict[str, Any]]]:
     """Every failure of the deck's numbers against ``report`` (module docstring), and the
     document's ``cites`` each with its ``source``. ``reused`` is the full report a valuation review
-    reuses, ``server`` the figures the server writes on the deck as text, ``criteria`` the ids of
-    the report's kill criteria, ``latest_id`` the company's latest snapshot; ``policy`` is the
-    effective one and ``tax`` the statements' table. The reporting currency is that of the report's
-    snapshot. Raises ``Refused`` for a document with cites on a report whose snapshot is no longer
-    the company's latest."""
+    reuses, ``server`` the figures the server writes on the deck as text, ``criteria`` the texts of
+    the report's kill criteria by id, ``changes`` the count of the changes the valuation slide's
+    bridge draws, ``latest_id`` the company's latest snapshot; ``policy`` is the effective one and
+    ``tax`` the statements' table. The reporting currency is that of the report's snapshot. Raises
+    ``Refused`` for a document with cites on a report whose snapshot is no longer the company's
+    latest."""
     if cites and not same_snapshot(conn, report.snapshot_id, latest_id):
         raise Refused(
             f"the report rests on snapshot {report.snapshot_id} and the company's latest is"
@@ -724,7 +741,41 @@ def check_deck(
             f" {KILL_ROWS}: name in criteria the ones it shows"
         )
         found.append(Finding("risks.criteria", WRONG_FORM, detail))
+    found += _long_criteria(deck.risks.criteria, criteria)
+    room = inputs_room(changes)
+    if len(deck.valuation.inputs) > room:
+        detail = (
+            f"the report's bridge has {changes} changes and the slide has room for {room} inputs"
+        )
+        found.append(Finding("valuation.inputs", WRONG_FORM, detail))
     return found, stored
+
+
+def inputs_room(changes: int) -> int:
+    """The inputs the valuation slide has room for under a bridge of ``changes`` changes
+    (``INPUTS_ROOM``)."""
+    return INPUTS_ROOM[changes] if changes < len(INPUTS_ROOM) else FEWEST_INPUTS
+
+
+def _long_criteria(named: Sequence[Criterion], criteria: Mapping[int, str]) -> list[Finding]:
+    """A finding for each kill criterion the slide shows, the ones ``named`` or else all of
+    ``criteria``, whose own text runs past a row's ``EVENT`` characters with no event to show in its
+    place: at its entry where it is named, else at ``risks.criteria``."""
+    shown = (
+        [(f"risks.criteria[{i}]", c.id, c.event) for i, c in enumerate(named)]
+        if named
+        else [("risks.criteria", id_, None) for id_ in sorted(criteria)]
+    )
+    found = []
+    for where, id_, event in shown:
+        text = criteria.get(id_)
+        if event is None and text is not None and len(text) > EVENT:
+            detail = (
+                f"kill criterion {id_}'s text has {len(text)} characters and a row has room for"
+                f" {EVENT}: give it an event"
+            )
+            found.append(Finding(where, WRONG_FORM, detail))
+    return found
 
 
 def deck_currency(conn: sqlite3.Connection, report: ReportRow) -> str | None:

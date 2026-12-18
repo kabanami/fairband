@@ -4,22 +4,24 @@ report's slide fields and the read of its deck. Neither calls a vendor or a mode
 ``POST /api/reports/{id}/slides`` takes ``{fields, cites?}`` from any writer: ``fields`` the
 document of ``reports.slides`` (version ``fairband-slides/1``), ``cites`` a list of ``{cite, ref,
 period?}`` (``reports_api.Cite``), none when left out; a body whose ``cites`` is not such a list is
-the body's 400, naming the field. The answers, in order: 404 "no report <id>"; 400 with the
-check's one sentence for a document it does not read (``reports.slides.Refused``: not an object,
-another version, the reserved key or a key the fields do not name, and a document with cites on a
-report whose snapshot is no longer the company's latest); 422 ``{findings: [{where, what,
-detail}]}`` for every failure of form (``read_fields``), else for every failure of the numbers
-(``check_deck``), with one ``slides`` ledger row "rejected: <n> finding(s)" that points at no
-record, and nothing stored. The numbers are checked against the report's published cites, and
-for a valuation review those of the full report it reuses (``reuses_full_report_of``), the
-document's own cites on the company's latest snapshot, and the figures the server writes on the
-deck as text (``slides_page.text_figures``), The business slide's shares of the document's
-revenues among them; a kill criterion of the risks slide must be one the report's cards draw
-(``research_page.of_report``). A clean document is stored whole as one row of ``report_slides``,
-its texts as the check read them (stripped) and its cites each with the source the check resolved,
-under a ``slides`` ledger row, "slides of <mode> revision <n>", both on the report's company and
-snapshot, and answers 201 ``{id, reportId, createdAt}``. A second submit adds a row; the newest is
-the deck. The whole write is one immediate transaction, as a report's submission is.
+the body's 400, naming the field. The answers, in order: 404 "no report <id>"; 400 with the check's
+one sentence for a document it does not read (``reports.slides.Refused``: not an object, another
+version, the reserved key or a key the fields do not name, and a document with cites on a report
+whose snapshot is no longer the company's latest); 422 ``{findings: [{where, what, detail}]}`` for
+every failure of form (``read_fields``), else for every failure of the numbers (``check_deck``),
+with one ``slides`` ledger row "rejected: <n> finding(s)" that points at no record, and nothing
+stored. The numbers are checked against the report's published cites, and for a valuation review
+those of the full report it reuses (``reuses_full_report_of``), the document's own cites on the
+company's latest snapshot, and the figures the server writes on the deck as text
+(``slides_page.text_figures``), The business slide's shares of the document's revenues among them; a
+kill criterion of the risks slide must be one the report's cards draw (``research_page.of_report``),
+and the check reads their texts too; the valuation slide's inputs are held to the room its bridge
+leaves, by the count of changes the page draws. A clean document is stored whole as one row of
+``report_slides``, its texts as the check read them (stripped) and its cites each with the source
+the check resolved, under a ``slides`` ledger row, "slides of <mode> revision <n>", both on the
+report's company and snapshot, and answers 201 ``{id, reportId, createdAt}``. A second submit adds a
+row; the newest is the deck. The whole write is one immediate transaction, as a report's submission
+is.
 
 ``GET /api/reports/{id}/slides`` answers the deck, its newest row, as ``slides_page.deck_json``
 gives it, on the effective policy; 404 "no report <id>" for an unknown report and 404 ``{reason:
@@ -103,7 +105,8 @@ def add_slides_routes(
                     deck,
                     cites,
                     server,
-                    {c.id for c in criteria},
+                    {c.id: c.text for c in criteria},
+                    _changes(parts),
                     latest.id,
                     current,
                     tax,
@@ -132,6 +135,15 @@ def add_slides_routes(
             if row is None:
                 raise HTTPException(404, {"reason": "no slides", "reportId": report.id})
             return deck_json(conn, report, row, effective(conn, policy), tax)
+
+
+def _changes(parts: dict[str, Any]) -> int:
+    """The changes the valuation slide's bridge draws: its lines where it holds both values, as
+    the page walks it, else none."""
+    bridge = parts["valuation"]["bridge"]
+    if bridge is None or bridge["mechanicalValue"] is None or bridge["reviewedValue"] is None:
+        return 0
+    return len(bridge["lines"])
 
 
 @contextmanager
