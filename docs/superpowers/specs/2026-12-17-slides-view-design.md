@@ -6,8 +6,11 @@ repository, `fairband-video`, draws; that an agent writes its text and the serve
 (way A of section 7); and, on a mockup of thirteen and then fourteen slides, the points of
 section 3. He said of the last mockup "for now all looks good". Every other choice below is
 Claude's, marked *my call* where it is more than a reading of those decisions, and can be
-overturned as any other. The founder approved this design on 2026-12-17. The plan of part 1 is
-`docs/superpowers/plans/2026-12-17-slides-view.md`.
+overturned as any other. The founder approved this design on 2026-12-17. Part 1 is built on the
+branch `worktree-slides-view` (2026-12-17 and 2026-12-18) from the plan
+`docs/superpowers/plans/2026-12-17-slides-view.md`; its acceptance (section 19), the founder's
+look, the merge, the restart and the push wait. Sections 10 and 11 say what the build decided,
+and the decision log's entry of 2026-12-18 lists its rulings, for the founder to overturn.
 
 No valuation moves. Nothing here touches the engine, the classifier, the universe rule or a
 policy value, so the method version and the policy do not change. A report, its twelve sections,
@@ -304,19 +307,20 @@ whose own text runs past 85 and that has no `event` is a finding of form, at its
 `criteria` where it is named there and at `risks.criteria` where it is not. The valuation slide
 walks a bridge of one change whose label has 20 characters or fewer in three steps, as the
 mockup, its words "one change: " and the label; the label stays on one line with values of nine
-characters and a change of ten, the steps 16px either side of their hairlines. Every other bridge, of none, of one change with a longer label (today "one-time item
-in the NTM consensus" alone) or of two or more, takes the compact form: a line of the mechanical
-value and the reviewed value, each figure with its words beside it, and under it the changes, two
-columns across the left column, down the first and then the second, each its signed figure and
-its label on one line, no label cut or wrapped; a label's column is at least as wide as its
-longest label. The compact form keeps 14px above a band of the left column and 10px under it.
-The list takes the room of inputs by its rows, half the changes rounded up: by the same measure
-(the second round on Task 10's concerns), with every field at its limit, the bridge note, one
-label of 34 characters, the others of 20, changes of ten characters and values of nine, the slide
-holds 5 inputs under up to two rows (four changes), 4 under three or four rows (eight), 3 under
-five or six (twelve) and 2 under seven or eight (sixteen); from nine rows, seventeen changes, even
-2 run past the room. More inputs than the bridge leaves room for is a finding of form at
-`valuation.inputs` ("the report's bridge has 5 changes and the slide has room for 4 inputs").
+characters and a change of ten, the steps 16px either side of their hairlines. Every other bridge,
+of none, of one change with a longer label (today "one-time item in the NTM consensus" alone) or
+of two or more, takes the compact form: a line of the mechanical value and the reviewed value,
+each figure with its words beside it, and under it the changes, two columns across the left
+column, down the first and then the second, each its signed figure and its label on one line, no
+label cut or wrapped; a label's column is at least as wide as its longest label. The compact form
+keeps 14px above a band of the left column and 10px under it. The list takes the room of inputs by
+its rows, half the changes rounded up: by the same measure (the second round on Task 10's
+concerns), with every field at its limit, the bridge note, one label of 34 characters, the others
+of 20, changes of ten characters and values of nine, the slide holds 5 inputs under up to two rows
+(four changes), 4 under three or four rows (eight), 3 under five or six (twelve) and 2 under seven
+or eight (sixteen); from nine rows, seventeen changes, even 2 run past the room. More inputs than
+the bridge leaves room for is a finding of form at `valuation.inputs` ("the report's bridge has 5
+changes and the slide has room for 4 inputs").
 
 `outlook` and `claims` may be left out, for a company that gives no outlook and a call with no
 claims table; their slides are then left out. Every other key is required, also for a valuation
@@ -362,9 +366,10 @@ each figure and range field whole. A quantity passes when one of these holds:
    that stand as text). So a title may say that the value is so many times the earnings of the
    next twelve months.
 
-A leading `+` is ignored, and a figure may stand without its minus sign where the words carry
-the direction ("cut by 0.7%"). *My call*: the check guards the number; it cannot read the
-sentence.
+A figure written with a sign, `+` or a minus, must have the sign of the figure it stands on:
+`+0.7%` does not stand on the report's `−0.7%`. A figure written with no sign is compared by its
+size, where the words carry the direction: "cut by 0.7%" stands on `−0.7%`. *My call*: the check
+guards the number; it cannot read the sentence.
 
 **The other checks.** The report exists. The document's keys, counts, limits and words are those
 of section 10. A `risks.criteria` id is a kill criterion of this report. A `waits.date` is a
@@ -642,3 +647,21 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   has no revision menu, so in the Slides view the reports on file stand in the list at the
   left (section 13); and the report check reads "percentage points", so a field's "points" is
   read as that (section 10).
+- 2026-12-18, Claude's rulings during the build of part 1, none put to the founder yet, each his
+  to overturn. The limits of section 10 were cut by measure: with every field at its limit under
+  a two-line title, slides overflowed their room of 475px (the call's body measured 584px, the
+  business's 730px). The rule: a title keeps 125 characters and two lines; each slide fits with
+  8px to spare at 1366 and 1920px wide in both themes; a text's limit is cut before a part that
+  carries data; no type is made smaller. The business slide holds 13 rows, a group counting 2, a
+  line 1, the note 1 and the facts 2. The risks slide holds six kill criteria, and a report with
+  more names the ones it shows; a criterion shown whose own text runs past 85 characters needs an
+  `event`, since 218 of the 451 criteria on file run past 85. The valuation slide's bridge has two
+  forms, the mockup's walk for one change whose label has 20 characters or fewer and a compact
+  form for every other bridge, and the inputs are capped by the bridge's count of changes: 5 under
+  up to four changes, 4 under five to eight, 3 under nine to twelve and 2 from thirteen on; of the
+  117 reports on file with a review, 53 have three changes or more, and the walk as first built
+  held two. The form check holds the three title openings of section 9. A figure written with a
+  sign must have the sign of the figure it stands on (section 11), since `+0.7%` for the report's
+  `−0.7%` is a number the report does not hold. A round figure shows no ".0" on the design
+  system's charts too, by their `tidy` option, and a bar's figure reads "8.7B" and "4B", while an
+  EPS bar keeps its cents ("0.70").

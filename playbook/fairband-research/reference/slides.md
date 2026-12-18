@@ -126,7 +126,9 @@ Two more conditions hold on every number:
   the reporting currency of the report's snapshot and that currency is not the US dollar, the
   coded figure stands on a plain amount too. A figure with no code is compared by its number. On
   a company that reports in US dollars, write `$` and no code. On a company that reports in
-  another currency, write an amount with that currency's code and no `$`: `EUR 1,200 million`.
+  another currency, write an amount in that currency with its code and no `$`
+  (`EUR 1,200 million`), and a figure in US dollars with `$`, as the report does: the price, the
+  value a share, a level, a close, a cell of the grid and a record's figure in US dollars.
 
 A number that stands on none of the three is a finding, `a number the report does not hold`, at
 the field's path and the number (`call.thesis: $131`): "write a figure the report cites, at its
@@ -152,8 +154,9 @@ rounding or a coarser one, or name its reference in cites".
 ## The writing rules
 
 The slides are the report in short, for a reader who has a minute a slide. No check reads what
-the words say: the form check reads only the limits and the three title openings, so the rest of
-these rules are yours to keep.
+the words say: the form check reads only the limits and the three title openings, and the number
+check holds each number to a figure it may stand on, so what neither check reaches in the rules
+below is yours to keep.
 
 - **The title is the statement.** One or two sentences that say what the slide shows, 125
   characters at most: the server counts the characters, not the sentences. The bull case, the
