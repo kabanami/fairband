@@ -95,7 +95,7 @@ the report gives the analysts' average as an amount and no gap, compute the gap 
 cite it in `cites` while `cites` is open, and otherwise leave `against` out; never write the
 amount. With more records than the six rows, give first the measures the value takes, then those
 the report gives a gap for. A period already reported has no row, and neither has an outlook of
-one side, `at least $420 million`, or one in words, which may be one of the points for or against.
+one side, `at least $420 million`, or one in words; either may be one of the points for or against.
 A measure's basis belongs in the row's `name`, and a remark on the period, an extra week or a
 purchase inside the figures, in the group's `name` or in `feeds`. A row has no room for words.
 

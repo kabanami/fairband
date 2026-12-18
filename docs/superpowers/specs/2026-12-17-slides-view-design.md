@@ -847,4 +847,23 @@ the other views, and no vendor line and no write. The vendor lines before that c
 Report view's charts, which read the price history and the statements through the vendor where
 the copy's are stale, and from the writers' own research run.
 
-**7. The founder's look** comes before the merge.
+**7. The founder's look** comes before the merge. Its first finding, on 18 Dec 2026, was the
+outlook slide of decks 1 to 3: the table did not say how the outlook had changed, nor how it stood
+against the analysts' average (the decision log, 2026-12-18). The founder also asked why deck 4 has no
+such slide: its company gave no outlook in figures, and an outlook in words alone has no slide.
+
+After the correction, one agent on Opus 5.5 at xhigh wrote the `outlook` of the three decks again
+from the reference alone, through the copy's MCP server. The server stored every send and refused
+none; the writer sent deck 2 a second time, for a footnote on another slide. Each row now gives
+the earlier outlook where the report cites one, and the gap to the analysts' average where the
+report gives one; on one row the earlier outlook is its midpoint alone, all the report cites
+(B-439). The writer logged twelve doubts: six took a sentence in the reference (the step of a
+narrowed range, the earlier midpoint alone, more records than rows, a gap of zero, a period already
+reported, an outlook of one side), four went to the backlog (B-438 to B-440) and two needed no
+change.
+
+A review then found that the earlier outlook, with no limit, could wrap under its step and pass
+the frame's height. It now holds 24 characters, and the worst case writes it at that limit: every
+"was …" stands on its step's line. `accept.mjs` ran again on the worst case and on the four decks:
+287 checks passed and none failed. The full check passes on that code: 7,869 tests passed and 8
+skipped. A long `range` can still wrap "was …" on every row, which B-422 holds with its measure.
