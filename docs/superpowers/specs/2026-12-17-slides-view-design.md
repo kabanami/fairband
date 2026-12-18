@@ -246,7 +246,9 @@ Rules that hold on every slide:
   always with its sign or its word.
 - **A round figure shows no ".0"** (decision 4): a figure whose decimals are all zeros is
   printed without them, 9.0% as 9% and $291.00 as $291, in the fields' text and in the server's
-  figures alike. A figure with any other decimal keeps what it has: $12.50 and 1.20x stay.
+  figures alike. A figure with any other decimal keeps what it has: $12.50 and 1.20x stay. A
+  range's two ends lose their zero decimals only where neither end has another, and otherwise
+  both keep what they have, so $12.00 to $12.50 stays whole and never reads $12 to $12.50.
 - **A figure of a field has the report's source in its hover**: the footnote of each reference
   it matched. No footnote mark stands on a slide.
 - **A part with nothing to show is left out**, and its neighbours take its room: a chart with no
@@ -740,6 +742,16 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   side column gives 20px (352px for 372) and the gap between the columns 8px (28px for 36); a row's
   padding is the quarter slide's 6px, and a wrapped "was" starts flush with the step word. The
   version stays `fairband-slides/1`: the view is not merged and no live store holds a deck.
+- 2026-12-18, the founder, on B-441: the page took the zero decimals off each figure alone, so a
+  range whose one end is round read unevenly, `$12.00 to $12.50` as "$12 to $12.50". Claude
+  recommended that a range keep the decimals of both its ends where either end needs them, and
+  lose them on both only where neither end has another; the founder answered "ok proceed". The
+  rule holds wherever the page draws a range: a figure or a range field drawn whole, two figures
+  of one unit joined by " to " in a field of words, a currency's code before the second or not,
+  and two figures of the server's drawn as a range, the call's "Close to the value" and the
+  valuation's multiples and prices across the band. A single figure, a bar's figure and a table's
+  cell keep decision 4 as it was, two figures with other words between them or of two units are
+  two figures, and the page adds no decimal.
 
 ## Acceptance readout
 

@@ -3,7 +3,8 @@
    shown as its slides, the deck an agent wrote, read from GET /api/reports/{id}/slides once a
    report, each figure it draws given by the read. It writes nothing and computes no figure; it
    formats only a figure's all-zero decimals away (tidy: 9.0% as 9%, $291.00 as $291; $12.50 and
-   1.20x stay), and a figure of the server's as the page writes one.
+   1.20x stay), a range's two ends as one (tidyEnds: $7.00 to $9.00 as $7 to $9, $12.00 to $12.50
+   kept), and a figure of the server's as the page writes one.
 
    The view: the list at the left, in the place of the Report view's section list, the slides'
    names and numbers, the one shown marked, and under them the reports on file as the Report
@@ -47,8 +48,9 @@
    with act.slides(next); draw(answer, detail, state, act), the view, the slides' state `state`
    { at, all, full }, act.currency the line of what the figures are in; slide(slide, deck, foot,
    on), one frame, marked where it is `on`; slides, the bodies by key, (slide, deck) -> element;
-   tidy(text); cited(path, words, notes), a field of words with its figures; compact(v), an
-   amount as a chart's bar writes it; and NONE, the sentence of a report with no deck. */
+   tidy(text); tidyEnds(low, high), a range's two ends; cited(path, words, notes), a field of
+   words with its figures; compact(v), an amount as a chart's bar writes it; and NONE, the
+   sentence of a report with no deck. */
 (function () {
   'use strict';
 
@@ -73,6 +75,25 @@
      figure with any other decimal keeps it ($12.50, 1.20x, 10.05). */
   function tidy(text) {
     return String(text).replace(/(\d)\.0+(?!\d)/g, '$1');
+  }
+
+  /* A decimal with a digit other than zero, which tidy keeps. */
+  var DECIMALS = /\d\.\d*[1-9]/;
+
+  /* The two ends of a range, each a figure as written or formatted, tidied as one: each end's
+     all-zero decimals taken off where neither end has another decimal ($7.00 to $9.00 as $7 to
+     $9), and both kept as they are where either has ($12.00 to $12.50, $12 to $12.50), so a range
+     reads evenly; the page adds no decimal. [low, high]. */
+  function tidyEnds(low, high) {
+    var a = String(low);
+    var b = String(high);
+    return DECIMALS.test(a) || DECIMALS.test(b) ? [a, b] : [tidy(a), tidy(b)];
+  }
+
+  /* A figure or a range field's text, a range's ends tidied as one. */
+  function tidyField(text) {
+    var ends = String(text).split(' to ');
+    return ends.length === 2 ? tidyEnds(ends[0], ends[1]).join(' to ') : tidy(text);
   }
 
   function two(n) { return n < 10 ? '0' + n : String(n); }
@@ -145,25 +166,57 @@
      it (reports/slides.py, _NO_SIGN_AFTER). */
   var NO_SIGN_AFTER = /[A-Za-z0-9_.,\/$€£¥]/;
 
+  /* What stands between a range's two quantities in words: " to ", and a currency's code or
+     sign before the second or not. */
+  var TO = /^ to (?:[A-Z]{3} |[$€£¥] ?)?$/;
+
+  /* What a quantity of words is in, for a range's two ends: its currency's sign, and its
+     points', percentage's or multiple's sign, a scale word aside, which a range may write on its
+     second end alone ($1.70 to $1.80 billion). */
+  function unit(quantity) {
+    var money = (/[$€£¥]/.exec(quantity) || [''])[0];
+    return money + (/points?\b|\bpp\b|\bbps?\b/i.test(quantity) ? 'points'
+      : /%|per\s*cent/i.test(quantity) ? '%' : /\d\s?[x×X]\)?$/.test(quantity) ? 'x' : '');
+  }
+
   /* `words`, the field of words at `path`, with each quantity in a span.figure, tidied, its sign's
      colour on it, the + written directly before it in the span too where that + is its sign, as
      the number check reads it, and its hover the footnote `notes` hold under the path and the
-     quantity as the check reads it, that + included, where there is one. */
+     quantity as the check reads it, that + included, where there is one. Two quantities of one
+     unit joined by " to " are a range, tidied as one (tidyEnds); only what a span shows changes,
+     never the key its hover and its colour are found by. */
   function cited(path, words, notes) {
     var text = String(words);
     var own = (notes && notes[path]) || {};
-    var out = [];
+    var found = quantities(text);
+    var plus = [];
     var last = 0;
-    quantities(text).forEach(function (q, i) {
-      var plus = q.at > last && text.charAt(q.at - 1) === '+' &&
+    found.forEach(function (q, i) {
+      plus[i] = q.at > last && text.charAt(q.at - 1) === '+' &&
         !NO_SIGN_AFTER.test(text.charAt(q.at - 2)) ? '+' : '';
-      var start = q.at - plus.length;
-      var key = plus + q.text;
+      last = q.at + q.text.length;
+    });
+    var shown = found.map(function (q) { return tidy(q.text); });
+    for (var i = 0; i + 1 < found.length; i++) {
+      var a = found[i];
+      var b = found[i + 1];
+      if (TO.test(text.slice(a.at + a.text.length, b.at - plus[i + 1].length)) &&
+        unit(a.text) === unit(b.text)) {
+        var ends = tidyEnds(a.text, b.text);
+        shown[i] = ends[0];
+        shown[++i] = ends[1];
+      }
+    }
+    var out = [];
+    last = 0;
+    found.forEach(function (q, i) {
+      var start = q.at - plus[i].length;
+      var key = plus[i] + q.text;
       if (start > last) out.push(text.slice(last, start));
       out.push(h('span', {
         key: i, className: 'figure app-slides__num' + tone(key),
         title: Object.prototype.hasOwnProperty.call(own, key) ? own[key] : undefined
-      }, plus + tidy(q.text)));
+      }, plus[i] + shown[i]));
       last = q.at + q.text.length;
     });
     if (last < text.length) out.push(text.slice(last));
@@ -179,19 +232,23 @@
     return lines.length ? lines.join('\n') : undefined;
   }
 
-  /* A figure or a range field at `path`, whole: tidied, its sign's colour on it, its hover every
-     footnote under its path; in a span of the class `className`, the inline figure's when none. */
+  /* A figure or a range field at `path`, whole: tidied, a range's two ends as one, its sign's
+     colour on it, its hover every footnote under its path; in a span of the class `className`,
+     the inline figure's when none. */
   function figure(path, text, notes, className) {
     return h('span', {
       className: (className || 'app-slides__num') + tone(text), title: footnotes(path, notes)
-    }, tidy(text));
+    }, tidyField(text));
   }
 
   /* A figure of the server's, as the page's formats write it, tidied: a price a share, a
-     multiple, a fraction as a percentage. */
+     multiple, a fraction as a percentage; and two prices or two multiples of the server's drawn
+     as a range, [low, high], both formatted and then tidied as one. */
   function money(v) { return tidy(F.formatMoney(v)); }
   function multiple(v) { return tidy(C.multiple(v)); }
   function percent(v) { return tidy(F.formatPercent(v)); }
+  function moneyEnds(low, high) { return tidyEnds(F.formatMoney(low), F.formatMoney(high)); }
+  function multipleEnds(low, high) { return tidyEnds(C.multiple(low), C.multiple(high)); }
 
   /* The scales of a bar's figure, largest first: the least amount each draws and its letter. */
   var SCALES = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K'], [1, '']];
@@ -547,7 +604,7 @@
         pairs([
           ['Buy at or below', levels.buy == null ? null : money(levels.buy)],
           ['Close to the value', levels.fairLow == null || levels.fairHigh == null ? null
-            : money(levels.fairLow) + ' to ' + money(levels.fairHigh)],
+            : moneyEnds(levels.fairLow, levels.fairHigh).join(' to ')],
           ['Forward P/E at the value', pe.atValue == null ? null : multiple(pe.atValue)],
           ['Forward P/E at the price', pe.atPrice == null ? null : multiple(pe.atPrice)]
         ]),
@@ -1038,7 +1095,7 @@
   /* A figure, a range of two figures or none of the server's: the multiples at the value, at the
      fair band's two ends and at the price. */
   function multiples(low, high) {
-    return low == null || high == null ? null : multiple(low) + ' to ' + multiple(high);
+    return low == null || high == null ? null : multipleEnds(low, high).join(' to ');
   }
 
   /* 11. Valuation: at the left the walk from the mechanical value to the reviewed value, a step a
@@ -1055,6 +1112,8 @@
     var call = part(deck, 'call');
     var levels = call.levels || {};
     var pe = s.peForward || {};
+    var fair = levels.fairLow == null || levels.fairHigh == null ? null
+      : moneyEnds(levels.fairLow, levels.fairHigh);
     var bridge = s.bridge;
     var walked = bridge && bridge.mechanicalValue != null && bridge.reviewedValue != null;
     var grid = s.grid;
@@ -1075,10 +1134,9 @@
         multiple(pe.atValue)), 'at the value'),
       multiples(pe.atFairLow, pe.atFairHigh) == null ? null : stat('band',
         h('span', { className: 'app-slides__figure' }, multiples(pe.atFairLow, pe.atFairHigh)),
-        levels.fairLow == null || levels.fairHigh == null ? 'across the band'
-          : h(React.Fragment, null, 'across the band, ',
-            h('span', { className: 'app-slides__num' }, money(levels.fairLow)), ' to ',
-            h('span', { className: 'app-slides__num' }, money(levels.fairHigh)))),
+        fair == null ? 'across the band' : h(React.Fragment, null, 'across the band, ',
+          h('span', { className: 'app-slides__num' }, fair[0]), ' to ',
+          h('span', { className: 'app-slides__num' }, fair[1]))),
       pe.atPrice == null ? null : stat('price', h('span', { className: 'app-slides__figure' },
         multiple(pe.atPrice)), 'at the price')
     ].filter(Boolean);
@@ -1345,6 +1403,6 @@
 
   P.researchSlides = {
     deck: deck, actions: actions, draw: draw, slide: slide, slides: slides, tidy: tidy,
-    cited: cited, compact: compact, NONE: NONE
+    tidyEnds: tidyEnds, cited: cited, compact: compact, NONE: NONE
   };
 })();

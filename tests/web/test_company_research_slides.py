@@ -282,6 +282,101 @@ def test_a_round_figure_shows_no_zero_decimals() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("written", "drawn"),
+    [
+        ("$12.00 to $12.50", "$12.00 to $12.50"),
+        ("$7.00 to $9.00", "$7 to $9"),
+        ("31.0% to 43.0%", "31% to 43%"),
+        ("31.0% to 43.5%", "31.0% to 43.5%"),
+        ("$1.70 to $1.80 billion", "$1.70 to $1.80 billion"),
+        ("EUR 5.00 to EUR 5.25 million", "EUR 5.00 to EUR 5.25 million"),
+        ("$12 to $12.50", "$12 to $12.50"),  # the page adds no decimal
+        ("18.0x to 22.5x", "18.0x to 22.5x"),
+        ("$150.00 to $150.00", "$150 to $150"),
+        ("9.0%", "9%"),  # one figure, as before
+        ("$291.00", "$291"),
+        ("$12.50", "$12.50"),
+    ],
+)
+def test_a_range_field_keeps_the_decimals_of_both_its_ends(written: str, drawn: str) -> None:
+    """A range takes the zero decimals off its two ends only where neither end has another
+    decimal: either end that needs its decimals keeps both ends' as written (the founder,
+    2026-12-18, B-441). A figure alone is tidied as before."""
+    deck = answer()
+    deck["slides"][5]["fields"]["groups"][0]["rows"][0]["range"] = written
+    [first, *_] = classed(_body("outlook", deck), "app-slides__range")
+    assert text(first) == drawn
+
+
+def test_a_range_in_words_keeps_the_decimals_of_both_its_ends() -> None:
+    """Two figures of one unit joined by " to " in a field of words are a range, a currency's code
+    between " to " and the second figure or not; two with other words between them, or of two
+    units, are two figures, each tidied alone."""
+    words = (
+        "An outlook of $12.00 to $12.50 a share, after $7.00 to $9.00; EUR 5.00 to EUR 5.25 million"
+        " and 31.0% to 43.5% of it, 31.0% to 43.0% before; from $12.00 in May to $12.50 in June;"
+        " up 43.5% to $12.00."
+    )
+    assert text(_research_slides("cited", "call.thesis", words, {})) == (
+        "An outlook of $12.00 to $12.50 a share, after $7 to $9; EUR 5.00 to EUR 5.25 million"
+        " and 31.0% to 43.5% of it, 31% to 43% before; from $12 in May to $12.50 in June;"
+        " up 43.5% to $12."
+    )
+
+
+def test_a_range_s_figures_in_words_keep_their_hover() -> None:
+    """Only the printed text of a range's end changes: its hover is still found under the
+    quantity as written, and its colour by its own sign."""
+    words = "Management now sees $12.00 to $12.50 a share, +1.0% to +1.5% over the year."
+    notes = {
+        "call.thesis": {
+            "$12.00": "[1] the low end",
+            "$12.50": "[2] the top",
+            "+1.0%": "[3] the low growth",
+            "+1.5%": "[4] the top growth",
+        }
+    }
+    figures = classed(_research_slides("cited", "call.thesis", words, notes), "figure")
+    assert [(text(f), f["props"]["title"]) for f in figures] == [
+        ("$12.00", "[1] the low end"),
+        ("$12.50", "[2] the top"),
+        ("+1.0%", "[3] the low growth"),
+        ("+1.5%", "[4] the top growth"),
+    ]
+    assert all("app-slides__dir--up" in f["props"]["className"] for f in figures[2:])
+
+
+@pytest.mark.parametrize(
+    ("band", "pe", "close", "multiples"),
+    [
+        ((12.0, 12.5), (18.0, 22.5), "$12.00 to $12.50", "18.0x to 22.5x"),
+        ((7.0, 9.0), (7.0, 9.0), "$7 to $9", "7x to 9x"),
+    ],
+)
+def test_the_server_s_ranges_keep_the_decimals_of_both_ends(
+    band: tuple[float, float], pe: tuple[float, float], close: str, multiples: str
+) -> None:
+    """The call's "Close to the value" and the valuation's multiples across the band and its
+    "across the band, $X to $Y" are two figures of the server's drawn as a range: both formatted,
+    then tidied as one."""
+    deck = answer()
+    levels = deck["slides"][0]["server"]["levels"]
+    levels["fairLow"], levels["fairHigh"] = band
+    forward = deck["slides"][10]["server"]["peForward"]
+    forward["atFairLow"], forward["atFairHigh"] = pe
+    pairs = {
+        text(_one(p, "app-slides__label")): text(_one(p, "app-slides__figure"))
+        for p in classed(_body("call", deck), "app-slides__pair")
+    }
+    assert pairs["Close to the value"] == close
+    valuation = _body("valuation", deck)
+    figures = [text(f) for f in classed(_one(valuation, "app-slides__pe"), "app-slides__figure")]
+    assert figures[1] == multiples
+    labels = [text(t) for t in classed(_one(valuation, "app-slides__pe"), "app-slides__stat-label")]
+    assert labels[1] == "across the band, " + close
+
+
 def test_the_page_finds_each_quantity_the_check_reads() -> None:
     """The read keys a footnote by a quantity as the number check reads it in a field of words
     (``slides.figures_of``), so the page finds the same quantities, each as written: a sign, a
