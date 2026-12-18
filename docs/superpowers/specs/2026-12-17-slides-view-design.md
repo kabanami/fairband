@@ -680,13 +680,14 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   report and not retired at or before it, each in its state today, and the check takes the same
   set: on the copy 29 of the 123 reports lacked 2 to 9 such criteria, 10 of them have more than
   six under the rule and so name the six their slide shows, and a valuation review that records
-  none showed no criterion at all. A number's footnote is the first cite of its value by the
-  steps of section 12: its own unit word, since the check reads percentage points and percent as
-  one unit and a change in points took a percent's footnote (B-416); its own rounding, since "7%"
-  took a cite of 7.5% though one of 7.0% was on file; the deck's own cite before the report's,
-  after the rounding, so "$128" takes the report's "$128" before the deck's "$127.68"; its own
-  sign, since a signed change took an unsigned fact's footnote of the same digits; then the
-  report's order. Two facts of one value written alike stay one footnote (B-412).
+  none showed no criterion at all. A number's footnote is the first cite of its value by the steps
+  of section 12: its own unit word, since the check reads percentage points and percent as one
+  unit and a change in points took a percent's footnote (B-416); its own rounding, since a whole
+  percent took the cite of the half above it though one of the whole was on file; the deck's own
+  cite before the report's, after the rounding, so "$128" takes the report's "$128" before the
+  deck's "$127.68"; its own sign, since a signed change took an unsigned fact's footnote of the
+  same digits; then the report's order. Two facts of one value written alike stay one footnote
+  (B-412).
   A line's growth on The business slide is optional and shows a dash, since a report may hold a
   growth for none of its lines and an agent wrote a two-year figure to fill one. The price slide's
   growth row names its growth, earnings or revenue (`growth_of`), since a company valued on

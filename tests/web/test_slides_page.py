@@ -689,8 +689,8 @@ def test_a_footnote_takes_a_cite_signed_as_the_figure_is(
 ) -> None:
     """The fourth step: a signed figure takes a signed cite before an earlier unsigned one of the
     same digits, and an unsigned figure an unsigned cite before an earlier signed one."""
-    assert _footnote(conn, "+14.0%", [("14.0%", "value"), ("+14.0%", "price")]) == "price"
-    assert _footnote(conn, "14.0%", [("+14.0%", "price"), ("14.0%", "value")]) == "value"
+    assert _footnote(conn, "+13.0%", [("13.0%", "value"), ("+13.0%", "price")]) == "price"
+    assert _footnote(conn, "13.0%", [("+13.0%", "price"), ("13.0%", "value")]) == "value"
 
 
 def test_a_footnote_otherwise_takes_the_first_cite_in_the_report(

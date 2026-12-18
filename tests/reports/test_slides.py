@@ -570,7 +570,7 @@ def test_a_figure_s_code_and_sign_against_a_cite_s(written: str, cite: str, same
         ("−12.3 points", "−12.3%", False, True),  # the check holds it, the footnote ranks it last
         ("(12.3 percentage points)", "12.3pp", True, False),
         ("12.3%", "12.3 percent", True, True),
-        ("+14.0%", "14.0%", True, False),
+        ("+13.0%", "13.0%", True, False),
         ("$150", "+$150", True, False),
         ("1.20x", "1.2x", True, True),  # no word of points: other units are not concerned
     ],
