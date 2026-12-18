@@ -43,31 +43,50 @@ the kill criteria's text and state): write no field for them.
 |---|---|---|
 | every slide | | `title` ≤ 125, the slide's statement in one or two sentences |
 | `call` | The call | `thesis` ≤ 320, in two or three sentences; `reasons_for`, 3 exactly, each ≤ 110; `main_risks`, 3 exactly, each ≤ 110; `needs` ≤ 150, optional, what the price needs in one sentence |
-| `business` | The business | `period` ≤ 20, the fiscal year in words; `total`, a figure; `groups`, 1 to 3, each `name` ≤ 30, `revenue` a figure, `line` ≤ 60 optional, and `items`, 1 to 4 (7 lines in all at most), each `name` ≤ 32, `revenue` a figure, `growth` a figure, `driver` ≤ 85; `facts`, 0 to 3, each `figure` and `label` ≤ 75; `note`, optional, `name` ≤ 20 and `text` ≤ 145; thirteen rows at most, below |
+| `business` | The business | `period` ≤ 20, the period the revenues cover in words, below; `total`, a figure; `groups`, 1 to 3, each `name` ≤ 30, `revenue` a figure, `line` ≤ 60 optional, and `items`, 1 to 4 (7 lines in all at most), each `name` ≤ 32, `revenue` a figure, `growth` a figure optional, below, `driver` ≤ 85; `facts`, 0 to 3, each `figure` and `label` ≤ 75; `note`, optional, `name` ≤ 20 and `text` ≤ 145; thirteen rows at most, below |
 | `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 30, a figure the rating sets in the value; `phase` ≤ 180 |
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, `range` a range or a figure, `step` one of `Raised`, `Held`, `Cut` and `First given`, `note` ≤ 22 optional, `against` a figure optional; `feeds` ≤ 130 optional, what the outlook feeds in the value; `move` a figure, the price's change on the next trading day; `move_note` ≤ 100; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
+| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, `range` a range or a figure, `step` one of `Raised`, `Held`, `Cut` and `First given`, `note` ≤ 22 optional, `against` a figure optional; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
 | `claims` | Management's claims | `frame` ≤ 130 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
 | `bear` | The bear case | `points`, 2 to 5, the same form |
-| `thesis` | The thesis | `model`, 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, what the model takes from it, `figure` and `label` ≤ 65, the figure in the model; `waits`, 0 to 2, each `date` and `what` ≤ 80, a dated event the view waits for; `to_buy` ≤ 90, what would lead to a buy; `proved_wrong` ≤ 90, what would prove the thesis wrong |
+| `thesis` | The thesis | `model`, 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, what the model takes from it, `figure` and `label` ≤ 65, the figure in the model; `waits`, 0 to 2, each `date` and `what` ≤ 80, a dated event the view waits for; `to_buy` ≤ 90 optional, what would lead to a buy, below; `proved_wrong` ≤ 90, what would prove the thesis wrong |
 | `valuation` | Valuation | `inputs`, 2 to 5, each `name` ≤ 52 and `figure`, and no more than the room the bridge leaves, below; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats`, 0 to 2, each `figure` and `label` ≤ 30, the value at another moat rating |
-| `price` | Price against value | `needs` and `assumes`, two figures given together or not at all: the yearly earnings growth the price needs and the growth the value assumes; `year`, 0 to 5, each `label` ≤ 40 and `figure` (a figure or a range), a figure of the past year |
-| `risks` | Risks and kill criteria | `risks`, 2 to 4, each `head` ≤ 32 and `text` ≤ 125; `criteria`, 0 to 6, each `id`, a kill criterion of this report, `event` ≤ 85 optional, a short form of its event, required where the criterion's own text runs past 85, below, `latest` a figure optional and `latest_label` ≤ 24 optional, its latest reading |
+| `price` | Price against value | `needs` and `assumes`, two figures given together or not at all: the yearly growth the price needs and the growth the value assumes, of earnings, or of revenue on a company the report values on revenue; `growth_of`, `earnings` or `revenue`, optional, which of the two they are, given with them alone, `earnings` where left out; `year`, 0 to 5, each `label` ≤ 40 and `figure` (a figure or a range), a figure of the past year |
+| `risks` | Risks and kill criteria | `risks`, 2 to 4, each `head` ≤ 32 and `text` ≤ 125; `criteria`, 0 to 6, each `id`, a kill criterion of this report, below, `event` ≤ 85 optional, a short form of its event, required where the criterion's own text runs past 85, below, `latest` a figure optional and `latest_label` ≤ 24 optional, its latest reading |
 
-On The business slide, `total`, each group's `revenue` and each line's `revenue` are amounts of one
-currency: all `$`, all one code, or all with none. The server computes each group's and each
+On The business slide, `period` is the period the revenues cover: a fiscal year, or the quarter
+where the report splits a quarter alone. A line's `growth` is over the period the slide names
+against the same period a year before; where the report holds none for a line, leave it out, and
+the table shows a dash. `total`, each group's `revenue` and each line's `revenue` are amounts of
+one currency: all `$`, all one code, or all with none. The server computes each group's and each
 line's share of the total from them, and checks no sum, since a slide may leave small lines out.
 The slide has room for thirteen rows; a group takes two, a line one, the note one, the facts two,
 whether one fact or three. Three groups and seven lines fill it, and so do two groups, six lines,
-the note and the facts; one more row is a finding at `business`. The moat's sources are drawn the strongest first. A kill criterion of this report is one the report
-recorded in its `kill_criteria`, or one it cites as `kill:<id>`; `kill_criteria(symbol)` gives the
-ids. The risks slide shows all the report's kill criteria up to six; a report with more names in
-`criteria` the six or fewer the slide shows, and one that names none is a finding at
-`risks.criteria`. A row holds 85 characters: give an `event` to each criterion the slide shows
-whose own text runs past 85, else it is a finding, at the criterion's entry in `criteria` where it
-is named there, else at `risks.criteria`.
+the note and the facts; one more row is a finding at `business`. The moat's sources are drawn the
+strongest first.
+
+An outlook given in words alone has no slide: leave `outlook` out; the next day's move may then
+stand in `price.year`. `feeds` is drawn under the outlook's table with no label, so write it as a
+whole sentence. Where the report gives no move of the price on the next trading day, leave out
+`move` and `move_note`: the slide leaves out "The price on the next trading day", and the points
+for and against take its place. Where the report's stance is already buy, leave out `to_buy`: the
+thesis slide leaves out its row "To buy". On a company the report values on revenue, `needs` and
+`assumes` are revenue growth: write `"growth_of": "revenue"`, and the price slide's row reads
+"Revenue growth" in place of "Earnings growth".
+
+The kill criteria of this report, for its slides, are the ones it recorded in its `kill_criteria`
+or cites as `kill:<id>`, and the company's others recorded at or before the report and not
+retired at or before it, each in its state today: one retired after the report shows as retired,
+and a triggered one shows. A valuation review so shows the full report's open criteria beside its
+own. `kill_criteria(symbol)` lists them among the company's criteria, each with the report that
+recorded it, its time and its state; `reports` gives the report's own time. The risks slide shows
+all the report's kill criteria up to six, the oldest first; a report with more names in `criteria`
+the six or fewer the slide shows, and one that names none is a finding at `risks.criteria`. A row
+holds 85 characters: give an `event` to each criterion the slide shows whose own text runs past
+85, else it is a finding, at the criterion's entry in `criteria` where it is named there, else at
+`risks.criteria`.
 
 The valuation slide's bridge, from the mechanical value to the reviewed value, is the server's,
 from the review, as the report's Appendix A shows it. One change with a short label is drawn as
@@ -75,6 +94,8 @@ three steps; any other bridge as a line of the mechanical value and the reviewed
 changes listed under it, two to a row, and the list takes the room of inputs: at most 5 inputs
 under a bridge of up to four changes, 4 under five to eight, 3 under nine to twelve, and 2 from
 thirteen on. More inputs than the bridge leaves room for is a finding at `valuation.inputs`.
+Where Fairband's own valuation gives no value, the valuation slide draws no bridge, and with it no
+`bridge_note`.
 
 ## What a number may be
 
@@ -97,12 +118,16 @@ ways.
    checked by the report's cite check, as in the section Risks and kill criteria, so a `kill:`
    cite passes; then a number of the slides stands on it as in 1. This is the room for a figure
    the report does not hold, such as one more `derived:` figure. The cite check accepts a
-   reference only on the company's latest snapshot, or one the latest reprices, so `cites` serve
-   a deck written at the end of the run that wrote the report. Where the report's snapshot is no
-   longer the company's latest, nor one the latest reprices, a document with `cites` is refused,
-   "the report rests on snapshot <id> and the company's latest is snapshot <id>: a deck of this
-   report holds no cites": leave `cites` out and write the deck on the report's figures and the
-   server's alone.
+   reference only on the company's latest snapshot or one the latest reprices, so `cites` serve a
+   deck written at the end of the run that wrote the report. To tell whether `cites` is open, set
+   the report's `snapshotId` (`reports` or `report`) against the id of the snapshot
+   `company(symbol)` answers: the same id, or a later snapshot that reprices the report's, keeps
+   it open. A snapshot reprices another when a price refresh moved only the price: the same data
+   date, the same method and policy versions and settings, and the same value. Any new valuation
+   of the company since, by a refresh that values it or a revalue, closes it, and a document with
+   `cites` is then refused, "the report rests on snapshot <id> and the company's latest is
+   snapshot <id>: a deck of this report holds no cites": leave `cites` out and write the deck on
+   the report's figures and the server's alone.
 3. **A figure the server itself writes on the slides, outside a chart,** at the rounding the
    slide shows or a coarser one: the value, the mechanical value, a level, the price, the price
    over the value and its gap in percent, the forward and the trailing P/E at the price and at the
@@ -119,7 +144,9 @@ Two more conditions hold on every number:
 
 - **The sign.** A figure written with a sign, `+` or a minus, must have the sign of the figure it
   stands on: `+0.7%` does not stand on the report's `−0.7%`. A figure written with no sign is
-  compared by its size, where the words carry the direction: "cut by 0.7%" stands on `−0.7%`.
+  compared by its size, where the words carry the direction: "cut by 0.7%" stands on `−0.7%`. The
+  report's own check refuses such an unsigned change, `wrong unit`, where the slides' check takes
+  it by its size: in the report, write the cite with its sign (`−0.7%`).
 - **The currency.** A figure written with a currency's code (`EUR 1,200 million`) stands on a
   figure that carries that code. The report names the currency in its text before a bare cite
   (`reference/citations.md`), and the check reads such a cite with that code. Where the code is
@@ -134,6 +161,10 @@ A number that stands on none of the three is a finding, `a number the report doe
 the field's path and the number (`call.thesis: $131`): "write a figure the report cites, at its
 rounding or a coarser one, or name its reference in cites".
 
+The page footnotes a number with a cite of its value: one of the document's own `cites` first,
+then a cite of the report written at the number's own rounding, then one the number rounds, in
+the report's order. Where two facts share a value, write the sentence so the subject is plain.
+
 ## The answers
 
 - **Stored.** The deck is stored whole and `slides_submit` answers `{id, reportId, createdAt}`. A
@@ -143,9 +174,11 @@ rounding or a coarser one, or name its reference in cites".
   finding is `wrong form`, at the field's path (`bull.points[1].text`; the slide's key alone for a
   missing slide or a rule across its fields), the detail naming the rule ("at most 125
   characters: 131 written"). Once the form passes, the findings are the numbers' and the kill
-  criteria's: `a number the report does not hold`, a cite of `cites` that fails at
-  `cites[<i>]: <cite>` with the report check's own failure, and an `id` that is no kill criterion
-  of this report. Correct each one and send again.
+  criteria's: `a number the report does not hold`, and a cite of `cites` that fails at
+  `cites[<i>]: <cite>` with the report check's own failure; then, again `wrong form`, an `id` that
+  is no kill criterion of this report at `risks.criteria[<i>].id`, more than six criteria with
+  none named, a criterion shown whose text runs past a row with no `event`, and more inputs than
+  the bridge leaves room for. Correct each one and send again.
 - **Refused (400), one sentence.** "the fields are not a JSON object"; "the fields are not of the
   version fairband-slides/1"; "the key segments is reserved for the quarter by segment"; "unknown
   key <path>", such as "unknown key call.subtitle"; and the sentence on `cites` above.
@@ -431,6 +464,7 @@ empty.
       "title": "The price counts on slower growth than the value assumes.",
       "needs": "5.9%",
       "assumes": "9.0%",
+      "growth_of": "earnings",
       "year": [
         {"label": "Range over the past year", "figure": "$196.40 to $268.10"},
         {"label": "Change over one year", "figure": "+12.4%"},

@@ -226,14 +226,14 @@ a figure the server computes from records for the slide.
 | 3 | Moat and phase | F: the five sources of a moat, each with a strength of 1 to 3 and a sentence; the decision on the rating; up to three figures the rating sets in the value; a sentence on the phase. R: the report's moat class and phase. |
 | 4 | Financial record | R: by fiscal year, revenue as bars with the operating margin as a line (section 14), free cash flow as bars, the ROIC against the hurdle rate; six figures of the last fiscal year: free cash flow over net income, stock pay over revenue, net debt over EBITDA, interest coverage, Altman Z″, Piotroski F. F: the title alone. |
 | 5 | The last quarter | R: by quarter, up to eight, revenue as bars with the operating margin as a line, and reported EPS as bars. F: the period in words; the table of the quarter against expectations, two to five rows. |
-| 6 | Outlook and reaction | F: management's outlook in one or two groups of rows; one sentence of what the outlook feeds in the value; the price's change on the next trading day and one sentence on it; up to three points for and three against. |
+| 6 | Outlook and reaction | F: management's outlook in one or two groups of rows; one sentence of what the outlook feeds in the value; the price's change on the next trading day and one sentence on it, where the report gives one; up to three points for and three against. |
 | 7 | Management's claims | F: management's frame in its own words; one to five claims, each with the report's position (Accepted, Held open or Rejected), what the figures show, the test and the strength of the evidence. |
 | 8 | The bull case | F: two to four points, each a head, a sentence or two and up to two proof figures. |
 | 9 | The bear case | F: two to five points, the same form. |
-| 10 | The thesis | F: two to five rows, each a judgment, what the model takes from it, and the figure in the model with its label; up to two dated events the view waits for; what would lead to a buy; what would prove the thesis wrong. |
+| 10 | The thesis | F: two to five rows, each a judgment, what the model takes from it, and the figure in the model with its label; up to two dated events the view waits for; what would lead to a buy, where the stance is not already buy; what would prove the thesis wrong. |
 | 11 | Valuation | R: the bridge from the mechanical value to the reviewed value; the sensitivity grid the report cites. S: the forward P/E at the value, at the two ends of the fair band and at the price. F: two to five inputs of the value by name and figure; a note on the bridge; a note on the grid; up to two values at another moat rating. |
-| 12 | Price against value | R: the price against the band by quarter; the trailing P/E against its ten-year average. S: a table, each row at the price and at the value: a share, the forward P/E, the trailing P/E. F: a fourth row of that table, the yearly earnings growth the price needs against the growth the value assumes, two figures of the report; up to five name and figure pairs of the past year. |
-| 13 | Risks and kill criteria | F: two to four main risks, each a head and a sentence; for a kill criterion, a short form of its event and its latest reading. R: the report's kill criteria: the text, the line and the state. |
+| 12 | Price against value | R: the price against the band by quarter; the trailing P/E against its ten-year average. S: a table, each row at the price and at the value: a share, the forward P/E, the trailing P/E. F: a fourth row of that table, the yearly growth the price needs against the growth the value assumes, of earnings or, on a company the report values on revenue, of revenue, two figures of the report; up to five name and figure pairs of the past year. |
+| 13 | Risks and kill criteria | F: two to four main risks, each a head and a sentence; for a kill criterion, a short form of its event and its latest reading. R: the report's kill criteria, those it recorded or cites and the company's others in force at its time: the text, the line and the state. |
 
 Rules that hold on every slide:
 
@@ -279,18 +279,18 @@ unit on each or on the second alone.
 |---|---|
 | every slide | `title` ≤ 125, one or two sentences |
 | `call` | `thesis` ≤ 320; `reasons_for` 3 × ≤ 110; `main_risks` 3 × ≤ 110; `needs` ≤ 150, optional |
-| `business` | `period` ≤ 20; `total` figure; `groups` 1 to 3, each `name` ≤ 30, `revenue` figure, `line` ≤ 60 optional and `items` 1 to 4 (7 in all at most), each `name` ≤ 32, `revenue` figure, `growth` figure, `driver` ≤ 85; `facts` 0 to 3, each `figure`, `label` ≤ 75; `note` optional: `name` ≤ 20, `text` ≤ 145; 13 rows at most, a group counting 2, a line 1, the note 1 and the facts 2 |
+| `business` | `period` ≤ 20, a fiscal year, or the quarter where the report splits a quarter alone; `total` figure; `groups` 1 to 3, each `name` ≤ 30, `revenue` figure, `line` ≤ 60 optional and `items` 1 to 4 (7 in all at most), each `name` ≤ 32, `revenue` figure, `growth` figure optional, over the period against the same period a year before, `driver` ≤ 85; `facts` 0 to 3, each `figure`, `label` ≤ 75; `note` optional: `name` ≤ 20, `text` ≤ 145; 13 rows at most, a group counting 2, a line 1, the note 1 and the facts 2 |
 | `moat` | `sources`, the five keys `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale` (the report template's five sources), each `strength` 1, 2 or 3 and `text` ≤ 150, drawn the strongest first and equal ones in that order; `decision` ≤ 220; `sets` 0 to 3, each `figure`, `label` ≤ 30; `phase` ≤ 180 |
 | `financials` | the title alone |
 | `quarter` | `period` ≤ 70; `rows` 2 to 5, each `name` ≤ 20, `now` figure, `before` figure, `change` figure optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, `range` or figure, `step` one of Raised, Held, Cut, First given, `note` ≤ 22 optional, `against` figure optional; `feeds` ≤ 130 optional; `move` figure; `move_note` ≤ 100; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
+| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, `range` or figure, `step` one of Raised, Held, Cut, First given, `note` ≤ 22 optional, `against` figure optional; `feeds` ≤ 130 optional; `move` figure and `move_note` ≤ 100, given together or not at all; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
 | `claims` | `frame` ≤ 130, optional; `rows` 1 to 5, each `position` one of Accepted, Held open, Rejected, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, `test` ≤ 80 |
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
-| `thesis` | `model` 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, `figure`, `label` ≤ 65; `waits` 0 to 2, each `date` (a day or a month) and `what` ≤ 80; `to_buy` ≤ 90; `proved_wrong` ≤ 90 |
+| `thesis` | `model` 2 to 5, each `judgment` ≤ 45, `takes` ≤ 115, `figure`, `label` ≤ 65; `waits` 0 to 2, each `date` (a day or a month) and `what` ≤ 80; `to_buy` ≤ 90 optional; `proved_wrong` ≤ 90 |
 | `valuation` | `inputs` 2 to 5, each `name` ≤ 52, `figure`, and no more than the room the bridge leaves: 5 under a bridge of up to four changes, 4 under five to eight, 3 under nine to twelve, 2 from thirteen on; `bridge_note` ≤ 85 optional; `grid_note` ≤ 70 optional; `moats` 0 to 2, each `figure`, `label` ≤ 30 |
-| `price` | `needs` and `assumes`, two figures given together or not at all; `year` 0 to 5, each `label` ≤ 40, `figure` or range |
-| `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 to 6, each `id` of a kill criterion of this report, `event` ≤ 85 optional, required where the criterion's own text runs past 85, `latest` figure optional, `latest_label` ≤ 24 optional |
+| `price` | `needs` and `assumes`, two figures given together or not at all; `growth_of` optional, `earnings` (where left out) or `revenue`, given with them alone, the row's name "Earnings growth" or "Revenue growth"; `year` 0 to 5, each `label` ≤ 40, `figure` or range |
+| `risks` | `risks` 2 to 4, each `head` ≤ 32, `text` ≤ 125; `criteria` 0 to 6, each `id` of a kill criterion of this report (below), `event` ≤ 85 optional, required where the criterion's own text runs past 85, `latest` figure optional, `latest_label` ≤ 24 optional |
 | `segments` | reserved for part 2; refused |
 
 The limits of slides 1 to 6 and The business slide's 13 rows are the build's measure (Task 9,
@@ -298,9 +298,13 @@ The limits of slides 1 to 6 and The business slide's 13 rows are the build's mea
 to spare, with every field at its limit and every count at its most, The business slide at the
 tallest composition its rows allow (two groups of 4 and 3 lines and the facts); one row more
 does not fit. The limits of slides 7 to 13 are the same measure (Task 10), with the grid at its
-five by five and six kill criteria: the risks slide holds six rows of them. It shows every kill
-criterion of the report up to six; a report with more names in `criteria` the ones the slide
-shows, and a document that names none for it is a finding of form at `risks.criteria`. A row
+five by five and six kill criteria: the risks slide holds six rows of them. The report's kill
+criteria, for its slides, are those it recorded or cites as `kill:<id>` and the company's others
+recorded at or before it and not retired at or before it, each in its state today, the oldest
+first (`slides_page.slide_criteria`, the read's and the check's one set); the Research tab's cards
+keep the report's own. The slide shows every kill criterion of the report up to six; a report with
+more names in `criteria` the ones the slide shows, and a document that names none for it is a
+finding of form at `risks.criteria`. A row
 holds 85 characters of a criterion, its `event` where the document gives one, else its own text:
 a criterion the slide shows, all the report's up to six and the ones `criteria` names beyond,
 whose own text runs past 85 and that has no `event` is a finding of form, at its entry in
@@ -322,16 +326,18 @@ or eight (sixteen); from nine rows, seventeen changes, even 2 run past the room.
 the bridge leaves room for is a finding of form at `valuation.inputs` ("the report's bridge has 5
 changes and the slide has room for 4 inputs").
 
-`outlook` and `claims` may be left out, for a company that gives no outlook and a call with no
-claims table; their slides are then left out. Every other key is required, also for a valuation
-review, whose agent starts from the fields of the full report's deck (section 15). A key the
-table does not name is refused.
+`outlook` and `claims` may be left out, for a company that gives no outlook, or one in words
+alone, and a call with no claims table; their slides are then left out. Without `move` and
+`move_note` the outlook leaves out "The price on the next trading day" and the points take its
+place; without `to_buy` the thesis leaves out its row "To buy"; a line with no `growth` shows a
+dash. Every other key is required, also for a valuation review, whose agent starts from the
+fields of the full report's deck (section 15). A key the table does not name is refused.
 
-The writing rules, which the playbook states and no check enforces: plain words; a sentence a
-thought; the same name for a thing on every slide; a figure as the report cites it or rounded
-further, never changed; a comparison on one basis (an estimate on the company's adjusted basis
-stands beside the adjusted result, not the reported one); nothing that only repeats another
-slide.
+The writing rules, which the playbook states and no check enforces but the one on a figure, which
+the number check of section 11 holds: plain words; a sentence a thought; the same name for a
+thing on every slide; a figure as the report cites it or rounded further, never changed; a
+comparison on one basis (an estimate on the company's adjusted basis stands beside the adjusted
+result, not the reported one); nothing that only repeats another slide.
 
 ## 11. The write and its check
 
@@ -372,10 +378,10 @@ size, where the words carry the direction: "cut by 0.7%" stands on `−0.7%`. *M
 guards the number; it cannot read the sentence.
 
 **The other checks.** The report exists. The document's keys, counts, limits and words are those
-of section 10. A `risks.criteria` id is a kill criterion of this report. A `waits.date` is a
-date. On The business slide `total`, each group's `revenue` and each line's `revenue` are
-amounts of one currency that the server can read, for the shares; no sum is checked, since a
-slide may leave small lines out.
+of section 10. A `risks.criteria` id is a kill criterion of this report, of the set of section
+10. A `waits.date` is a date. On The business slide `total`, each group's `revenue` and each
+line's `revenue` are amounts of one currency that the server can read, for the shares; no sum is
+checked, since a slide may leave small lines out.
 
 **The answers.** 404 for an unknown report. 400 with one sentence for a document that is not of
 the version or holds an unknown key. 422 with `{findings: [{where, what, detail}]}` for every
@@ -399,7 +405,9 @@ so an agent can read a deck back and start a review's deck from the full report'
   ready to draw: the page formats nothing but a figure's trailing zeros;
 - for each figure of a field, the footnotes it matched (section 9): the match of section 11
   made again at the read against the report's cites, whose list of references the Report view
-  generates at each read today (`render.references`), and against the deck's stored `cites`.
+  generates at each read today (`render.references`), and against the deck's stored `cites`; a
+  figure takes the deck's own cite first, then a cite of the report at its own rounding, then
+  one it rounds.
 
 A report with no deck answers 404 with a body the page tells from an unknown report. The read
 uses the stored records and the series the Research tab reads today (the financial tables, the
@@ -665,3 +673,18 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   `−0.7%` is a number the report does not hold. A round figure shows no ".0" on the design
   system's charts too, by their `tidy` option, and a bar's figure reads "8.7B" and "4B", while an
   EPS bar keeps its cents ("0.70").
+- 2026-12-18, the acceptance's findings (section 19), from the first four decks two agents wrote
+  on a copy of the founder's store, and Claude's rulings on them, each his to overturn. The risks
+  slide shows the report's own kill criteria and the company's others recorded at or before the
+  report and not retired at or before it, each in its state today, and the check takes the same
+  set: on the copy 29 of the 123 reports lacked 2 to 9 such criteria, 10 of them have more than
+  six under the rule and so name the six their slide shows, and a valuation review that records
+  none showed no criterion at all. A number's footnote is a cite of the deck's own first,
+  then a cite of the report at the number's own rounding, then one it rounds, since "9%" took a
+  cite of 9.5% though one of 9.0% was on file; two facts of one value stay one footnote (B-412).
+  A line's growth on The business slide is optional and shows a dash, since a report may hold a
+  growth for none of its lines and an agent wrote a two-year figure to fill one. The price slide's
+  growth row names its growth, earnings or revenue (`growth_of`), since a company valued on
+  revenue sets revenue growth against the price. The outlook's move on the next trading day and
+  its note, and the thesis's "To buy", are optional, since a report may give no move and a stance
+  may already be buy.

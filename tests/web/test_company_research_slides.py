@@ -423,6 +423,15 @@ def test_the_business() -> None:
     assert first["props"]["style"]["flexBasis"] == "25%"
 
 
+def test_a_line_with_no_growth_shows_a_dash() -> None:
+    deck = answer()
+    del deck["slides"][1]["fields"]["groups"][0]["items"][1]["growth"]
+    rows = classed(_body("business", deck), "app-slides__tr")
+    growth = [r["props"]["children"][3] for r in rows]  # the name, revenue, share and growth
+    assert [len(classed(g, "app-slides__dash")) for g in growth] == [0, 1, 0, 0, 0, 0, 0]
+    assert text(growth[1]) == "—"
+
+
 def test_the_moat_s_sources_stand_the_strongest_first() -> None:
     deck = answer()
     sources = deck["slides"][2]["fields"]["sources"]
@@ -477,6 +486,24 @@ def test_the_outlook_s_steps_take_their_tone() -> None:
     assert [text(b) for b in classed(tree, "app-slides__band")][-2:] == ["For", "Against"]
 
 
+def test_an_outlook_with_no_move_gives_its_place_to_the_points() -> None:
+    """With no move on the next trading day the side leaves out its band and note, and the points
+    for and against stand at its top; with no point either, the table takes the slide's width."""
+    deck = answer()
+    fields = deck["slides"][5]["fields"]
+    del fields["move"], fields["move_note"]
+    tree = _body("outlook", deck)
+    bands = [text(b) for b in classed(tree, "app-slides__band")]
+    assert "The price on the next trading day" not in bands and bands[-2:] == ["For", "Against"]
+    assert classed(tree, "app-slides__move") == []
+    side = _one(tree, "app-slides__side")
+    assert text(classed(side, "app-slides__band")[0]) == "For"
+    del fields["positives"], fields["negatives"]
+    tree = _body("outlook", deck)
+    assert classed(tree, "app-slides__side") == []
+    assert "app-slides__cols--one" in tree["props"]["className"]
+
+
 def test_the_claims_stand_by_the_report_s_position() -> None:
     tree = _body("claims")
     heads = [text(b) for b in classed(tree, "app-slides__band")]
@@ -508,6 +535,15 @@ def test_the_thesis_ties_each_judgment_to_its_figure() -> None:
         "The figure in the model",
     ]
     assert len(classed(tree, "app-slides__tr")) == 5 and len(classed(tree, "app-slides__wait")) == 2
+    ifs = [text(i) for i in classed(tree, "app-slides__if")]
+    assert len(ifs) == 2 and ifs[0].startswith("To buy") and ifs[1].startswith("Proved wrong")
+
+
+def test_a_thesis_with_nothing_to_buy_on_leaves_its_row_out() -> None:
+    deck = answer()
+    del deck["slides"][9]["fields"]["to_buy"]
+    ifs = [text(i) for i in classed(_body("thesis", deck), "app-slides__if")]
+    assert len(ifs) == 1 and ifs[0].startswith("Proved wrong")
 
 
 def test_the_valuation() -> None:
@@ -604,6 +640,20 @@ def test_the_price_against_the_value() -> None:
     no_growth = answer()
     del no_growth["slides"][11]["fields"]["needs"], no_growth["slides"][11]["fields"]["assumes"]
     assert len(classed(_body("price", no_growth), "app-slides__row-name")) == 3
+
+
+def test_the_price_s_growth_row_names_what_grows() -> None:
+    """The row of what the price needs is the earnings' growth where ``growth_of`` says so or is
+    left out, and the revenue's where it says revenue."""
+    for growth_of, name in (("revenue", "Revenue growth"), (None, "Earnings growth")):
+        deck = answer()
+        fields = deck["slides"][11]["fields"]
+        if growth_of is None:
+            fields.pop("growth_of", None)
+        else:
+            fields["growth_of"] = growth_of
+        names = [text(n) for n in classed(_body("price", deck), "app-slides__row-name")]
+        assert names[-1] == name
 
 
 def test_the_risks_and_the_kill_criteria() -> None:

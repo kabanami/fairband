@@ -6,6 +6,7 @@ $128 and the rate 9.0%. A clean deck is stored whole and read back; a rejected o
 but its ledger row."""
 
 from contextlib import closing
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,7 @@ from fairband.engine.review import BridgeLine, Review
 from fairband.reports.slides import WRONG_FORM
 from fairband.store.db import connect
 from fairband.store.ledger import Writer
-from fairband.store.research import add_kill_criterion
+from fairband.store.research import add_kill_criterion, kill_criteria_for
 from fairband.store.reviews import insert_review
 from fairband.store.snapshots import latest_snapshot
 from fairband.web.identity import IDENTIFY_FIRST, PRINCIPAL_HEADER
@@ -242,6 +243,32 @@ def test_the_check_reads_the_texts_of_the_report_s_kill_criteria(
     assert (r.status_code, r.json()["findings"]) == (422, found)
     fields["risks"]["criteria"] = [{"id": kill, "event": "Sales fall two quarters in a row."}]
     assert _post(client, report_id, fields).status_code == 201
+
+
+def test_the_check_takes_the_kill_criteria_the_slide_shows(
+    client: TestClient, db_path: Path
+) -> None:
+    """A kill criterion an earlier report recorded and nobody retired is one the risks slide of a
+    later report shows, so its deck may name it; one recorded after the report is not
+    (``slides_page.slide_criteria``)."""
+    sid = snapshot_id(client)
+    posted = body(sid, killCriteria=[{"text": "Sales fall two years running."}])
+    first = published(client, posted)["id"]
+    second = published(client, body(sid))["id"]
+    writer = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
+    with closing(connect(db_path)) as conn:
+        [kill] = [c.id for c in kill_criteria_for(conn, "AAPL") if c.report_id == first]
+        later = add_kill_criterion(conn, "AAPL", "Prices fall.", writer, NOW + timedelta(days=1))
+    fields = deck()
+    fields["risks"]["criteria"] = [{"id": kill}]
+    assert _post(client, second, fields).status_code == 201
+    fields["risks"]["criteria"] = [{"id": later}]
+    r = _post(client, second, fields)
+    detail = f"{later} is no kill criterion of this report"
+    assert (r.status_code, r.json()["findings"]) == (
+        422,
+        [{"where": "risks.criteria[0].id", "what": WRONG_FORM, "detail": detail}],
+    )
 
 
 def test_the_check_holds_the_inputs_to_the_room_the_bridge_leaves(

@@ -42,8 +42,11 @@ nothing on file is ``None``, a list with nothing on file empty:
   ``None``, a gap, and the ten-year average of that day, ``None`` where no series is stored
   (B-266); and the table at the price and at the value, a row each for a share, the forward P/E
   and the trailing P/E, ``{name, atPrice, atValue}``.
-- ``risks``: ``{criteria}``, the kill criteria the report's cards draw (``research_page
-  .of_report``), each as the kill-criteria read answers it (``agents_api.criterion_json``).
+- ``risks``: ``{criteria}``, the kill criteria the risks slide may show (``slide_criteria``): the
+  ones the report's cards draw (``research_page.of_report``) and the company's others recorded at
+  or before the report and not retired by then, the oldest first, each in its state today as the
+  kill-criteria read answers it (``agents_api.criterion_json``). The number check takes the same
+  set.
 
 ``text_figures`` writes the server's figures that stand on a slide as text, outside a chart, each
 as a cite of it reads (``check.shown``), each once: the number check's rule 3 (spec 11) and the
@@ -56,17 +59,20 @@ share. ``shares`` reads The business slide's revenues, each over the total.
 ``deck_json`` is the read's answer: the report's line as the revisions list answers it, the deck's
 time, writer and version, the slides in the deck's order with their numbers, names, fields and
 server parts, a slide the document leaves out skipped, and ``notes``: by a field's path and a
-number of it, the footnote of the first figure it stands on in the number check's order
-(``slides.holds``, on the reporting currency of ``slides.deck_currency``), a cite the report
-published ``[n] source`` from its references (``render.references``), a cite of the full report a
-valuation review reuses its source in that report (the review's own number where the review cites
-the reference too), a cite of the deck's own its stored source, and a figure of the server none.
+number of it, the footnote of a figure it stands on (``slides.holds``, on the reporting currency
+of ``slides.deck_currency``). A cite of the deck's own comes first, then a cite written at the
+number's own rounding (``slides.same_rounding``), then one the number rounds, each class in the
+number check's order, the report's cites before those of the full report a valuation review
+reuses. A cite the report published gives ``[n] source`` from its references
+(``render.references``), a cite of the reused full report its source in that report (the
+review's own number where the review cites the reference too), a cite of the deck's own its
+stored source, and a figure of the server none.
 """
 
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from fairband.engine.levels import moat_of
@@ -89,6 +95,7 @@ from fairband.reports.slides import (
     holds,
     published,
     read_fields,
+    same_rounding,
     texts,
 )
 from fairband.reports.tables import (
@@ -101,7 +108,7 @@ from fairband.reports.tables import (
 )
 from fairband.store.currency import reporting_currency
 from fairband.store.reports import ReportRow, report_row
-from fairband.store.research import kill_criteria_for
+from fairband.store.research import KillCriterionRow, kill_criteria_for
 from fairband.store.reviews import ReviewRow, review_row
 from fairband.store.secondary import secondary_row
 from fairband.store.slides import SlidesRow
@@ -327,10 +334,30 @@ def _month(day: date) -> tuple[int, int]:
 
 
 def _criteria(conn: sqlite3.Connection, report: ReportRow) -> list[dict[str, Any]]:
-    """The kill criteria the report's cards draw, as the kill-criteria read answers each."""
-    criteria, _ = of_report(report, kill_criteria_for(conn, report.symbol), ())
+    """The kill criteria the risks slide may show, as the kill-criteria read answers each."""
     reporting = reporting_currency(conn, report.symbol)
-    return [criterion_json(k, reporting) for k in criteria]
+    return [criterion_json(k, reporting) for k in slide_criteria(conn, report)]
+
+
+def slide_criteria(conn: sqlite3.Connection, report: ReportRow) -> list[KillCriterionRow]:
+    """The kill criteria the report's risks slide may show, the oldest first, each in its state
+    today: the ones the report's cards draw, which it recorded or cites (``research_page
+    .of_report``), and the company's others recorded at or before the report and not retired at or
+    before it, so a criterion retired later shows, retired, and a triggered one shows. A valuation
+    review so shows the full report's open criteria. The read's and the number check's one set."""
+    company = kill_criteria_for(conn, report.symbol)
+    own = {k.id for k in of_report(report, company, ())[0]}
+    at = report.created_at
+    return sorted(
+        (k for k in company if k.id in own or (k.at <= at and not _retired_by(k, at))),
+        key=lambda k: k.id,
+    )
+
+
+def _retired_by(criterion: KillCriterionRow, at: datetime) -> bool:
+    """Whether ``criterion`` is retired and was so at or before ``at``."""
+    since = criterion.state_at
+    return criterion.state == "retired" and since is not None and since <= at
 
 
 def text_figures(parts: Mapping[str, Any]) -> list[str]:
@@ -449,9 +476,11 @@ def _notes(
     policy: Policy,
     tax: TaxTable,
 ) -> dict[str, dict[str, str]]:
-    """Each number of the deck's fields by its path, with the footnote of the first figure it
-    stands on in the number check's order (module docstring): the report's cites, the reused full
-    report's, the deck's own. A figure of the server, the check's last, gives no footnote, so a
+    """Each number of the deck's fields by its path, with the footnote of the figure it stands on
+    (module docstring): among the figures it stands on, a cite of the deck's own first, then a
+    cite of the report or of the reused full report written at the number's own rounding, then
+    one the number rounds; within each, in the number check's order, the report's cites before
+    the reused full report's. A figure of the server, the check's last, gives no footnote, so a
     number it alone holds has none and the server's figures are not read here."""
     currency = deck_currency(conn, report)
     numbered = {
@@ -465,18 +494,39 @@ def _notes(
         for c in published(reused.sections):
             ref = _ref(c)
             candidates.append((_text(c), numbered.get(ref) or sources.get(ref)))
-    candidates += [(_text(c), c.get("source")) for c in row.cites]
+    own = [(_text(c), _source(c)) for c in row.cites]
     notes: dict[str, dict[str, str]] = {}
     for path, text, whole in texts(deck):
         for quantity in figures_of(text, whole):
-            note = next((n for cite, n in candidates if holds(quantity, cite, currency)), None)
+            note = _note(quantity, own, candidates, currency)
             if note:
                 notes.setdefault(path, {})[quantity] = note
     return notes
 
 
+def _note(
+    quantity: str,
+    own: Sequence[tuple[str, str | None]],
+    report: Sequence[tuple[str, str | None]],
+    currency: str | None,
+) -> str | None:
+    """The footnote of the first figure ``quantity`` stands on in ``_notes``' order: of ``own``,
+    the deck's cites; of ``report``, one at its own rounding; of ``report``, one it rounds."""
+    held = [(cite, n) for cite, n in report if holds(quantity, cite, currency)]
+    exact = [(cite, n) for cite, n in held if same_rounding(quantity, cite)]
+    mine = [(cite, n) for cite, n in own if holds(quantity, cite, currency)]
+    first = next(iter(mine or exact or held), None)
+    return None if first is None else first[1]
+
+
 def _text(cite: Mapping[str, object]) -> str:
     return str(cite.get("cite", ""))
+
+
+def _source(cite: Mapping[str, object]) -> str | None:
+    """A deck's own cite's stored source, ``None`` where it has none."""
+    source = cite.get("source")
+    return None if source is None else str(source)
 
 
 def _ref(cite: Mapping[str, object]) -> str:

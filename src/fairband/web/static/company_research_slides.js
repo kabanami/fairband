@@ -571,7 +571,8 @@
   /* 2. The business: the year's revenue as a strip of its lines, each the server's share of the
      total wide, by group; the table of the lines by group, each group's band with its revenue,
      the server's share and its line; the note; the facts. A line whose share the server could
-     not read has no part in the strip and a dash in the table. */
+     not read has no part in the strip and a dash in the table, and a line the document gives no
+     growth a dash in its growth's cell. */
   function business(slide, deck) {
     var f = slide.fields;
     var notes = deck.notes;
@@ -597,7 +598,8 @@
           h('td', { className: 'app-slides__name' }, line.name),
           cell('revenue', figure(path + '.revenue', line.revenue, notes)),
           cell('share', share == null ? null : percent(share)),
-          cell('growth', figure(path + '.growth', line.growth, notes)),
+          cell('growth', line.growth == null ? null
+            : figure(path + '.growth', line.growth, notes)),
           h('td', { className: 'app-slides__driver' }, cited(path + '.driver', line.driver, notes))));
       });
     });
@@ -837,7 +839,9 @@
   /* 6. Outlook and reaction: management's outlook by group, each row its range now, its step
      against the earlier outlook with a note, and its figure against the analysts' average; what
      the outlook feeds in the value; at the right the price's move on the next trading day and its
-     sentence, and the points for and against, each left out where the document gives none. */
+     sentence, and the points for and against, each left out where the document gives none, the
+     points at the top where it gives no move; the table across the slide where the right has
+     nothing. */
   function outlook(slide, deck) {
     var f = slide.fields;
     var notes = deck.notes;
@@ -863,7 +867,11 @@
     });
     var positives = f.positives || [];
     var negatives = f.negatives || [];
-    return h('div', { className: 'app-slides__cols app-slides__outlook' },
+    var moved = f.move != null;
+    var side = moved || positives.length || negatives.length;
+    return h('div', {
+      className: 'app-slides__cols app-slides__outlook' + (side ? '' : ' app-slides__cols--one')
+    },
       h('div', { className: 'app-slides__stack' },
         band('Management\'s outlook'),
         h('table', { className: 'app-slides__table app-slides__table--grouped' },
@@ -872,15 +880,17 @@
           h('tbody', null, rows)),
         f.feeds ? h('p', { className: 'app-slides__small app-slides__end' },
           cited('outlook.feeds', f.feeds, notes)) : null),
-      h('aside', { className: 'app-slides__side app-slides__stack' },
-        band('The price on the next trading day'),
-        h('p', { className: 'app-slides__move' },
-          figure('outlook.move', f.move, notes, 'app-slides__move-figure')),
-        h('p', { className: 'app-slides__small' }, cited('outlook.move_note', f.move_note, notes)),
+      side ? h('aside', { className: 'app-slides__side app-slides__stack' },
+        moved ? band('The price on the next trading day') : null,
+        moved ? h('p', { className: 'app-slides__move' },
+          figure('outlook.move', f.move, notes, 'app-slides__move-figure')) : null,
+        moved ? h('p', { className: 'app-slides__small' },
+          cited('outlook.move_note', f.move_note, notes)) : null,
         positives.length ? h('div', { className: 'app-slides__tone--up' }, band('For', 'up'),
           numbered('outlook.positives', positives, notes)) : null,
         negatives.length ? h('div', { className: 'app-slides__tone--down' },
-          band('Against', 'down'), numbered('outlook.negatives', negatives, notes)) : null));
+          band('Against', 'down'), numbered('outlook.negatives', negatives, notes)) : null)
+        : null);
   }
 
   /* The server's part of the deck's slide of `key`, the call's for the price and the levels; an
@@ -969,7 +979,8 @@
   /* 10. The thesis: how it enters the value, a row a judgment with what the model takes from it
      and the figure it puts in the model with its label; under them what the view waits for, each
      event with its day or its month, left out where the document gives none, and what would
-     change the view, to buy and proved wrong, in their colours. */
+     change the view, to buy and proved wrong, in their colours, to buy left out where the
+     document gives none. */
   function thesis(slide, deck) {
     var f = slide.fields;
     var notes = deck.notes;
@@ -982,9 +993,9 @@
             h('span', null, cited('thesis.waits[' + i + '].what', w.what, notes)));
         })) : null,
       h('div', { key: 'change' }, band('What would change it'),
-        h('div', { className: 'app-slides__if' },
+        f.to_buy ? h('div', { className: 'app-slides__if' },
           h('span', { className: 'app-slides__word app-slides__dir--up' }, 'To buy'),
-          h('span', null, cited('thesis.to_buy', f.to_buy, notes))),
+          h('span', null, cited('thesis.to_buy', f.to_buy, notes))) : null,
         h('div', { className: 'app-slides__if' },
           h('span', { className: 'app-slides__word app-slides__dir--down' }, 'Proved wrong'),
           h('span', null, cited('thesis.proved_wrong', f.proved_wrong, notes))))
@@ -1156,8 +1167,9 @@
      its ten-year average, each left out where the read has no band or no P/E; under them the
      price against the value, a row a share, the forward P/E and the trailing P/E, each at the
      price and at the value, a row with neither left out and a missing figure a dash, and the
-     earnings growth the price needs against what the value assumes where the document gives
-     them; and the past year's figures. Where no chart is drawn the table stands at the top. */
+     growth the price needs against what the value assumes where the document gives them, of
+     earnings or of revenue as its `growth_of` names; and the past year's figures. Where no chart
+     is drawn the table stands at the top. */
   function price(slide, deck) {
     var f = slide.fields;
     var s = slide.server || {};
@@ -1199,7 +1211,8 @@
         r.atValue == null ? null : write(r.atValue), said[r.name]);
     });
     if (f.needs != null && f.assumes != null) {
-      rows.push(row('Earnings growth', figure('price.needs', f.needs, notes),
+      var grows = f.growth_of === 'revenue' ? 'Revenue growth' : 'Earnings growth';
+      rows.push(row(grows, figure('price.needs', f.needs, notes),
         figure('price.assumes', f.assumes, notes), 'a year, after the analysts\' forecast years'));
     }
     var year = f.year || [];

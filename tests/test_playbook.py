@@ -547,6 +547,18 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
         "at the criterion's entry in `criteria` where it is named there, else at `risks.criteria`"
         in flat
     )
+    # the acceptance's corrections, 2026-12-18: the set of criteria, the footnote, the open cites
+    for words in (
+        "and the company's others recorded at or before the report and not retired at or before it",
+        "`kill_criteria(symbol)` lists them",
+        "Where two facts share a value, write the sentence so the subject is plain.",
+        (
+            "set the report's `snapshotId` (`reports` or `report`) against the id of the snapshot"
+            " `company(symbol)` answers"
+        ),
+        'write `"growth_of": "revenue"`',
+    ):
+        assert words in flat, words
     blocks = [json.loads(b) for b in _fenced(text, "json")]
     cited = [c["cite"] for c in blocks[-2]["report_cites"]]  # the example report's cites
     read, findings = read_fields(blocks[-1]["fields"])  # the example deck

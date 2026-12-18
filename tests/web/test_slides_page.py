@@ -13,7 +13,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -48,10 +48,12 @@ from fairband.reports.slides import SLIDES, VERSION, deck_currency, holds, same_
 from fairband.store.db import connect
 from fairband.store.ledger import Writer
 from fairband.store.reports import ReportRow, insert_report, report_row
+from fairband.store.research import add_kill_criterion, kill_criteria_for, set_kill_criterion
 from fairband.store.secondary import secondary_row
 from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.slides import SlidesRow, insert_slides, latest_slides
 from fairband.store.snapshots import insert_snapshot, latest_snapshot, snapshot_row
+from fairband.web.research_page import of_report
 from fairband.web.slides_page import deck_json, server_parts, shares, text_figures
 
 # The policy and the tax table the app under test runs on: the packaged ones.
@@ -105,9 +107,10 @@ def _report(
     parts: dict[int, list[Any]],
     mode: str = "full report",
     reuses: int | None = None,
+    at: datetime = NOW,
 ) -> ReportRow:
-    """A report of ``symbol`` on its latest snapshot stored whole, resting on no review and no
-    secondary valuation: each section plain words but those ``parts`` gives by index."""
+    """A report of ``symbol`` on its latest snapshot stored whole at ``at``, resting on no review
+    and no secondary valuation: each section plain words but those ``parts`` gives by index."""
     snapshot = latest_snapshot(conn, symbol)
     assert snapshot is not None
     sections: list[dict[str, Any]] = [
@@ -115,7 +118,7 @@ def _report(
         for i, h in enumerate(headings(mode))
     ]
     report_id = insert_report(
-        conn, symbol, mode, "hold", sections, reuses, snapshot.id, None, None, None, WRITER, NOW
+        conn, symbol, mode, "hold", sections, reuses, snapshot.id, None, None, None, WRITER, at
     )
     found = report_row(conn, report_id)
     assert found is not None
@@ -413,8 +416,8 @@ def test_the_trailing_p_e_by_month_to_the_price_date(
 def test_the_moat_and_the_phase_and_the_report_s_kill_criteria(
     client: TestClient, conn: sqlite3.Connection, aapl_report: ReportRow
 ) -> None:
-    """The class the review was valued on and its phase's number; the kill criteria the report's
-    cards draw, each as the kill-criteria read answers it."""
+    """The class the review was valued on and its phase's number; the report's kill criteria, each
+    as the kill-criteria read answers it."""
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     assert parts["moat"] == {"moat": "Wide", "phase": 4}  # Mature Growth
     assert parts["risks"] == {"criteria": []}
@@ -425,6 +428,54 @@ def test_the_moat_and_the_phase_and_the_report_s_kill_criteria(
     read = client.get("/api/companies/AAPL/kill-criteria").json()["killCriteria"]
     assert criteria == [c for c in read if c["reportId"] == report.id]
     assert [c["text"] for c in criteria] == ["Sales fall two years running."]
+
+
+def test_the_risks_slide_shows_the_company_s_kill_criteria_at_the_report_s_time(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """The kill criteria the report recorded or cites, and the company's others recorded at or
+    before the report and not retired at or before it, each in its state today, the oldest first:
+    a second report shows the first's open criterion and a triggered one; one retired before the
+    report does not show and one retired after it does, retired; one recorded after the report
+    shows only where the report cites it. The Research tab's cards keep the report's own."""
+    before, after = NOW - timedelta(days=10), NOW + timedelta(days=1)
+    first = _report(conn, "AAPL", {}, at=before)
+
+    def added(text: str, at: datetime = before, report_id: int | None = None) -> int:
+        return add_kill_criterion(conn, "AAPL", text, WRITER, at, report_id)
+
+    kept = added("Sales fall two years running.", report_id=first.id)
+    gone = added("The margin falls below 20%.")
+    set_kill_criterion(conn, gone, "retired", "The margin no longer drives the view.", NOW)
+    retired = added("Debt rises above twice EBITDA.")
+    set_kill_criterion(conn, retired, "retired", "The debt was repaid.", after)
+    triggered = added("A rival wins the largest customer.")
+    set_kill_criterion(conn, triggered, "triggered", "The customer left.", before)
+    added("Prices fall.", at=after)
+    cited = added("Churn rises.", at=after)
+    kill = {"cite": "Churn rises", "ref": f"kill:{cited}"}
+    second = _report(conn, "AAPL", {HEADINGS.index("Risks and kill criteria"): [kill, "."]})
+    shown = server_parts(conn, second, POLICY, TAX)["risks"]["criteria"]
+    assert [(c["id"], c["state"]) for c in shown] == [
+        (kept, "open"),
+        (retired, "retired"),
+        (triggered, "triggered"),
+        (cited, "open"),
+    ]
+    cards, _ = of_report(second, kill_criteria_for(conn, "AAPL"), ())
+    assert [c.id for c in cards] == [cited]
+
+
+def test_a_valuation_review_s_risks_slide_shows_the_full_report_s_kill_criteria(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    before = NOW - timedelta(days=10)
+    full = _report(conn, "AAPL", {}, at=before)
+    kill = add_kill_criterion(conn, "AAPL", "Sales fall.", WRITER, before, full.id)
+    review = _report(conn, "AAPL", {}, "valuation review", full.id)
+    own = add_kill_criterion(conn, "AAPL", "Churn rises.", WRITER, NOW, review.id)
+    shown = server_parts(conn, review, POLICY, TAX)["risks"]["criteria"]
+    assert [c["id"] for c in shown] == [kill, own]
 
 
 def test_a_report_on_a_secondary_valuation_has_its_value(
@@ -511,11 +562,12 @@ def test_the_text_figures_of_each_part(conn: sqlite3.Connection, aapl_report: Re
     assert f"${revenue:,.0f}" not in figures  # a bar's figure
 
 
-def test_a_figure_s_footnote_is_the_first_cite_that_holds_it(
+def test_a_figure_s_footnote_is_the_deck_s_own_cite_first(
     conn: sqlite3.Connection, aapl_report: ReportRow
 ) -> None:
-    """A figure the report published takes its reference's number and source; one of the deck's
-    own cites, its stored source; one the server alone writes, none."""
+    """A figure the report published takes its reference's number and source; one that stands on
+    one of the deck's own cites too, that cite's stored source, before a cite of the report at its
+    own rounding; one the server alone writes, none."""
     refs = {
         r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, aapl_report, POLICY, TAX)
     }
@@ -530,12 +582,46 @@ def test_a_figure_s_footnote_is_the_first_cite_that_holds_it(
     assert row is not None
     notes = deck_json(conn, aapl_report, row, POLICY, TAX)["notes"]
     assert notes["call.thesis"] == {"$150.00": refs[f"snapshot:{sid}/price"]}
-    assert notes["valuation.title"] == {
-        "$128": refs[f"snapshot:{sid}/value"],
-        "$127.68": source,
-    }
+    # the report publishes $128 itself, and the deck's own $127.68 comes first
+    assert notes["valuation.title"] == {"$128": source, "$127.68": source}
     assert notes["business.total"] == {"$150.00": refs[f"snapshot:{sid}/price"]}
     assert "price.title" not in notes
+
+
+def test_a_figure_s_footnote_is_a_cite_at_its_rounding_before_one_it_rounds(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """Among the report's cites a number stands on, one written at the number's own rounding comes
+    before one the number rounds, whatever their order in the report: "$150" takes the report's
+    "$150" over an earlier "$150.40". Among those it rounds alone, the first stands: "$150.0" takes
+    the earlier "$150.04"."""
+    snapshot = latest_snapshot(conn, "AAPL")
+    assert snapshot is not None
+    value, price = f"snapshot:{snapshot.id}/value", f"snapshot:{snapshot.id}/price"
+    report = _report(
+        conn,
+        "AAPL",
+        {
+            0: [
+                {"cite": "$150.40", "ref": value},
+                " and ",
+                {"cite": "$150", "ref": price},
+                " and ",
+                {"cite": "$150.04", "ref": value},
+                " and ",
+                {"cite": "$149.96", "ref": price},
+                ".",
+            ]
+        },
+    )
+    fields = deck()
+    fields["call"]["thesis"] = "A price of $150, or $150.0 a share."
+    insert_slides(conn, report.id, VERSION, fields, [], WRITER, NOW)
+    row = latest_slides(conn, report.id)
+    assert row is not None
+    refs = {r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, POLICY, TAX)}
+    notes = deck_json(conn, report, row, POLICY, TAX)["notes"]
+    assert notes["call.thesis"] == {"$150": refs[price], "$150.0": refs[value]}
 
 
 def test_a_cite_stated_after_a_code_keeps_its_reference_s_footnote(

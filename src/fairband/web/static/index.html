@@ -2045,6 +2045,8 @@
   .app-slides__outlook .app-slides__ol { gap: 7px; }
   .app-slides__outlook .app-slides__ol > li { font-size: 14px; line-height: 20px; }
   .app-slides__outlook .app-slides__side > div > .app-slides__band { margin: 18px -12px 10px; }
+  /* with no move the points stand at the side's top, level with the table's head */
+  .app-slides__outlook .app-slides__side > div:first-child > .app-slides__band { margin-top: 0; }
   .app-slides__move { margin: 0 0 8px; }
   .app-slides__move-figure { font: 500 30px/34px var(--font-mono); white-space: nowrap; }
   /* Slides 7 to 13, as the mockup draws them, in the build's measure (spec 2026-12-17 slides

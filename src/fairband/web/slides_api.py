@@ -14,14 +14,14 @@ stored. The numbers are checked against the report's published cites, and for a 
 those of the full report it reuses (``reuses_full_report_of``), the document's own cites on the
 company's latest snapshot, and the figures the server writes on the deck as text
 (``slides_page.text_figures``), The business slide's shares of the document's revenues among them; a
-kill criterion of the risks slide must be one the report's cards draw (``research_page.of_report``),
-and the check reads their texts too; the valuation slide's inputs are held to the room its bridge
-leaves, by the count of changes the page draws. A clean document is stored whole as one row of
-``report_slides``, its texts as the check read them (stripped) and its cites each with the source
-the check resolved, under a ``slides`` ledger row, "slides of <mode> revision <n>", both on the
-report's company and snapshot, and answers 201 ``{id, reportId, createdAt}``. A second submit adds a
-row; the newest is the deck. The whole write is one immediate transaction, as a report's submission
-is.
+kill criterion of the risks slide must be one the slide may show (``slides_page.slide_criteria``,
+the read's own set), and the check reads their texts too; the valuation slide's inputs are held to
+the room its bridge leaves, by the count of changes the page draws. A clean document is stored
+whole as one row of ``report_slides``, its texts as the check read them (stripped) and its cites
+each with the source the check resolved, under a ``slides`` ledger row, "slides of <mode> revision
+<n>", both on the report's company and snapshot, and answers 201 ``{id, reportId, createdAt}``. A
+second submit adds a row; the newest is the deck. The whole write is one immediate transaction, as
+a report's submission is.
 
 ``GET /api/reports/{id}/slides`` answers the deck, its newest row, as ``slides_page.deck_json``
 gives it, on the effective policy; 404 "no report <id>" for an unknown report and 404 ``{reason:
@@ -46,14 +46,18 @@ from fairband.reports.slides import VERSION, Refused, check_deck, read_fields
 from fairband.store.db import transaction
 from fairband.store.ledger import Writer, record
 from fairband.store.reports import ReportRow, report_row
-from fairband.store.research import kill_criteria_for
 from fairband.store.slides import insert_slides, latest_slides
 from fairband.store.snapshots import latest_snapshot
 from fairband.web.agents_api import WriterOf
 from fairband.web.reports_api import Cite
-from fairband.web.research_page import of_report
 from fairband.web.settings_api import effective
-from fairband.web.slides_page import deck_json, server_parts, shares, text_figures
+from fairband.web.slides_page import (
+    deck_json,
+    server_parts,
+    shares,
+    slide_criteria,
+    text_figures,
+)
 
 
 class SlidesPost(BaseModel):
@@ -94,7 +98,7 @@ def add_slides_routes(
             server = text_figures({**parts, "business": shares(fields["business"])})
             latest = latest_snapshot(conn, report.symbol)
             assert latest is not None  # a report is stored on its company's snapshot
-            criteria, _ = of_report(report, kill_criteria_for(conn, report.symbol), ())
+            criteria = slide_criteria(conn, report)
             reused_of = report.reuses_full_report_of
             reused = None if reused_of is None else report_row(conn, reused_of)
             with _refusals():

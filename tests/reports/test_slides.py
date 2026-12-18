@@ -218,6 +218,46 @@ def test_the_rows_across_the_outlook_s_groups() -> None:
     assert [(f.where, f.detail) for f in findings] == [("outlook.groups", "6 rows at most: 7")]
 
 
+def test_what_a_report_may_not_hold_may_be_left_out() -> None:
+    """A line's growth, which a report may hold for none of its lines; the price's move on the
+    next trading day with its note, which a report may not give; and what would lead to a buy, on a
+    stance already buy: each may be left out."""
+    fields = deck(outlook=outlook_with("$150.00"))
+    fields["business"]["groups"][0]["items"][0].pop("growth", None)
+    for key in ("move", "move_note"):
+        fields["outlook"].pop(key, None)
+    fields["thesis"].pop("to_buy", None)
+    read, findings = read_fields(fields)
+    assert findings == [] and read is not None and read.outlook is not None
+    assert read.business.groups[0].items[0].growth is None
+    assert (read.outlook.move, read.outlook.move_note, read.thesis.to_buy) == (None, None, None)
+
+
+@pytest.mark.parametrize("left_out", ["move", "move_note"])
+def test_the_move_and_its_note_are_given_together(left_out: str) -> None:
+    outlook = outlook_with("$150.00") | {"move": "+6.1%", "move_note": "The shares rose."}
+    del outlook[left_out]
+    _, findings = read_fields(deck(outlook=outlook))
+    assert [(f.where, f.detail) for f in findings] == [
+        ("outlook", "move and move_note are given together or not at all")
+    ]
+
+
+def test_the_price_s_growth_names_what_grows() -> None:
+    """``growth_of`` names the growth of ``needs`` and ``assumes``, the earnings' or the revenue's,
+    and goes with them."""
+    fields = deck()
+    fields["price"] |= {"needs": "5.9%", "assumes": "9.0%", "growth_of": "revenue"}
+    read, findings = read_fields(fields)
+    assert findings == [] and read is not None and read.price.growth_of == "revenue"
+    fields["price"]["growth_of"] = "sales"
+    assert [f.where for f in read_fields(fields)[1]] == ["price.growth_of"]
+    fields["price"] = {"title": "The price is above the value.", "growth_of": "earnings"}
+    assert [(f.where, f.detail) for f in read_fields(fields)[1]] == [
+        ("price", "growth_of is given with needs and assumes")
+    ]
+
+
 def test_a_count_is_a_finding_beside_its_items_own() -> None:
     fields = deck()
     point = fields["bull"]["points"][0] | {"head": "w" * 51}
@@ -384,6 +424,9 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     assert len(fields["call"]["title"]) == 125 and len(fields["call"]["thesis"]) == 320
     assert [len(g["items"]) for g in fields["business"]["groups"]] == [4, 3]  # 13 rows
     assert len(fields["business"]["facts"]) == 3 and "note" not in fields["business"]
+    assert all("growth" in line for g in fields["business"]["groups"] for line in g["items"])
+    assert {"move", "move_note"} <= fields["outlook"].keys() and "to_buy" in fields["thesis"]
+    assert fields["price"]["growth_of"] == "earnings"  # the longer of the row's two names
     assert sum(len(g["rows"]) for g in fields["outlook"]["groups"]) == 6
     steps = {r["step"] for g in fields["outlook"]["groups"] for r in g["rows"]}
     assert steps == {"Raised", "Held", "Cut", "First given"}
@@ -544,7 +587,8 @@ def test_the_texts_of_a_deck_leave_out_its_choices_dates_and_ids() -> None:
     assert found["outlook.groups[0].rows[0].range"] == (RANGE, True)
     assert found["moat.sources.brand.text"][1] is False
     assert found["thesis.waits[1].what"][1] is False
-    left_out = ("strength", "position", "step", "date", "id")
+    left_out = ("strength", "position", "step", "date", "id", "growth_of")
+    assert read.price.growth_of == "earnings"  # given, and left out
     assert not [p for p in found if p.rpartition(".")[2] in left_out]
     slides = list(dict.fromkeys(path.partition(".")[0] for path in found))
     assert slides == list(SLIDES)  # in the deck's order

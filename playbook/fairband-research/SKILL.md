@@ -860,7 +860,8 @@ A valuation review starts from the slides of the full report it reuses: read the
 `slides(report_id)`, the full report's id from `reports`. Each slide's `key` and `fields` give the
 document again, with its `version`: keep the fields that still hold, rewrite the rest and send the
 whole document for the review. Every slide but `outlook` and `claims` is required for a review
-too. The full report's cites count as the review's.
+too. The full report's cites count as the review's, so a figure of the full report still passes
+the check after the review has changed it: check every figure you keep against the new report.
 
 When the user asks in words for the slides of a report on file, identify yourself (step 1), read
 the report with `report(symbol, id)` and do this step alone, with no work item. Where the report's

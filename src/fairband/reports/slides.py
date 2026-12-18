@@ -16,16 +16,19 @@ number is taken off (``EUR 1,200 million``, ``−SEK 1,500``; a code stands befo
 alone) and ``points`` is read as ``percentage points``. A "range" is two figures joined by `` to ``,
 the unit on each or on the second alone (``$2,310 to $2,340 million``). The bull, the bear and the
 thesis titles open with "The bull case: ", "The bear case: " and "The thesis: " before a statement
-(section 9), the limit of 125 counting the opening. The rules across fields: a
-quarter's row gives ``estimate`` and ``surprise`` together or neither, the price slide ``needs``
-and ``assumes``; The business slide holds 7 lines in all at most and the outlook 6 rows; The
-business slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1 and the
-facts, one or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The
-business slide ``total``, each group's ``revenue`` and each line's are amounts of one currency,
-``$``, one code or none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month,
-``YYYY-MM``. A rule across fields runs once the fields under it pass, the business slide's rows
-before its currency. A kill criterion's ``id`` is
-an integer here; whether it is one of the report's is the number check's.
+(section 9), the limit of 125 counting the opening. A line's ``growth``, the outlook's ``move``
+and ``move_note``, the thesis's ``to_buy`` and the price slide's ``growth_of`` may be left out, for
+a report that holds no growth for a line, gives no move on the next trading day or already says
+buy. The rules across fields: a quarter's row gives ``estimate`` and ``surprise`` together or
+neither, the outlook ``move`` and ``move_note``, the price slide ``needs`` and ``assumes``, and
+``growth_of`` (``earnings`` or ``revenue``) with them alone; The business slide holds 7 lines in
+all at most and the outlook 6 rows; The business slide holds 13 rows at most (``ROWS``), a group
+counting 2, a line 1, the note 1 and the facts, one or more, 2 (``ROW_WEIGHTS``), what its body
+holds under a two-line title; on The business slide ``total``, each group's ``revenue`` and each
+line's are amounts of one currency, ``$``, one code or none, for the shares; a wait's ``date`` is a
+day, ``YYYY-MM-DD``, or a month, ``YYYY-MM``. A rule across fields runs once the fields under it
+pass, the business slide's rows before its currency. A kill criterion's ``id`` is an integer here;
+whether it is one of the report's is the number check's.
 
 ``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
 report check finds in a plain part (``check.quantities``), a figure field its figure and a range
@@ -38,15 +41,16 @@ kill criteria", and stored with its source; or a figure the server writes on the
 Else it is a finding, ``a number the report does not hold``, at the field's path and the number
 (``call.thesis: $131``). A document with cites on a report whose snapshot is no longer the
 company's latest, or one that reprices it, is refused with one sentence, since the report's cite
-check reads a reference on the latest alone. A kill criterion's id that is none of the report's is
-a finding of form, and so is a document that names no kill criterion in ``criteria`` for a report
-with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document names. A
-criterion the slide shows, all the report's up to ``KILL_ROWS`` and the ones the document names
-beyond, whose own text runs past a row's ``EVENT`` characters and that has no ``event`` is a
-finding of form too, at its entry where the document names it, else at ``risks.criteria``; and
-so are more inputs on the
-valuation slide than the room its bridge leaves (``inputs_room``), which lists the bridge's
-changes two to a row under its two values.
+check reads a reference on the latest alone. The report's kill criteria are the ones the risks
+slide may show (``slides_page.slide_criteria``): those it recorded or cites, and the company's
+others recorded at or before it and not retired by then. A kill criterion's id that is none of
+them is a finding of form, and so is a document that names no kill criterion in ``criteria`` for
+a report with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document
+names. A criterion the slide shows, all the report's up to ``KILL_ROWS`` and the ones the document
+names beyond, whose own text runs past a row's ``EVENT`` characters and that has no ``event`` is a
+finding of form too, at its entry where the document names it, else at ``risks.criteria``; and so
+are more inputs on the valuation slide than the room its bridge leaves (``inputs_room``), which
+lists the bridge's changes two to a row under its two values.
 
 ``same_figure`` is section 11's rule 1, both texts read as a figure is above: the same suffix, or
 a plain number against a multiple or years ("15.3 times" against ``15.26x``), so a ``$`` matches a
@@ -65,8 +69,10 @@ in SEK, nor ``EPS 1.20`` or ``FCF 150`` by a plain amount, nor ``EUR 15.3`` by a
 company that reports in dollars a code needs a figure with that code. A figure with no code is
 compared by its number, as the report's words carry its currency. ``holds`` is that condition,
 the check's own, for every reader that matches a deck's figure, and ``deck_currency`` the
-reporting currency it reads a code against, read once for all of them. ``amount_of`` reads a
-revenue of The business slide, the form check's and the shares' one reading of it.
+reporting currency it reads a code against, read once for all of them. ``same_rounding`` tells
+a number written at a figure's own rounding from one that rounds it, which the read's footnotes
+order by. ``amount_of`` reads a revenue of The business slide, the form check's and the shares'
+one reading of it.
 """
 
 import re
@@ -353,11 +359,12 @@ class Call(_Slide):
 
 
 class ProductLine(_Fields):
-    """A line of a revenue group: its revenue, its growth and what drives it."""
+    """A line of a revenue group: its revenue, its growth where the report holds one, and what
+    drives it."""
 
     name: Annotated[str, _text(32)]
     revenue: Figure
-    growth: Figure
+    growth: Figure | None = None
     driver: Annotated[str, _text(85)]
 
 
@@ -509,8 +516,8 @@ class OutlookGroup(_Fields):
 class Outlook(_Slide):
     groups: Annotated[list[OutlookGroup], _count(1, 2)]
     feeds: Annotated[str, _text(130)] | None = None
-    move: Figure
-    move_note: Annotated[str, _text(100)]
+    move: Figure | None = None
+    move_note: Annotated[str, _text(100)] | None = None
     positives: Annotated[list[Annotated[str, _text(40)]], _count(0, 3)] = []
     negatives: Annotated[list[Annotated[str, _text(40)]], _count(0, 3)] = []
 
@@ -521,6 +528,13 @@ class Outlook(_Slide):
         if rows > 6:
             raise PydanticCustomError("rows", f"6 rows at most: {rows}")
         return groups
+
+    @model_validator(mode="after")
+    def _move_with_its_note(self) -> Self:
+        if (self.move is None) != (self.move_note is None):
+            detail = "move and move_note are given together or not at all"
+            raise PydanticCustomError("together", detail)
+        return self
 
 
 class Claim(_Fields):
@@ -583,7 +597,7 @@ class Thesis(_Stated):
     opening: ClassVar[str] = "The thesis:"
     model: Annotated[list[ModelRow], _count(2, 5)]
     waits: Annotated[list[Wait], _count(0, 2)] = []
-    to_buy: Annotated[str, _text(90)]
+    to_buy: Annotated[str, _text(90)] | None = None
     proved_wrong: Annotated[str, _text(90)]
 
 
@@ -609,17 +623,22 @@ class Valuation(_Slide):
 
 
 class Price(_Slide):
-    """The yearly earnings growth the price needs against the growth the value assumes, and the
-    past year's figures."""
+    """The yearly growth the price needs against the growth the value assumes, of earnings or, on
+    a company the report values on revenue, of revenue (``growth_of``, earnings where left out),
+    and the past year's figures."""
 
     needs: Figure | None = None
     assumes: Figure | None = None
+    growth_of: Literal["earnings", "revenue"] | None = None
     year: Annotated[list[Proof], _count(0, 5)] = []
 
     @model_validator(mode="after")
     def _needs_with_assumes(self) -> Self:
         if (self.needs is None) != (self.assumes is None):
             detail = "needs and assumes are given together or not at all"
+            raise PydanticCustomError("together", detail)
+        if self.growth_of is not None and self.needs is None:
+            detail = "growth_of is given with needs and assumes"
             raise PydanticCustomError("together", detail)
         return self
 
@@ -713,9 +732,10 @@ def check_deck(
     """Every failure of the deck's numbers against ``report`` (module docstring), and the
     document's ``cites`` each with its ``source``. ``reused`` is the full report a valuation review
     reuses, ``server`` the figures the server writes on the deck as text, ``criteria`` the texts of
-    the report's kill criteria by id, ``changes`` the count of the changes the valuation slide's
-    bridge draws, ``latest_id`` the company's latest snapshot; ``policy`` is the effective one and
-    ``tax`` the statements' table. The reporting currency is that of the report's snapshot. Raises
+    the report's kill criteria by id (module docstring), ``changes`` the count of the changes the
+    valuation slide's bridge draws, ``latest_id`` the company's latest snapshot; ``policy`` is the
+    effective one and ``tax`` the statements' table. The reporting currency is that of the
+    report's snapshot. Raises
     ``Refused`` for a document with cites on a report whose snapshot is no longer the company's
     latest."""
     if cites and not same_snapshot(conn, report.snapshot_id, latest_id):
@@ -911,6 +931,20 @@ def same_figure(written: str, cite: str) -> bool:
     a coarser one (module docstring); ``False`` where either text is not one figure."""
     first, second = _figure(written), _figure(cite)
     return first is not None and second is not None and _same(first, second)
+
+
+def same_rounding(written: str, figure: str) -> bool:
+    """Whether the number ``written`` on a slide is written at the rounding of ``figure``, no
+    coarser: the same last place, its scale over its decimals (``$128`` of ``$128``, not of
+    ``$127.68``; ``$18.4 billion`` of ``$18.4 billion``, not of ``$18,448 million``). The read's
+    footnote takes a cite at the number's own rounding before one it rounds (``slides_page``);
+    whether the number stands on ``figure`` at all is ``holds``'. ``False`` where either text is
+    not one figure."""
+    first, second = _figure(written), _figure(figure)
+    if first is None or second is None:
+        return False
+    w, c = first[1], second[1]
+    return bool(w.scale * 10**c.decimals == c.scale * 10**w.decimals)  # the same last place
 
 
 def _same(written: tuple[str, _Cite], cite: tuple[str, _Cite]) -> bool:

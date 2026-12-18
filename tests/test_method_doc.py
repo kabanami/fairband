@@ -3709,6 +3709,18 @@ def test_16_10_states_the_slides_check_as_built() -> None:
             "the slide holds 5 inputs under a bridge of up to four changes (two rows), 4 under five"
             " to eight, 3 under nine to twelve and 2 from thirteen on"
         ),
+        # the kill criteria the slide shows and the check takes, the parts a deck may leave out,
+        # and the footnotes' order (the acceptance's corrections, 2026-12-18)
+        (
+            "and the company's others recorded at or before the report and not retired at or"
+            " before it, the set the read draws too"
+        ),
+        "the outlook `move` and `move_note`",
+        "with `growth_of` (`earnings` or `revenue`, the growth they are of) given with them alone",
+        (
+            "one of the deck's own cites first, then a cite written at the number's own rounding,"
+            " then one the number rounds"
+        ),
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides

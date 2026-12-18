@@ -1340,7 +1340,9 @@ def build_server(client: FairbandClient) -> MCPServer:
             list[dict[str, Any]] | None,
             Field(
                 description="Cites the report does not hold, each {cite, ref, period}; only while"
-                " the report's snapshot is the company's latest."
+                " the report's snapshotId is the id of the snapshot company(symbol) answers, or a"
+                " later one that reprices it (a price refresh that moved only the price: the same"
+                " data date and value); after a new valuation of the company leave them out."
             ),
         ] = None,
     ) -> dict[str, Any]:

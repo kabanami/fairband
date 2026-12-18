@@ -23,8 +23,8 @@ key, and the Research tab's answer with ``hasSlides`` on each revision.
   with an amount, one with a price a share, one with a multiple, one triggered; the first's event
   opens with the words the risks slide's test reads. A keyword replaces a slide's server part by
   its key.
-- ``small``: the eleven slides of ``support.slides.deck()``, no outlook and no claims, numbered
-  1 to 11, on the same server parts.
+- ``small``: the eleven slides of ``support.slides.deck()``, no outlook, no claims and no optional
+  field (a line's growth, what would lead to a buy), numbered 1 to 11, on the same server parts.
 - ``refused``: ``answer`` on a refused snapshot: no value, no levels, no multiple, no bridge, no
   grid and no P/E series; the price, the statements and the kill criteria stay.
 - ``research``: the tab's answer of ``support.research_answers`` (LFOX) with its shown report's
