@@ -567,6 +567,9 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   free words: `before`, the earlier outlook as a range or a figure of 24 characters at most,
   drawn after the step with "was", and `against` in percent or in percentage points (decision
   log, 2026-12-18).
+- Its outlook slide's side column is 372px wide and its two columns stand 36px apart; the
+  build's are 352px and 28px, the room "was" and an earlier outlook of 24 characters need on the
+  step's line (decision log, 2026-12-18).
 
 ## 19. Acceptance
 
@@ -881,3 +884,11 @@ the frame's height. It now holds 24 characters, and the worst case writes it at 
 "was …" stands on its step's line. `accept.mjs` ran again on the worst case and on the four decks:
 287 checks passed and none failed. The full check passes on that code: 7,869 tests passed and 8
 skipped. A long `range` can still wrap "was …" on every row, which B-422 holds with its measure.
+
+The founder's second answer, the same day, was on a range's decimals (the decision log,
+2026-12-18; B-441): a range now keeps the decimals of both its ends where either end needs them.
+On the four decks two ranges read differently, an outlook's range on decks 1 and 2 and a range of
+multiples on deck 2, and a comparison of the screenshots, pixel by pixel, found no other change.
+`accept.mjs` ran again on the worst case and on the four decks: 287 checks passed and none failed.
+The full check passes on that code: 7,898 tests passed and 8 skipped. What the two reviews of this
+change left open is in B-442 and B-443.
