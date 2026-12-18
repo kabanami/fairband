@@ -562,12 +562,12 @@ def test_the_text_figures_of_each_part(conn: sqlite3.Connection, aapl_report: Re
     assert f"${revenue:,.0f}" not in figures  # a bar's figure
 
 
-def test_a_figure_s_footnote_is_the_deck_s_own_cite_first(
+def test_a_figure_s_footnote_is_the_source_of_the_cite_it_stands_on(
     conn: sqlite3.Connection, aapl_report: ReportRow
 ) -> None:
-    """A figure the report published takes its reference's number and source; one that stands on
-    one of the deck's own cites too, that cite's stored source, before a cite of the report at its
-    own rounding; one the server alone writes, none."""
+    """A figure the report published takes its reference's number and source; one written as one
+    of the deck's own cites, that cite's stored source; one the server alone writes, none. "$128"
+    takes the report's "$128" before the deck's "$127.68", which it only rounds."""
     refs = {
         r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, aapl_report, POLICY, TAX)
     }
@@ -582,8 +582,7 @@ def test_a_figure_s_footnote_is_the_deck_s_own_cite_first(
     assert row is not None
     notes = deck_json(conn, aapl_report, row, POLICY, TAX)["notes"]
     assert notes["call.thesis"] == {"$150.00": refs[f"snapshot:{sid}/price"]}
-    # the report publishes $128 itself, and the deck's own $127.68 comes first
-    assert notes["valuation.title"] == {"$128": source, "$127.68": source}
+    assert notes["valuation.title"] == {"$128": refs[f"snapshot:{sid}/value"], "$127.68": source}
     assert notes["business.total"] == {"$150.00": refs[f"snapshot:{sid}/price"]}
     assert "price.title" not in notes
 
@@ -622,6 +621,45 @@ def test_a_figure_s_footnote_is_a_cite_at_its_rounding_before_one_it_rounds(
     refs = {r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, POLICY, TAX)}
     notes = deck_json(conn, report, row, POLICY, TAX)["notes"]
     assert notes["call.thesis"] == {"$150": refs[price], "$150.0": refs[value]}
+
+
+@pytest.mark.parametrize(
+    ("published", "own", "note"),
+    [
+        pytest.param([("$150", "price")], [("$150", "value")], "own", id="own-exact-first"),
+        pytest.param([("$150", "price")], [("$150.04", "value")], "price", id="report-exact"),
+        pytest.param([("$150.40", "price")], [("$150.04", "value")], "own", id="own-rounded"),
+        pytest.param(
+            [("$150.40", "value"), ("$149.96", "price")], [], "value", id="report-rounded"
+        ),
+    ],
+)
+def test_a_figure_s_footnote_is_an_exact_cite_first_then_the_deck_s_own(
+    conn: sqlite3.Connection,
+    statements: None,
+    published: list[tuple[str, str]],
+    own: list[tuple[str, str]],
+    note: str,
+) -> None:
+    """Among the cites "$150" stands on, the footnote takes one written at its own rounding before
+    one it rounds, and within each the deck's own before the report's: the deck's "$150" before the
+    report's "$150"; the report's "$150" before the deck's "$150.04"; the deck's "$150.04" before
+    the report's "$150.40"; and of the report's it rounds, the first in the report."""
+    snapshot = latest_snapshot(conn, "AAPL")
+    assert snapshot is not None
+    ref = {name: f"snapshot:{snapshot.id}/{name}" for name in ("price", "value")}
+    parts: list[Any] = [p for c, n in published for p in ({"cite": c, "ref": ref[n]}, " ")]
+    report = _report(conn, "AAPL", {0: parts})
+    fields = deck()
+    fields["call"]["thesis"] = "A price of $150."
+    source = "the deck's own source"
+    cites = [{"cite": c, "ref": ref[n], "source": source} for c, n in own]
+    insert_slides(conn, report.id, VERSION, fields, cites, WRITER, NOW)
+    row = latest_slides(conn, report.id)
+    assert row is not None
+    refs = {r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, POLICY, TAX)}
+    notes = deck_json(conn, report, row, POLICY, TAX)["notes"]
+    assert notes["call.thesis"] == {"$150": source if note == "own" else refs[ref[note]]}
 
 
 def test_a_cite_stated_after_a_code_keeps_its_reference_s_footnote(

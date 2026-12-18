@@ -161,9 +161,10 @@ A number that stands on none of the three is a finding, `a number the report doe
 the field's path and the number (`call.thesis: $131`): "write a figure the report cites, at its
 rounding or a coarser one, or name its reference in cites".
 
-The page footnotes a number with a cite of its value: one of the document's own `cites` first,
-then a cite of the report written at the number's own rounding, then one the number rounds, in
-the report's order. Where two facts share a value, write the sentence so the subject is plain.
+The page footnotes a number with a cite of its value: a cite written at the number's own
+rounding before one the number rounds, and within each, one of the document's own `cites` before
+one of the report, in the report's order. Where two facts share a value, write the sentence so
+the subject is plain.
 
 ## The answers
 

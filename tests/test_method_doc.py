@@ -3718,8 +3718,8 @@ def test_16_10_states_the_slides_check_as_built() -> None:
         "the outlook `move` and `move_note`",
         "with `growth_of` (`earnings` or `revenue`, the growth they are of) given with them alone",
         (
-            "one of the deck's own cites first, then a cite written at the number's own rounding,"
-            " then one the number rounds"
+            "a cite written at the number's own rounding before one the number rounds, and within"
+            " each, one of the deck's own cites before the others"
         ),
     ):
         assert words in slides, words

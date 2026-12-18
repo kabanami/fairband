@@ -60,13 +60,13 @@ share. ``shares`` reads The business slide's revenues, each over the total.
 time, writer and version, the slides in the deck's order with their numbers, names, fields and
 server parts, a slide the document leaves out skipped, and ``notes``: by a field's path and a
 number of it, the footnote of a figure it stands on (``slides.holds``, on the reporting currency
-of ``slides.deck_currency``). A cite of the deck's own comes first, then a cite written at the
-number's own rounding (``slides.same_rounding``), then one the number rounds, each class in the
-number check's order, the report's cites before those of the full report a valuation review
-reuses. A cite the report published gives ``[n] source`` from its references
-(``render.references``), a cite of the reused full report its source in that report (the
-review's own number where the review cites the reference too), a cite of the deck's own its
-stored source, and a figure of the server none.
+of ``slides.deck_currency``). A cite written at the number's own rounding
+(``slides.same_rounding``) comes before one the number rounds; within each, a cite of the deck's
+own comes first, then the others in the number check's order, the report's cites before those of
+the full report a valuation review reuses. A cite the report published gives ``[n] source`` from
+its references (``render.references``), a cite of the reused full report its source in that
+report (the review's own number where the review cites the reference too), a cite of the deck's
+own its stored source, and a figure of the server none.
 """
 
 import re
@@ -477,11 +477,11 @@ def _notes(
     tax: TaxTable,
 ) -> dict[str, dict[str, str]]:
     """Each number of the deck's fields by its path, with the footnote of the figure it stands on
-    (module docstring): among the figures it stands on, a cite of the deck's own first, then a
-    cite of the report or of the reused full report written at the number's own rounding, then
-    one the number rounds; within each, in the number check's order, the report's cites before
-    the reused full report's. A figure of the server, the check's last, gives no footnote, so a
-    number it alone holds has none and the server's figures are not read here."""
+    (module docstring): among the figures it stands on, a cite written at the number's own
+    rounding before one the number rounds, and within each, a cite of the deck's own before one
+    of the report or of the reused full report, those in the number check's order, the report's
+    cites before the reused full report's. A figure of the server, the check's last, gives no
+    footnote, so a number it alone holds has none and the server's figures are not read here."""
     currency = deck_currency(conn, report)
     numbered = {
         r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, policy, tax)
@@ -511,12 +511,17 @@ def _note(
     currency: str | None,
 ) -> str | None:
     """The footnote of the first figure ``quantity`` stands on in ``_notes``' order: of ``own``,
-    the deck's cites; of ``report``, one at its own rounding; of ``report``, one it rounds."""
-    held = [(cite, n) for cite, n in report if holds(quantity, cite, currency)]
-    exact = [(cite, n) for cite, n in held if same_rounding(quantity, cite)]
+    the deck's cites, then of ``report``, one at its own rounding; of ``own``, then of
+    ``report``, one it rounds."""
     mine = [(cite, n) for cite, n in own if holds(quantity, cite, currency)]
-    first = next(iter(mine or exact or held), None)
-    return None if first is None else first[1]
+    held = [(cite, n) for cite, n in report if holds(quantity, cite, currency)]
+    order = [
+        *[(cite, n) for cite, n in mine if same_rounding(quantity, cite)],
+        *[(cite, n) for cite, n in held if same_rounding(quantity, cite)],
+        *mine,
+        *held,
+    ]
+    return order[0][1] if order else None
 
 
 def _text(cite: Mapping[str, object]) -> str:
