@@ -2038,9 +2038,11 @@
   .app-slides__outlook .app-slides__th:nth-child(4) { width: 96px; }
   .app-slides__steptd > * { white-space: nowrap; }
   .app-slides__outlook .app-slides__group .app-slides__band { margin-top: 10px; }
-  .app-slides__outlook-note {
+  /* "was" and the earlier outlook, on the step's line or under it, never apart */
+  .app-slides__outlook-before {
     margin-left: 10px; color: var(--ink-muted); font: 400 13px/20px var(--font-mono);
   }
+  .app-slides__outlook-before .app-slides__num { font-size: inherit; font-weight: 400; }
   .app-slides__outlook .app-slides__stack > .app-slides__end { padding-top: 12px; }
   .app-slides__outlook .app-slides__ol { gap: 7px; }
   .app-slides__outlook .app-slides__ol > li { font-size: 14px; line-height: 20px; }

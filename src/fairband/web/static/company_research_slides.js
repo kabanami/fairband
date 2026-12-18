@@ -845,19 +845,22 @@
   var STEP = { Raised: 'app-slides__dir--up', Cut: 'app-slides__dir--down' };
 
   /* 6. Outlook and reaction: management's outlook by group, each row its range now, its step
-     against the earlier outlook with a note, and its figure against the analysts' average; what
-     the outlook feeds in the value; at the right the price's move on the next trading day and its
-     sentence, and the points for and against, each left out where the document gives none, the
-     points at the top where it gives no move; the table across the slide where the right has
-     nothing. */
+     against the earlier outlook with "was" and that outlook where the row gives it, and its gap to
+     the analysts' average, a column left out where no row gives one; what the outlook feeds in the
+     value; at the right the price's move on the next trading day and its sentence, and the points
+     for and against, each left out where the document gives none, the points at the top where it
+     gives no move; the table across the slide where the right has nothing. */
   function outlook(slide, deck) {
     var f = slide.fields;
     var notes = deck.notes;
+    var gaps = f.groups.some(function (g) {
+      return g.rows.some(function (r) { return r.against != null; });
+    });
     var rows = [];
     f.groups.forEach(function (g, i) {
       var at = 'outlook.groups[' + i + ']';
       rows.push(h('tr', { key: 'g' + i, className: 'app-slides__group' },
-        h('td', { colSpan: 4 }, band(g.name))));
+        h('td', { colSpan: gaps ? 4 : 3 }, band(g.name))));
       g.rows.forEach(function (r, j) {
         var path = at + '.rows[' + j + ']';
         rows.push(h('tr', { key: i + '.' + j, className: 'app-slides__tr' },
@@ -867,10 +870,10 @@
           h('td', { className: 'app-slides__steptd' },
             h('span', { className: 'app-slides__word app-slides__step' + (STEP[r.step] ? ' ' +
               STEP[r.step] : '') }, r.step),
-            r.note ? h('span', { className: 'app-slides__outlook-note' },
-              cited(path + '.note', r.note, notes)) : null),
-          cell('against', r.against == null ? null
-            : figure(path + '.against', r.against, notes))));
+            r.before == null ? null : h('span', { className: 'app-slides__outlook-before' },
+              'was ', figure(path + '.before', r.before, notes))),
+          gaps ? cell('against', r.against == null ? null
+            : figure(path + '.against', r.against, notes)) : null));
       });
     });
     var positives = f.positives || [];
@@ -883,8 +886,8 @@
       h('div', { className: 'app-slides__stack' },
         band('Management\'s outlook'),
         h('table', { className: 'app-slides__table app-slides__table--grouped' },
-          head([[''], ['The outlook now', true], ['Against the earlier outlook'],
-            ['Against the analysts\' average', true]]),
+          head([[''], ['The outlook now', true], ['Against the earlier outlook']].concat(gaps
+            ? [['Against the analysts\' average', true]] : [])),
           h('tbody', null, rows)),
         f.feeds ? h('p', { className: 'app-slides__small app-slides__end' },
           cited('outlook.feeds', f.feeds, notes)) : null),

@@ -19,16 +19,20 @@ thesis titles open with "The bull case: ", "The bear case: " and "The thesis: " 
 (section 9), the limit of 125 counting the opening. A line's ``growth``, the outlook's ``move``
 and ``move_note``, the thesis's ``to_buy`` and the price slide's ``growth_of`` may be left out, for
 a report that holds no growth for a line, gives no move on the next trading day or already says
-buy. The rules across fields: a quarter's row gives ``estimate`` and ``surprise`` together or
-neither, the outlook ``move`` and ``move_note``, the price slide ``needs`` and ``assumes``, and
-``growth_of`` (``earnings`` or ``revenue``) with them alone; The business slide holds 7 lines in
-all at most and the outlook 6 rows; The business slide holds 13 rows at most (``ROWS``), a group
-counting 2, a line 1, the note 1 and the facts, one or more, 2 (``ROW_WEIGHTS``), what its body
-holds under a two-line title; on The business slide ``total``, each group's ``revenue`` and each
-line's are amounts of one currency, ``$``, one code or none, for the shares; a wait's ``date`` is a
-day, ``YYYY-MM-DD``, or a month, ``YYYY-MM``. A rule across fields runs once the fields under it
-pass, the business slide's rows before its currency. A kill criterion's ``id`` is an integer here;
-whether it is one of the report's is the number check's.
+buy. An outlook row's ``before``, the earlier outlook, a range or a figure, and its ``against``,
+the gap to the analysts' average, may be left out too; ``against`` is a figure in percent or in
+percentage points, never an amount, a multiple or a plain number. The rules across fields: a
+quarter's row gives ``estimate`` and ``surprise`` together or neither, the outlook ``move`` and
+``move_note``, the price slide ``needs`` and ``assumes``, and ``growth_of`` (``earnings`` or
+``revenue``) with them alone; an outlook row whose step is First given gives no ``before``, at the
+row's path; The business slide holds 7 lines in all at most and the outlook 6 rows; The business
+slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1 and the facts, one
+or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The business slide
+``total``, each group's ``revenue`` and each line's are amounts of one currency, ``$``, one code or
+none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month, ``YYYY-MM``. A rule
+across fields runs once the fields under it pass, the business slide's rows before its currency. A
+kill criterion's ``id`` is an integer here; whether it is one of the report's is the number
+check's.
 
 ``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
 report check finds in a plain part (``check.quantities``), each with a ``+`` written directly
@@ -191,6 +195,10 @@ _FIGURE_OR_RANGE = (
     "one figure as a report cites one, or two joined by 'to' with the unit on each or on the"
     " second alone, such as $2,310 to $2,340 million"
 )
+# The words of an outlook's gap to the analysts' average in another unit, and of an earlier
+# outlook on a row first given.
+_GAP = "the gap to the analysts' average in percent or in points, such as −2.5% or +0.4 points"
+_FIRST_GIVEN = "First given has no earlier outlook: leave out before"
 
 
 class Refused(ValueError):
@@ -306,6 +314,15 @@ def _figure_or_range(text: str) -> str:
     return text
 
 
+def _in_percent(text: str) -> str:
+    """A figure (``_one_figure`` before it) in percent or in percentage points, which the report
+    check reads as one suffix, ``%``."""
+    read = _figure(text)
+    if read is None or read[1].suffix != "%":
+        raise PydanticCustomError("gap", _GAP)
+    return text
+
+
 def _day_or_month(text: str) -> str:
     text = text.strip()
     if _MONTH.fullmatch(text):
@@ -326,8 +343,10 @@ def _strength(value: int) -> int:
     return value
 
 
-# A field of one figure; of one figure or a range; a day or a month; a strength, 1, 2 or 3.
+# A field of one figure; of one figure in percent or in points; of one figure or a range; a day or
+# a month; a strength, 1, 2 or 3.
 Figure = Annotated[str, AfterValidator(_one_figure)]
+Percent = Annotated[str, AfterValidator(_one_figure), AfterValidator(_in_percent)]
 FigureOrRange = Annotated[str, AfterValidator(_figure_or_range)]
 DayOrMonth = Annotated[str, AfterValidator(_day_or_month)]
 Strength = Annotated[StrictInt, AfterValidator(_strength)]
@@ -511,11 +530,22 @@ class Quarter(_Slide):
 
 
 class OutlookRow(_Fields):
+    """A measure of management's outlook for a period, its basis in its name: the outlook now, its
+    step against the earlier outlook of the same measure for the same period, that earlier outlook
+    where the writer holds it, and the gap of the outlook, its midpoint for a range, to the
+    analysts' average, in percent or in points. A row takes no free words."""
+
     name: Annotated[str, _text(24)]
     range: FigureOrRange
     step: Literal["Raised", "Held", "Cut", "First given"]
-    note: Annotated[str, _text(22)] | None = None
-    against: Figure | None = None
+    before: FigureOrRange | None = None
+    against: Percent | None = None
+
+    @model_validator(mode="after")
+    def _no_earlier_outlook_first_given(self) -> Self:
+        if self.step == "First given" and self.before is not None:
+            raise PydanticCustomError("first_given", _FIRST_GIVEN)
+        return self
 
 
 class OutlookGroup(_Fields):

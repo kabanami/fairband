@@ -3731,6 +3731,15 @@ def test_16_10_states_the_slides_check_as_built() -> None:
             " list of `{cite, ref, period?}`, since the body is read before the report; 404"
         ),
         "once the form passes, 400 with the one sentence of a document with `cites` on a report",
+        # the founder's look at the outlook slide (2026-12-18): an outlook row's two rules of form
+        (
+            "an outlook row's `before`, the earlier outlook, given on no row whose `step` is"
+            ' First given ("First given has no earlier outlook: leave out before")'
+        ),
+        (
+            "its `against`, the gap of the outlook to the analysts' average, a figure in percent or"
+            " in percentage points"
+        ),
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides

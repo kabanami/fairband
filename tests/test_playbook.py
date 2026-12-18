@@ -569,9 +569,24 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
         "`needs` and `assumes` are each a yearly growth after the analysts' forecast years",
         "A valuation review so counts the full report's criteria beside its own",
         'in a field of words too, where the `+` stands directly before the number ("grew +0.7%")',
+        # the founder's look at the outlook slide (2026-12-18): what each field of a row states
+        (
+            "`before` is that earlier outlook, a range or a figure, as the report gives it or as"
+            " the superseded guidance record holds it"
+        ),
+        "never with `First given`",
+        'the slide writes "was" before it',
+        (
+            "`against` is the gap of the outlook, its midpoint for a range, to the analysts'"
+            " average, never the analysts' average itself"
+        ),
+        "Give it on every row the report gives a gap for",
+        "A measure's basis belongs in the row's `name`",
+        "A row has no room for words.",
     ):
         assert words in flat, words
     assert "the full report's open criteria" not in flat
+    assert "`note` ≤ 22" not in flat  # an outlook row takes no free words
     blocks = [json.loads(b) for b in _fenced(text, "json")]
     cited = [c["cite"] for c in blocks[-2]["report_cites"]]  # the example report's cites
     read, findings = read_fields(blocks[-1]["fields"])  # the example deck

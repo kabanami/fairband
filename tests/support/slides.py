@@ -1,7 +1,8 @@
 """The slide tests' fields documents (spec 2026-12-17 slides view, 10), synthetic: ``deck``, the
 smallest a deck may be, every optional field left out, and ``worst``, the worst case the limits
 allow, every field given and at its limit but the business slide's note, which the page's tests
-draw. Every figure of both is ``$150.00``, the price a report on the tests' AAPL cites."""
+draw. Every figure of both is ``$150.00``, the price a report on the tests' AAPL cites, but the
+outlook's gaps to the analysts' average, which are in percent (``GAP``)."""
 
 from typing import Any
 
@@ -9,6 +10,8 @@ from fairband.reports.slides import MOAT_SOURCES, VERSION
 
 FIGURE = "$150.00"
 RANGE = f"{FIGURE} to {FIGURE}"
+# An outlook's gap to the analysts' average, a figure in percent with its sign.
+GAP = "−12.5%"
 # The figure fields the smallest deck fills, ``[*]`` each item of a list: a line's ``growth`` and
 # the outlook's ``move`` are optional, and left out.
 FIGURES: dict[str, str] = dict.fromkeys(
@@ -125,10 +128,11 @@ def deck(**slides: Any) -> dict[str, Any]:
     return fields
 
 
-def outlook_with(range_text: str) -> dict[str, Any]:
-    """The smallest ``outlook``, its first row's ``range`` the text given, with no move on the next
-    trading day."""
-    row = {"name": "Revenue", "range": range_text, "step": "Raised"}
+def outlook_with(range_text: str, **fields: Any) -> dict[str, Any]:
+    """The smallest ``outlook``, its first row's ``range`` the text given, its ``step`` Raised,
+    with no move on the next trading day; a keyword sets another field of the row (``before``,
+    ``against``, ``step``)."""
+    row = {"name": "Revenue", "range": range_text, "step": "Raised"} | fields
     return {
         "title": "Management raised its outlook.",
         "groups": [{"name": "The next quarter", "rows": [row]}],
@@ -137,15 +141,17 @@ def outlook_with(range_text: str) -> dict[str, Any]:
 
 def worst() -> dict[str, Any]:
     """The worst case the limits allow: every slide and every optional field given, every count at
-    its most, every text at its limit in words of five letters, every figure ``$150.00`` and every
-    field that takes a range a range of two; five claims, two Accepted, two Held open and one
-    Rejected; the outlook's six rows, four and two, of each of the four steps; two waits, each a
-    day; five inputs, the most the valuation slide holds under a bridge of four changes or fewer
-    (``inputs_room``); the price's growth of earnings, the longer of its row's two names; six kill
-    criteria, ids 1 to 6, the most the risks slide holds. The bull, the bear and the thesis titles
-    hold their openings within the 125. The business slide is the tallest its 13 rows allow by the
-    Slides view's measure (spec 2026-12-17 slides view, 10): two groups of 4 and 3 lines, each
-    with its growth, and three facts, 13 rows, and no note, the one optional field left out."""
+    its most, every text at its limit in words of five letters, every figure ``$150.00`` but the
+    outlook's gaps and every field that takes a range a range of two; five claims, two Accepted,
+    two Held open and one Rejected; the outlook's six rows, four and two, of each of the four
+    steps, each with its gap to the analysts' average (``GAP``) and each but the one first given
+    with its earlier outlook, a range; two waits, each a day; five inputs, the most the valuation
+    slide holds under a bridge of four changes or fewer (``inputs_room``); the price's growth of
+    earnings, the longer of its row's two names; six kill criteria, ids 1 to 6, the most the risks
+    slide holds. The bull, the bear and the thesis titles hold their openings within the 125. The
+    business slide is the tallest its 13 rows allow by the Slides view's measure (spec 2026-12-17
+    slides view, 10): two groups of 4 and 3 lines, each with its growth, and three facts, 13 rows,
+    and no note, the one optional field left out."""
 
     def lines(count: int) -> list[dict[str, Any]]:
         line = {"name": _words(32), "revenue": FIGURE, "growth": FIGURE, "driver": _words(85)}
@@ -163,7 +169,9 @@ def worst() -> dict[str, Any]:
 
     steps = ("Raised", "Held", "Cut", "First given", "Raised", "Held")
     rows = [
-        {"name": _words(24), "range": RANGE, "step": s, "note": _words(22), "against": FIGURE}
+        {"name": _words(24), "range": RANGE, "step": s}
+        | ({} if s == "First given" else {"before": RANGE})
+        | {"against": GAP}
         for s in steps
     ]
     positions = ("Accepted", "Accepted", "Held open", "Held open", "Rejected")

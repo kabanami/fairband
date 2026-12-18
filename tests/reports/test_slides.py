@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from support.engine_companies import fx_inputs, universe_deciles
-from support.slides import FIGURES, RANGE, deck, outlook_with, worst
+from support.slides import FIGURES, GAP, RANGE, deck, outlook_with, worst
 from support.web import TODAY
 
 from fairband.engine.route import value_company
@@ -245,6 +245,84 @@ def test_the_move_and_its_note_are_given_together(left_out: str) -> None:
     ]
 
 
+def test_an_outlook_row_has_no_note() -> None:
+    """A row's fields say what the outlook is now, its step, the earlier outlook and its gap to the
+    analysts' average; a row takes no free words, so ``note`` is a key the fields do not name."""
+    fields = deck(outlook=outlook_with("$150.00", note="Adjusted basis"))
+    with pytest.raises(Refused, match=re.escape("unknown key outlook.groups[0].rows[0].note")):
+        read_fields(fields)
+
+
+@pytest.mark.parametrize("step", ["Raised", "Held", "Cut"])
+@pytest.mark.parametrize("before", ["$1.70 to $1.80 billion", "$1.75 billion"])
+def test_an_outlook_row_gives_its_earlier_outlook(step: str, before: str) -> None:
+    """The earlier outlook of the same measure for the same period, a range or one figure, on a
+    step against it; optional, since the writer may not hold it."""
+    read, findings = read_fields(deck(outlook=outlook_with("$150.00", step=step, before=before)))
+    assert findings == [] and read is not None and read.outlook is not None
+    assert read.outlook.groups[0].rows[0].before == before
+    read, findings = read_fields(deck(outlook=outlook_with("$150.00", step=step)))
+    assert findings == [] and read is not None and read.outlook is not None
+    assert read.outlook.groups[0].rows[0].before is None
+
+
+def test_an_outlook_first_given_has_no_earlier_outlook() -> None:
+    fields = deck(outlook=outlook_with("$150.00", step="First given", before="$1.75 billion"))
+    assert [(f.where, f.what, f.detail) for f in read_fields(fields)[1]] == [
+        (
+            "outlook.groups[0].rows[0]",
+            WRONG_FORM,
+            "First given has no earlier outlook: leave out before",
+        )
+    ]
+    assert read_fields(deck(outlook=outlook_with("$150.00", step="First given")))[1] == []
+
+
+@pytest.mark.parametrize("before", ["about $1.75 billion", "$1.70 to $1.80 to $1.90 billion", "Q3"])
+def test_an_earlier_outlook_that_is_no_figure_or_range_is_a_finding(before: str) -> None:
+    fields = deck(outlook=outlook_with("$150.00", before=before))
+    assert [(f.where, f.what, f.detail) for f in read_fields(fields)[1]] == [
+        (
+            "outlook.groups[0].rows[0].before",
+            WRONG_FORM,
+            (
+                "one figure as a report cites one, or two joined by 'to' with the unit on each or"
+                " on the second alone, such as $2,310 to $2,340 million"
+            ),
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "against", ["−2.5%", "+0.4 points", "0.0%", "+0.4 percentage points", "-2.5 pp"]
+)
+def test_an_outlook_s_gap_is_in_percent_or_in_points(against: str) -> None:
+    fields = deck(outlook=outlook_with("$150.00", against=against))
+    assert read_fields(fields)[1] == []
+
+
+GAP_WORDS = "the gap to the analysts' average in percent or in points, such as −2.5% or +0.4 points"
+FIGURE_WORDS = "one figure as a report cites one, such as $12.50, 9.0%, 1.20x or EUR 1,200 million"
+
+
+@pytest.mark.parametrize(
+    ("against", "detail"),
+    [
+        ("$150.00", GAP_WORDS),  # the analysts' average itself, an amount
+        ("1.20x", GAP_WORDS),
+        ("150", GAP_WORDS),
+        ("EUR 150", GAP_WORDS),
+        ("+3 years", GAP_WORDS),
+        ("about 2%", FIGURE_WORDS),  # no figure at all: a figure field's own finding
+    ],
+)
+def test_an_outlook_s_gap_in_another_unit_is_a_finding(against: str, detail: str) -> None:
+    fields = deck(outlook=outlook_with("$150.00", against=against))
+    assert [(f.where, f.what, f.detail) for f in read_fields(fields)[1]] == [
+        ("outlook.groups[0].rows[0].against", WRONG_FORM, detail)
+    ]
+
+
 def test_the_price_s_growth_names_what_grows() -> None:
     """``growth_of`` names the growth of ``needs`` and ``assumes``, the earnings' or the revenue's,
     and goes with them."""
@@ -430,8 +508,11 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     assert {"move", "move_note"} <= fields["outlook"].keys() and "to_buy" in fields["thesis"]
     assert fields["price"]["growth_of"] == "earnings"  # the longer of the row's two names
     assert sum(len(g["rows"]) for g in fields["outlook"]["groups"]) == 6
-    steps = {r["step"] for g in fields["outlook"]["groups"] for r in g["rows"]}
-    assert steps == {"Raised", "Held", "Cut", "First given"}
+    outlook_rows = [r for g in fields["outlook"]["groups"] for r in g["rows"]]
+    assert {r["step"] for r in outlook_rows} == {"Raised", "Held", "Cut", "First given"}
+    # each row its gap in percent, and each but the one first given its earlier outlook, a range
+    assert [r.get("before") for r in outlook_rows] == [RANGE, RANGE, RANGE, None, RANGE, RANGE]
+    assert {r["against"] for r in outlook_rows} == {GAP}
     positions = [r["position"] for r in fields["claims"]["rows"]]
     assert sorted(positions) == ["Accepted", "Accepted", "Held open", "Held open", "Rejected"]
     assert {len(fields[slide]["title"]) for slide in SLIDES} == {125}
@@ -614,6 +695,9 @@ def test_the_texts_of_a_deck_leave_out_its_choices_dates_and_ids() -> None:
     assert found["call.needs"] == (worst()["call"]["needs"], False)  # words
     assert found["price.needs"] == ("$150.00", True)  # a figure
     assert found["outlook.groups[0].rows[0].range"] == (RANGE, True)
+    assert found["outlook.groups[0].rows[0].before"] == (RANGE, True)  # a range, whole
+    assert found["outlook.groups[0].rows[0].against"] == (GAP, True)
+    assert "outlook.groups[0].rows[3].before" not in found  # first given
     assert found["moat.sources.brand.text"][1] is False
     assert found["thesis.waits[1].what"][1] is False
     left_out = ("strength", "position", "step", "date", "id", "growth_of")
@@ -780,6 +864,25 @@ def test_a_range_takes_the_second_figure_s_unit(
     report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:3"}, low, high)
     fields = deck(outlook=outlook_with("$2,310 to $2,340 million"))
     assert _run(conn, report, fields)[0] == []
+
+
+def test_an_earlier_outlook_s_figures_stand_on_the_report(
+    conn: sqlite3.Connection, snapshots: dict[str, int]
+) -> None:
+    """The earlier outlook is a range or a figure as ``range`` is: each of its figures stands on a
+    figure the report published, the second's unit given to the first, and one it does not hold
+    is a finding at the field's path and the figure."""
+    earlier = ({"cite": "$1.70 billion", "ref": "x:1"}, {"cite": "$1.80 billion", "ref": "x:2"})
+    report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:3"}, *earlier)
+    held = deck(outlook=outlook_with("$150.00", before="$1.70 to $1.80 billion"))
+    assert _run(conn, report, held)[0] == []
+    one = deck(outlook=outlook_with("$150.00", before="$1.8 billion"))  # coarser
+    assert _run(conn, report, one)[0] == []
+    fields = deck(outlook=outlook_with("$150.00", before="$1.70 to $1.85 billion"))
+    findings, _ = _run(conn, report, fields)
+    assert [(f.where, f.what) for f in findings] == [
+        ("outlook.groups[0].rows[0].before: $1.85 billion", NOT_THE_REPORTS)
+    ]
 
 
 def test_an_amount_in_another_currency(conn: sqlite3.Connection, snapshots: dict[str, int]) -> None:

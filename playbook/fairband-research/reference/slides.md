@@ -48,7 +48,7 @@ the kill criteria's text and state): write no field for them.
 | `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 30, a figure the rating sets in the value; `phase` ≤ 180 |
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, `range` a range or a figure, `step` one of `Raised`, `Held`, `Cut` and `First given`, `note` ≤ 22 optional, `against` a figure optional; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
+| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` a range or a figure, the outlook now, `step` one of `Raised`, `Held`, `Cut` and `First given`, against the earlier outlook, `before` a range or a figure optional, the earlier outlook, never with `First given`, and `against` a figure in percent or in points optional, the gap to the analysts' average, below; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
 | `claims` | Management's claims | `frame` ≤ 130 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
 | `bear` | The bear case | `points`, 2 to 5, the same form |
@@ -67,6 +67,23 @@ The slide has room for thirteen rows; a group takes two, a line one, the note on
 whether one fact or three. Three groups and seven lines fill it, and so do two groups, six lines,
 the note and the facts; one more row is a finding at `business`. The moat's sources are drawn the
 strongest first.
+
+An outlook row states one measure for one period. Its `name` is the measure, its basis in it:
+`Adjusted EPS`, `EPS as reported`. `range` is the outlook now, and `step` its step against the
+earlier outlook of the same measure for the same period. `before` is that earlier outlook, a range
+or a figure, as the report gives it or as the superseded guidance record holds it
+(`guidance(symbol)` lists it with its `supersededBy`): `guidance:<id>/low` and `/high`, made a cite
+of the deck's own in `cites` where the report does not cite them and `cites` is open (below); where
+neither holds it, leave `before` out. Give it with `Raised` and `Cut` wherever it is on file, never
+with `First given`, which has none: the slide writes "was" before it,
+`CUT was $1.70 to $1.80 billion`. `against` is the gap of the outlook, its midpoint for a range, to
+the analysts' average, never the analysts' average itself: the percentage the report's guidance
+table gives under "Against the analysts' average" (or "Against the consensus"), with its sign,
+`−2.5%`; in points for a margin, `+0.4 points`. An amount, a multiple or a plain number there is a
+finding. Give it on every row the report gives a gap for, and leave it out where no estimate is on
+file on the measure's basis; where no row gives one, the slide leaves out the column. A measure's
+basis belongs in the row's `name`, and a remark on the period, an extra week or a purchase inside
+the figures, in the group's `name` or in `feeds`. A row has no room for words.
 
 An outlook given in words alone has no slide: leave `outlook` out; the next day's move may then
 stand in `price.year`. `feeds` is drawn under the outlook's table with no label, so write it as a
@@ -227,7 +244,7 @@ below is yours to keep.
 - **A comparison on one basis.** An estimate on the company's adjusted basis stands beside the
   adjusted result, not the reported one.
 - **Nothing that only repeats another slide.**
-- **The sign on a change.** In a figure field of a change or a surprise, write the sign
+- **The sign on a change.** In a figure field of a change, a surprise or a gap, write the sign
   (`+12.1%`, `−0.7%`): a figure with no sign passes against a figure of either sign, so a missing
   sign can hide a fall.
 - **A signed figure without parentheses.** Inside a sentence write "grew +2.75%", not
@@ -247,8 +264,11 @@ below is yours to keep.
 The deck of Example Corp (`EXMP`), the invented company of `reference/report-template.md`. It rests
 on that full submission, whose section 2 holds in full what the template shortens: fiscal 2026's
 revenue (`fact:EXMP/revenue/2026`), its two lines from FMP's segments (`response:907`) and each
-line's growth (derivations 541 and 542). The company gave an outlook, so the deck has its
-`outlook`; the call's claims are left out, so it has no `claims`.
+line's growth (derivations 541 and 542). Its guidance table, in section 5, gives in figures what
+the template's words shorten: the revenue outlook of the call of July, guidance record 15, which
+record 18 superseded, and each outlook's gap to the analysts' average, derivations 543 and 544,
+the `growth` of the midpoint over the analysts' average estimate for fiscal 2027. The company gave
+an outlook, so the deck has its `outlook`; the call's claims are left out, so it has no `claims`.
 
 The cites of the report the deck rests on, each as the report writes it:
 
@@ -279,7 +299,12 @@ The cites of the report the deck rests on, each as the report writes it:
     {"cite": "$7.20", "ref": "guidance:17/high"},
     {"cite": "$1.80 billion", "ref": "guidance:18/low"},
     {"cite": "$1.84 billion", "ref": "guidance:18/high"},
+    {"cite": "$1.76 billion", "ref": "guidance:15/low"},
+    {"cite": "$1.80 billion", "ref": "guidance:15/high"},
     {"cite": "$6.95", "ref": "estimate:EXMP/2027/eps", "period": "2027"},
+    {"cite": "$1.79 billion", "ref": "estimate:EXMP/2027/revenue", "period": "2027"},
+    {"cite": "+2.2%", "ref": "derived:543"},
+    {"cite": "+1.7%", "ref": "derived:544"},
     {"cite": "+6.1%", "ref": "derived:534"},
     {"cite": "41.0%", "ref": "finding:124", "period": "2026-Q4"},
     {"cite": "7.1%", "ref": "review:89/bridge/2/old"},
@@ -297,10 +322,10 @@ The cites of the report the deck rests on, each as the report writes it:
 ```
 
 The deck, as `slides_submit(report_id, fields, cites?)` sends it. Its numbers are the report's
-cites, some rounded further (`41%` for the report's `41.0%`, `30%` for `30.0%`); a change and a
-surprise carry their signs; the margin's change is a figure in `points`. Kill criterion 23 is the
-report's: its section 11 cites it as `kill:23`. Every figure stands on the report, so `cites` is
-empty.
+cites, some rounded further (`41%` for the report's `41.0%`, `30%` for `30.0%`); a change, a
+surprise and an outlook's gap carry their signs; the margin's change is a figure in `points`; the
+revenue outlook's row gives the outlook it raised. Kill criterion 23 is the report's: its section
+11 cites it as `kill:23`. Every figure stands on the report, so `cites` is empty.
 
 ```json
 {
@@ -403,13 +428,18 @@ empty.
           "name": "Fiscal 2027",
           "rows": [
             {
-              "name": "EPS",
+              "name": "EPS as reported",
               "range": "$7.00 to $7.20",
               "step": "First given",
-              "note": "Reported basis",
-              "against": "$6.95"
+              "against": "+2.2%"
             },
-            {"name": "Revenue", "range": "$1.80 to $1.84 billion", "step": "Raised"}
+            {
+              "name": "Revenue",
+              "range": "$1.80 to $1.84 billion",
+              "step": "Raised",
+              "before": "$1.76 to $1.80 billion",
+              "against": "+1.7%"
+            }
           ]
         }
       ],

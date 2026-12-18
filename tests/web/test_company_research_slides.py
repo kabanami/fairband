@@ -8,7 +8,8 @@ decimals taken off, the keys and print wired, print one slide a page, and the li
 below 980px. The bodies of slides 1 to 6: each quantity the number check reads, its footnotes in
 its hover and no footnote mark, the heads as bands, a part the read leaves empty left out, the
 business's shares the server's, the moat's sources the strongest first, the charts, the quarter's
-table and the outlook's steps in their tones.
+table, the outlook's steps in their tones with "was" and the earlier outlook after them, and its
+column of the gap to the analysts' average left out where no row gives one.
 company.js, report_parts.js, company_research_text.js, company_research.js,
 company_research_records.js and company_research_slides.js run in node after the bundle and app.js
 (``support.page``); ``research.mjs`` drives the tab, with the answers of its fetch, and draws what a
@@ -27,7 +28,7 @@ from typing import Any
 
 import pytest
 from support import page_answers
-from support.page import BUNDLE, NODE, STATIC, classed, node, text
+from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
 from support.slides_answers import answer, detail, refused, research, small
 from support.web import _static_file
 
@@ -523,6 +524,70 @@ def test_an_outlook_with_no_move_gives_its_place_to_the_points() -> None:
     tree = _body("outlook", deck)
     assert classed(tree, "app-slides__side") == []
     assert "app-slides__cols--one" in tree["props"]["className"]
+
+
+OUTLOOK_HEADS = ["", "The outlook now", "Against the earlier outlook"]
+GAP_HEAD = "Against the analysts' average"
+
+
+def _outlook_rows(deck: dict[str, Any]) -> list[dict[str, Any]]:
+    """The outlook's rows of ``deck``, its first group's and then its second's."""
+    return [r for g in deck["slides"][5]["fields"]["groups"] for r in g["rows"]]
+
+
+def _spans(tree: Any) -> list[int]:
+    """The columns each group's band spans, in order."""
+    return [e["props"]["colSpan"] for e in elements(tree) if "colSpan" in e["props"]]
+
+
+def test_an_outlook_row_draws_its_earlier_outlook_after_its_step() -> None:
+    """The step cell draws the step word, then "was" and the earlier outlook as a figure field is
+    drawn, tidied, its hover every footnote under the row's ``before``; a row with no earlier
+    outlook, the one first given, draws the step word alone."""
+    deck = answer()
+    path = "outlook.groups[0].rows[0].before"
+    first = _outlook_rows(deck)[0]
+    first["before"] = "$1.70 to $1.80 billion"
+    deck["notes"] = {path: {"$1.70 billion": "[11] the low end", "$1.80 billion": "[12] the top"}}
+    cells = classed(_body("outlook", deck), "app-slides__steptd")
+    words = [text(_one(c, "app-slides__step")) for c in cells]
+    assert words == ["Raised", "Held", "Cut", "First given", "Raised", "Held"]
+    was = _one(cells[0], "app-slides__outlook-before")
+    assert text(was) == "was $1.70 to $1.80 billion"
+    [earlier] = classed(was, "app-slides__num")
+    assert text(earlier) == "$1.70 to $1.80 billion"
+    assert earlier["props"]["title"] == "[11] the low end\n[12] the top"
+    assert text(_one(cells[1], "app-slides__outlook-before")) == "was $150 to $150"  # tidied
+    assert text(cells[3]) == "First given"
+    assert classed(cells[3], "app-slides__outlook-before") == []
+    assert classed(_body("outlook", deck), "app-slides__outlook-note") == []  # no note
+
+
+def test_an_outlook_with_no_gap_leaves_out_its_column() -> None:
+    """Where no row gives its gap to the analysts' average, the table has three columns: no head,
+    no cell of the gap, and each group's band spans three."""
+    deck = answer()
+    for row in _outlook_rows(deck):
+        del row["against"]
+    tree = _body("outlook", deck)
+    assert [text(h) for h in classed(tree, "app-slides__th")] == OUTLOOK_HEADS
+    rows = classed(tree, "app-slides__tr")
+    assert [len([c for c in r["props"]["children"] if c]) for r in rows] == [3] * 6  # cells
+    assert classed(tree, "app-slides__dash") == []
+    assert _spans(tree) == [3, 3]
+
+
+def test_an_outlook_with_one_gap_keeps_its_column_with_a_dash_on_the_others() -> None:
+    deck = answer()
+    for row in _outlook_rows(deck)[1:]:
+        del row["against"]
+    tree = _body("outlook", deck)
+    assert [text(h) for h in classed(tree, "app-slides__th")] == [*OUTLOOK_HEADS, GAP_HEAD]
+    rows = classed(tree, "app-slides__tr")
+    gaps = [r["props"]["children"][3] for r in rows]
+    assert [text(g) for g in gaps] == ["−12.5%", "—", "—", "—", "—", "—"]
+    assert "app-slides__dir--down" in str(gaps[0])  # the colour of its sign
+    assert _spans(tree) == [4, 4]
 
 
 def test_the_claims_stand_by_the_report_s_position() -> None:

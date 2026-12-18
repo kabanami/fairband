@@ -283,7 +283,7 @@ unit on each or on the second alone.
 | `moat` | `sources`, the five keys `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale` (the report template's five sources), each `strength` 1, 2 or 3 and `text` ≤ 150, drawn the strongest first and equal ones in that order; `decision` ≤ 220; `sets` 0 to 3, each `figure`, `label` ≤ 30; `phase` ≤ 180 |
 | `financials` | the title alone |
 | `quarter` | `period` ≤ 70; `rows` 2 to 5, each `name` ≤ 20, `now` figure, `before` figure, `change` figure optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, `range` or figure, `step` one of Raised, Held, Cut, First given, `note` ≤ 22 optional, `against` figure optional; `feeds` ≤ 130 optional; `move` figure and `move_note` ≤ 100, given together or not at all; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
+| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` or figure, the outlook now, `step` one of Raised, Held, Cut, First given, against the earlier outlook, `before` range or figure optional, the earlier outlook of the same measure for the same period, given on no row First given, `against` figure in percent or in percentage points optional, the gap of the outlook, its midpoint for a range, to the analysts' average; `feeds` ≤ 130 optional; `move` figure and `move_note` ≤ 100, given together or not at all; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
 | `claims` | `frame` ≤ 130, optional; `rows` 1 to 5, each `position` one of Accepted, Held open, Rejected, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, `test` ≤ 80 |
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
@@ -329,9 +329,11 @@ changes and the slide has room for 4 inputs").
 `outlook` and `claims` may be left out, for a company that gives no outlook, or one in words
 alone, and a call with no claims table; their slides are then left out. Without `move` and
 `move_note` the outlook leaves out "The price on the next trading day" and the points take its
-place; without `to_buy` the thesis leaves out its row "To buy"; a line with no `growth` shows a
-dash. Every other key is required, also for a valuation review, whose agent starts from the
-fields of the full report's deck (section 15). A key the table does not name is refused.
+place; a row with `before` shows "was" and the earlier outlook after its step; with no `against`
+on any row the outlook's table leaves out its column "Against the analysts' average"; without
+`to_buy` the thesis leaves out its row "To buy"; a line with no `growth` shows a dash. Every other
+key is required, also for a valuation review, whose agent starts from the fields of the full
+report's deck (section 15). A key the table does not name is refused.
 
 The writing rules, which the playbook states and no check enforces but the one on a figure, which
 the number check of section 11 holds: plain words; a sentence a thought; the same name for a
@@ -383,7 +385,8 @@ guards the number; it cannot read the sentence.
 of section 10. A `risks.criteria` id is a kill criterion of this report, of the set of section
 10. A `waits.date` is a date. On The business slide `total`, each group's `revenue` and each
 line's `revenue` are amounts of one currency that the server can read, for the shares; no sum is
-checked, since a slide may leave small lines out.
+checked, since a slide may leave small lines out. An outlook row whose `step` is First given gives
+no `before`, and a row's `against` is in percent or in percentage points.
 
 **The answers.** 404 for an unknown report. 400 with one sentence for a document that is not of
 the version or holds an unknown key. 422 with `{findings: [{where, what, detail}]}` for every
@@ -556,6 +559,10 @@ how to build it. Its fields file is not in the repository, since it holds a repo
 - Its Full window button does nothing.
 - Its keys are in camel case and some differ (`for`, `against`, `must`, `why`, `facts` of the
   price slide); section 10's names are the build's.
+- Its outlook's rows held a `note` of free words after the step, the earlier outlook or the size
+  of the change, and a signed percentage against the analysts' average. The build's row has no
+  free words: `before`, the earlier outlook as a range or a figure, drawn after the step with
+  "was", and `against` in percent or in percentage points (decision log, 2026-12-18).
 
 ## 19. Acceptance
 
@@ -707,6 +714,26 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   "grew +0.7%" must have the sign of the figure it stands on, while a sum ("a + b"), "R&D+12.5%"
   and "10+ years" carry none; the page colours the figure and finds its footnote by the same
   reading.
+- 2026-12-18, the founder, on the outlook slide of three of the acceptance's decks: "slide 6 for
+  the first 3 presentations is a bit confusing espicially the management outlook section of the
+  slide, what is it saying". On those decks, which agents wrote from the playbook alone, a row's
+  free `note` stood after the step under the head "Against the earlier outlook", and the agents
+  filled it with a label of the measure's basis, a remark on the period or the step said again,
+  so the slide read "CUT Adjusted basis"; no row gave the earlier outlook, though each report held
+  it, in a superseded guidance record or in two findings; and `against` was left out where the
+  report gave the gap to the analysts' average as a percentage, so the column was dashes, while on
+  another deck it held the analysts' average itself, an amount, under the head "Against the
+  analysts' average". The cause: the reference named `note` and `against` with their limits and
+  never said what they state, while the mockup he approved had the earlier outlook or the size of
+  the change in the note and a signed percentage in `against`. Claude's ruling, the founder's to
+  overturn: `note` leaves, and a row takes no free words, so a document that holds it is refused
+  as any unknown key is; `before`, the earlier outlook of the same measure for the same period, a
+  range or a figure, checked and footnoted as `range` is and given on no row First given, is drawn
+  after the step word with "was"; `against` is a figure in percent or in percentage points, the
+  gap of the outlook, its midpoint for a range, to the analysts' average, and a slide where no row
+  gives one leaves out the column; a measure's basis stands in the row's name, and a remark on the
+  period in the group's name or in `feeds`. The version stays `fairband-slides/1`: the view is not
+  merged and no live store holds a deck.
 
 ## Acceptance readout
 

@@ -33,7 +33,7 @@ from support.engine_companies import fx_inputs, universe_deciles
 from support.payloads import store_payloads
 from support.pe_history import closes_payload, store_pe_history, unit_quarters
 from support.reports import body, published, snapshot_id
-from support.slides import deck
+from support.slides import deck, outlook_with
 from support.web import CREATED, NOW, TODAY
 
 from fairband.engine.route import value_company
@@ -621,6 +621,27 @@ def test_a_figure_s_footnote_is_a_cite_at_its_rounding_before_one_it_rounds(
     refs = {r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, POLICY, TAX)}
     notes = deck_json(conn, report, row, POLICY, TAX)["notes"]
     assert notes["call.thesis"] == {"$150": refs[price], "$150.0": refs[value]}
+
+
+def test_an_earlier_outlook_takes_its_footnotes(conn: sqlite3.Connection, statements: None) -> None:
+    """An outlook row's earlier outlook is a range field as its outlook now is: each of its two
+    figures takes the footnote of the cite it stands on, under the field's path, the first written
+    with the second's scale word."""
+    snapshot = latest_snapshot(conn, "AAPL")
+    assert snapshot is not None
+    value, price = f"snapshot:{snapshot.id}/value", f"snapshot:{snapshot.id}/price"
+    low, high = {"cite": "$1.70 billion", "ref": value}, {"cite": "$1.80 billion", "ref": price}
+    report = _report(conn, "AAPL", {0: ["From ", low, " to ", high, "."]})
+    fields = deck(outlook=outlook_with("$150.00", before="$1.70 to $1.80 billion"))
+    insert_slides(conn, report.id, VERSION, fields, [], WRITER, NOW)
+    stored = latest_slides(conn, report.id)
+    assert stored is not None
+    refs = {r["ref"]: f"[{r['n']}] {r['source']}" for r in references(conn, report, POLICY, TAX)}
+    notes = deck_json(conn, report, stored, POLICY, TAX)["notes"]
+    assert notes["outlook.groups[0].rows[0].before"] == {
+        "$1.70 billion": refs[value],
+        "$1.80 billion": refs[price],
+    }
 
 
 OWN_SOURCE = "the deck's own source"
