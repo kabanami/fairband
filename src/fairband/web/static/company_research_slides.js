@@ -1041,7 +1041,7 @@
     var walk = lines.length === 1 && lines[0].label.length <= WALKED;
     var drawn = !walked ? null : walk ? h('div', { className: 'app-slides__bridge' },
       step('mechanical', money(bridge.mechanicalValue), 'mechanical value'),
-      step('change', change(lines[0]), 'one change: the ' + lines[0].label),
+      step('change', change(lines[0]), 'one change: ' + lines[0].label),
       step('reviewed', money(bridge.reviewedValue), 'reviewed value'))
       : h('div', { className: 'app-slides__bridge app-slides__bridge--compact' },
         h('div', { className: 'app-slides__bridge-head' },
@@ -1180,11 +1180,15 @@
         tidy: true
       })) : null, 1]
     ];
+    /* the price over the value as the meter writes it, "0.83 × the value", its figure in mono */
+    var gap = call.priceToValue == null ? null : tidy(P.gapText(call.priceToValue, 'the value'));
+    var by = gap == null ? -1 : gap.indexOf(' × ');
     var said = {
-      'A share': call.priceToValue == null ? null
-        : 'the price is ' + tidy(P.gapText(call.priceToValue, 'the value')),
+      'A share': gap == null ? null : h(React.Fragment, null, 'the price is ',
+        h('span', { className: 'app-slides__num' }, gap.slice(0, by)), gap.slice(by)),
       'Forward P/E': 'on the analysts\' earnings of the next twelve months',
-      'Trailing P/E': pe && pe.average != null ? 'ten-year average ' + multiple(pe.average) : null
+      'Trailing P/E': pe && pe.average != null ? h(React.Fragment, null, 'ten-year average ',
+        h('span', { className: 'app-slides__num' }, multiple(pe.average))) : null
     };
     var shown = { 'A share': money, 'Forward P/E': multiple, 'Trailing P/E': multiple };
     var rows = (s.table || []).filter(function (r) {

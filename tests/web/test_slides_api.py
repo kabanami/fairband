@@ -229,13 +229,17 @@ def test_the_check_reads_the_texts_of_the_report_s_kill_criteria(
     writer = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
     with closing(connect(db_path)) as conn:
         kill = add_kill_criterion(conn, "AAPL", text, writer, NOW, report_id)
-    r = _post(client, report_id, deck())
+        short = add_kill_criterion(conn, "AAPL", "Sales fall.", writer, NOW, report_id)
     detail = f"kill criterion {kill}'s text has 135 characters and a row has room for 85"
-    assert (r.status_code, r.json()["findings"]) == (
-        422,
-        [{"where": "risks.criteria", "what": WRONG_FORM, "detail": detail + ": give it an event"}],
-    )
+    found = [
+        {"where": "risks.criteria", "what": WRONG_FORM, "detail": detail + ": give it an event"}
+    ]
+    r = _post(client, report_id, deck())
+    assert (r.status_code, r.json()["findings"]) == (422, found)
     fields = deck()
+    fields["risks"]["criteria"] = [{"id": short}]  # the slide shows both all the same
+    r = _post(client, report_id, fields)
+    assert (r.status_code, r.json()["findings"]) == (422, found)
     fields["risks"]["criteria"] = [{"id": kill, "event": "Sales fall two quarters in a row."}]
     assert _post(client, report_id, fields).status_code == 201
 

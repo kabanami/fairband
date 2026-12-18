@@ -41,9 +41,10 @@ company's latest, or one that reprices it, is refused with one sentence, since t
 check reads a reference on the latest alone. A kill criterion's id that is none of the report's is
 a finding of form, and so is a document that names no kill criterion in ``criteria`` for a report
 with more than the slide's ``KILL_ROWS``: the slide then shows the ones the document names. A
-criterion the slide shows, the ones the document names or else all the report's, whose own text
-runs past a row's ``EVENT`` characters and that has no ``event`` is a finding of form too, at its
-entry where the document names it, else at ``risks.criteria``; and so are more inputs on the
+criterion the slide shows, all the report's up to ``KILL_ROWS`` and the ones the document names
+beyond, whose own text runs past a row's ``EVENT`` characters and that has no ``event`` is a
+finding of form too, at its entry where the document names it, else at ``risks.criteria``; and
+so are more inputs on the
 valuation slide than the room its bridge leaves (``inputs_room``), which lists the bridge's
 changes two to a row under its two values.
 
@@ -760,18 +761,21 @@ def inputs_room(changes: int) -> int:
 
 
 def _long_criteria(named: Sequence[Criterion], criteria: Mapping[int, str]) -> list[Finding]:
-    """A finding for each kill criterion the slide shows, the ones ``named`` or else all of
-    ``criteria``, whose own text runs past a row's ``EVENT`` characters with no event to show in its
-    place: at its entry where it is named, else at ``risks.criteria``."""
+    """A finding for each kill criterion the slide shows, all of ``criteria`` up to ``KILL_ROWS``
+    and the ones ``named`` beyond, whose own text runs past a row's ``EVENT`` characters with no
+    event to show in its place: at its first entry where it is named, else at
+    ``risks.criteria``."""
+    entries: dict[int, int] = {}
+    for i, criterion in enumerate(named):
+        entries.setdefault(criterion.id, i)
     shown = (
-        [(f"risks.criteria[{i}]", c.id, c.event) for i, c in enumerate(named)]
-        if named
-        else [("risks.criteria", id_, None) for id_ in sorted(criteria)]
+        sorted(criteria) if len(criteria) <= KILL_ROWS else [c for c in entries if c in criteria]
     )
     found = []
-    for where, id_, event in shown:
-        text = criteria.get(id_)
-        if event is None and text is not None and len(text) > EVENT:
+    for id_ in shown:
+        text, entry = criteria[id_], entries.get(id_)
+        if (entry is None or named[entry].event is None) and len(text) > EVENT:
+            where = "risks.criteria" if entry is None else f"risks.criteria[{entry}]"
             detail = (
                 f"kill criterion {id_}'s text has {len(text)} characters and a row has room for"
                 f" {EVENT}: give it an event"

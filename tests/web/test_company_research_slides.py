@@ -547,10 +547,20 @@ def test_one_change_of_a_short_label_walks_three_steps() -> None:
     steps = [text(s) for s in classed(tree, "app-slides__walk-step")]
     assert steps == [
         "$126.50mechanical value",
-        "−$6.50one change: the outside the business",
+        "−$6.50one change: outside the business",
         "$120reviewed value",
     ]
     assert classed(tree, "app-slides__bridge-value") == classed(tree, "app-slides__change") == []
+
+
+def test_the_walk_holds_a_label_of_20_characters_and_no_more() -> None:
+    """``WALKED``'s boundary: one change whose label has 20 characters walks three steps, and one
+    of 21 takes the compact form."""
+    walked = _body("valuation", _bridged(first="b" * 20))
+    assert len(classed(walked, "app-slides__walk-step")) == 3
+    assert classed(walked, "app-slides__bridge-value") == []
+    values, items = _compact(_body("valuation", _bridged(first="b" * 21)))
+    assert len(values) == 2 and [text(i) for i in items] == ["−$6.50" + "b" * 21]
 
 
 def test_one_change_of_a_longer_label_takes_the_compact_form() -> None:
@@ -584,6 +594,13 @@ def test_the_price_against_the_value() -> None:
     assert len(classed(tree, "fb-c")) == 2
     names = [text(n) for n in classed(tree, "app-slides__row-name")]
     assert names == ["A share", "Forward P/E", "Trailing P/E", "Earnings growth"]
+    # a note's figures in mono, as the band's levels are
+    figured = [n for n in classed(tree, "app-slides__row-note") if classed(n, "app-slides__num")]
+    assert [text(n) for n in figured] == ["the price is 0.83 × the value", "ten-year average 22.4x"]
+    assert [[text(f) for f in classed(n, "app-slides__num")] for n in figured] == [
+        ["0.83"],
+        ["22.4x"],
+    ]
     no_growth = answer()
     del no_growth["slides"][11]["fields"]["needs"], no_growth["slides"][11]["fields"]["assumes"]
     assert len(classed(_body("price", no_growth), "app-slides__row-name")) == 3

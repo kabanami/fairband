@@ -3702,6 +3702,13 @@ def test_16_10_states_the_slides_check_as_built() -> None:
         # the two tools, as the other subsections of section 16 name theirs
         "the tool `slides_submit(report_id, fields, cites?)`",
         "the tool `slides(report_id)`",
+        # the risks slide's rows and the valuation slide's inputs, as the check holds them
+        "a criterion the slide shows (all the report's up to six, the ones `criteria` names beyond)",
+        "at its entry in `criteria` where it is named there, else at `risks.criteria`",
+        (
+            "the slide holds 5 inputs under a bridge of up to four changes (two rows), 4 under five"
+            " to eight, 3 under nine to twelve and 2 from thirteen on"
+        ),
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides

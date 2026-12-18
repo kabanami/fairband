@@ -540,6 +540,13 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
     for key in SLIDES:
         assert f"`{key}`" in text
     assert "fairband-slides/1" in text
+    flat = _flat(text)
+    # the slide's rows of kill criteria, and where the finding of a long one goes
+    assert "The risks slide shows all the report's kill criteria up to six" in flat
+    assert (
+        "at the criterion's entry in `criteria` where it is named there, else at `risks.criteria`"
+        in flat
+    )
     blocks = [json.loads(b) for b in _fenced(text, "json")]
     cited = [c["cite"] for c in blocks[-2]["report_cites"]]  # the example report's cites
     read, findings = read_fields(blocks[-1]["fields"])  # the example deck

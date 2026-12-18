@@ -871,9 +871,9 @@ def test_a_report_with_more_kill_criteria_than_the_slide_holds_names_the_ones_sh
 def test_a_kill_criterion_whose_text_runs_past_a_row_is_given_an_event(
     conn: sqlite3.Connection, snapshots: dict[str, int]
 ) -> None:
-    """A kill criterion the slide shows, the ones ``criteria`` names or else all the report's,
-    whose own text runs past the 85 characters of a row needs an ``event``: a finding at its entry
-    where it is named with none, else at ``risks.criteria``."""
+    """A kill criterion the slide shows, all the report's up to six and the ones ``criteria``
+    names beyond, whose own text runs past the 85 characters of a row needs an ``event``: a
+    finding at its entry where it is named with none, else at ``risks.criteria``."""
     report = _report(conn, snapshots["AAPL"], {"cite": "$150.00", "ref": "x:1"})
     kills = {3: _text(140), 4: _text(20)}
     detail = (
@@ -891,8 +891,16 @@ def test_a_kill_criterion_whose_text_runs_past_a_row_is_given_an_event(
     ]
     fields["risks"]["criteria"][1]["event"] = "Sales fall two quarters in a row."
     assert _run(conn, report, fields, criteria=kills)[0] == []
-    fields["risks"]["criteria"] = [{"id": 4}]  # the slide does not show criterion 3
-    assert _run(conn, report, fields, criteria=kills)[0] == []
+    fields["risks"]["criteria"] = [{"id": 4}]  # the slide shows criterion 3 all the same
+    findings = _run(conn, report, fields, criteria=kills)[0]
+    assert [(f.where, f.detail) for f in findings] == [("risks.criteria", detail)]
+    # beyond six the slide shows the named ones alone
+    seven = _criteria(7) | {3: _text(140)}
+    fields["risks"]["criteria"] = [{"id": 4}]
+    assert _run(conn, report, fields, criteria=seven)[0] == []
+    fields["risks"]["criteria"] = [{"id": 4}, {"id": 3}]
+    findings = _run(conn, report, fields, criteria=seven)[0]
+    assert [(f.where, f.detail) for f in findings] == [("risks.criteria[1]", detail)]
     assert _run(conn, report, deck(), criteria={3: _text(85), 4: _text(20)})[0] == []
     findings = _run(conn, report, deck(), criteria={3: _text(86)})[0]
     assert [f.detail for f in findings] == [detail.replace("140", "86")]

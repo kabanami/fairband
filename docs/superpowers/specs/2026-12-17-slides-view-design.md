@@ -299,12 +299,12 @@ five by five and six kill criteria: the risks slide holds six rows of them. It s
 criterion of the report up to six; a report with more names in `criteria` the ones the slide
 shows, and a document that names none for it is a finding of form at `risks.criteria`. A row
 holds 85 characters of a criterion, its `event` where the document gives one, else its own text:
-a criterion the slide shows, the ones `criteria` names or else all the report's, whose own text
-runs past 85 and that has no `event` is a finding of form, at its entry in `criteria` where it is
-named there and at `risks.criteria` where it is not. The valuation slide walks a bridge of one
-change whose label has 20 characters or fewer in three steps, as the mockup; the label stays on
-one line with values of nine characters and a change of ten, the steps 16px either side of their
-hairlines. Every other bridge, of none, of one change with a longer label (today "one-time item
+a criterion the slide shows, all the report's up to six and the ones `criteria` names beyond,
+whose own text runs past 85 and that has no `event` is a finding of form, at its entry in
+`criteria` where it is named there and at `risks.criteria` where it is not. The valuation slide
+walks a bridge of one change whose label has 20 characters or fewer in three steps, as the
+mockup, its words "one change: " and the label; the label stays on one line with values of nine
+characters and a change of ten, the steps 16px either side of their hairlines. Every other bridge, of none, of one change with a longer label (today "one-time item
 in the NTM consensus" alone) or of two or more, takes the compact form: a line of the mechanical
 value and the reviewed value, each figure with its words beside it, and under it the changes, two
 columns across the left column, down the first and then the second, each its signed figure and

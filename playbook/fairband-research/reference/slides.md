@@ -66,8 +66,8 @@ recorded in its `kill_criteria`, or one it cites as `kill:<id>`; `kill_criteria(
 ids. The risks slide shows all the report's kill criteria up to six; a report with more names in
 `criteria` the six or fewer the slide shows, and one that names none is a finding at
 `risks.criteria`. A row holds 85 characters: give an `event` to each criterion the slide shows
-whose own text runs past 85, else it is a finding, at the criterion's entry in `criteria` or, where
-`criteria` names none, at `risks.criteria`.
+whose own text runs past 85, else it is a finding, at the criterion's entry in `criteria` where it
+is named there, else at `risks.criteria`.
 
 The valuation slide's bridge, from the mechanical value to the reviewed value, is the server's,
 from the review, as the report's Appendix A shows it. One change with a short label is drawn as

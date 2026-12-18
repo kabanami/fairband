@@ -2062,6 +2062,8 @@
   .app-slides__table td.app-slides__row-note {
     color: var(--ink-muted); font-family: var(--font-sans); font-size: 13px;
   }
+  /* a note's figure in mono, its line box inside the sans line's, so the row keeps its height */
+  td.app-slides__row-note .app-slides__num { line-height: 1; }
   /* 7. Management's claims */
   .app-slides__frame-quote {
     max-width: 1000px; margin: 0 0 16px; padding: 2px 0 2px 16px; color: var(--ink-muted);
