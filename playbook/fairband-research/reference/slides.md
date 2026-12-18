@@ -230,6 +230,8 @@ below is yours to keep.
 - **The sign on a change.** In a figure field of a change or a surprise, write the sign
   (`+12.1%`, `−0.7%`): a figure with no sign passes against a figure of either sign, so a missing
   sign can hide a fall.
+- **A signed figure without parentheses.** Inside a sentence write "grew +2.75%", not
+  "(+2.75%)", which the check reads with its closing parenthesis and holds on no cite.
 - **Percentage points in full.** Inside a sentence write "percentage points" in full, or `pp`:
   "6.2 points" inside a sentence is read as a plain 6.2 and is refused against the report's "6.2
   percentage points". In a figure field, `points` is read as percentage points.

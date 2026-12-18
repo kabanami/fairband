@@ -345,8 +345,10 @@ result, not the reported one); nothing that only repeats another slide.
 fields, cites?)`, a write that needs `identify` first, as `kill_criterion_add` does.
 
 **What a number may be.** The check finds the quantities of every text field by the report's own
-rule (`reports/check.py`, `quantities`: not a year, a date or a one-digit integer), and takes
-each figure and range field whole. A quantity passes when one of these holds:
+rule (`reports/check.py`, `quantities`: not a year, a date or a one-digit integer), a `+` written
+directly before a quantity read as its sign, as a figure field's is, where the `+` follows no
+letter, digit, point, comma, slash or currency sign ("grew +0.7%", not "R&D+12.5%" or "3+6.25%"),
+and takes each figure and range field whole. A quantity passes when one of these holds:
 
 1. **It is a figure the report published, or a coarser rounding of one.** The report's sections
    hold each cite as text with its reference. The quantity passes against a cite of the same
@@ -699,14 +701,20 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   draws the fiscal years that ended by the report's data date from the statements on file when the
   deck is read, since the store keeps no statements by snapshot; a year's figure completed or
   restated after the report can differ from the report's text, and the reference says so (B-417).
+- 2026-12-18, after the final review, Claude's ruling, the founder's to overturn: a `+` in a
+  field of words is the figure's sign where it is written directly before the figure and not
+  after a letter, a digit, a point, a comma, a slash or a currency sign, as a minus is read, so
+  "grew +0.7%" must have the sign of the figure it stands on, while a sum ("a + b"), "R&D+12.5%"
+  and "10+ years" carry none; the page colours the figure and finds its footnote by the same
+  reading.
 
 ## Acceptance readout
 
-Run on 18 Dec 2026 on the build's code after the last corrections. The server ran from the worktree
-with `--no-schedule` on port 8498, on a copy of the live store made by sqlite's backup, which only
-reads the live file. The browser was the cached Chromium, with the scrollbars shown and reduced
-motion. The decks, the agents' logs, the screenshots and the PDFs show real companies and their
-figures, so they stay outside the repository, in the acceptance's own folder.
+Run on 18 Dec 2026 on the build's code after the acceptance's own corrections. The server ran from
+the worktree with `--no-schedule` on port 8498, on a copy of the live store made by sqlite's
+backup, which only reads the live file. The browser was the cached Chromium, with the scrollbars
+shown and reduced motion. The decks, the agents' logs, the screenshots and the PDFs show real
+companies and their figures, so they stay outside the repository, in the acceptance's own folder.
 
 **1. The full check passes** on that code: ruff, ruff's format check, mypy, and the tests, 7,828
 passed and 8 skipped.
@@ -780,9 +788,10 @@ slide's body fits its room and every frame its width. A look at each slide of de
 and at the risks and valuation slides of all four, found nothing out of place. The empty parts were
 left out as section 9 says: deck 1's outlook had no move, deck 2's thesis had no "To buy", deck 3
 had no bridge and no forward P/E, and deck 4 had no outlook, so twelve slides. After the final
-review's corrections the script ran again on the same five: 287 checks, every one `PASS`, once The
-business slide's growth column was headed "Year on year", since "Growth, year on year" pushed each
-of the worst case's drivers onto a second line.
+review's corrections, on code whose full check gave 7,838 passed and 8 skipped, the script ran
+again on the same five: 287 checks, every one `PASS`, once The business slide's growth column was
+headed "Year on year", since "Growth, year on year" pushed each of the worst case's drivers onto a
+second line.
 
 **4. Print.** Save as PDF gives one page a slide, each 1200 × 675, in each theme, for the worst
 case and every deck.
