@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from support.engine_companies import fx_inputs, universe_deciles
-from support.slides import FIGURES, GAP, RANGE, deck, outlook_with, worst
+from support.slides import EARLIER, FIGURES, GAP, GAP_POINTS, RANGE, deck, outlook_with, worst
 from support.web import TODAY
 
 from fairband.engine.route import value_company
@@ -266,6 +266,25 @@ def test_an_outlook_row_gives_its_earlier_outlook(step: str, before: str) -> Non
     assert read.outlook.groups[0].rows[0].before is None
 
 
+@pytest.mark.parametrize(
+    ("before", "detail"),
+    [
+        ("$2,280 to $2,320 million", None),  # 24 characters
+        ("$12,280 to $2,320 million", "at most 24 characters: 25 written"),
+        ("$1,212,280,000,000,000.50", "at most 24 characters: 25 written"),  # one figure
+    ],
+)
+def test_an_earlier_outlook_holds_24_characters(before: str, detail: str | None) -> None:
+    """The step cell holds the step word, "was" and the earlier outlook on one line in the worst
+    case, so the earlier outlook has a limit as a text has: a longer one is a finding at its
+    path."""
+    fields = deck(outlook=outlook_with("$150.00", before=before))
+    found = [(f.where, f.what, f.detail) for f in read_fields(fields)[1]]
+    assert found == (
+        [] if detail is None else [("outlook.groups[0].rows[0].before", WRONG_FORM, detail)]
+    )
+
+
 def test_an_outlook_first_given_has_no_earlier_outlook() -> None:
     fields = deck(outlook=outlook_with("$150.00", step="First given", before="$1.75 billion"))
     assert [(f.where, f.what, f.detail) for f in read_fields(fields)[1]] == [
@@ -278,7 +297,7 @@ def test_an_outlook_first_given_has_no_earlier_outlook() -> None:
     assert read_fields(deck(outlook=outlook_with("$150.00", step="First given")))[1] == []
 
 
-@pytest.mark.parametrize("before", ["about $1.75 billion", "$1.70 to $1.80 to $1.90 billion", "Q3"])
+@pytest.mark.parametrize("before", ["about $1.75 billion", "$1.70 to $1.80 to $1.90", "Q3"])
 def test_an_earlier_outlook_that_is_no_figure_or_range_is_a_finding(before: str) -> None:
     fields = deck(outlook=outlook_with("$150.00", before=before))
     assert [(f.where, f.what, f.detail) for f in read_fields(fields)[1]] == [
@@ -510,9 +529,11 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     assert sum(len(g["rows"]) for g in fields["outlook"]["groups"]) == 6
     outlook_rows = [r for g in fields["outlook"]["groups"] for r in g["rows"]]
     assert {r["step"] for r in outlook_rows} == {"Raised", "Held", "Cut", "First given"}
-    # each row its gap in percent, and each but the one first given its earlier outlook, a range
-    assert [r.get("before") for r in outlook_rows] == [RANGE, RANGE, RANGE, None, RANGE, RANGE]
-    assert {r["against"] for r in outlook_rows} == {GAP}
+    # each row its gap, in percent but the last row's in points, and each but the one first given
+    # its earlier outlook, a range at its limit
+    assert [r.get("before") for r in outlook_rows] == [EARLIER] * 3 + [None] + [EARLIER] * 2
+    assert len(EARLIER) == 24  # the earlier outlook's limit
+    assert [r["against"] for r in outlook_rows] == [GAP] * 5 + [GAP_POINTS]
     positions = [r["position"] for r in fields["claims"]["rows"]]
     assert sorted(positions) == ["Accepted", "Accepted", "Held open", "Held open", "Rejected"]
     assert {len(fields[slide]["title"]) for slide in SLIDES} == {125}
@@ -695,7 +716,7 @@ def test_the_texts_of_a_deck_leave_out_its_choices_dates_and_ids() -> None:
     assert found["call.needs"] == (worst()["call"]["needs"], False)  # words
     assert found["price.needs"] == ("$150.00", True)  # a figure
     assert found["outlook.groups[0].rows[0].range"] == (RANGE, True)
-    assert found["outlook.groups[0].rows[0].before"] == (RANGE, True)  # a range, whole
+    assert found["outlook.groups[0].rows[0].before"] == (EARLIER, True)  # a range, whole
     assert found["outlook.groups[0].rows[0].against"] == (GAP, True)
     assert "outlook.groups[0].rows[3].before" not in found  # first given
     assert found["moat.sources.brand.text"][1] is False

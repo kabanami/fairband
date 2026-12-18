@@ -557,10 +557,23 @@ def test_an_outlook_row_draws_its_earlier_outlook_after_its_step() -> None:
     [earlier] = classed(was, "app-slides__num")
     assert text(earlier) == "$1.70 to $1.80 billion"
     assert earlier["props"]["title"] == "[11] the low end\n[12] the top"
-    assert text(_one(cells[1], "app-slides__outlook-before")) == "was $150 to $150"  # tidied
+    assert text(_one(cells[1], "app-slides__outlook-before")) == "was $2,280 to $2,320 million"
     assert text(cells[3]) == "First given"
     assert classed(cells[3], "app-slides__outlook-before") == []
     assert classed(_body("outlook", deck), "app-slides__outlook-note") == []  # no note
+
+
+def test_a_wrapped_earlier_outlook_starts_flush_with_the_step() -> None:
+    """The 10px between the step word and "was" is the step word's own margin, so where "was" and
+    the earlier outlook wrap under the step they start flush with it; a row's padding is the
+    quarter slide's 6px, which leaves room for a row or two wrapped."""
+    assert _rule(".app-slides__steptd > .app-slides__step:not(:last-child) {") == (
+        "margin-right: 10px;"
+    )
+    assert "margin" not in _rule(".app-slides__outlook-before {")
+    assert _rule(".app-slides__outlook .app-slides__table td {") == (
+        "padding-top: 6px; padding-bottom: 6px;"
+    )
 
 
 def test_an_outlook_with_no_gap_leaves_out_its_column() -> None:

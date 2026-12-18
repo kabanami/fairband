@@ -48,7 +48,7 @@ the kill criteria's text and state): write no field for them.
 | `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 30, a figure the rating sets in the value; `phase` ≤ 180 |
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` a range or a figure, the outlook now, `step` one of `Raised`, `Held`, `Cut` and `First given`, against the earlier outlook, `before` a range or a figure optional, the earlier outlook, never with `First given`, and `against` a figure in percent or in points optional, the gap to the analysts' average, below; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
+| `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` a range or a figure, the outlook now, `step` one of `Raised`, `Held`, `Cut` and `First given`, against the earlier outlook, `before` a range or a figure ≤ 24 optional, the earlier outlook, never with `First given`, and `against` a figure in percent or in points optional, the gap to the analysts' average, below; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
 | `claims` | Management's claims | `frame` ≤ 130 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
 | `bear` | The bear case | `points`, 2 to 5, the same form |
@@ -70,20 +70,34 @@ strongest first.
 
 An outlook row states one measure for one period. Its `name` is the measure, its basis in it:
 `Adjusted EPS`, `EPS as reported`. `range` is the outlook now, and `step` its step against the
-earlier outlook of the same measure for the same period. `before` is that earlier outlook, a range
-or a figure, as the report gives it or as the superseded guidance record holds it
+earlier outlook of the same measure for the same period. The step follows the midpoint: a higher
+midpoint is `Raised`, a lower one `Cut` and the same one `Held`, whatever the two ends did, so
+`$1.68 to $1.82 billion` after `$1.72 to $1.78 billion` is `Held`. `before` is that earlier
+outlook, a range or a figure, as the report gives it or as the superseded guidance record holds it
 (`guidance(symbol)` lists it with its `supersededBy`): `guidance:<id>/low` and `/high`, made a cite
 of the deck's own in `cites` where the report does not cite them and `cites` is open (below); where
-neither holds it, leave `before` out. Give it with `Raised` and `Cut` wherever it is on file, never
-with `First given`, which has none: the slide writes "was" before it,
-`CUT was $1.70 to $1.80 billion`. `against` is the gap of the outlook, its midpoint for a range, to
-the analysts' average, never the analysts' average itself: the percentage the report's guidance
-table gives under "Against the analysts' average" (or "Against the consensus"), with its sign,
-`−2.5%`; in points for a margin, `+0.4 points`. An amount, a multiple or a plain number there is a
-finding. Give it on every row the report gives a gap for, and leave it out where no estimate is on
-file on the measure's basis; where no row gives one, the slide leaves out the column. A measure's
-basis belongs in the row's `name`, and a remark on the period, an extra week or a purchase inside
-the figures, in the group's `name` or in `feeds`. A row has no room for words.
+neither holds it, leave `before` out. Where the report cites only the earlier midpoint and `cites`
+is closed, `before` is that midpoint, `$1.75 billion`. Give it with `Raised` and `Cut` wherever it
+is on file, and the slide writes "was" before it, `CUT was $1.70 to $1.80 billion`; never with
+`First given`, which has no earlier outlook. With `Held`, give `before` only where the range changed
+around the same midpoint, `HELD was $1.72 to $1.78 billion`; otherwise leave it out, as it would
+repeat the outlook now. Write a range in the scale that keeps it short, `$2.28 to $2.32 billion`
+rather than `$2,280 to $2,320 million`: a long `range` widens its column, which can move "was …"
+under the step on every row, and `before` holds 24 characters.
+
+`against` is the gap of the outlook, its midpoint for a range, to the analysts' average, never the
+analysts' average itself: the percentage the report's guidance table gives under "Against the
+analysts' average" (or "Against the consensus"), with its sign, `−2.5%`; in points for a margin,
+`+0.4 points`. A gap of zero takes no sign, `0.0%`. An amount, a multiple or a plain number there
+is a finding. Give it on every row the report gives a gap for, and leave it out where no estimate
+is on file on the measure's basis; where no row gives one, the slide leaves out the column. Where
+the report gives the analysts' average as an amount and no gap, compute the gap with `derive` and
+cite it in `cites` while `cites` is open, and otherwise leave `against` out; never write the
+amount. With more records than the six rows, give first the measures the value takes, then those
+the report gives a gap for. A period already reported has no row, and neither has an outlook of
+one side, `at least $420 million`, or one in words, which may be one of the points for or against.
+A measure's basis belongs in the row's `name`, and a remark on the period, an extra week or a
+purchase inside the figures, in the group's `name` or in `feeds`. A row has no room for words.
 
 An outlook given in words alone has no slide: leave `outlook` out; the next day's move may then
 stand in `price.year`. `feeds` is drawn under the outlook's table with no label, so write it as a

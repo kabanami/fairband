@@ -583,6 +583,9 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
         "Give it on every row the report gives a gap for",
         "A measure's basis belongs in the row's `name`",
         "A row has no room for words.",
+        # its fix: the earlier outlook's limit, which keeps "was" on the step's line
+        "`before` a range or a figure ≤ 24 optional",
+        "and `before` holds 24 characters",
     ):
         assert words in flat, words
     assert "the full report's open criteria" not in flat

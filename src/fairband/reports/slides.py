@@ -16,23 +16,23 @@ number is taken off (``EUR 1,200 million``, ``−SEK 1,500``; a code stands befo
 alone) and ``points`` is read as ``percentage points``. A "range" is two figures joined by `` to ``,
 the unit on each or on the second alone (``$2,310 to $2,340 million``). The bull, the bear and the
 thesis titles open with "The bull case: ", "The bear case: " and "The thesis: " before a statement
-(section 9), the limit of 125 counting the opening. A line's ``growth``, the outlook's ``move``
-and ``move_note``, the thesis's ``to_buy`` and the price slide's ``growth_of`` may be left out, for
-a report that holds no growth for a line, gives no move on the next trading day or already says
-buy. An outlook row's ``before``, the earlier outlook, a range or a figure, and its ``against``,
-the gap to the analysts' average, may be left out too; ``against`` is a figure in percent or in
-percentage points, never an amount, a multiple or a plain number. The rules across fields: a
-quarter's row gives ``estimate`` and ``surprise`` together or neither, the outlook ``move`` and
-``move_note``, the price slide ``needs`` and ``assumes``, and ``growth_of`` (``earnings`` or
-``revenue``) with them alone; an outlook row whose step is First given gives no ``before``, at the
-row's path; The business slide holds 7 lines in all at most and the outlook 6 rows; The business
-slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1 and the facts, one
-or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The business slide
-``total``, each group's ``revenue`` and each line's are amounts of one currency, ``$``, one code or
-none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month, ``YYYY-MM``. A rule
-across fields runs once the fields under it pass, the business slide's rows before its currency. A
-kill criterion's ``id`` is an integer here; whether it is one of the report's is the number
-check's.
+(section 9), the limit of 125 counting the opening. A line's ``growth``, the outlook's ``move`` and
+``move_note``, the thesis's ``to_buy`` and the price slide's ``growth_of`` may be left out, for a
+report that holds no growth for a line, gives no move on the next trading day or already says buy.
+An outlook row's ``before``, the earlier outlook, a range or a figure of 24 characters at most, and
+its ``against``, the gap to the analysts' average, may be left out too; ``against`` is a figure in
+percent or in percentage points, never an amount, a multiple or a plain number. The rules across
+fields: a quarter's row gives ``estimate`` and ``surprise`` together or neither, the outlook
+``move`` and ``move_note``, the price slide ``needs`` and ``assumes``, and ``growth_of``
+(``earnings`` or ``revenue``) with them alone; an outlook row whose step is First given gives no
+``before``, at the row's path; The business slide holds 7 lines in all at most and the outlook 6
+rows; The business slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1
+and the facts, one or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The
+business slide ``total``, each group's ``revenue`` and each line's are amounts of one currency,
+``$``, one code or none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month,
+``YYYY-MM``. A rule across fields runs once the fields under it pass, the business slide's rows
+before its currency. A kill criterion's ``id`` is an integer here; whether it is one of the report's
+is the number check's.
 
 ``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
 report check finds in a plain part (``check.quantities``), each with a ``+`` written directly
@@ -538,7 +538,8 @@ class OutlookRow(_Fields):
     name: Annotated[str, _text(24)]
     range: FigureOrRange
     step: Literal["Raised", "Held", "Cut", "First given"]
-    before: FigureOrRange | None = None
+    # 24 characters: "was" and the earlier outlook stand on the step's line in the worst case
+    before: Annotated[str, _text(24), AfterValidator(_figure_or_range)] | None = None
     against: Percent | None = None
 
     @model_validator(mode="after")

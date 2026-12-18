@@ -848,9 +848,9 @@ value, a level or the price. A figure with a sign must have the sign of the figu
 Write by the rules of `reference/slides.md`. The title is the statement, in one or two sentences;
 the bull case, the bear case and the thesis open with "The bull case: ", "The bear case: " and
 "The thesis: ". Plain words, a sentence a thought, and the same name for a thing on every slide.
-A figure as the report cites it or rounded further, never changed, with its sign on a change or a
-surprise. A comparison on one basis: an estimate on the company's adjusted basis stands beside the
-adjusted result, not the reported one. Nothing that only repeats another slide.
+A figure as the report cites it or rounded further, never changed, with its sign on a change, a
+surprise or a gap. A comparison on one basis: an estimate on the company's adjusted basis stands
+beside the adjusted result, not the reported one. Nothing that only repeats another slide.
 
 The server stores the slides whole or rejects them whole. A rejection (422) lists every finding at
 its field's path, such as `call.thesis: $131` for a number the report does not hold: correct each

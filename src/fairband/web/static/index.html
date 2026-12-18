@@ -2030,18 +2030,18 @@
   .app-slides__quarter .app-slides__table td { padding-top: 6px; padding-bottom: 6px; }
   .app-slides__quarter .app-slides__name { white-space: nowrap; }
   /* 6. Outlook and reaction */
-  .app-slides__outlook { grid-template-columns: minmax(0, 1fr) 372px; gap: 0 36px; }
+  .app-slides__outlook { grid-template-columns: minmax(0, 1fr) 352px; gap: 0 28px; }
   .app-slides__outlook .app-slides__side { padding-left: 32px; }
-  .app-slides__outlook .app-slides__table td { padding-top: 8px; padding-bottom: 8px; }
+  .app-slides__outlook .app-slides__table td { padding-top: 6px; padding-bottom: 6px; }
   .app-slides__outlook .app-slides__name { white-space: nowrap; }
   .app-slides__outlook .app-slides__th { white-space: normal; vertical-align: bottom; }
   .app-slides__outlook .app-slides__th:nth-child(4) { width: 96px; }
   .app-slides__steptd > * { white-space: nowrap; }
   .app-slides__outlook .app-slides__group .app-slides__band { margin-top: 10px; }
-  /* "was" and the earlier outlook, on the step's line or under it, never apart */
-  .app-slides__outlook-before {
-    margin-left: 10px; color: var(--ink-muted); font: 400 13px/20px var(--font-mono);
-  }
+  /* "was" and the earlier outlook, on the step's line or under it, never apart: the 10px between
+     is the step word's, so a wrapped "was" starts flush with it */
+  .app-slides__steptd > .app-slides__step:not(:last-child) { margin-right: 10px; }
+  .app-slides__outlook-before { color: var(--ink-muted); font: 400 13px/20px var(--font-mono); }
   .app-slides__outlook-before .app-slides__num { font-size: inherit; font-weight: 400; }
   .app-slides__outlook .app-slides__stack > .app-slides__end { padding-top: 12px; }
   .app-slides__outlook .app-slides__ol { gap: 7px; }

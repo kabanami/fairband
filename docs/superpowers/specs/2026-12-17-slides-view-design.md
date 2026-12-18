@@ -283,7 +283,7 @@ unit on each or on the second alone.
 | `moat` | `sources`, the five keys `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale` (the report template's five sources), each `strength` 1, 2 or 3 and `text` ≤ 150, drawn the strongest first and equal ones in that order; `decision` ≤ 220; `sets` 0 to 3, each `figure`, `label` ≤ 30; `phase` ≤ 180 |
 | `financials` | the title alone |
 | `quarter` | `period` ≤ 70; `rows` 2 to 5, each `name` ≤ 20, `now` figure, `before` figure, `change` figure optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` or figure, the outlook now, `step` one of Raised, Held, Cut, First given, against the earlier outlook, `before` range or figure optional, the earlier outlook of the same measure for the same period, given on no row First given, `against` figure in percent or in percentage points optional, the gap of the outlook, its midpoint for a range, to the analysts' average; `feeds` ≤ 130 optional; `move` figure and `move_note` ≤ 100, given together or not at all; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
+| `outlook` | `groups` 1 or 2, each `name` ≤ 32 and `rows` 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` or figure, the outlook now, `step` one of Raised, Held, Cut, First given, against the earlier outlook, `before` range or figure ≤ 24 optional, the earlier outlook of the same measure for the same period, given on no row First given, `against` figure in percent or in percentage points optional, the gap of the outlook, its midpoint for a range, to the analysts' average; `feeds` ≤ 130 optional; `move` figure and `move_note` ≤ 100, given together or not at all; `positives` 0 to 3 × ≤ 40; `negatives` 0 to 3 × ≤ 40 |
 | `claims` | `frame` ≤ 130, optional; `rows` 1 to 5, each `position` one of Accepted, Held open, Rejected, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, `test` ≤ 80 |
 | `bull` | `points` 2 to 4, each `head` ≤ 50, `text` ≤ 175, `proof` 0 to 2, each `figure` or range, `label` ≤ 40 |
 | `bear` | `points` 2 to 5, the same form |
@@ -386,7 +386,8 @@ of section 10. A `risks.criteria` id is a kill criterion of this report, of the 
 10. A `waits.date` is a date. On The business slide `total`, each group's `revenue` and each
 line's `revenue` are amounts of one currency that the server can read, for the shares; no sum is
 checked, since a slide may leave small lines out. An outlook row whose `step` is First given gives
-no `before`, and a row's `against` is in percent or in percentage points.
+no `before`, its `before` holds 24 characters as a text holds its limit, and a row's `against` is
+in percent or in percentage points.
 
 **The answers.** 404 for an unknown report. 400 with one sentence for a document that is not of
 the version or holds an unknown key. 422 with `{findings: [{where, what, detail}]}` for every
@@ -561,8 +562,9 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   price slide); section 10's names are the build's.
 - Its outlook's rows held a `note` of free words after the step, the earlier outlook or the size
   of the change, and a signed percentage against the analysts' average. The build's row has no
-  free words: `before`, the earlier outlook as a range or a figure, drawn after the step with
-  "was", and `against` in percent or in percentage points (decision log, 2026-12-18).
+  free words: `before`, the earlier outlook as a range or a figure of 24 characters at most,
+  drawn after the step with "was", and `against` in percent or in percentage points (decision
+  log, 2026-12-18).
 
 ## 19. Acceptance
 
@@ -732,8 +734,12 @@ how to build it. Its fields file is not in the repository, since it holds a repo
   after the step word with "was"; `against` is a figure in percent or in percentage points, the
   gap of the outlook, its midpoint for a range, to the analysts' average, and a slide where no row
   gives one leaves out the column; a measure's basis stands in the row's name, and a remark on the
-  period in the group's name or in `feeds`. The version stays `fairband-slides/1`: the view is not
-  merged and no live store holds a deck.
+  period in the group's name or in `feeds`. `before` holds 24 characters, as a text holds its
+  limit: the old note's 22 bounded the step's cell, and "was" with an earlier outlook of 24, such
+  as `$2,280 to $2,320 million`, stands on the step's line on every row of the worst case once the
+  side column gives 20px (352px for 372) and the gap between the columns 8px (28px for 36); a row's
+  padding is the quarter slide's 6px, and a wrapped "was" starts flush with the step word. The
+  version stays `fairband-slides/1`: the view is not merged and no live store holds a deck.
 
 ## Acceptance readout
 
