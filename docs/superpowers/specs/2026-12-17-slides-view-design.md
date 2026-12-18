@@ -901,3 +901,11 @@ store holds the table `report_slides` with no row, since no report on file has a
 The live page loads with no error, and the Slides view of a report on file says that the report
 has no slides. A session open before the restart serves the slides' two tools only after its
 `fairband` MCP process starts again.
+
+The CI of that push passed on Ubuntu and failed on Windows in one test, which read the slides'
+script as text with no encoding; the test now reads it as UTF-8, and the CI of the next push
+passed on both. The same day, on the founder's word, the decks of three reports on file went from
+the acceptance's copy to the live service as written (decks 1, 3 and 4 of the acceptance, under
+their writer's model identifier and the client `acceptance-copy/1`), and the live page draws each
+with no error. Deck 2's report, a valuation review written on the copy, is not on the live store.
+The copy, its server and the branch are deleted.
