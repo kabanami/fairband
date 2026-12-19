@@ -583,7 +583,9 @@ def test_the_tabs_draw_from_the_functions_later_scripts_hang_on_draw() -> None:
         "var dated = P.companyPage.dataDate[state.tab];",
         "return dated ? dated(answer, state.id) : answer.dataDate;",
     )
-    assert "tabs(state.symbol, state.tab, answer && asOf(answer))," in _function(script, "page")
+    assert (
+        "tabs(state.symbol, state.reading ? state.reading.tab : state.tab, answer && asOf(answer)),"
+    ) in _function(script, "page")
     assert "dataDate: {}" in script
 
 

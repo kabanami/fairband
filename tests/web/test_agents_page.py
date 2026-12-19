@@ -326,7 +326,7 @@ def test_test_posts_a_test_launch_and_follows_it() -> None:
         "stop();",
         "if (!P.following(state.launch)) return;",
         "timer = setTimeout(function () {",
-        "P.getJson('/api/launches/' + id)",
+        "P.getJson('/api/launches/' + id, true)",
         "if (!state.launch || state.launch.id !== id) return;",
         "state.launch = launch;",
         "follow(redraw);",

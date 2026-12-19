@@ -294,11 +294,12 @@
   /* The read of report `id`'s deck with the page's request header; what it gives kept under the
      id, and the page drawn again. A 404 whose body says the report has no slides is a deck of
      none; any other refusal the server's sentence; a read that fails, or an answer that cannot
-     be read, the error's words, so the view never waits on a read that ended. */
+     be read, the error's words, so the view never waits on a read that ended. The loading bar
+     counts the read (FairbandPage.reading). */
   function read(id) {
-    fetch('/api/reports/' + encodeURIComponent(id) + '/slides', {
+    P.reading(fetch('/api/reports/' + encodeURIComponent(id) + '/slides', {
       headers: { 'X-Fairband-Request': '1' }
-    }).then(function (response) {
+    })).then(function (response) {
       if (response.ok) return response.json().then(function (body) { return { body: body }; });
       return response.json().catch(function () { return null; }).then(function (body) {
         var detail = body ? body.detail : null;

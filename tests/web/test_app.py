@@ -1410,7 +1410,7 @@ def test_the_count_follows_the_poll() -> None:
         read,
         "clearTimeout(inboxTimer);",
         "var request = ++latestInbox;",
-        "P.getJson('/api/inbox')",
+        "P.getJson('/api/inbox', true)",
         "if (request !== latestInbox) return;",
         "countInbox(body.items);",
         "if (P.onInbox) P.onInbox(body.items);",
@@ -3793,7 +3793,9 @@ def test_the_research_tab_s_reads_carry_the_request_header() -> None:
     server's sentence."""
     research = _code(_static_file("company_research.js"))
     read = _function(research, "read")
-    assert "return fetch(url, { headers: { 'X-Fairband-Request': '1' } }).then(" in read
+    assert (
+        "return P.reading(fetch(url, {\n      headers: { 'X-Fairband-Request': '1' }\n    }).then("
+    ) in read
     assert "return response.ok ? response.json() : refused(response);" in read
     assert research.count("fetch(") == 1  # the read; the Markdown download is report_parts.js's
     assert _code(_static_file("report_parts.js")).count("fetch(") == 1

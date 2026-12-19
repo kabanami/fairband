@@ -791,11 +791,14 @@
 
   /* A read whose refusal is the server's sentence, as it arrives. Every read carries the request
      header: the server refuses without it a read that may call a vendor, the multiples
-     history's, so no other site's page can spend a vendor's quota. */
+     history's, so no other site's page can spend a vendor's quota. The loading bar counts each
+     (FairbandPage.reading). */
   function read(url) {
-    return fetch(url, { headers: { 'X-Fairband-Request': '1' } }).then(function (response) {
+    return P.reading(fetch(url, {
+      headers: { 'X-Fairband-Request': '1' }
+    }).then(function (response) {
       return response.ok ? response.json() : refused(response);
-    });
+    }));
   }
 
   function refused(response) {

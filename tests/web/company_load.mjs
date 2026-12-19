@@ -4,11 +4,12 @@
 // a stub ReactDOM whose roots keep what they last drew, the few browser objects the scripts touch
 // (each view's panel one object whose `hidden` controls.js sets, the hash, the history the views
 // replace) and a fetch of the driver's own, answered only when a step answers it, so the steps say
-// exactly when each read lands. The reads the header and the lists start as the scripts load are
-// dropped: no step answers them. The screen's first read of its rows and the prices' first ask
-// (prices.js) are kept aside, out of the trace's reads, for the steps rows and prices to answer,
-// so a test can give the page the company's row at a live price (spec 2026-11-27 automatic
-// refresh, 4.2 "One company in full"). The tabs' functions are the driver's own, so the trace
+// exactly when each read lands. The reads the header starts as the scripts load are
+// dropped: no step answers them. The screen's first read of its rows, the lists' first read and
+// the prices' first ask (prices.js) are kept aside, out of the trace's reads, for the steps rows,
+// lists and prices to answer, so a test can give the page the company's row at a live price (spec
+// 2026-11-27 automatic refresh, 4.2 "One company in full"), and can land every read the page
+// counts as it loads, so the loading bar's state is the later reads' alone. The tabs' functions are the driver's own, so the trace
 // reads what the page holds: each draws { tab, mark, price }, the mark of the tab's answer it was
 // handed and the price of the detail; the Investor relations tab's adds { id }, the address's
 // word the page handed it
@@ -46,12 +47,15 @@
 //                                           read that may call a vendor
 //   {"do": "rows", "rows"}                  the screen's first read lands with `rows`, the rows
 //                                           the page then holds (FairbandPage.shown)
+//   {"do": "lists", "lists"}                the lists' first read lands with `lists`, an answer
+//                                           of /api/watchlists
 //   {"do": "prices", "body"}                the prices' first ask lands with `body`, an answer of
 //                                           /api/prices, laid on the rows (prices.js)
 // After each step and the work it sets off, the trace on stdout gains what the step fetched (each
 // request's method and path) and the headers each request carried (null for none), the paths
 // still in flight, the companies the step handed FairbandPage.notesShown, the hash, whether the
-// company page's panel shows and how far down it is scrolled, the popups drawn (the watchlist
+// company page's panel shows, whether the loading bar under the header shows (`loading`: #wait
+// is not hidden) and how far down the panel is scrolled, the popups drawn (the watchlist
 // popup, WatchMenu, and the Notes box, NotesBox), what the company page draws: faded or not, the
 // sentence of a failed read, the head's ticker and price, the tab selected and what the open
 // tab's function drew; then the data date at the tabs' row's right end (asOf, its words, null
@@ -155,10 +159,10 @@ for (const script of [prices, company, investor]) {
     window, React, ReactDOM, window.Fairband, P, document, fetch, clock.setTimeout,
     clock.clearTimeout);
 }
-// The screen's first read and the prices' first ask, kept aside for the steps rows and prices;
-// the header's own reads and the lists', unanswered.
+// The screen's first read, the lists' and the prices' first ask, kept aside for the steps rows,
+// lists and prices; the header's own reads, unanswered.
 const aside = inFlight.filter((call) => call.url.startsWith('/api/screen?') ||
-  call.url === '/api/prices');
+  call.url === '/api/watchlists' || call.url === '/api/prices');
 inFlight = []; fetched = []; headers = [];
 
 // The tabs' functions: each draws what it was handed; the Investor relations tab's the word too,
@@ -330,6 +334,7 @@ for (const step of steps) {
       (answer) => { vendor = { answer }; },
       (err) => { vendor = { message: err.message, status: err.status ?? null }; });
   } else if (step.do === 'rows') landAside('/api/screen?', { rows: step.rows });
+  else if (step.do === 'lists') landAside('/api/watchlists', step.lists);
   else if (step.do === 'prices') landAside('/api/prices', step.body);
   else throw new Error('no step ' + step.do);
   await new Promise((done) => later(done, 0));
@@ -341,6 +346,7 @@ for (const step of steps) {
     notesShown: shown,
     hash: location.hash,
     shows: !panels.company.hidden,
+    loading: !document.getElementById('wait').hidden,
     scrollTop: panels.company.scrollTop || 0,
     popups: popups(),
     page: page(),

@@ -59,10 +59,11 @@
 
   /* ----------------------------------------------------------------- the load */
 
-  /* The form, or the 409's sentence; the drafts stay, and are read against the new values. */
+  /* The form, or the 409's sentence; the drafts stay, and are read against the new values. The
+     loading bar counts the read (FairbandPage.reading). */
   function load() {
     var request = ++latest;
-    fetch('/api/settings').then(function (response) {
+    P.reading(fetch('/api/settings')).then(function (response) {
       return response.json().then(function (body) {
         return { ok: response.ok, status: response.status, body: body };
       });

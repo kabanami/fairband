@@ -93,7 +93,10 @@
      refresh's end started is never dropped for the figures of before the run. A report of the
      Research tab is a tab of its own (keyOf): another report reads the tab with that report's id,
      ?report=<id>, and one read already is shown at once. The page shown stays, faded, until the
-     new one lands, and the latest read wins, so a read that lands after the reader moved to
+     new one lands, its row of tabs naming the tab asked for at once (page; the founder,
+     2026-12-19: a click that left the old tab underlined gave no sign that it worked), and the
+     loading bar counts the detail's read and the tab's as one (FairbandPage.reading); the latest
+     read wins, so a read that lands after the reader moved to
      another company, tab or report is dropped. A read of another company stops the following of
      the request of the company shown before it starts, and drops a note drafted on another company
      (FairbandPage.notesShown), and again as it lands or fails while the page shows, so a Notes box
@@ -146,7 +149,7 @@
     state.reading = want;
     state.loading = true;
     render();
-    (whole ? read(company) : Promise.resolve(state.detail))
+    P.reading((whole ? read(company) : Promise.resolve(state.detail))
       .then(function (detail) {
         /* a report's id alone travels, ?report=<id>; the Investor relations tab's word never */
         var query = key === want.tab ? '' : '?report=' + want.id;
@@ -156,7 +159,7 @@
           }, function (err) {
             return { detail: detail, answer: null, failed: failure(err, want.tab === 'research') };
           });
-      })
+      }))
       .then(function (found) {
         if (request !== latest) return;
         var at = state.reading; /* want, or its word as a change of it alone moved it (redrawn) */
@@ -306,7 +309,8 @@
   }
 
   /* The head, the tabs' row and the open tab; the detail's failure in the head's place; while
-     the first read is out, the ticker as the hash names it. */
+     the first read is out, the ticker as the hash names it. While a read is out the row selects
+     the tab that read asks for, over the tab still shown under it, faded. */
   function page() {
     var d = state.detail;
     var className = state.loading ? 'app-company is-loading' : 'app-company';
@@ -320,7 +324,7 @@
     var answer = state.answers[keyOf(state)] || null;
     return h('div', { className: className },
       head(d, answer && answer.quote),
-      tabs(state.symbol, state.tab, answer && asOf(answer)),
+      tabs(state.symbol, state.reading ? state.reading.tab : state.tab, answer && asOf(answer)),
       tabBody(answer, d));
   }
 
@@ -647,9 +651,10 @@
 
   /* A tab's read that may call a vendor (the Investor relations tab's design, 8.2: a call's
      transcript, an older year of filings): read with the header a write carries, without which
-     the server refuses it, as the Research tab's reads and newer news carry it. */
+     the server refuses it, as the Research tab's reads and newer news carry it. The reader
+     asked for it by a press, so the loading bar counts it (FairbandPage.reading). */
   function readVendor(url) {
-    return read(url, { headers: { 'X-Fairband-Request': '1' } });
+    return P.reading(read(url, { headers: { 'X-Fairband-Request': '1' } }));
   }
 
   function refused(response) {
@@ -667,7 +672,8 @@
      server refuses it. Its payload's stories in the overview read's shape
      (newsStories); a refusal is the server's sentence (refused), and a payload that is not a
      list, FMP's error body, which the pass-through answers and stores as unusable, or an answer
-     that is not JSON at all, a sentence of its own. */
+     that is not JSON at all, a sentence of its own. It comes by itself, after the Overview drew
+     its stored news, so the loading bar does not count it. */
   function freshNews(symbol, limit) {
     var url = '/api/vendor/news/' + encodeURIComponent(symbol) + '?limit=' + limit;
     return fetch(url, { headers: { 'X-Fairband-Request': '1' } }).then(function (response) {

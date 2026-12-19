@@ -254,11 +254,36 @@
     if (main) main.scrollTop = 0;
   }
 
-  function getJson(url) {
-    return fetch(url).then(function (response) {
+  /* The loading bar under the header (the founder, 2026-12-19: with no sign of a wait "the user
+     is unsure what is happening"; of a spinner and a bar on a mockup he chose the bar). The page
+     counts the reads it waits for: `promise` is one, out until it lands or fails, and the bar's
+     element, #wait, shows while any is out and hides as the last one ends. The element showing
+     is not yet the bar seen: its rule (index.html) gives the bar its strength 0.2 seconds after
+     the element shows, so a read that lands sooner draws nothing, and no timer runs here. The
+     promise comes back as it was handed, for the caller's own then. */
+  var out = 0;
+  function reading(promise) {
+    var bar = document.getElementById('wait');
+    var ended = function () {
+      out -= 1;
+      if (out === 0) bar.hidden = true;
+    };
+    out += 1;
+    bar.hidden = false;
+    promise.then(ended, ended);
+    return promise;
+  }
+
+  /* A read of the page's own, counted for the loading bar (reading); `quiet` true for a read no
+     press started, which a timer or a notification runs (the refresh's state, the header's
+     inbox, a launch that is followed, a notification's words): the bar says the page is at work
+     for the reader, so such a read shows none. */
+  function getJson(url, quiet) {
+    var answer = fetch(url).then(function (response) {
       if (!response.ok) throw new Error('the server answered ' + response.status);
       return response.json();
     });
+    return quiet === true ? answer : reading(answer);
   }
 
   /* The server refuses a write without the X-Fairband-Request header (D11): a cross-site form
@@ -332,7 +357,8 @@
      automatic refresh, 4.6 point 15), and as the server's FMP key changes, so it follows the key
      (fmpKey), and not as a run leaves, whose read at the end draws it (the same point), the write
      helpers and a refused write's sentence and its reason
-     (refusalDetail), the GET helper, the
+     (refusalDetail), the GET helper, whose read the loading bar counts but where it is handed
+     `quiet`, and reading, by which a view counts a read it fetches itself, the
      local-time helper, whether a launch is followed (following), the phase numbers, a work
      item's open states and
      filterScreen, by which the Statistics view opens the Screen on a group's filter; and the
@@ -406,7 +432,7 @@
     reload: load, marks: marks, MARK_MS: MARK_MS, baseline: baseline,
     redraw: render, noSnapshot: noSnapshot,
     band: band, priced: priced, liveOrder: liveOrder, applyPrices: applyPrices,
-    api: api, refusal: refusal, refusalDetail: refusalDetail, getJson: getJson,
+    api: api, refusal: refusal, refusalDetail: refusalDetail, getJson: getJson, reading: reading,
     localIso: localIso, following: following,
     PHASE_NUMBER: PHASE_NUMBER, OPEN_STATES: OPEN_STATES,
     find: find, finds: finds, filterScreen: filterScreen,
@@ -2202,7 +2228,7 @@
     if (ask.timer !== null || !following(launch)) return;
     var round = ask.round;
     ask.timer = setTimeout(function () {
-      getJson('/api/launches/' + launch.id).then(function (got) {
+      getJson('/api/launches/' + launch.id, true).then(function (got) {
         if (round !== ask.round) return;
         ask.timer = null;
         ask.misses = 0;

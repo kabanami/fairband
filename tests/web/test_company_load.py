@@ -173,7 +173,7 @@ def test_a_tab_held_is_shown_at_once_with_no_read() -> None:
     )
     other, landed, overview, estimates = trace[3:]
     assert other["fetched"] == _get(ESTIMATES)
-    assert other["page"] == OPENED | {"faded": True}
+    assert other["page"] == OPENED | {"faded": True, "tab": "Estimates"}
     assert landed["page"] == OPENED | {
         "tab": "Estimates",
         "drawn": _drawn("estimates", "estimates 1", 182.4),
@@ -303,7 +303,7 @@ def test_another_report_of_the_tab_shown_drops_the_first_s_late_answer() -> None
     assert first["fetched"] == _get(RESEARCH + "?report=31")
     assert second["fetched"] == _get(RESEARCH + "?report=19")
     assert second["hash"] == "#company/LFOX/research/19"
-    assert late["page"] == OPENED | {"faded": True}
+    assert late["page"] == OPENED | {"faded": True, "tab": "Research"}
     shown = OPENED | {"tab": "Research", "drawn": _drawn("research", "report 19", 182.4)}
     assert landed["page"] == shown
     assert overview["page"] == OPENED and overview["fetched"] == []
@@ -357,7 +357,7 @@ def test_a_tab_whose_read_is_out_asked_for_again_is_read_whole() -> None:
     assert out["fetched"] == _get(ESTIMATES)
     assert again["fetched"] == _get(LFOX)
     assert again["inFlight"] == [ESTIMATES, LFOX]
-    assert late["page"] == OPENED | {"faded": True}
+    assert late["page"] == OPENED | {"faded": True, "tab": "Estimates"}
     assert detail["fetched"] == _get(ESTIMATES)
     assert landed["page"]["drawn"] == _drawn("estimates", "estimates 2", 182.4)
     assert landed["page"]["faded"] is False
@@ -383,7 +383,7 @@ def test_a_refresh_that_ends_during_a_tab_s_read_reads_the_detail_too() -> None:
     ended, detail, late, landed, overview, again = trace[4:]
     assert ended["fetched"] == _get(LFOX)
     assert detail["fetched"] == _get(ESTIMATES)
-    assert late["page"] == OPENED | {"faded": True}
+    assert late["page"] == OPENED | {"faded": True, "tab": "Estimates"}
     assert landed["page"] == OPENED | {
         "price": "$190.00",
         "tab": "Estimates",
@@ -1265,7 +1265,7 @@ def test_a_change_of_the_word_while_the_tab_s_read_is_out_reads_nothing_more() -
     assert first["fetched"] == _get(INVESTOR)
     for step in (call, alone):
         assert step["fetched"] == [] and step["inFlight"] == [INVESTOR]
-        assert step["page"] == OPENED | {"faded": True}
+        assert step["page"] == OPENED | {"faded": True, "tab": "Investor relations"}
     assert call["hash"] == IR + "/2026Q4" and alone["hash"] == IR
     assert landed["page"] == IR_OPENED | {"drawn": _ir("ir 1", None)}
     assert landed["fetched"] == _get(CALL_Q3) and landed["inFlight"] == [CALL_Q3]
@@ -1287,7 +1287,11 @@ def test_the_switch_of_the_faded_tab_drops_another_tab_s_read() -> None:
     )
     other, pressed, late = trace[3:]
     assert other["fetched"] == _get(ESTIMATES)
-    assert other["page"] == IR_OPENED | {"faded": True, "drawn": _ir("ir 1", None)}
+    assert other["page"] == IR_OPENED | {
+        "faded": True,
+        "tab": "Estimates",
+        "drawn": _ir("ir 1", None),
+    }
     assert pressed["fetched"] == []
     assert pressed["hash"] == IR + "/filings"
     shown = IR_OPENED | {"drawn": _ir("ir 1", "filings")}

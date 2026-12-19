@@ -261,7 +261,7 @@
       return;
     }
     var oldest = items.slice().reverse();
-    P.getJson(FULL).then(function (body) {
+    P.getJson(FULL, true).then(function (body) {
       var full = {};
       (body.messages || []).forEach(function (message) { full[message.itemId] = message; });
       oldest.forEach(function (item) {

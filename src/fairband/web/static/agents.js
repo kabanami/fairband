@@ -191,7 +191,7 @@
     var id = state.launch.id;
     timer = setTimeout(function () {
       timer = null;
-      P.getJson('/api/launches/' + id).then(function (launch) {
+      P.getJson('/api/launches/' + id, true).then(function (launch) {
         if (!state.launch || state.launch.id !== id) return;
         state.launch = launch;
         follow(redraw);

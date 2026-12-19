@@ -442,7 +442,7 @@ def test_the_following_reads_the_launch_every_2_seconds_and_reads_the_company_on
         "if (ask.timer !== null || !following(launch)) return;",
         "var round = ask.round;",
         "ask.timer = setTimeout(function () {",
-        "getJson('/api/launches/' + launch.id).then(function (got) {",
+        "getJson('/api/launches/' + launch.id, true).then(function (got) {",
         "}, function (err) {",
         "}, LAUNCH_READ_MS);",
     )

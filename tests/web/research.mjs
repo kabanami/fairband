@@ -86,11 +86,13 @@ const ReactDOM = { createRoot() { return { render() {} }; } };
 let touched = {}; // the elements found by id this step, by id: { open, scrolled }
 const kept = {}; // whether each element found by id is open, by id, from step to step
 let live = null; // the tree the tab last drew, its handlers kept
+const wait = { id: 'wait', hidden: true }; // the loading bar under the header, as index.html writes it
 const document = {
   body: { appendChild(node) { return node; } },
   createElement() { return {}; },
   addEventListener() {},
   getElementById(id) {
+    if (id === 'wait') return wait;
     const [found] = [...elements(live)].filter((e) => e.props.id === id);
     if (!found) return null;
     const node = touched[id] || (touched[id] = { open: Boolean(kept[id]), scrolled: false });

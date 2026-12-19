@@ -164,7 +164,7 @@
 
   function fragment() {
     if (!inserted) {
-      inserted = fetch('/static/methodology.html').then(function (response) {
+      inserted = P.reading(fetch('/static/methodology.html')).then(function (response) {
         if (!response.ok) throw new Error('the server answered ' + response.status);
         return response.text();
       }).then(function (text) {

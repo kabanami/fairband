@@ -101,7 +101,8 @@
 //                                                holds, or as a draw of the Screen with no read
 //                                                calls redraw
 // After each step and the work it sets off, the trace on stdout gains the urls fetched since the
-// step before (the reads the scripts start as they load are not counted), whether a view's panel
+// step before (the reads the scripts start as they load are not counted), whether the loading
+// bar under the header shows (`loading`: #wait is not hidden), whether a view's panel
 // holds is-recomputing, the delays of the scripts' pending timers, the view the
 // header marks, the header's views as [id, label], the names of its refresh controls (each
 // button's aria-label, else its words), the hash, whether its right slot holds the
@@ -218,9 +219,10 @@ function classList() {
   };
 }
 const panels = {}; // the page's elements by id, each made once
-// The views' panels index.html writes hidden: every one but the Screen's.
+// The views' panels index.html writes hidden: every one but the Screen's; and the loading bar
+// under the header (#wait).
 const HIDDEN = ['watchlists', 'portfolio', 'statistics', 'methodology', 'settings', 'inbox',
-  'company'];
+  'company', 'wait'];
 const documentListeners = {}; // the document's listeners by event
 const captured = new Set(); // those of them registered for the capture phase
 const scroller = { scrollTop: 0 }; // the table's scroller, .app-main
@@ -689,6 +691,7 @@ for (const step of steps) {
   trace.push({
     do: step.do,
     reads: asked.splice(0),
+    loading: !document.getElementById('wait').hidden,
     recomputing: Object.values(panels).some((e) => e.classList.contains('is-recomputing')),
     waits: timers.map((timer) => timer.ms),
     view: header.props.view,

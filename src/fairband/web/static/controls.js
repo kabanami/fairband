@@ -159,7 +159,7 @@
     clearTimeout(timer);
     if (document.hidden && atLoad !== true) return;
     var request = ++latestPoll;
-    P.getJson('/api/refresh/current')
+    P.getJson('/api/refresh/current', true)
       .then(function (body) {
         if (request !== latestPoll) return;
         var alive = state.running !== null; /* a run was alive at the answer before */
@@ -326,7 +326,7 @@
   function pollInbox() {
     clearTimeout(inboxTimer);
     var request = ++latestInbox;
-    P.getJson('/api/inbox')
+    P.getJson('/api/inbox', true)
       .then(function (body) {
         if (request !== latestInbox) return;
         countInbox(body.items);

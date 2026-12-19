@@ -57,12 +57,14 @@ const ReactDOM = { createRoot() { return { render() {} }; } };
 let live = null; // the tree the tab last drew, its handlers kept
 let scrolled = []; // the ids scrolled into view this step
 const panel = { id: 'company', scrollTop: 0 }; // the company page's panel, which scrolls
+const wait = { id: 'wait', hidden: true }; // the loading bar under the header, as index.html writes it
 const document = {
   body: { appendChild(node) { return node; } },
   createElement() { return {}; },
   addEventListener() {},
   getElementById(id) {
     if (id === 'company') return panel;
+    if (id === 'wait') return wait;
     const [found] = [...elements(live)].filter((e) => e.props.id === id);
     if (!found) return null;
     return { scrollIntoView(how) { scrolled.push([id, how === undefined ? null : how]); } };
