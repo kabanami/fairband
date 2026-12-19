@@ -370,7 +370,7 @@ decks stored before read as before, with thirteen, thirteen and twelve slides. T
 agents' logs, the comparisons, the screenshots and the PDFs show real companies and their figures,
 so they stay outside the repository, in the acceptance's own folder.
 
-**1. The full check passes** on that code: ruff, ruff's format check, mypy, and the tests, 8,077
+**1. The full check passes** on that code: ruff, ruff's format check, mypy, and the tests, 8,094
 passed and 8 skipped.
 
 **2. The decks.** Four agents on Opus 5.5 at xhigh wrote by the playbook's step and its reference
@@ -405,9 +405,18 @@ growths, the change and the word agree.
 themes: 249 checks pass and none fails, and each of the eight PDFs holds fourteen pages. The sixth
 slide of each deck was looked at.
 
-**5. The reader on every filing on file.** The copy holds 210 stored filing reports with 17,933
+**5. The reader on every filing on file.** The copy held 210 stored filing reports with 17,933
 sheets. `spans`, `scale`, `figure_rows`, `holds`, `read` and `candidates` ran over them and none
 raised.
+
+**6. The scale, after the review of the whole branch.** The review found that a sheet's scale
+was taken from another unit's phrase where one stood before the money's, which stores a revenue
+1,000 times too small with no finding (section 8, the decision log). The rule that replaced it
+was run over every sheet title then on the copy, 18,165 titles of 213 filing reports. It differs
+from the rule before on 32 titles, each a correction, two of them one company's sheet of revenue
+by segment, and the currency parts it read were six currencies and no other text. The four decks
+were then sent once more, and each table came out equal to the one compared in 3; the page's
+checks of 4 passed again, 249 of 249.
 
 **The first round's findings**, each since settled in the server, the step or the reference:
 
