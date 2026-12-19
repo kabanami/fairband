@@ -581,13 +581,20 @@ def test_a_newest_quarter_with_no_filing_report_is_a_finding(
 
 
 def _ended_on(db_path: Path, trailing_end: date) -> int:
-    """A report on AAPL stored on a new snapshot of its latest result whose trailing period end
-    is ``trailing_end``, as a snapshot made before the store held the quarters after it."""
+    """A report on AAPL stored on a new snapshot of its latest result whose trailing period end,
+    and the date of its share count, the newest quarterly row's end, are ``trailing_end``, as a
+    snapshot made before the store held the quarters after it."""
     with closing(connect(db_path)) as conn:
         aapl = latest_snapshot(conn, "AAPL")
         assert aapl is not None
         ended = {**aapl.result.intermediates, "trailing_end": trailing_end.isoformat()}
-        result = replace(aapl.result, intermediates=ended)
+        inputs = tuple(
+            replace(i, provenance=replace(i.provenance, as_of=trailing_end))
+            if i.name == "shares_diluted"
+            else i
+            for i in aapl.result.inputs
+        )
+        result = replace(aapl.result, intermediates=ended, inputs=inputs)
         insert_snapshot(conn, result, aapl.refresh_id, clock=lambda: CREATED)
         return _stored_report(conn, "AAPL")
 

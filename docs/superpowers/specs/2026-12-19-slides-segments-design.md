@@ -138,11 +138,14 @@ The body is one grouped table, as the mockup drew it, and up to two notes under 
 | Change, points | the newest growth less the growth of the quarter before |
 | Growth is | the word |
 
-- **The quarter** is the newest quarter on file that ended on or before the snapshot's trailing
-  period end, the quarter the report's valuation was computed on, or on or before the report's
-  data date where the snapshot names none: the last bar of The last quarter's chart, which ends
-  there too. The two quarters before it are the other two columns.
-  A quarter's name is the stored period's, as on the Financials tab.
+- **The quarter** is the newest quarter on file that ended on or before the snapshot's last day: the
+  later of its trailing period end and the period end of the newest quarterly row it read, the date
+  of its share count, or the report's data date where the snapshot holds neither. The later of the
+  two, since a snapshot whose trailing figures fell back to a fiscal year, where the stored quarters
+  are not four in a row of 80 to 100 days, holds that year's end as its trailing period end, while
+  its share count is still the newest quarterly row's. It is the last bar of The last quarter's
+  chart, which ends there too. The two quarters before it are the other two columns. A quarter's
+  name is the stored period's, as on the Financials tab.
 - **A group's band** holds the group's name. Where the map gives the group's own revenue row, its
   right side reads the revenue, "up" or "down" and the growth, or "flat" with no figure where the
   growth shows as 0%; where the map also gives the group's profit row, it adds the margin now
@@ -249,19 +252,19 @@ units); units where the title names none.
 The write is part 1's, `slides_submit` and its `POST`. With `segments` in the document the check
 reads the filings, and each failure is a finding of part 1's form, the deck refused whole:
 
-- **No quarterly report.** FMP lists no filing report of the newest quarter, the server holds no
-  FMP key, its plan does not serve the route, the newest stored period is no quarter, or the
-  filing holds no three-month column at the quarter's end: "leave `segments` out". For a newest
-  fourth quarter that is either of its two filings: the annual report with its twelve months at
-  the year's end, and the third quarter's report with its nine months. Where a report is not on
-  file, or is on file and holds no column of its read, the finding names each such report by its
-  fiscal year and period, as the filing tools take them, and the quarter as the store names it, in
-  words true of both: "FMP holds no filing report of 2026 FY that 2026-Q4 can be read from: leave
-  segments out". Where the newest stored period is no quarter: "The report's last period on file
-  is no quarter: leave segments out". A passing failure of the
-  fetch, the pass-throughs busy or FMP's call failed, says to send the deck again, and so does a
-  report stored between the write's first read and its transaction, so that nothing was fetched.
-  Each is a fixed sentence, never a vendor's words, which may carry the call's key.
+- **No quarterly report.** FMP lists no filing report of the newest quarter, the server holds no FMP
+  key, its plan does not serve the route, the store holds no quarter that ended by the day or the
+  newest period that did is no quarter, or the filing holds no three-month column at the quarter's
+  end: "leave `segments` out". For a newest fourth quarter that is either of its two filings: the
+  annual report with its twelve months at the year's end, and the third quarter's report with its
+  nine months. Where a report is not on file, or is on file and holds no column of its read, the
+  finding names each such report by its fiscal year and period, as the filing tools take them, and
+  the quarter as the store names it, in words true of both: "FMP holds no filing report of 2026 FY
+  that 2026-Q4 can be read from: leave segments out". Where no quarter is found: "The report's last
+  period on file is no quarter: leave segments out". A passing failure of the fetch, the
+  pass-throughs busy or FMP's call failed, says to send the deck again, and so does a report stored
+  between the write's first read and its transaction, so that nothing was fetched. Each is a fixed
+  sentence, never a vendor's words, which may carry the call's key.
 - **A line with no figure in the newest quarter**, at the line's path, or at a group's `revenue`
   or `profit`: no figure of the quarter's own, a missing figure of the year before alone being no
   finding and its growth a dash. The finding lists up to five rows of the filing that carry the
@@ -377,38 +380,43 @@ file when its report is written, the days between an earnings release and the fi
 - 2026-12-19, put to the founder: a company with no quarterly report gets no such slide; and
   Claude's calls above, named one by one. The founder: "approved".
 - 2026-12-19, Claude's calls while building this design, none put to the founder yet, each the
-  founder's to overturn. The map holds a budget of ten rows, a group 1 to 9 lines (section 7), where the design
-  first asked for the most lines in all: a cap of six lines in all, the most the measured frame
-  holds with three groups and two notes, refused a company of seven lines in three groups. A
-  note's `name` is read by the number check, as The business slide's is, so a number in it needs
-  a figure it stands on. The scale is the money's after any currency's sign or word, never the
-  shares' (section 8): a company that files in euros would otherwise read its lines a million
-  times too small with no finding, since the checks catch a figure too large alone. "No figure"
-  in the findings of the newest and of an earlier quarter is the quarter's own figure, and a
-  missing figure of the year before alone leaves a dash. A newest fourth quarter needs both its
-  filings, each with its column, else the first finding. An earlier filing on file that holds no
-  column of its span at the day is read as one not on file, since the agent cannot repair a
-  filing's columns. A changed line in a fourth quarter still has its annual report read for its
-  findings, as the address is otherwise never checked there. The word's thresholds are met within
-  1e-9 of a point, so growths of 11.5% and 10.0% read Accelerating beside "+1.5", and not Steady
-  on a float's last bit. The write reads the filings in the request, through the pass-through as
-  the filing reads do, before its transaction, and only for a deck that holds `segments` and whose
-  form passes, so every other deck is answered as before. A failure of the fetch is a fixed
-  sentence, never a vendor's words, which may carry the call's key. The map's findings and the
-  numbers' come in one answer, the map's first. Each change in points is also given to the number
-  check as a plain number, since the check reads "1.5 points" in words as a number with no unit
-  (B-447). A group's growth that shows as 0% reads "flat", since "up 0%" claims a direction the
-  figure does not show. A revenue is shown in whole millions, in tenths where the table's largest
-  revenue is under 100 million.
+  founder's to overturn. The map holds a budget of ten rows, a group 1 to 9 lines (section 7), where
+  the design first asked for the most lines in all: a cap of six lines in all, the most the measured
+  frame holds with three groups and two notes, refused a company of seven lines in three groups. A
+  note's `name` is read by the number check, as The business slide's is, so a number in it needs a
+  figure it stands on. The scale is the money's after any currency's sign or word, never the shares'
+  (section 8): a company that files in euros would otherwise read its lines a million times too
+  small with no finding, since the checks catch a figure too large alone. "No figure" in the
+  findings of the newest and of an earlier quarter is the quarter's own figure, and a missing figure
+  of the year before alone leaves a dash. A newest fourth quarter needs both its filings, each with
+  its column, else the first finding. An earlier filing on file that holds no column of its span at
+  the day is read as one not on file, since the agent cannot repair a filing's columns. A changed
+  line in a fourth quarter still has its annual report read for its findings, as the address is
+  otherwise never checked there. The word's thresholds are met within 1e-9 of a point, so growths of
+  11.5% and 10.0% read Accelerating beside "+1.5", and not Steady on a float's last bit. The write
+  reads the filings in the request, through the pass-through as the filing reads do, before its
+  transaction, and only for a deck that holds `segments` and whose form passes, so every other deck
+  is answered as before. A failure of the fetch is a fixed sentence, never a vendor's words, which
+  may carry the call's key. The map's findings and the numbers' come in one answer, the map's first.
+  Each change in points is also given to the number check as a plain number, since the check reads
+  "1.5 points" in words as a number with no unit (B-447). A group's growth that shows as 0% reads
+  "flat", since "up 0%" claims a direction the figure does not show. A revenue is shown in whole
+  millions, in tenths where the table's largest revenue is under 100 million.
 - 2026-12-19, Claude's calls after the acceptance, in which agents wrote decks from the playbook
-  alone, none put to the founder yet, each the founder's to overturn. The slide reads the quarters ended by
-  the snapshot's trailing period end, and The last quarter's chart ends there too, where both
-  read to the data date before: a report dated a day after a quarter's end rests on the quarter
-  before it, and a deck written weeks later, once the store held the new quarter, drew a quarter
-  the report never saw and asked for its filing report, which the report's own map does not fit.
-  The financial record and the price slide stay by the data date. The finding of a missing report
-  names each report FMP lacks and the quarter the server took, where it said "the newest quarter"
-  before: every writer read the old sentence as wrong or unclear, since for a fourth quarter the
-  report FMP lacks is often the annual one while the third quarter's is on file. Its words, "that
-  2026-Q4 can be read from", hold for a report on file whose copy holds no column of the period
-  too, which the finding names among those lacking.
+  alone, none put to the founder yet, each the founder's to overturn. The slide reads the quarters
+  ended by the snapshot's last day, and The last quarter's chart ends there too, where both read to
+  the data date before: a report dated a day after a quarter's end rests on the quarter before it,
+  and a deck written weeks later, once the store held the new quarter, drew a quarter the report
+  never saw and asked for its filing report, which the report's own map does not fit. The last day
+  is the later of the snapshot's trailing period end and the date of its share count, the newest
+  quarterly row it read, and not the trailing period end alone: a snapshot whose trailing figures
+  fell back to a fiscal year, for a new listing, a missing quarter, a quarter in another currency or
+  quarters of uneven length, holds that year's end, and the trailing end alone would draw that
+  year's fourth quarter though the report discusses the quarters stored after it. Tried on a copy of
+  a store, the later of the two gives the trailing end's quarter for every report there, and the
+  right one for the company on the fallback. The financial record and the price slide stay by the
+  data date. The finding of a missing report names each report FMP lacks and the quarter the server
+  took, where it said "the newest quarter" before: every writer read the old sentence as wrong or
+  unclear, since for a fourth quarter the report FMP lacks is often the annual one while the third
+  quarter's is on file. Its words, "that 2026-Q4 can be read from", hold for a report on file whose
+  copy holds no column of the period too, which the finding names among those lacking.

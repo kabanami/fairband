@@ -28,12 +28,16 @@ nothing on file is ``None``, a list with nothing on file empty:
   The slides draw no trailing column and no estimate, so the tables are read without the
   consensus. ``currency`` is the statements', else the snapshot's, as the export names it.
 - ``quarter``: ``{currency, quarters}``, the quarters table (``tables.quarters_table``) of the
-  stored periods ended on or before the snapshot's trailing period end (``held.trailing_end_of``),
-  or the data date where the snapshot names none, the newest eight, each ``{period, label,
-  revenue, operatingMargin, eps}``: ``label`` the stored period's words ("Q3 2026", "H1 2026") and
-  ``period`` its name under a bar as the Research tab's charts write it ("Q3 26", "H1 26"). The
-  last is the quarter the report's valuation was computed on: a deck written after the company's
-  next results does not draw the newer quarter, which ended before the data date too.
+  stored periods ended on or before the snapshot's last day (``_last_day``), the newest eight,
+  each ``{period, label, revenue, operatingMargin, eps}``: ``label`` the stored period's words ("Q3
+  2026", "H1 2026") and ``period`` its name under a bar as the Research tab's charts write it ("Q3
+  26", "H1 26"). The last day is the later of the two dates the snapshot holds of the periods it
+  read: its trailing period end (``trailing_end``) and the date of its ``shares_diluted`` input,
+  the period end of the newest quarterly row it read, on a trailing figure that fell back to a
+  fiscal year too; the data date where it holds neither. So the last bar is the newest quarter
+  the report's valuation read: a deck written after the company's next results does not draw the
+  newer quarter, which ended before the data date too, and a snapshot whose trailing figures fell
+  back to a fiscal year still draws the quarters stored after that year.
 - ``valuation``: ``{bridge, grid, peForward}``: Appendix A's bridge (``render.appendix_a``),
   ``None`` without a review; the first sensitivity reading the report cites, as its read answers
   it (``sensitivity_api``); the forward P/E at the value, at each end of the fair band and at the
@@ -62,13 +66,12 @@ threshold, in its currency; and, where the parts hold ``business`` as ``shares``
 share. ``shares`` reads The business slide's revenues, each over the total.
 
 ``segment_quarters`` finds the quarters the quarter by segment reads (spec 2026-12-19 slides
-segments, 6): of the stored periods The last quarter reads, those ended on or before the
-snapshot's trailing period end, or its data date, the newest, where the store names it a quarter
-(``2026-Q3``), and each before it while it is the quarter directly before the last one taken
-(``2026-Q4`` before ``2027-Q1``), ``SEGMENT_QUARTERS`` at most, the newest first; none where the
-newest is a period the store names otherwise, a half-year. Each holds its fiscal year and
-quarter, its end, its stored name, its tick as The last quarter's chart writes it and the stored
-revenue, in units.
+segments, 6): of the stored periods The last quarter reads, those ended on or before the snapshot's
+last day, the newest, where the store names it a quarter (``2026-Q3``), and each before it while it
+is the quarter directly before the last one taken (``2026-Q4`` before ``2027-Q1``),
+``SEGMENT_QUARTERS`` at most, the newest first; none where the newest is a period the store names
+otherwise, a half-year. Each holds its fiscal year and quarter, its end, its stored name, its tick
+as The last quarter's chart writes it and the stored revenue, in units.
 
 ``segments_figures`` writes the figures of the quarter by segment's table as ``text_figures``
 writes its own, for the number check's rule 3: each revenue, a group's own and a line's newest, in
@@ -105,7 +108,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
-from fairband.engine.held import trailing_end_of
 from fairband.engine.levels import moat_of
 from fairband.engine.types import PHASE_NUMBER, money_of
 from fairband.policy import Policy
@@ -367,10 +369,23 @@ def segment_quarters(
 
 def _last_day(snapshot: SnapshotRow) -> date:
     """The day the stored periods of The last quarter and of the quarter by segment end by: the
-    snapshot's trailing period end, the period its valuation was computed on, or its data date
-    where it names none."""
-    trailing = trailing_end_of(snapshot.result)
-    return snapshot.data_date if trailing is None else trailing
+    later of the snapshot's trailing period end and the date of its ``shares_diluted`` input, the
+    period end of the newest quarterly row it read; its data date where it holds neither. The
+    later of the two, since a trailing figure that fell back to a fiscal year (stored quarters not
+    four in a row of 80 to 100 days) ends at that year's end, while the share count is still the
+    newest quarterly row's (``inputs_statements._shares``)."""
+    result = snapshot.result
+    trailing = result.intermediates.get("trailing_end")
+    shares = next((i for i in result.inputs if i.name == "shares_diluted"), None)
+    days = [
+        day
+        for day in (
+            None if trailing is None else date.fromisoformat(trailing),
+            None if shares is None else shares.provenance.as_of,
+        )
+        if day is not None
+    ]
+    return max(days) if days else snapshot.data_date
 
 
 def _quarter_before(quarter: QuarterFigures) -> str:

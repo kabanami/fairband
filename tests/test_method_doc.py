@@ -3796,6 +3796,13 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
     slides = " ".join(_section(16)[_section(16).index("### 16.10") :].split())
     assert "up to fourteen slides" in slides and "thirteen slides" not in slides
     assert "reserved" not in slides
+    # each rule of the series with its exception after it: the data date, the financial record,
+    # then the last day of The last quarter's chart
+    assert (
+        slides.index("the series to the snapshot's data date")
+        < slides.index("The financial record is the exception")
+        < slides.index("The last quarter's chart draws")
+    )
     keys = ", ".join(f"`{key}`" for key in SLIDES[:-1])
     assert f"{keys} and `{SLIDES[-1]}`" in slides  # the deck's order, `segments` sixth
     for what in (
@@ -3833,12 +3840,15 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
         # the quarters, the word and the store
         (
             "The last quarter's chart draws the stored periods that ended on or before the"
-            " snapshot's trailing period end"
+            " snapshot's last day"
         ),
         (
-            "The quarters are the newest stored quarter that ended on or before the snapshot's"
-            " trailing period end, or its data date where it names none"
+            "the later of its trailing period end and the date of its `shares_diluted` input, the"
+            " period end of the newest quarterly row the snapshot read, or the data date where the"
+            " snapshot holds neither"
         ),
+        "a trailing figure that fell back to a fiscal year",
+        "The quarters are the newest stored quarter that ended on or before the snapshot's last day",
         "three at most; none where the newest stored period is no quarter",
         "Decelerating at a change of −1.5 points or less",
         "Accelerating at +1.5 points or more with a growth of 5% or more",

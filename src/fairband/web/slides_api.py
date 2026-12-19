@@ -28,22 +28,21 @@ ledger row, "slides of <mode> revision <n>", both on the report's company and sn
 201 ``{id, reportId, createdAt}``. A second submit adds a row; the newest is the deck. The whole
 write is one immediate transaction, as a report's submission is, after the fetch of the filings.
 
-The quarter by segment (``segments``): before the transaction, on a connection that holds none,
-the write reads the report and the fields; where the report exists, the form passes and the
-document holds ``segments``, and there alone, it reads the quarters
-(``slides_page.segment_quarters``, on the company and the snapshot ``server_parts`` reads) and
-fetches each filing they need (``segments.filings_needed``) through the pass-through's kind
-``filing-report`` with its fiscal ``year`` and ``period``, as the filing tools ask one
-(``filings_api``), so the two share one stored copy, reused whatever its age: a second write calls
-no vendor. Every other document is answered as above and fetches nothing. A filing FMP holds none
-of (stored with its error) is left out: the newest quarter's is the first finding of the table,
-which names it (``segments.missing``), an earlier one's a dash. Each finding of the fetch stands at
-``segments`` in fixed words, never a vendor's, which may carry the call's URL and its key: no
-quarter, ``segments.NO_QUARTER``; no pass-through, a server with no FMP key (``NO_KEY``), or a
-plan that does not serve the route (``UNSERVED``), "leave segments out"; the pass-throughs busy
-(``BUSY_AGAIN``) or a failed call (``FAILED_AGAIN``), "send the deck again", the first failure
-ending the fetch; and a report stored between that read and the transaction, so nothing was
-fetched, the same (``LATE_AGAIN``). In the
+The quarter by segment (``segments``): before the transaction, on a connection that holds none, the
+write reads the report and the fields; where the report exists, the form passes and the document
+holds ``segments``, and there alone, it reads the quarters (``slides_page.segment_quarters``, on the
+company and the snapshot ``server_parts`` reads) and fetches each filing they need
+(``segments.filings_needed``) through the pass-through's kind ``filing-report`` with its fiscal
+``year`` and ``period``, as the filing tools ask one (``filings_api``), so the two share one stored
+copy, reused whatever its age: a second write calls no vendor. Every other document is answered as
+above and fetches nothing. A filing FMP holds none of (stored with its error) is left out: the
+newest quarter's is the first finding of the table, which names it (``segments.missing``), an
+earlier one's a dash. Each finding of the fetch stands at ``segments`` in fixed words, never a
+vendor's, which may carry the call's URL and its key: no quarter, ``segments.NO_QUARTER``; no
+pass-through, a server with no FMP key (``NO_KEY``), or a plan that does not serve the route
+(``UNSERVED``), "leave segments out"; the pass-throughs busy (``BUSY_AGAIN``) or a failed call
+(``FAILED_AGAIN``), "send the deck again", the first failure ending the fetch; and a report stored
+between that read and the transaction, so nothing was fetched, the same (``LATE_AGAIN``). In the
 transaction the table is computed from the filings (``segments.table``) and stored with
 ``currency``, the reporting currency of the quarters (``server_parts``' ``quarter``).
 

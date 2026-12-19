@@ -674,8 +674,16 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         # the forms in which another text states a figure of the table, which the server computes
         "read the table back with `slides(report_id)`",
         "`+1.5 percentage points`",
-        # the quarter read: the one the report's valuation was computed on
-        "The last quarter is the one the report's valuation was computed on",
+        # the quarter read: what an agent can see of it, then the server's rule
+        "The last quarter is the newest quarter the report's valuation read",
+        "it is the last quarter the report's own text discusses",
+        "The dates of the inputs in the report's Appendix A are not the test",
+        (
+            "the later of the snapshot's trailing period end and the period end of the newest"
+            " quarterly row the snapshot read"
+        ),
+        "It compares each quarter's end with that day",
+        "the store holds no quarter that ended by the day",
         # the two causes of a missing report, which the finding's words hold for both
         "the report is not filed yet, or FMP's copy of it holds no column of the period",
     ):
@@ -693,7 +701,8 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         "`changed`",
         "`intersegment`",
         "a few seconds",
-        "the last quarter the report's valuation was computed on",
+        "the newest quarter the report's valuation read",
+        "The dates of the report's Appendix A inputs are not the test",
         "a finding of a missing report names the quarter the server took",
     ):
         assert words in step, words
@@ -718,7 +727,8 @@ def test_the_quarter_by_segment_answers_the_writers_questions() -> None:
         "each an object of `row`, `heads` and `sheet`",
         "is `operating`",
         "Where the one group is the whole company, leave both out",
-        "a purchase or a sale where the filing gives it as a reason",
+        "a purchase or a sale where the report or a filing gives it as a reason",
+        "A line is new where an earlier quarter's report holds no row of it",
         "A segment the newest report draws for the first time is a line marked `changed`",
         "Three groups and six lines in all, with the notes, fill it",
     ):
@@ -728,11 +738,15 @@ def test_the_quarter_by_segment_answers_the_writers_questions() -> None:
         "The groups are one cut of the company's revenue",
         "an operating income or an EBIT before corporate costs, is `operating`",
         "leave out its `revenue` and `profit`, and the band holds the group's name alone",
-        "a purchase or a sale of a business among them",
+        "a purchase or a sale of a business among them where the report or a filing gives it",
+        "A line is new where an earlier quarter's report holds no row of it",
         "A segment the newest report draws for the first time",
         "Three groups and six lines in all, with the notes, fill it (3 + 6 + 1)",
         "has no footnote",
-        "a revenue's and a growth's hover names the filing, the sheet and the row",
+        (
+            "a line's revenue and growths and a group's revenue name, when the pointer rests on"
+            " them, the filing, the sheet and the row they were read from"
+        ),
     ):
         assert words in reference, words
     assert "Three groups of six lines" not in reference + step

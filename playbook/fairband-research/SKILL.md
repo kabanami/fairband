@@ -858,18 +858,19 @@ the last three quarters from the filing reports and computes its growth, the cha
 the word. Write the map where the newest quarter's filing report is on file and splits revenue by
 line:
 
-1. **Is the quarterly report on file?** The slide reads the last quarter the report's valuation was
-   computed on, the last bar of The last quarter's chart, and the two quarters before it. Written
-   with the report, that is the last quarter `quarters(symbol)` answers, with its `fiscalYear` and
-   `fiscalPeriod`. Written later, with a newer quarter on file, it is still the report's quarter,
-   the one its own text discusses; a finding of a missing report names the quarter the server took.
-   `filing_report(symbol)` must list that year with that period, `Q1` to `Q3`; for a fourth quarter,
-   the year's `FY` and its `Q3`, since the server takes the fourth quarter as the year less its
-   first nine months. Where it does not, leave `segments` out: most often a fourth quarter whose
-   annual report is not filed yet, for weeks after the year's results, though its `Q3` is on file;
-   or a company for which `filings` and `filing_report` list no report at all. So too for an annual
-   report alone, half-years, a quarter whose 10-Q is not filed yet, and a company that reports no
-   revenue by line.
+1. **Is the quarterly report on file?** The slide reads the newest quarter the report's valuation
+   read, and the two quarters before it. Written with the report, that is the last quarter
+   `quarters(symbol)` answers, with its `fiscalYear` and `fiscalPeriod`. Written later, with a newer
+   quarter on file, it is still the report's quarter, the one its own text discusses and the last
+   bar of The last quarter's chart on a deck of it; a finding of a missing report names the quarter
+   the server took. The dates of the report's Appendix A inputs are not the test
+   (`reference/slides.md`, "The quarters"). `filing_report(symbol)` must list that year with that
+   period, `Q1` to `Q3`; for a fourth quarter, the year's `FY` and its `Q3`, since the server takes
+   the fourth quarter as the year less its first nine months. Where it does not, leave `segments`
+   out: most often a fourth quarter whose annual report is not filed yet, for weeks after the year's
+   results, though its `Q3` is on file; or a company for which `filings` and `filing_report` list no
+   report at all. So too for an annual report alone, half-years, a quarter whose 10-Q is not filed
+   yet, and a company that reports no revenue by line.
 2. **Find the sheet.** `filing_report(symbol, year, period)` lists that report's sheets with their
    titles, and `filing_search(symbol, year, period, text)` with a line's name finds its rows. Take
    the detail sheet in which each line is a row with a figure in the quarter's column of three
@@ -892,10 +893,12 @@ line:
    The last quarter's. Start from the last deck's map where the company has one (`slides` of its
    report before).
 5. **Mark what changed.** Mark a line `changed` where it is new, or a business moved into or out of
-   it, a purchase or a sale where the filing gives it as a reason for the line's change in revenue,
-   within the last five quarters, and say so in a note. A segment the newest report draws for the
-   first time is a line marked `changed`, or is left out, and a note says it. Set `intersegment`
-   where the lines hold sales between segments, so they add to more than the company's revenue.
+   it, a purchase or a sale where the report or a filing gives it as a reason for the line's change
+   in revenue, within the last five quarters, and say so in a note. A line is new where an earlier
+   quarter's report holds no row of it, not where the company only began to disclose it with its
+   figure a year before. A segment the newest report draws for the first time is a line marked
+   `changed`, or is left out, and a note says it. Set `intersegment` where the lines hold sales
+   between segments, so they add to more than the company's revenue.
 6. **Keep to ten rows at most**: each group one, each line one, and the notes one together (none
    where there is no note). Three groups and six lines in all, with the notes, fill it.
 
