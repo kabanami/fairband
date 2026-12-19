@@ -349,6 +349,90 @@ table is compared with the throwaway reader's output for that company, kept with
 outside the repository, beside the files of part 1's acceptance: it holds reports' figures. The
 founder looks at the slides before the merge.
 
+### Acceptance readout
+
+Run on 19 Dec 2026 on the build's code after the acceptance's own corrections. The server ran from
+the worktree with `--no-schedule` on port 8498, on a copy of the live store made by sqlite's
+backup, which only reads the live file. Its start applied migration 017 to the copy, and the three
+decks stored before read as before, with thirteen, thirteen and twelve slides. The decks, the
+agents' logs, the comparisons, the screenshots and the PDFs show real companies and their figures,
+so they stay outside the repository, in the acceptance's own folder.
+
+**1. The full check passes** on that code: ruff, ruff's format check, mypy, and the tests, 8,077
+passed and 8 skipped.
+
+**2. The decks.** Four agents on Opus 5.5 at xhigh wrote by the playbook's step and its reference
+alone, each through the copy's MCP server, in two rounds. Between the rounds the server, the step
+and the reference were corrected on what the first round found.
+
+| Company | Report | Written | Round | Sends | Findings of the slide | The slide as stored |
+|---|---|---|---|---|---|---|
+| Hims & Hers Health (HIMS) | 108 | the deck on file with `segments` added | 1 | 2 | 0 | one group, two lines, one marked changed |
+| Intuit (INTU) | 37 | a whole deck | 1 | 2 | 0 | two groups with their bands, six lines, one marked changed; the middle quarter a fourth quarter, read by subtraction |
+| Nike (NKE) | 92 | a whole deck | 1 | 3 | 1 | none: the map was refused and the deck stored without it |
+| Nike (NKE) | 92 | the same deck and map | 2 | 1 | 0 | two groups, one with its band, five lines |
+| Adobe (ADBE) | 103 | a whole deck | 2 | 2 | 0 | one group, two lines, one marked changed |
+
+A second send of a stored deck stated the table's figures in the title, which the step says to
+learn from the stored deck, or wrote a number at the report's own rounding for its footnote
+(B-412). The write fetched the earlier quarters' filing reports that the copy lacked from FMP, a
+few calls.
+
+Two maps were sent to be refused, and were, each with the one finding of a missing report and
+nothing stored. SK hynix (report 90): FMP holds no filing report of the company. Adobe (report
+119, a deck on the live store, which the plan named): the report rests on a fourth quarter, and
+the company had not filed its annual report, so the deck has no such slide until a new deck is
+written after it (section 10, B-446). Report 103, the revision before that quarter's results, took
+its place among the four.
+
+**3. The comparison.** Each stored table was compared with the throwaway reader's own read of the
+same filings: fifteen lines and three bands in the four decks. Every revenue, each of the three
+growths, the change and the word agree.
+
+**4. The page.** Part 1's `accept.mjs` on the four decks, at 1366 and 1920 px wide and in both
+themes: 249 checks pass and none fails, and each of the eight PDFs holds fourteen pages. The sixth
+slide of each deck was looked at.
+
+**5. The reader on every filing on file.** The copy holds 210 stored filing reports with 17,933
+sheets. `spans`, `scale`, `figure_rows`, `holds`, `read` and `candidates` ran over them and none
+raised.
+
+**The first round's findings**, each since settled in the server, the step or the reference:
+
+- The quarter. The server took the newest stored quarter that ended on or before the report's
+  data date. Nike's report is dated one day after a quarter's end and rests on the quarter before
+  it; the store has since taken the new quarter. So the map of the report's quarter was refused,
+  and The last quarter's chart drew a bar the report never read. Both now end by the last period
+  the snapshot read (section 6, the decision log). On the copy the two rules name different
+  quarters for 15 of the 122 reports, and the new rule's is the report's own in each.
+- The finding of a missing report said "the newest quarter" and "quarterly report". Every writer
+  read it as wrong or unclear: it named neither the quarter the server took nor the report it
+  lacked, which for a fourth quarter is the annual one. It now names both.
+- The tool's annotation said the write reaches no vendor. It now says it may.
+- The step did not say where a fourth quarter's rows are read, and the reference's example was a
+  fourth quarter with a sheet no quarterly report holds (the review of the documents).
+- The reference did not show the form of a group's revenue and profit, name the commonest cases
+  of a missing report, or say whether a purchase marks a line changed, what to do with a segment
+  drawn anew, that the groups are one cut of the revenue, or which margin a segment's own profit
+  measure is. Its sentence that the page footnotes each number was false of a figure of the
+  table.
+
+**The second round's findings**, each since settled:
+
+- The reference named the snapshot's trailing period end, which no tool gives. It now says what an
+  agent can see: the last quarter the report's own text discusses.
+- A purchase had to be "a reason the filing gives". FMP's filing reports hold no management's
+  discussion, so the reason stood in the report alone. The report's words now count.
+- "A new line" read as a new business or a new disclosure. It is a line with no row in an earlier
+  quarter's report.
+- The review of the first round's change found the day too early for a company whose trailing
+  figures fall back to a fiscal year, as those of a company with quarters of uneven length do in
+  most quarters. The day is now the later of the trailing period end and the share count's date.
+
+Seen on other slides and not part of this one: a number footnoted to another fact of its value
+(B-412), and three fields of the outlook and the price slides the reference does not settle, which
+go to the backlog with the build's other leftovers.
+
 ## 13. Left to the builder, and what stays open
 
 Left to the builder: the map's budget of rows (section 7); the revenue's unit for a company whose
