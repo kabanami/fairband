@@ -30,9 +30,10 @@ outlook ``move`` and ``move_note``, the price slide ``needs`` and ``assumes``, a
 (``earnings`` or ``revenue``) with them alone; an outlook row whose step is First given gives no
 ``before``, at the row's path; a group of the quarter by segment gives ``profit`` with ``revenue``
 alone and ``margin`` with ``profit`` alone, at the group's path; The business slide holds 7 lines
-in all at most, the quarter by segment ``SEGMENT_LINES`` and the outlook 6 rows; The business
-slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1
-and the facts, one or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The
+in all at most and the outlook 6 rows; The business slide holds 13 rows at most (``ROWS``), a
+group counting 2, a line 1, the note 1 and the facts, one or more, 2 (``ROW_WEIGHTS``), and the
+quarter by segment ``SEGMENT_ROWS``, a group's band counting 1, a line 1 and the notes, one or
+two, 1, at ``segments.groups``, what each body holds under a two-line title; on The
 business slide ``total``, each group's ``revenue`` and each line's are amounts of one currency,
 ``$``, one code or none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month,
 ``YYYY-MM``. A rule across fields runs once the fields under it pass, the business slide's rows
@@ -465,11 +466,12 @@ EVENT = 85
 INPUTS_ROOM = (5, 5, 5, 4, 4, 3, 3, 2, 2)
 FEWEST_INPUTS = 2
 ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
-# The most lines the quarter by segment holds in all its groups (spec 2026-12-19 slides segments,
-# 7), each group six at most, as the Slides view measures it: six lines under three groups, each
-# with its revenue and its margin, two notes at their limits and a two-line title fit the body with
-# 9px to spare at 1366px wide and 12px at 1920px; a seventh line runs 28px past it.
-SEGMENT_LINES = 6
+# The rows of the quarter by segment's budget (spec 2026-12-19 slides segments, 7): a line takes a
+# row, a group's band a row, and the notes, one or two, a row together. The Slides view measured
+# the six maps of ten rows, each group with its revenue and its margin, under a two-line title
+# with every text at its limit (``tests/reports/test_slides.py``, ``SEGMENT_MAPS``): each fits the
+# body with 8px to spare or more at 1366 and 1920px wide.
+SEGMENT_ROWS = 10
 
 
 class Business(_Slide):
@@ -594,7 +596,7 @@ class SegmentGroup(_Fields):
     revenue: SegmentRow | None = None
     profit: SegmentRow | None = None
     margin: Literal["operating", "gross", "pre-tax"] | None = None
-    lines: Annotated[list[SegmentLine], _count(1, 6)]
+    lines: Annotated[list[SegmentLine], _count(1, 9)]
 
     @model_validator(mode="after")
     def _profit_with_revenue(self) -> Self:
@@ -614,13 +616,17 @@ class Segments(_Slide):
     intersegment: Literal[True] | None = None
     notes: Annotated[list[Note], _count(0, 2)] = []
 
-    @field_validator("groups")
-    @classmethod
-    def _lines_in_all(cls, groups: list[SegmentGroup]) -> list[SegmentGroup]:
-        lines = sum(len(g.lines) for g in groups)
-        if lines > SEGMENT_LINES:
-            raise PydanticCustomError("lines", f"{SEGMENT_LINES} lines at most: {lines}")
-        return groups
+    @model_validator(mode="after")
+    def _ten_rows(self) -> Self:
+        """The budget of ``SEGMENT_ROWS``, at ``groups``: the notes it counts stand after them."""
+        rows = len(self.groups) + sum(len(g.lines) for g in self.groups) + (1 if self.notes else 0)
+        if rows > SEGMENT_ROWS:
+            detail = f"{SEGMENT_ROWS} rows at most: {rows} (a group takes 1, a line 1, the notes 1)"
+            over = PydanticCustomError("rows", detail)
+            raise ValidationError.from_exception_data(
+                "Segments", [InitErrorDetails(type=over, loc=("groups",), input=self.groups)]
+            )
+        return self
 
 
 class OutlookRow(_Fields):

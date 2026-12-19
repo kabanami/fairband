@@ -39,7 +39,7 @@ from fairband.reports.slides import (
     NAMES,
     NOT_THE_REPORTS,
     OPTIONAL,
-    SEGMENT_LINES,
+    SEGMENT_ROWS,
     SLIDES,
     VERSION,
     WRONG_FORM,
@@ -556,7 +556,7 @@ def _group(lines: int) -> dict[str, Any]:
     [
         (lambda s: s["groups"][0].pop("revenue"), "segments.groups[0]"),  # profit, no revenue
         (lambda s: s["groups"][1].update(margin="gross"), "segments.groups[1]"),  # no profit
-        # twelve lines in all, each group within its six
+        # sixteen rows, three bands, twelve lines and the note, each group within its nine
         (lambda s: s.update(groups=[_group(4), _group(4), _group(4)]), "segments.groups"),
         (
             lambda s: s["groups"][0]["lines"][0].update(heads=["a", "b", "c", "d"]),
@@ -574,18 +574,61 @@ def test_a_map_of_the_wrong_form_is_a_finding(
     assert read is None and [f.where for f in findings] == [where]
 
 
-def test_a_map_holds_its_most_lines_in_all() -> None:
-    """``SEGMENT_LINES`` lines in all read, in groups each within its six; one more is a finding
-    at ``segments.groups``."""
-    sizes = [6] * (SEGMENT_LINES // 6) + [SEGMENT_LINES % 6]
+# The maps at the budget of ten rows the Slides view measured (spec 2026-12-19 slides segments,
+# 7): each group's lines and the count of notes.
+SEGMENT_MAPS = [
+    ((2, 2, 2), 2),
+    ((3, 2, 2), 0),
+    ((4, 3), 2),
+    ((4, 4), 0),
+    ((8,), 2),
+    ((9,), 0),
+]
+NOTE = {"name": "Support", "text": "Support took in the training business this year."}
+OVER_BUDGET = (
+    f"{SEGMENT_ROWS} rows at most: {SEGMENT_ROWS + 1} (a group takes 1, a line 1, the notes 1)"
+)
+
+
+def _mapped(lines: tuple[int, ...], notes: int) -> dict[str, Any]:
+    """A deck whose quarter by segment holds groups of ``lines`` lines and ``notes`` notes."""
     s = segments_fields()
-    s["groups"] = [_group(n) for n in sizes if n]
-    assert read_fields(deck(segments=s))[1] == []
-    s["groups"].append(_group(1))
-    findings = read_fields(deck(segments=s))[1]
-    assert [(f.where, f.detail) for f in findings] == [
-        ("segments.groups", f"{SEGMENT_LINES} lines at most: {SEGMENT_LINES + 1}"),
+    s["groups"] = [_group(n) for n in lines]
+    s["notes"] = [NOTE] * notes
+    return deck(segments=s)
+
+
+@pytest.mark.parametrize(("lines", "notes"), SEGMENT_MAPS)
+def test_a_map_holds_ten_rows(lines: tuple[int, ...], notes: int) -> None:
+    """A line takes a row, a group's band a row, and the notes, one or two, a row together: each
+    map of ten rows reads."""
+    assert SEGMENT_ROWS == 10
+    assert read_fields(_mapped(lines, notes))[1] == []
+
+
+@pytest.mark.parametrize(("lines", "notes"), [m for m in SEGMENT_MAPS if m[0] != (9,)])
+def test_an_eleventh_row_of_a_map_is_a_finding(lines: tuple[int, ...], notes: int) -> None:
+    """Each map of ten rows with one line more, in its first group: the budget's finding at
+    ``segments.groups``. The map of one group of nine takes no line more: its group's count."""
+    more = (lines[0] + 1, *lines[1:])
+    _, findings = read_fields(_mapped(more, notes))
+    assert [(f.where, f.what, f.detail) for f in findings] == [
+        ("segments.groups", WRONG_FORM, OVER_BUDGET)
     ]
+
+
+def test_a_group_holds_nine_lines() -> None:
+    _, findings = read_fields(_mapped((10,), 0))
+    assert [(f.where, f.detail) for f in findings] == [
+        ("segments.groups[0].lines", "1 to 9: 10 written")
+    ]
+
+
+def test_one_note_and_two_count_the_same() -> None:
+    assert read_fields(_mapped((2, 2, 2), 1))[1] == read_fields(_mapped((2, 2, 2), 2))[1] == []
+    one = read_fields(_mapped((3, 2, 2), 1))[1]
+    two = read_fields(_mapped((3, 2, 2), 2))[1]
+    assert [f.detail for f in one] == [f.detail for f in two] == [OVER_BUDGET]
 
 
 def test_the_number_check_reads_the_title_and_the_notes_alone() -> None:

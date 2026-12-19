@@ -703,6 +703,24 @@ def test_a_group_s_band_states_what_the_table_holds() -> None:
     assert _sides(deck)[0] == "$1,480 million."
 
 
+@pytest.mark.parametrize(
+    ("growth", "side"),
+    [
+        (0.0, "$1,480 million, flat."),
+        (0.0004, "$1,480 million, flat."),
+        (-0.0004, "$1,480 million, flat."),
+        (0.001, "$1,480 million, up 0.1%."),
+    ],
+)
+def test_a_group_s_growth_that_shows_as_zero_is_flat(growth: float, side: str) -> None:
+    """A word claims no direction its figure does not show: a growth that shows as 0% after its
+    rounding is "flat", with no figure, no "up" and no "down"."""
+    deck = answer_with_segments()
+    group = _segments(deck)["groups"][0]
+    group["revenue"]["growth"], group["margin"] = growth, None
+    assert _sides(deck)[0] == side
+
+
 def test_a_missing_figure_is_a_dash() -> None:
     """Data feeds has no growth in Q4 26, so no change and no word: each a dash."""
     cells = _lines(_body("segments", answer_with_segments()))["Data feeds"]

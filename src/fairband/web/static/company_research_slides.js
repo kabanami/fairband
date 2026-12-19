@@ -996,9 +996,11 @@
     if (r.now != null) {
       said.push(sourced('revenue', (code ? code + ' ' : '$') + millions(r.now), r.source),
         ' million');
-      if (r.growth != null) {
-        said.push(r.growth < 0 ? ', down ' : ', up ',
-          sourced('growth', percent(Math.abs(r.growth))));
+      var growth = r.growth != null ? percent(Math.abs(r.growth)) : null;
+      // A growth that shows as 0% claims no direction: flat, with no figure.
+      if (growth === '0%') said.push(', flat');
+      else if (growth != null) {
+        said.push(r.growth < 0 ? ', down ' : ', up ', sourced('growth', growth));
       }
       said.push('.');
     }

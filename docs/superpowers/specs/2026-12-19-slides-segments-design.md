@@ -170,7 +170,7 @@ the key is as valid as today.
 | Field | Form |
 |---|---|
 | `title` | ≤ 125, as every slide's |
-| `groups` | 1 to 3, each `name` ≤ 30; `revenue` optional, an address; `profit` optional, an address, given with `revenue` alone; `margin` optional, given with `profit` alone, one of `operating` (where left out), `gross`, `pre-tax`; `lines` 1 to 6 |
+| `groups` | 1 to 3, each `name` ≤ 30; `revenue` optional, an address; `profit` optional, an address, given with `revenue` alone; `margin` optional, given with `profit` alone, one of `operating` (where left out), `gross`, `pre-tax`; `lines` 1 to 9, within the budget of ten rows below |
 | a line | `name` ≤ 32; an address; `changed` optional, `true`: the line is new, or a business moved into or out of it, within the last five quarters |
 | `intersegment` | optional, `true`: the lines hold sales between segments and add to more than the company's revenue |
 | `notes` | 0 to 2, each `name` ≤ 20 and `text` ≤ 145 |
@@ -187,12 +187,27 @@ An address is where a row stands in a filing's sheets:
 A label is compared as `filing_report.served` serves it, and without regard to case. `sheet`
 matches where the title holds it.
 
-The counts are the mockup's with a margin. The most lines in all is six (`SEGMENT_LINES`), as
-the builder measured it the way part 1's Task 9 measured slides 1 to 6: under a two-line title,
-three groups each with its revenue and its margin, the lines' names at their limit and two notes
-at theirs, six lines fit the body with 9 px to spare at 1366 px wide and 12 px at 1920 px, in
-both themes, and a seventh runs 28 px past the room. A number in `title` or in a note's `text`
-passes by part 1's section 11 as on every slide.
+The counts are the mockup's with a margin. *My call*, where this design first asked for the most
+lines in all: the map holds a budget of ten rows (`SEGMENT_ROWS`), as The business slide holds
+one; a line takes a row, a group's band a row, and the notes, one or two, a row together, no note
+no row. A map over the budget is a finding at `segments.groups` that states the budget, what
+counts as a row and the map's count. A cap on the lines in all would refuse a company of seven
+lines in three groups, an ordinary company. The builder measured the six maps of ten rows the way
+part 1's Task 9 measured slides 1 to 6, under a two-line title with every text at its limit and
+every group with its revenue and its margin, at 1366 and 1920 px wide in both themes with the
+scrollbars shown, against a body of 475 px:
+
+| Groups | Lines | Notes | Spare at 1366 px | Spare at 1920 px |
+|---|---|---|---|---|
+| 3 | 6 | 2 | 9 px | 12 px |
+| 3 | 7 | 0 | 46 px | 49 px |
+| 2 | 7 | 2 | 14 px | 17 px |
+| 2 | 8 | 0 | 51 px | 54 px |
+| 1 | 8 | 2 | 19 px | 22 px |
+| 1 | 9 | 0 | 56 px | 59 px |
+
+The least room to spare is 9 px, three groups of six lines with two notes at 1366 px. A number in
+`title` or in a note's `text` passes by part 1's section 11 as on every slide.
 The table's figures, each revenue, growth, change and margin, join the server's figures of its
 rule 3 for the whole deck, as the check keeps one set of them (`slides.py`): a bull point may
 state a line's growth.
@@ -311,9 +326,10 @@ founder looks at the slides before the merge.
 
 ## 13. Left to the builder, and what stays open
 
-Left to the builder: the limit of lines in all; the revenue's unit for a company whose lines are
-under a million; the JSON's keys in the new column; the wording of each finding; whether the
-check reads the filings on the request's thread or as the pass-through's other kinds do.
+Left to the builder: the map's budget of rows (section 7); the revenue's unit for a company whose
+lines are under a million; the JSON's keys in the new column; the wording of each finding;
+whether the check reads the filings on the request's thread or as the pass-through's other kinds
+do.
 
 Open after this part, each a backlog item: the half-year by segment; the year by segment for a
 company with an annual report alone; a slide for a company whose quarterly report is not yet on
