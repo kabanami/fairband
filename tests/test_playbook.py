@@ -686,6 +686,10 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         # the scale: the sheet's money's, never another unit's
         "the scale of the sheet's money",
         "never the shares' scale or another unit's (`employee in Thousands, $ in Millions` is millions)",
+        (
+            "where no title of the report names a currency, it takes the first scale that is not"
+            " the shares'"
+        ),
         "It compares each quarter's end with that day",
         "the store holds no quarter that ended by the day",
         # the two causes of a missing report, which the finding's words hold for both

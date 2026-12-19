@@ -176,7 +176,8 @@ before is read from the same report's column a year earlier, so the two figures 
 one basis. The server reads each sheet's scale from its title, the scale of the sheet's money: the
 currency its title names in a part such as `- USD ($)`, else the one most of the report's titles
 name, so `$ in Millions` on a sheet in dollars and `€ in Thousands` on one in euros, never the
-shares' scale or another unit's (`employee in Thousands, $ in Millions` is millions). You write no
+shares' scale or another unit's (`employee in Thousands, $ in Millions` is millions); where no title
+of the report names a currency, it takes the first scale that is not the shares'. You write no
 scale. A company whose newest stored period is a half-year has no quarter to read.
 
 **The address.** Each line names a row of the reports' sheets by these keys beside its `name`, and a

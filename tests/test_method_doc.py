@@ -3839,7 +3839,10 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
         "a head is a row with no figure whose label stands once among the sheet's rows with no figure",
         # the scale: the money's phrase, the money by the title's part, else the filing's
         "The scale is that of the sheet's own money's phrase in its title",
-        "A title may name its currency in a part ` - CODE (sign)`",
+        (
+            "A title may name its currency in a part ` - CODE (sign)`, three capital letters and"
+            " the text in the parentheses, with no space"
+        ),
         (
             "a part whose parenthesised text is a word of four or more plain letters is none"
             ' ("- NET (Details)"), and of several the last is the title\'s'

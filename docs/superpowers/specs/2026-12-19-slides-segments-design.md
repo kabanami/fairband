@@ -168,8 +168,8 @@ The body is one grouped table, as the mockup drew it, and up to two notes under 
   Declining and their change in `--move-down`, Steady in `--ink-muted`, each with its word.
 - **A figure's hover** names its source on a figure read from a filing, a line's revenue and each
   of its growths and a group's revenue: the filing's form and period, the sheet's title and the
-  row's label; a fourth quarter's names both filings. A figure computed from two read figures, a
-  group's growth, its margins and a line's change, has no hover.
+  row's label; a fourth quarter's names both filings. A group's growth, its margins and a line's
+  change have no hover.
 - **The foot** carries the currency line of every slide.
 
 ## 7. The fields
@@ -248,15 +248,16 @@ several equal ones, is the figure. Two different figures are a finding. None is 
 
 **The scale** is that of the sheet's own money's phrase in its title, in thousands, millions or
 billions: "$ in Millions", "€ in Millions" or "kr in Thousands". A title may name its currency in a
-part " - CODE (sign)", three capital letters and the text in the parentheses ("- USD ($) $ in
-Millions", "- DKK (kr) kr in Millions"); a part whose parenthesised text is a word of four or more
-plain letters is none ("- NET (Details)"), and of several the last is the title's. The sheet's
-money is its title's part, else the filing's, the part the most of the filing's titles name. The
-scale is that of the first phrase whose word is the money's sign or its code, and units where the
-title holds no phrase of it ("- USD ($) shares in Thousands", or "€ in Millions" in a filing in
-dollars), so "employee in Thousands, $ in Millions" is millions. Where no title of the filing names
-a currency, it is that of the first phrase that is not the shares' ("shares in Thousands, $ in
-Millions" is millions; "shares in Thousands" alone is units), and units where there is none.
+part " - CODE (sign)", three capital letters and the text in the parentheses, with no space
+("- USD ($) $ in Millions", "- DKK (kr) kr in Millions"); a part whose parenthesised text is a word
+of four or more plain letters is none ("- NET (Details)"), and of several the last is the title's.
+The sheet's money is its title's part, else the filing's, the part the most of the filing's titles
+name. The scale is that of the first phrase whose word is the money's sign or its code, and units
+where the title holds no phrase of it ("- USD ($) shares in Thousands", or "€ in Millions" in a
+filing in dollars), so "employee in Thousands, $ in Millions" is millions. Where no title of the
+filing names a currency, it is that of the first phrase that is not the shares' ("shares in
+Thousands, $ in Millions" is millions; "shares in Thousands" alone is units), and units where there
+is none.
 
 ## 9. The check, the store, the read
 

@@ -225,6 +225,9 @@ DKK = Money("DKK", "kr")
         ("Receivables - NET (Details) - USD ($) $ in Millions", EUR, 1e6),
         ("Investments - AFS (Details) $ in Millions", USD, 1e6),
         ("Investments - AFS (Details) $ in Millions", None, 1e6),
+        # A sign holds no space: a parenthesised text of two words is no currency's.
+        ("Compensation - CEO (Details Narrative) $ in Millions", USD, 1e6),
+        ("Compensation - CEO (Details Textual) - USD ($) $ in Thousands", EUR, 1e3),
         # The money known and no phrase of it: units.
         ("Equity (Details) - USD ($) shares in Thousands", None, 1.0),
         ("Revenue (Details) € in Millions", USD, 1.0),
@@ -938,6 +941,17 @@ def test_a_cell_that_is_not_finite_is_no_figure(cell: float) -> None:
     findings, built = table(one_line(), [Q1], newest([("Sales", [1200, cell])]))
     assert findings == [] and first(built)["growth"] == [None]
     assert json.loads(json.dumps(built, allow_nan=False)) == built
+
+
+def test_an_integer_beyond_a_float_s_range_is_no_figure() -> None:
+    """``math.isfinite`` raises on an integer no float holds: the sheet is read with no error,
+    and that cell is no figure."""
+    huge = 10**400
+    f = filing(2027, "Q1", revenue=sheet(T, ["3 Months Ended"], [D1, D0], [("Sales", [huge, 500])]))
+    assert read(f, Address("Sales"), 3, d1) == NONE
+    assert read(f, Address("Sales"), 3, d0).value == 500e6
+    assert candidates(f, "Sales", 3, d1) == []
+    assert figure_rows(sheet(T, ["3 Months Ended"], [D1], [("Sales", [huge])])) == []
 
 
 def test_the_cells_are_every_cell_read_for_the_line_the_oldest_first() -> None:

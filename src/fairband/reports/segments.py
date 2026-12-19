@@ -18,8 +18,8 @@ docstring of ``filing_report`` states; the write reads the store and fetches wha
   with a figure in it, stands under the nearest head above it, or none. The title row and the row
   ``items`` are neither.
 - A figure is a finite number, an ``int`` or a ``float`` and no ``bool`` (``_figure``). A text
-  cell, a note's mark "[1]" among them, is no figure, nor an infinity or a NaN, which a payload
-  parsed from JSON may hold.
+  cell, a note's mark "[1]" among them, is no figure, nor an infinity, a NaN or an integer beyond
+  a float's range, which a payload parsed from JSON may hold.
 - A read (``read``): over every sheet whose title holds the address's ``sheet`` where it gives
   one, the figure rows of its ``row`` label under one of its ``heads`` where it gives any, labels
   compared as ``served`` serves them and without regard to case; in such a row, the cells of the
@@ -31,9 +31,9 @@ docstring of ``filing_report`` states; the write reads the store and fetches wha
 - The scale (``scale``): a sheet's scale is that of its own money's phrase in its served title, a
   phrase ``<word> in Thousands``, ``Millions`` or ``Billions``, without regard to case. A title
   may name its currency in a part `` - CODE (sign)``, three capital letters and the text in the
-  parentheses: "- USD ($) $ in Millions", "- DKK (kr) kr in Millions". A part whose parenthesised
-  text is a word of four or more plain letters is none ("- NET (Details)"), and of several the
-  last is the title's. The sheet's money is its title's part, else the filing's
+  parentheses, with no space: "- USD ($) $ in Millions", "- DKK (kr) kr in Millions". A part
+  whose parenthesised text is a word of four or more plain letters is none ("- NET (Details)"),
+  and of several the last is the title's. The sheet's money is its title's part, else the filing's
   (``Filing.money``): the part the most of the filing's titles name, the first named of a tie.
   The scale is that of the first phrase whose word is the money's sign or its code, without
   regard to case, and units where the title holds no phrase of it ("- USD ($) shares in
@@ -102,8 +102,8 @@ _SCALE = re.compile(r"(\S+) in (thousands|millions|billions)\b", re.IGNORECASE)
 _SCALES = {"thousands": 1e3, "millions": 1e6, "billions": 1e9}
 _SHARES = "shares"  # the word of the shares' scale, where the money is not known
 # A currency's part in a served title, " - USD ($)": its code, three capital letters, and its
-# sign, the text in the parentheses.
-_PART = re.compile(r" - ([A-Z]{3}) \(([^()]*)\)")
+# sign, the text in the parentheses, with no space.
+_PART = re.compile(r" - ([A-Z]{3}) \(([^()\s]*)\)")
 _WORD = re.compile(r"[A-Za-z]{4,}")  # a part's text that is a word, "NET (Details)": no currency's
 
 # The table.
@@ -132,7 +132,8 @@ _MARK = "mark the line changed where it is new or a business moved into or out o
 @dataclass(frozen=True)
 class Money:
     """A currency as a sheet's title names it in its part `` - CODE (sign)``: its code, three
-    capital letters, and its sign, the text in the parentheses (``USD`` and ``$``)."""
+    capital letters, and its sign, the text in the parentheses, with no space (``USD`` and
+    ``$``)."""
 
     code: str
     sign: str
@@ -253,8 +254,9 @@ def scale(title: str, money: Money | None) -> float:
 
 
 def _currency(title: str) -> Money | None:
-    """The currency part of a served title: the last part `` - CODE (sign)`` whose parenthesised
-    text is no word of four or more plain letters; ``None`` where there is none."""
+    """The currency part of a served title: the last part `` - CODE (sign)``, the sign a text with
+    no space, whose parenthesised text is no word of four or more plain letters; ``None`` where
+    there is none."""
     parts = [Money(m[1], m[2]) for m in _PART.finditer(title) if not _WORD.fullmatch(m[2])]
     return parts[-1] if parts else None
 
@@ -405,8 +407,14 @@ def _date(cell: Any) -> date | None:
 
 def _figure(cell: Any) -> bool:
     """Whether a cell is a figure: a number (``filing_report._number``) that is finite. A payload
-    parsed from JSON may hold an infinity or a NaN, which no figure of the table may be."""
-    return _number(cell) and math.isfinite(cell)
+    parsed from JSON may hold an infinity or a NaN, which no figure of the table may be, and an
+    integer beyond a float's range, which no float holds."""
+    if not _number(cell):
+        return False
+    try:
+        return math.isfinite(cell)
+    except OverflowError:  # an integer no float holds
+        return False
 
 
 def _blank(cells: Sequence[Any]) -> bool:

@@ -918,8 +918,9 @@
      or tenths where the table's largest revenue is under 100 million; each quarter's growth with
      its sign, the oldest first, the newest heavier; the change with its sign and the word, in the
      word's tone; for a line marked changed no change and "Line changed" in the word's place. A
-     figure's hover names its source; a figure the table does not hold is a dash. Under the table
-     the notes, each its name in bold over its text. */
+     line's revenue and growths and a group's revenue name their source in a hover; a group's
+     growth, its margins and a line's change have none. A figure the table does not hold is a
+     dash. Under the table the notes, each its name in bold over its text. */
   function segments(slide, deck) {
     var s = slide.server || {};
     var quarters = s.quarters || [];
