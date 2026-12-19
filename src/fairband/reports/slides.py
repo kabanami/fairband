@@ -466,8 +466,10 @@ INPUTS_ROOM = (5, 5, 5, 4, 4, 3, 3, 2, 2)
 FEWEST_INPUTS = 2
 ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
 # The most lines the quarter by segment holds in all its groups (spec 2026-12-19 slides segments,
-# 7), each group six at most.
-SEGMENT_LINES = 9
+# 7), each group six at most, as the Slides view measures it: six lines under three groups, each
+# with its revenue and its margin, two notes at their limits and a two-line title fit the body with
+# 9px to spare at 1366px wide and 12px at 1920px; a seventh line runs 28px past it.
+SEGMENT_LINES = 6
 
 
 class Business(_Slide):

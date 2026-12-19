@@ -22,6 +22,13 @@ key, and the Research tab's answer with ``hasSlides`` on each revision.
   with a percent threshold, one with an amount, one with a price a share, one with a multiple, one
   triggered; the first's event opens with the words the risks slide's test reads. A keyword
   replaces a slide's server part by its key.
+- ``segments_slide``: the quarter by segment (spec 2026-12-19 slides segments, 6), sixth, its
+  part the table the write stores (``reports.segments.table`` with ``currency``) over Q3 26, Q4 26
+  and Q1 27: a group with its revenue and its operating margin, its lines Accelerating,
+  Decelerating and Steady, the first's oldest growth a round +9%, and a group with neither, its
+  lines Declining, one marked changed, its fourth quarter a dash, and one whose growth of the
+  fourth quarter is missing, so it has no change and no word; one note. ``answer_with_segments``:
+  ``answer`` with that slide sixth, the fourteen slides, the later ones a number on.
 - ``small``: the eleven slides of ``support.slides.deck()``, no outlook, no claims and no optional
   field (a line's growth, what would lead to a buy), numbered 1 to 11, on the same server parts.
 - ``refused``: ``answer`` on a refused snapshot: no value, no levels, no multiple, no bridge, no
@@ -377,6 +384,128 @@ def answer(**server: Any) -> dict[str, Any]:
     """The thirteen slides of ``worst()`` (module docstring); a keyword replaces the server part
     of the slide it names, ``None`` taking it away."""
     return _deck(_fields(), _parts() | server, NOTES)
+
+
+# The sheet the quarter by segment's lines are read from, and each filing's name in a source.
+_SHEET = "Segments - Revenue by Product (Details) - USD ($) $ in Millions"
+_FILINGS = {
+    "Q3 26": "the quarterly report of Q3 2026",
+    "Q4 26": "the annual report of 2026",
+    "Q1 27": "the quarterly report of Q1 2027",
+}
+# The quarter by segment's groups: each its name, the head its rows stand under, whether it gives
+# its revenue and its margin, and its lines, each its name, its row's label, its revenue, its
+# growth in Q3 26, Q4 26 and Q1 27, its change in points, its word and whether it is marked
+# changed.
+_GROUPS: Any = (
+    (
+        "Platforms",
+        "Platforms segment",
+        True,
+        (
+            ("Cloud seats", "Cloud", 820.4e6, (0.09, 0.105, 0.13), 2.5, "Accelerating", False),
+            ("Device kits", "Devices", 412.6e6, (0.14, 0.12, 0.081), -3.9, "Decelerating", False),
+            ("Field services", "Services", 247e6, (0.062, 0.058, 0.064), 0.6, "Steady", False),
+        ),
+    ),
+    (
+        "Licensing",
+        "Licensing",
+        False,
+        (
+            ("Patent pool", "Patents", 96.3e6, (0.021, -0.012, -0.034), -2.2, "Declining", False),
+            ("Retail apps", "Apps", 64.8e6, (0.12, None, 0.27), None, None, True),
+            ("Data feeds", "Feeds", 38.5e6, (0.05, None, 0.08), None, None, False),
+        ),
+    ),
+)
+
+
+def _read_at(tick: str, label: str, head: str) -> str:
+    """Where a quarter's figure of the row ``label`` under ``head`` was read, as the table's
+    source names it: a fourth quarter's the annual report less the third quarter's report."""
+    place = f'sheet "{_SHEET}", row "{label}" under "{head}"'
+    said = f"{_FILINGS[tick]}, {place}"
+    if tick == "Q4 26":
+        said += f", less {_FILINGS['Q3 26']}, {place}"
+    return said[:1].upper() + said[1:] + "."
+
+
+def _segment_table() -> dict[str, Any]:
+    """The quarter by segment's stored table (module docstring), in US dollars: each line's
+    growth by quarter, the oldest first, and the source of each figure it gives."""
+    ticks = ("Q3 26", "Q4 26", "Q1 27")
+    groups = []
+    for name, head, given, lines in _GROUPS:
+        rows = [
+            {
+                "name": line,
+                "revenue": revenue,
+                "revenueSource": _read_at("Q1 27", label, head),
+                "growth": list(growth),
+                "sources": [
+                    None if g is None else _read_at(t, label, head) for t, g in zip(ticks, growth)
+                ],
+                "change": change,
+                "word": word,
+                "changed": changed,
+                "cells": [],
+            }
+            for line, label, revenue, growth, change, word, changed in lines
+        ]
+        revenue = {"now": 1_480e6, "growth": 0.152, "source": _read_at("Q1 27", "Revenues", head)}
+        margin = {"name": "Operating margin", "now": 0.262, "ago": 0.241}
+        groups.append(
+            {
+                "name": name,
+                "revenue": revenue if given else None,
+                "margin": margin if given else None,
+                "lines": rows,
+            }
+        )
+    quarters = [{"period": f"20{t[3:]}-{t[:2]}", "tick": t} for t in ticks]
+    return {"currency": "USD", "quarters": quarters, "groups": groups}
+
+
+def _segment_fields() -> dict[str, Any]:
+    """The map the table is read by, its title and its note."""
+    groups = []
+    for name, head, given, lines in _GROUPS:
+        group: dict[str, Any] = {"name": name}
+        if given:
+            group["revenue"] = {"row": "Revenues", "heads": [head]}
+            group["profit"] = {"row": "Operating income", "heads": [head]}
+        group["lines"] = [
+            {"name": line[0], "row": line[1], "heads": [head]}
+            | ({"changed": True} if line[6] else {})
+            for line in lines
+        ]
+        groups.append(group)
+    return {
+        "title": "Cloud seats sped up while device kits slowed.",
+        "groups": groups,
+        "notes": [
+            {"name": "Retail apps", "text": "Retail apps took in the games store this year."}
+        ],
+    }
+
+
+def segments_slide() -> dict[str, Any]:
+    """The quarter by segment's slide of ``answer_with_segments`` (module docstring)."""
+    return {
+        "key": "segments",
+        "n": SLIDES.index("segments") + 1,
+        "name": NAMES["segments"],
+        "fields": _segment_fields(),
+        "server": _segment_table(),
+    }
+
+
+def answer_with_segments() -> dict[str, Any]:
+    """``answer`` with the quarter by segment sixth (module docstring)."""
+    slide = segments_slide()
+    fields = _fields() | {"segments": slide["fields"]}
+    return _deck(fields, _parts() | {"segments": slide["server"]}, NOTES)
 
 
 def small(**server: Any) -> dict[str, Any]:

@@ -31,6 +31,7 @@ from refresh.synthetic import (
 )
 from support import slides_answers
 from support.engine_companies import fx_inputs, universe_deciles
+from support.filing_sheets import filing, sheet
 from support.payloads import store_payloads
 from support.pe_history import closes_payload, store_pe_history, unit_quarters
 from support.reports import body, published, snapshot_id
@@ -46,10 +47,12 @@ from fairband.reports.charts import band_quarters
 from fairband.reports.check import HEADINGS, headings
 from fairband.reports.render import references
 from fairband.reports.segments import Quarter as SegmentQuarter
+from fairband.reports.segments import table
 from fairband.reports.slides import (
     NAMES,
     SLIDES,
     VERSION,
+    Segments,
     deck_currency,
     figures_of,
     holds,
@@ -294,11 +297,42 @@ def test_the_page_s_decks_have_the_server_s_parts(
     the page's fixture cannot drift from the server."""
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     fixture = {s["key"]: s["server"] for s in slides_answers.answer()["slides"]}
-    # segments: Task 5 serves its part and Task 6 gives the page's fixture its slide
+    # segments: its part is the table stored with the deck, none of server_parts (the test below)
     for key in (k for k in SLIDES if k != "segments"):
         made, served = fixture[key], parts.get(key)
         assert (made is None) == (served is None), key
         assert made is None or made.keys() == served.keys(), key
+
+
+def test_the_page_s_segments_slide_has_the_keys_of_a_stored_table() -> None:
+    """The quarter by segment's part of the page's deck (``slides_answers.segments_slide``) has the
+    keys of a table ``segments.table`` computes on synthetic filings, with the ``currency`` the
+    write adds: the table's, a quarter's, a group's, its revenue's and its margin's, and a
+    line's, so the page's fixture cannot drift from the stored table."""
+    title = "Segments - Revenue by Product (Details) - USD ($) $ in Millions"
+    rows = [("Revenues", [2000, 1600]), ("Operating income", [500, 480]), ("Sales", [1200, 1000])]
+    columns = (["3 Months Ended"], ["Jan. 31, 2027", "Jan. 31, 2026"])
+    filings = {(2027, "Q1"): filing(2027, "Q1", 1, revenue=sheet(title, *columns, rows))}
+    group = {
+        "name": "Tools",
+        "revenue": {"row": "Revenues"},
+        "profit": {"row": "Operating income"},
+        "lines": [{"name": "Alpha", "row": "Sales"}],
+    }
+    segments = Segments.model_validate({"title": "Tools grew.", "groups": [group]})
+    quarter = SegmentQuarter(2027, "Q1", date(2027, 1, 31), "2027-Q1", "Q1 27", 3000e6)
+    findings, built = table(segments, [quarter], filings)
+    assert findings == [] and built is not None
+    made = slides_answers.segments_slide()["server"]
+    assert made.keys() == {"currency", *built.keys()}
+    own = built["groups"][0]
+    assert all(q.keys() == built["quarters"][0].keys() for q in made["quarters"])
+    assert all(g.keys() == own.keys() for g in made["groups"])
+    given = [g for g in made["groups"] if g["revenue"] is not None and g["margin"] is not None]
+    assert given and all(g["revenue"].keys() == own["revenue"].keys() for g in given)
+    assert all(g["margin"].keys() == own["margin"].keys() for g in given)
+    lines = [line for g in made["groups"] for line in g["lines"]]
+    assert all(line.keys() == own["lines"][0].keys() for line in lines)
 
 
 def test_the_read_s_answer(

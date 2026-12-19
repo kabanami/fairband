@@ -607,7 +607,7 @@ def test_the_smallest_deck_holds_its_figures_where_figures_says() -> None:
 
 def test_the_worst_case_deck_is_at_every_limit() -> None:
     fields = worst()
-    # the page's answer() draws worst()'s thirteen; Task 6 measures the worst case of segments
+    # segments: the page draws a table the write stores, so worst()'s fields leave the map out
     assert fields.keys() == {"version", *SLIDES} - {"segments"}
     assert len(fields["call"]["title"]) == 125 and len(fields["call"]["thesis"]) == 320
     assert [len(g["items"]) for g in fields["business"]["groups"]] == [4, 3]  # 13 rows

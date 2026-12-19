@@ -2029,6 +2029,27 @@
   .app-slides__chart .fb-c__plot { margin-top: auto; }
   .app-slides__quarter .app-slides__table td { padding-top: 6px; padding-bottom: 6px; }
   .app-slides__quarter .app-slides__name { white-space: nowrap; }
+  /* The quarter by segment (spec 2026-12-19 slides segments, 6), after The last quarter, as the
+     mockup draws it: the quarters' growths under one head, its words in a head's capitals,
+     centred over a hairline as wide as their columns; rows of 8px above and below, and a group's
+     band 12px under the row before; a change in its word's tone, and a Steady one in a word's
+     muted ink; the notes in two columns at the body's foot, each its name in bold over its
+     text. Six lines in all, under three groups, two notes and a two-line title, fit the body
+     with 9px to spare at the least (reports/slides.py, SEGMENT_LINES). */
+  .app-slides__over {
+    padding: 0 0 5px; color: var(--ink-faint); text-align: center; white-space: nowrap;
+    border-bottom: 1px solid var(--hairline); font: 500 11.5px/16px var(--font-sans);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .app-slides__segments .app-slides__th { padding-top: 6px; }
+  .app-slides__segments .app-slides__table td { padding-top: 8px; padding-bottom: 8px; }
+  .app-slides__segments .app-slides__name { white-space: nowrap; }
+  .app-slides__segments .app-slides__group .app-slides__band { margin-top: 12px; }
+  .app-slides__shift { color: var(--ink-muted); }
+  .app-slides__notes {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px;
+  }
+  .app-slides__notes b { display: block; margin-bottom: 2px; color: var(--ink); font-weight: 600; }
   /* 6. Outlook and reaction */
   .app-slides__outlook { grid-template-columns: minmax(0, 1fr) 352px; gap: 0 28px; }
   .app-slides__outlook .app-slides__side { padding-left: 32px; }

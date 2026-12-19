@@ -29,7 +29,14 @@ from typing import Any
 import pytest
 from support import page_answers
 from support.page import BUNDLE, NODE, STATIC, classed, elements, node, text
-from support.slides_answers import answer, detail, refused, research, small
+from support.slides_answers import (
+    answer,
+    answer_with_segments,
+    detail,
+    refused,
+    research,
+    small,
+)
 from support.web import _static_file
 
 from fairband.reports.slides import MOAT_SOURCES, SLIDES, figures_of
@@ -543,9 +550,8 @@ def test_a_figure_field_has_every_footnote_under_its_path() -> None:
 
 
 def test_no_body_draws_a_footnote_mark() -> None:
-    # segments: Task 6 draws its body and gives the page's fixture its slide
-    for key in (k for k in SLIDES if k != "segments"):
-        assert classed(_body(key), "fb-cite") == [], key
+    for key in SLIDES:
+        assert classed(_body(key, answer_with_segments()), "fb-cite") == [], key
 
 
 def test_the_business() -> None:
@@ -633,6 +639,191 @@ def test_the_last_quarter() -> None:
     ]
     rows = classed(tree, "app-slides__tr")
     assert len(rows) == 5 and "app-slides__dir--up" in str(rows[0])
+
+
+def _segments(deck: dict[str, Any]) -> dict[str, Any]:
+    """The server's table of ``deck``'s quarter by segment, to change before a draw."""
+    table: dict[str, Any] = _slide_of(deck, "segments")["server"]
+    return table
+
+
+def _lines(tree: Any) -> dict[str, list[dict[str, Any]]]:
+    """Each row of a line of the quarter by segment, by the line's name: its cells in order, the
+    name, the revenue, each quarter's growth, the change and the word."""
+    rows = classed(tree, "app-slides__tr")
+    cells = [[e for e in elements(r) if e["type"] == "td"] for r in rows]
+    return {text(c[0]): c for c in cells}
+
+
+def _sides(deck: dict[str, Any]) -> list[str | None]:
+    """The right side of each group's band, ``None`` where it has none."""
+    bands = classed(_body("segments", deck), "app-slides__band")
+    sides = [classed(b, "app-slides__band-side") for b in bands]
+    return [text(s[0]) if s else None for s in sides]
+
+
+def test_the_quarter_by_segment() -> None:
+    tree = _body("segments", answer_with_segments())
+    assert [text(h) for h in classed(tree, "app-slides__th")] == [
+        "Segment",
+        "Revenue, Q1 27, $ million",
+        "Q3 26",
+        "Q4 26",
+        "Q1 27",
+        "Change, points",
+        "Growth is",
+    ]
+    assert text(_one(tree, "app-slides__over")) == "Revenue growth on the year before"
+    words = {text(w): w["props"]["className"] for w in classed(tree, "app-slides__word")}
+    assert "app-slides__dir--up" in words["Accelerating"]
+    assert (
+        "app-slides__dir--down" in words["Decelerating"]
+        and "app-slides__dir--down" in words["Declining"]
+    )
+    assert (
+        "app-slides__dir" not in words["Steady"] and "app-slides__dir" not in words["Line changed"]
+    )
+
+
+def test_a_group_s_band_states_what_the_table_holds() -> None:
+    """A group's band: its name, and at its right its revenue, up or down and its growth, then its
+    margin now against the margin a year before; each part left out where the table has none, so
+    a group with neither has its name alone, and a revenue with no growth stands alone."""
+    deck = answer_with_segments()
+    bands = classed(_body("segments", deck), "app-slides__band")
+    assert [text(_one(b, "app-slides__band-name")) for b in bands] == ["Platforms", "Licensing"]
+    assert _sides(deck) == [
+        "$1,480 million, up 15.2%. Operating margin 26.2%, against 24.1% a year before.",
+        None,
+    ]
+    group = _segments(deck)["groups"][0]
+    group["revenue"]["growth"], group["margin"]["ago"] = -0.04, None
+    assert _sides(deck)[0] == "$1,480 million, down 4%. Operating margin 26.2%."
+    group["revenue"]["growth"], group["margin"] = None, None
+    assert _sides(deck)[0] == "$1,480 million."
+
+
+def test_a_missing_figure_is_a_dash() -> None:
+    """Data feeds has no growth in Q4 26, so no change and no word: each a dash."""
+    cells = _lines(_body("segments", answer_with_segments()))["Data feeds"]
+    assert [text(c) for c in cells] == ["Data feeds", "39", "+5%", "—", "+8%", "—", "—"]
+    assert [len(classed(c, "app-slides__dash")) for c in cells] == [0, 0, 0, 1, 0, 1, 1]
+
+
+def test_a_changed_line_shows_line_changed_and_no_change() -> None:
+    cells = _lines(_body("segments", answer_with_segments()))["Retail apps"]
+    assert [text(c) for c in cells] == [
+        "Retail apps",
+        "65",
+        "+12%",
+        "—",
+        "+27%",
+        "—",
+        "Line changed",
+    ]
+    assert classed(cells[5], "app-slides__dash") and "app-slides__dir" not in str(cells[5])
+
+
+def test_a_round_growth_shows_no_zero_decimals() -> None:
+    """Each growth in percent to one decimal with its sign, the change in points the same with no
+    unit, a fall with a minus sign, and a round figure with no ".0": +9%, not +9.0%."""
+    deck = answer_with_segments()
+    _segments(deck)["groups"][0]["lines"][1]["change"] = -4.0
+    lines = _lines(_body("segments", deck))
+    assert [text(c) for c in lines["Cloud seats"][1:]] == [
+        "820",
+        "+9%",
+        "+10.5%",
+        "+13%",
+        "+2.5",
+        "Accelerating",
+    ]
+    assert [text(c) for c in lines["Device kits"][5:]] == ["−4", "Decelerating"]
+    assert [text(c) for c in lines["Patent pool"][1:6]] == ["96", "+2.1%", "−1.2%", "−3.4%", "−2.2"]
+    # the change takes the colour of its word, the newest growth is the heavier
+    assert "app-slides__dir--up" in str(lines["Cloud seats"][5])
+    assert "app-slides__dir--down" in str(lines["Patent pool"][5])
+    assert "app-slides__dir" not in str(lines["Field services"][5])
+    assert "app-slides__now" in lines["Cloud seats"][4]["props"]["className"]
+    assert "app-slides__then" in lines["Cloud seats"][2]["props"]["className"]
+
+
+def test_a_small_table_s_revenue_takes_one_decimal() -> None:
+    """Where the largest revenue of the table is under 100 million, each revenue in millions takes
+    one decimal, a round one none."""
+    deck = answer_with_segments()
+    table = _segments(deck)
+    table["groups"][0]["revenue"]["now"] = 14.8e6
+    for group in table["groups"]:
+        for line in group["lines"]:
+            line["revenue"] /= 100
+    table["groups"][0]["lines"][1]["revenue"] = 4e6
+    lines = _lines(_body("segments", deck))
+    assert [text(lines[name][1]) for name in ("Cloud seats", "Device kits", "Data feeds")] == [
+        "8.2",
+        "4",
+        "0.4",
+    ]
+    side = _sides(deck)[0]
+    assert side is not None and side.startswith("$14.8 million, up 15.2%.")
+
+
+def test_a_figure_s_hover_names_its_filing() -> None:
+    """A line's revenue names the filing, sheet and row it was read from, each growth its own,
+    a fourth quarter's both filings; the group's revenue its own too."""
+    deck = answer_with_segments()
+    line = _segments(deck)["groups"][0]["lines"][0]
+    tree = _body("segments", deck)
+    figures = classed(_lines(tree)["Cloud seats"][1], "app-slides__num")
+    for cell in _lines(tree)["Cloud seats"][2:5]:
+        figures += classed(cell, "app-slides__num")
+    assert [f["props"]["title"] for f in figures] == [line["revenueSource"], *line["sources"]]
+    assert figures[2]["props"]["title"].startswith("The annual report of 2026, sheet")
+    assert ", less the quarterly report of Q3 2026, sheet" in figures[2]["props"]["title"]
+    band = classed(tree, "app-slides__band")[0]
+    [revenue] = [f for f in classed(band, "app-slides__num") if f["props"].get("title")]
+    assert revenue["props"]["title"] == _segments(deck)["groups"][0]["revenue"]["source"]
+
+
+def test_another_currency_stands_in_the_revenue_s_head() -> None:
+    deck = answer_with_segments()
+    _segments(deck)["currency"] = "EUR"
+    tree = _body("segments", deck)
+    assert text(classed(tree, "app-slides__th")[1]) == "Revenue, Q1 27, EUR million"
+    side = _sides(deck)[0]
+    assert side is not None and side.startswith("EUR 1,480 million, up 15.2%.")
+
+
+def test_a_note_stands_under_the_table_its_name_in_bold() -> None:
+    deck = answer_with_segments()
+    note = _slide_of(deck, "segments")["fields"]["notes"][0]
+    note["text"] = "Retail apps grew +27% with the games store."
+    deck["notes"] = {"segments.notes[0].text": {"+27%": "[8] the quarterly report"}}
+    [shown] = classed(_one(_body("segments", deck), "app-slides__notes"), "app-slides__small")
+    assert text(shown) == "Retail appsRetail apps grew +27% with the games store."
+    assert [text(b) for b in elements(shown) if b["type"] == "b"] == ["Retail apps"]
+    [figure] = classed(shown, "figure")
+    assert figure["props"]["title"] == "[8] the quarterly report"
+
+
+def test_the_list_holds_fourteen_slides() -> None:
+    """With the quarter by segment the deck has fourteen slides, the segments sixth, and Next
+    from the last quarter shows it."""
+    replies = {DECK: {"status": 200, "body": answer_with_segments()}}
+    steps = [
+        _mount(research()),
+        PRESS_SLIDES,
+        WAIT,
+        _press("app-slides__link", "The last quarter5"),
+        _press("fb-btn", "Next"),
+    ]
+    tree = _drive({}, steps, replies)[-1]["tree"]
+    names = [text(n) for n in classed(_one(tree, "app-slides__list"), "app-slides__link")]
+    assert len(names) == 14 and names[5] == "The quarter by segment6"
+    assert names[13] == "Risks and kill criteria14"
+    assert text(_one(tree, "app-slides__count")) == "6 / 14"
+    [on] = [f for f in classed(tree, "app-slides__frame") if "is-on" in f["props"]["className"]]
+    assert on["props"]["data-slide"] == "segments"
 
 
 def test_the_outlook_s_steps_take_their_tone() -> None:

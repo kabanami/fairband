@@ -187,9 +187,12 @@ An address is where a row stands in a filing's sheets:
 A label is compared as `filing_report.served` serves it, and without regard to case. `sheet`
 matches where the title holds it.
 
-The counts are the mockup's with a margin; the builder measures them as part 1's Task 9 measured
-slides 1 to 6, under a two-line title with every count at its most, and sets the most lines in
-all. A number in `title` or in a note's `text` passes by part 1's section 11 as on every slide.
+The counts are the mockup's with a margin. The most lines in all is six (`SEGMENT_LINES`), as
+the builder measured it the way part 1's Task 9 measured slides 1 to 6: under a two-line title,
+three groups each with its revenue and its margin, the lines' names at their limit and two notes
+at theirs, six lines fit the body with 9 px to spare at 1366 px wide and 12 px at 1920 px, in
+both themes, and a seventh runs 28 px past the room. A number in `title` or in a note's `text`
+passes by part 1's section 11 as on every slide.
 The table's figures, each revenue, growth, change and margin, join the server's figures of its
 rule 3 for the whole deck, as the check keeps one set of them (`slides.py`): a bull point may
 state a line's growth.

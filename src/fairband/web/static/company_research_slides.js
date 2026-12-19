@@ -552,9 +552,10 @@
     }));
   }
 
-  /* A table's head, `columns` each [words, figure], a figure's column at the right. */
-  function head(columns) {
-    return h('thead', null, h('tr', null, columns.map(function (c, i) {
+  /* A table's head, `columns` each [words, figure], a figure's column at the right; under a row
+     `above` where one is given. */
+  function head(columns, above) {
+    return h('thead', null, above || null, h('tr', null, columns.map(function (c, i) {
       return h('th', { key: i, className: 'app-slides__th' + (c[1] ? ' app-slides__fig' : '') },
         c[0]);
     })));
@@ -899,6 +900,114 @@
               given('now', 'app-slides__now'), given('before', 'app-slides__then'),
               given('change'), given('estimate', 'app-slides__then'), given('surprise'));
           })))));
+  }
+
+  /* A line's word on the quarter by segment in its direction's colour, on the word and on its
+     change: up for Accelerating, down for Decelerating and Declining; none for Steady, which keeps
+     a word's muted ink, and its change too (index.html). */
+  var GROWTH_IS = {
+    Accelerating: 'app-slides__dir--up', Decelerating: 'app-slides__dir--down',
+    Declining: 'app-slides__dir--down'
+  };
+
+  /* The quarter by segment (spec 2026-12-19 slides segments, 6), after The last quarter: the
+     table the server stored with the deck, by group, under a head of the newest quarter's revenue
+     in millions of its currency, each quarter's growth on the year before under one head, the
+     change in points and the word. A group's band: its name and at its right what the table holds
+     of its revenue and its margin (sideOf). A line's row: its name; its revenue, whole millions,
+     or tenths where the table's largest revenue is under 100 million; each quarter's growth with
+     its sign, the oldest first, the newest heavier; the change with its sign and the word, in the
+     word's tone; for a line marked changed no change and "Line changed" in the word's place. A
+     figure's hover names its source; a figure the table does not hold is a dash. Under the table
+     the notes, each its name in bold over its text. */
+  function segments(slide, deck) {
+    var s = slide.server || {};
+    var quarters = s.quarters || [];
+    var groups = s.groups || [];
+    var told = slide.fields.notes || [];
+    var code = s.currency && s.currency !== 'USD' ? s.currency : null;
+    var largest = 0;
+    groups.forEach(function (g) {
+      if (g.revenue && g.revenue.now != null) largest = Math.max(largest, g.revenue.now);
+      g.lines.forEach(function (l) {
+        if (l.revenue != null) largest = Math.max(largest, l.revenue);
+      });
+    });
+    var millions = function (v) { return tidy(C.decimal(v / 1e6, largest < 100e6 ? 1 : 0)); };
+    var rows = [];
+    groups.forEach(function (g, i) {
+      rows.push(h('tr', { key: 'g' + i, className: 'app-slides__group' },
+        h('td', { colSpan: quarters.length + 4 }, band(g.name, null, sideOf(g, code, millions)))));
+      g.lines.forEach(function (l, j) {
+        var tone = GROWTH_IS[l.word];
+        rows.push(h('tr', { key: i + '.' + j, className: 'app-slides__tr' },
+          h('td', { className: 'app-slides__name' }, l.name),
+          cell('revenue', l.revenue == null ? null
+            : sourced('revenue', millions(l.revenue), l.revenueSource)),
+          quarters.map(function (q, k) {
+            var v = l.growth[k];
+            return cell(k, v == null ? null : sourced(k, signedPercent(v), l.sources[k]),
+              k === quarters.length - 1 ? 'app-slides__now' : 'app-slides__then');
+          }),
+          cell('change', l.changed || l.change == null ? null : h('span', {
+            className: 'app-slides__num' + (tone ? ' ' + tone : '')
+          }, tidy(C.signed(C.decimal(Math.abs(l.change), 1), l.change))), 'app-slides__shift'),
+          h('td', null, l.changed ? h('span', { className: 'app-slides__word' }, 'Line changed')
+            : l.word ? h('span', { className: 'app-slides__word' + (tone ? ' ' + tone : '') },
+              l.word) : dash())));
+      });
+    });
+    var newest = quarters.length ? quarters[quarters.length - 1].tick : '';
+    var over = h('tr', null, h('th', { colSpan: 2 }),
+      h('th', { colSpan: quarters.length, className: 'app-slides__over' },
+        'Revenue growth on the year before'),
+      h('th', { colSpan: 2 }));
+    return h('div', { className: 'app-slides__stack app-slides__segments' },
+      h('table', { className: 'app-slides__table app-slides__table--grouped' },
+        head([['Segment'], ['Revenue, ' + newest + ', ' + (code || '$') + ' million', true]]
+          .concat(quarters.map(function (q) { return [q.tick, true]; }),
+            [['Change, points', true], ['Growth is']]), over),
+        h('tbody', null, rows)),
+      told.length ? h('div', { className: 'app-slides__notes app-slides__foots' },
+        told.map(function (n, i) {
+          var at = 'segments.notes[' + i + ']';
+          return h('p', { key: i, className: 'app-slides__small' },
+            h('b', null, cited(at + '.name', n.name, deck.notes)),
+            cited(at + '.text', n.text, deck.notes));
+        })) : null);
+  }
+
+  /* A fraction as a percentage to one decimal with its sign, tidied: +9%, −1.2%. */
+  function signedPercent(v) { return tidy(C.signed(C.percent(Math.abs(v)), v)); }
+
+  /* A figure of the server's whose hover names its source, where it has one. */
+  function sourced(key, shown, source) {
+    return h('span', { key: key, className: 'app-slides__num', title: source || undefined }, shown);
+  }
+
+  /* The right side of a group's band on the quarter by segment: its revenue in millions of its
+     currency, its hover its source, "up" or "down" and its growth; then its margin, by name, now
+     and against the margin a year before; each part left out where the table has none, and no
+     side where it has neither. */
+  function sideOf(g, code, millions) {
+    var r = g.revenue || {};
+    var m = g.margin || {};
+    var said = [];
+    if (r.now != null) {
+      said.push(sourced('revenue', (code ? code + ' ' : '$') + millions(r.now), r.source),
+        ' million');
+      if (r.growth != null) {
+        said.push(r.growth < 0 ? ', down ' : ', up ',
+          sourced('growth', percent(Math.abs(r.growth))));
+      }
+      said.push('.');
+    }
+    if (m.now != null) {
+      said.push((said.length ? ' ' : '') + m.name + ' ', sourced('margin', percent(m.now)));
+      if (m.ago != null) said.push(', against ', sourced('ago', percent(m.ago)), ' a year before');
+      said.push('.');
+    }
+    return said.length ? h(React.Fragment, null, said) : null;
   }
 
   /* An outlook's step in its direction's colour: up for raised, down for cut, none else. */
@@ -1395,6 +1504,7 @@
   slides.moat = moat;
   slides.financials = financials;
   slides.quarter = quarter;
+  slides.segments = segments;
   slides.outlook = outlook;
   slides.claims = claims;
   slides.bull = points('bull');
