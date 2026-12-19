@@ -1,24 +1,46 @@
 """The reader of a filing report's sheets (spec 2026-12-19 slides segments, 8): a column's span and
 date, a sheet's heads and figure rows, the scale, a line's figure by its row and its head, and the
-rows a finding offers in its place; on sheets made here in FMP's shape, synthetic."""
+rows a finding offers in its place; and the slide's table (sections 6 and 9): each line's revenue,
+its growth in three quarters, the change and its word, and the findings of a map that does not
+resolve. On sheets made here in FMP's shape, synthetic."""
 
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
 import pytest
 from support.filing_sheets import filing, sheet
 
+from fairband.reports.check import Finding
 from fairband.reports.segments import (
+    ABOVE_REVENUE,
+    MISSING,
+    NO_EARLIER_FIGURE,
+    NO_FIGURE,
+    NO_REPORT,
+    OUT_OF_RANGE,
+    TWO_FIGURES,
     Address,
     Candidate,
     Cell,
+    Filing,
+    Place,
+    Quarter,
     Read,
     candidates,
     figure_rows,
+    filings_needed,
+    growth,
+    holds,
     read,
     scale,
     spans,
+    table,
+    word,
+    year_before,
 )
+from fairband.reports.slides import Segments
 
 D1 = "Oct. 31, 2026"
 D0 = "Oct. 31, 2025"
@@ -246,3 +268,540 @@ def test_a_read_names_the_cell_it_was_read_from() -> None:
     # The sheet by its served name; of two equal figures, the first sheet's cell.
     assert read(f, Address("Sales"), 3, d1) == Read(600e6, Cell(7, "segment revenue", 3, 1), False)
     assert read(f, Address("Sales"), 3, d0).cell == Cell(7, "segment revenue", 3, 2)
+
+
+def test_a_read_names_the_sheet_s_title_and_the_row_s_head_and_label() -> None:
+    rows = [("Alpha\xa0 |  Tools", [""]), ("NET  sales", [600])]
+    f = filing(2027, "Q1", revenue=sheet(T, ["3 Months Ended"], [D1], rows))
+    found = read(f, Address("net sales"), 3, d1)
+    assert found.place == Place(T, "Alpha | Tools", "NET sales")
+    # The place is what the cell names: two reads are equal by their figure, cell and clash.
+    assert found == Read(600e6, Cell(1, "revenue", 3, 0), False)
+    bare = filing(2027, "Q1", revenue=sheet(T, ["3 Months Ended"], [D1], [("Sales", [600])]))
+    assert read(bare, Address("Sales"), 3, d1).place == Place(T, None, "Sales")
+    assert read(bare, Address("Cost"), 3, d1).place is None
+
+
+def test_a_filing_holds_a_column_of_a_span_at_a_day() -> None:
+    spans_ = ["3 Months Ended", None, "6 Months Ended"]
+    dates = ["Jan. 25, 2027", "Jan. 25, 2026", "Jan. 25, 2027"]
+    f = filing(2027, "Q2", revenue=sheet(T, spans_, dates, []))
+    assert holds(f, 3, date(2027, 1, 31)) and holds(f, 6, date(2027, 1, 31))  # six days off
+    assert not holds(f, 9, date(2027, 1, 31))
+    assert not holds(f, 3, date(2027, 2, 7))  # thirteen days
+    assert not holds(filing(2027, "Q2"), 3, date(2027, 1, 31))  # no sheet
+
+
+# The slide's table, on a fiscal year that ends on 31 October.
+J1, J0 = "Jul. 31, 2026", "Jul. 31, 2025"
+Q1 = Quarter(2027, "Q1", date(2027, 1, 31), "2027-Q1", "Q1 27", 3000e6)
+Q4 = Quarter(2026, "Q4", d1, "2026-Q4", "Q4 26", 3000e6)
+Q3 = Quarter(2026, "Q3", date(2026, 7, 31), "2026-Q3", "Q3 26", 3000e6)
+Q2 = Quarter(2026, "Q2", date(2026, 4, 30), "2026-Q2", "Q2 26", 3000e6)
+# Each filing's spans and dates: the quarter and the year before, and the third quarter's report's
+# nine months.
+COLUMNS: dict[tuple[int, str], tuple[list[str | None], list[str]]] = {
+    (2027, "Q1"): (["3 Months Ended"], ["Jan. 31, 2027", "Jan. 31, 2026"]),
+    (2026, "FY"): (["12 Months Ended"], [D1, D0]),
+    (2026, "Q3"): (["3 Months Ended", None, "9 Months Ended", None], [J1, J0, J1, J0]),
+    (2026, "Q2"): (["3 Months Ended"], ["Apr. 30, 2026", "Apr. 30, 2025"]),
+}
+# The line Alpha's row "Sales" in each: Q1 27 1200 against 1000, a growth of 20%; the year 4000
+# against 3400 less nine months 2900 against 2500, so Q4 26 1100 against 900; Q3 26 1000 against
+# 850; Q2 26 950 against 800.
+SALES: dict[tuple[int, str], list[Any]] = {
+    (2027, "Q1"): [1200, 1000],
+    (2026, "FY"): [4000, 3400],
+    (2026, "Q3"): [1000, 850, 2900, 2500],
+    (2026, "Q2"): [950, 800],
+}
+ALPHA = "segments.groups[0].lines[0]"
+
+
+def books(rows: Mapping[tuple[int, str], Sequence[tuple[str, Sequence[Any]]]]) -> dict[Any, Filing]:
+    """The filings of ``rows``' keys, each one sheet ``revenue`` titled ``T`` with the key's
+    columns and its rows, stored as responses 1, 2, ... in order."""
+    return {
+        key: filing(key[0], key[1], n, revenue=sheet(T, *COLUMNS[key], held))
+        for n, (key, held) in enumerate(rows.items(), start=1)
+    }
+
+
+def under(head: str) -> dict[tuple[int, str], list[tuple[str, list[Any]]]]:
+    """Each filing's rows with the line's row under ``head``."""
+    return {key: [(head, [""] * len(cells)), ("Sales", cells)] for key, cells in SALES.items()}
+
+
+FILINGS = books({key: [("Sales", cells)] for key, cells in SALES.items()})
+
+
+def mapped(*groups: dict[str, Any], **fields: Any) -> Segments:
+    """A map of ``groups``; a keyword sets another field of the map (``intersegment``)."""
+    return Segments.model_validate(
+        {"title": "Tools grew faster.", "groups": list(groups), **fields}
+    )
+
+
+def tools(*lines: dict[str, Any], **group: Any) -> dict[str, Any]:
+    """The group Tools of ``lines``; a keyword sets another field of it (``revenue``)."""
+    return {"name": "Tools", "lines": list(lines), **group}
+
+
+def alpha(**line: Any) -> dict[str, Any]:
+    """The line Alpha, its row "Sales"; a keyword sets another field of it."""
+    return {"name": "Alpha", "row": "Sales", **line}
+
+
+def one_line(**line: Any) -> Segments:
+    return mapped(tools(alpha(**line)))
+
+
+def first(built: dict[str, Any] | None) -> dict[str, Any]:
+    """The table's first line."""
+    assert built is not None
+    line: dict[str, Any] = built["groups"][0]["lines"][0]
+    return line
+
+
+def newest(rows: Sequence[tuple[str, Sequence[Any]]]) -> dict[Any, Filing]:
+    """The first quarter's report alone, holding ``rows``."""
+    return books({(2027, "Q1"): rows})
+
+
+@pytest.mark.parametrize(
+    ("rate", "change", "expected"),
+    [
+        (0.10, 1.5, "Accelerating"),
+        (0.10, 1.4, "Steady"),
+        (0.049, 2.0, "Steady"),
+        (0.05, 1.5, "Accelerating"),
+        (0.10, -1.5, "Decelerating"),
+        (0.10, -1.4, "Steady"),
+        (-0.01, 3.0, "Declining"),
+        (-0.01, None, "Declining"),
+        (0.10, None, None),
+        (None, None, None),
+    ],
+)
+def test_the_word(rate: float | None, change: float | None, expected: str | None) -> None:
+    assert word(rate, change) == expected
+
+
+def test_the_day_a_year_before_a_leap_day() -> None:
+    assert year_before(date(2028, 2, 29)) == date(2027, 2, 28)
+    assert year_before(date(2027, 1, 31)) == date(2026, 1, 31)
+
+
+def test_growth_needs_both_figures_and_a_year_before_above_zero() -> None:
+    assert growth(1.2, 1.0) == pytest.approx(0.2)
+    assert [growth(1.0, 0.0), growth(1.0, -1.0), growth(None, 1.0), growth(1.0, None)] == [None] * 4
+
+
+def test_the_filings_three_quarters_need() -> None:
+    def q(year: int, period: str) -> Quarter:
+        return Quarter(year, period, date(2000, 1, 1), f"{year}-{period}", period, None)
+
+    assert filings_needed([q(2027, "Q2"), q(2027, "Q1"), q(2026, "Q4")]) == [
+        (2027, "Q2"),
+        (2027, "Q1"),
+        (2026, "FY"),
+        (2026, "Q3"),
+    ]
+    assert filings_needed([q(2026, "Q4"), q(2026, "Q3"), q(2026, "Q2")]) == [
+        (2026, "FY"),
+        (2026, "Q3"),
+        (2026, "Q2"),
+    ]
+
+
+def test_a_fourth_quarter_is_the_year_less_nine_months() -> None:
+    # the annual report: 12 months 4000 and 3400; the third quarter's: 9 months 2900 and 2500
+    findings, built = table(one_line(), [Q4, Q3, Q2], FILINGS)
+    line = first(built)
+    assert findings == [] and line["revenue"] == 1100e6
+    assert line["growth"][-1] == pytest.approx(1100 / 900 - 1)
+
+
+def test_a_changed_line_has_no_change_no_word_and_no_figure_by_subtraction() -> None:
+    findings, built = table(one_line(changed=True), [Q4, Q3, Q2], FILINGS)
+    line = first(built)
+    assert findings == []
+    assert line["revenue"] is None and line["revenueSource"] is None
+    assert line["growth"][:2] == [pytest.approx(950 / 800 - 1), pytest.approx(1000 / 850 - 1)]
+    assert line["growth"][2] is None and line["sources"][2] is None
+    assert None not in line["sources"][:2]
+    assert (line["change"], line["word"], line["changed"]) == (None, None, True)
+    # In a first quarter the line's figures are read, and it still has no change and no word.
+    findings, built = table(one_line(changed=True), [Q1, Q4, Q3], FILINGS)
+    line = first(built)
+    assert findings == [] and line["revenue"] == 1200e6
+    assert line["growth"][1] is None and line["growth"][2] == pytest.approx(0.2)
+    assert (line["change"], line["word"]) == (None, None)
+    assert first(table(one_line(), [Q1, Q4, Q3], FILINGS)[1])["changed"] is False
+
+
+def test_a_changed_line_s_newest_fourth_quarter_is_looked_for_in_the_annual_report() -> None:
+    annual = books({(2026, "FY"): [("Other", [4000, 3400])]})
+    findings, built = table(one_line(changed=True), [Q4, Q3, Q2], {**FILINGS, **annual})
+    assert built is None
+    assert findings == [
+        Finding(
+            ALPHA,
+            NO_FIGURE,
+            'the annual report of 2026 holds no figure of the row "Sales" in its column of 12'
+            " months to 2026-10-31, and no row of that label in a column of the quarter: write"
+            " the row's label as the filing writes it",
+        )
+    ]
+    region = sheet(REGION, *COLUMNS[(2026, "FY")], [("Sales", [4100, 3400])])
+    clash = filing(2026, "FY", 2, revenue=FILINGS[(2026, "FY")].report["revenue"], region=region)
+    findings, _ = table(one_line(changed=True), [Q4, Q3, Q2], {**FILINGS, (2026, "FY"): clash})
+    assert [(f.where, f.what) for f in findings] == [(ALPHA, TWO_FIGURES)]
+
+
+def test_a_line_with_no_row_in_an_earlier_filing_is_a_finding_unless_changed() -> None:
+    rows = under("Alpha | Tools")
+    rows[(2026, "FY")] = [("Tools | Alpha", ["", ""]), ("Sales", SALES[(2026, "FY")])]
+    held = books(rows)
+    findings, built = table(one_line(heads=["Alpha | Tools"]), [Q1, Q4, Q3], held)
+    assert built is None
+    assert findings == [
+        Finding(
+            ALPHA,
+            NO_EARLIER_FIGURE,
+            'the annual report of 2026 holds no figure of the row "Sales" under "Alpha | Tools"'
+            " in its column of 12 months to 2026-10-31: add the head as that filing writes it,"
+            " or mark the line changed where it is new or a business moved into or out of it;"
+            f' its rows of that label: under "Tools | Alpha" in the sheet "{T}"',
+        )
+    ]
+    # Marked changed, the line is stored; its fourth quarter is a dash in any case.
+    findings, built = table(one_line(heads=["Alpha | Tools"], changed=True), [Q1, Q4, Q3], held)
+    assert findings == [] and first(built)["growth"][1] is None
+    # The head as the annual report writes it finds the row.
+    both = one_line(heads=["Alpha | Tools", "Tools | Alpha"])
+    findings, built = table(both, [Q1, Q4, Q3], held)
+    assert findings == [] and first(built)["growth"][1] == pytest.approx(1100 / 900 - 1)
+
+
+def test_an_earlier_filing_not_on_file_leaves_a_dash() -> None:
+    held = {key: f for key, f in FILINGS.items() if key != (2026, "Q2")}
+    findings, built = table(one_line(), [Q4, Q3, Q2], held)
+    assert findings == []
+    assert first(built)["growth"][0] is None and first(built)["sources"][0] is None
+    # A third quarter's report not on file leaves its own quarter and the fourth a dash.
+    held = {key: f for key, f in FILINGS.items() if key != (2026, "Q3")}
+    findings, built = table(one_line(), [Q1, Q4, Q3], held)
+    line = first(built)
+    assert findings == [] and line["growth"][:2] == [None, None]
+    assert line["growth"][2] == pytest.approx(0.2)
+    assert (line["change"], line["word"]) == (None, None)
+
+
+def test_an_earlier_filing_with_no_column_of_its_quarter_leaves_a_dash() -> None:
+    half = sheet(
+        T, ["6 Months Ended"], ["Apr. 30, 2026", "Apr. 30, 2025"], [("Sales", [1900, 1600])]
+    )
+    held = {**FILINGS, (2026, "Q2"): filing(2026, "Q2", 9, revenue=half)}
+    findings, built = table(one_line(), [Q4, Q3, Q2], held)
+    assert findings == [] and first(built)["growth"][0] is None
+
+
+FIRST = ([Finding("segments", NO_REPORT, MISSING)], None)
+
+
+def test_a_newest_quarter_with_no_filing_is_the_first_finding() -> None:
+    held = {key: f for key, f in FILINGS.items() if key != (2027, "Q1")}
+    assert table(one_line(), [Q1, Q4, Q3], held) == FIRST
+    assert table(one_line(row="Nothing"), [Q1, Q4, Q3], held) == FIRST  # it alone
+    for key in ((2026, "FY"), (2026, "Q3")):
+        held = {k: f for k, f in FILINGS.items() if k != key}
+        assert table(one_line(), [Q4, Q3, Q2], held) == FIRST
+
+
+def test_a_newest_filing_with_no_column_at_the_quarter_s_end_is_the_first_finding() -> None:
+    dates = ["Jan. 31, 2027", "Jan. 31, 2026"]
+    half = sheet(T, ["6 Months Ended"], dates, [("Sales", [2300, 1900])])
+    earlier = sheet(T, ["3 Months Ended"], [D1, D0], [("Sales", [1100, 900])])
+    for rows in (half, earlier):
+        held = {**FILINGS, (2027, "Q1"): filing(2027, "Q1", 9, revenue=rows)}
+        assert table(one_line(), [Q1, Q4, Q3], held) == FIRST
+    # A fourth quarter: an annual report with no 12 months at the year's end, or a third
+    # quarter's report with no nine months.
+    annual = filing(2026, "FY", 9, revenue=sheet(T, ["3 Months Ended"], [D1], [("Sales", [1100])]))
+    third = filing(2026, "Q3", 9, revenue=sheet(T, ["3 Months Ended"], [J1], [("Sales", [1000])]))
+    for f in (annual, third):
+        held = {**FILINGS, (f.year, f.period): f}
+        assert table(one_line(), [Q4, Q3, Q2], held) == FIRST
+
+
+def test_a_row_with_no_figure_lists_the_candidates() -> None:
+    rows = [
+        ("Alpha | Tools", ["", ""]),
+        ("Sales", [1200, 1000]),
+        ("Beta | Tools", ["", ""]),
+        ("Sales", [700, 600]),
+    ]
+    findings, built = table(one_line(heads=["Gamma | Tools"]), [Q1], newest(rows))
+    assert built is None
+    assert findings == [
+        Finding(
+            ALPHA,
+            NO_FIGURE,
+            'the quarterly report of Q1 2027 holds no figure of the row "Sales" under'
+            ' "Gamma | Tools" in its column of 3 months to 2027-01-31: add heads or sheet to name'
+            f' one of its rows of that label: under "Alpha | Tools" in the sheet "{T}";'
+            f' under "Beta | Tools" in the sheet "{T}"',
+        )
+    ]
+    findings, _ = table(one_line(row="Nothing"), [Q1], newest(rows))
+    assert [f.detail for f in findings] == [
+        (
+            'the quarterly report of Q1 2027 holds no figure of the row "Nothing" in its column'
+            " of 3 months to 2027-01-31, and no row of that label in a column of the quarter:"
+            " write the row's label as the filing writes it"
+        )
+    ]
+    # A group's own revenue row, at its path.
+    group = tools(alpha(heads=["Alpha | Tools"]), revenue={"row": "Total", "sheet": "by product"})
+    findings, _ = table(mapped(group), [Q1], newest(rows))
+    assert [(f.where, f.what) for f in findings] == [("segments.groups[0].revenue", NO_FIGURE)]
+    assert 'the row "Total" in a sheet whose title holds "by product" in' in findings[0].detail
+
+
+def test_two_different_figures_are_a_finding() -> None:
+    # A second sheet holds the row with another figure of the year before.
+    region = sheet(REGION, *COLUMNS[(2027, "Q1")], [("Sales", [1200, 990])])
+    own = FILINGS[(2027, "Q1")].report["revenue"]
+    held = {(2027, "Q1"): filing(2027, "Q1", 1, revenue=own, region=region)}
+    findings, built = table(one_line(), [Q1], held)
+    assert built is None
+    assert findings == [
+        Finding(
+            ALPHA,
+            TWO_FIGURES,
+            'the quarterly report of Q1 2027 holds two different figures of the row "Sales" in'
+            " its column of 3 months to 2026-01-31: add heads or sheet to name one of its rows of"
+            f' that label: under no head in the sheet "{T}"; under no head in the sheet "{REGION}"',
+        )
+    ]
+    findings, built = table(one_line(sheet="by product"), [Q1], held)
+    assert findings == [] and first(built)["growth"] == [pytest.approx(0.2)]
+    # In an earlier filing, and on a line marked changed, too.
+    third = sheet(REGION, *COLUMNS[(2026, "Q3")], [("Sales", [1010, 850, 2900, 2500])])
+    q3 = filing(2026, "Q3", 3, revenue=FILINGS[(2026, "Q3")].report["revenue"], region=third)
+    findings, _ = table(one_line(changed=True), [Q1, Q4, Q3], {**FILINGS, (2026, "Q3"): q3})
+    assert [(f.where, f.what) for f in findings] == [(ALPHA, TWO_FIGURES)]
+    assert "in its column of 3 months to 2026-07-31" in findings[0].detail
+
+
+def test_a_revenue_of_zero_or_above_the_quarter_s_is_a_finding() -> None:
+    findings, built = table(one_line(), [Q1], newest([("Sales", [0, 1000])]))
+    assert built is None
+    assert findings == [
+        Finding(
+            ALPHA,
+            OUT_OF_RANGE,
+            "the line's revenue in Q1 27, 0.0 million, is zero or below: a wrong row or a wrong"
+            " scale",
+        )
+    ]
+    findings, _ = table(one_line(), [Q1], newest([("Sales", [-5, 1000])]))
+    assert [(f.where, f.what) for f in findings] == [(ALPHA, OUT_OF_RANGE)]
+    # Above the company's revenue of 3,000 million by over 1%; a line above it is above the
+    # revenue as the lines' sum, too.
+    findings, _ = table(one_line(), [Q1], newest([("Sales", [3031, 1000])]))
+    assert findings[0] == Finding(
+        ALPHA,
+        OUT_OF_RANGE,
+        "the line's revenue in Q1 27, 3,031.0 million, is over 1% above the company's revenue"
+        " in the quarter, 3,000.0 million: a wrong row or a wrong scale",
+    )
+    assert [f.where for f in findings] == [ALPHA, "segments.groups"]
+    assert table(one_line(), [Q1], newest([("Sales", [3029, 1000])]))[0] == []
+    # With no stored revenue of the quarter, the bound above is not checked.
+    no_revenue = replace(Q1, revenue=None)
+    assert table(one_line(), [no_revenue], newest([("Sales", [9000, 1000])]))[0] == []
+
+
+BETA = {"name": "Services", "lines": [{"name": "Beta", "row": "Services"}]}
+
+
+def test_lines_that_add_to_more_than_the_revenue() -> None:
+    held = newest([("Sales", [1200, 1000]), ("Services", [1900, 1500])])  # 3,100 against 3,000
+    findings, built = table(mapped(tools(alpha()), BETA), [Q1], held)
+    assert built is None
+    assert findings == [
+        Finding(
+            "segments.groups",
+            ABOVE_REVENUE,
+            "the lines' revenues in Q1 27 add to 3,100.0 million, over 1% above the company's"
+            " revenue in the quarter, 3,000.0 million: a line counted twice or a row that is not"
+            " revenue; where the lines hold sales between segments, mark the map intersegment",
+        )
+    ]
+    findings, built = table(mapped(tools(alpha()), BETA, intersegment=True), [Q1], held)
+    assert findings == [] and built is not None
+
+
+def test_lines_that_add_to_less_are_no_finding() -> None:
+    held = newest([("Sales", [1200, 1000]), ("Services", [1000, 900])])
+    findings, built = table(mapped(tools(alpha()), BETA), [Q1], held)
+    assert findings == [] and built is not None
+
+
+def test_a_group_s_revenue_and_margin() -> None:
+    rows = [("Revenues", [2000, 1600]), ("Operating income", [500, 480]), ("Sales", [1200, 1000])]
+    rows_ = {"revenue": {"row": "Revenues"}, "profit": {"row": "Operating income"}}
+    source = f'The quarterly report of Q1 2027, sheet "{T}", row "Revenues".'
+    names = [
+        (None, "Operating margin"),
+        ("operating", "Operating margin"),
+        ("gross", "Gross margin"),
+        ("pre-tax", "Pre-tax margin"),
+    ]
+    for margin, name in names:
+        group = tools(alpha(), **rows_, **({} if margin is None else {"margin": margin}))
+        findings, built = table(mapped(group), [Q1], newest(rows))
+        assert findings == [] and built is not None
+        g = built["groups"][0]
+        assert g["revenue"] == {"now": 2000e6, "growth": pytest.approx(0.25), "source": source}
+        assert g["margin"] == {"name": name, "now": pytest.approx(0.25), "ago": pytest.approx(0.3)}
+    # Revenue alone: no margin; no revenue: neither.
+    _, built = table(mapped(tools(alpha(), revenue={"row": "Revenues"})), [Q1], newest(rows))
+    assert built is not None and built["groups"][0]["margin"] is None
+    _, built = table(one_line(), [Q1], newest(rows))
+    assert built is not None and (built["groups"][0]["revenue"], built["groups"][0]["margin"]) == (
+        None,
+        None,
+    )
+    # A figure of the year before missing, or a revenue of zero: that margin is None, no finding.
+    for gap in (
+        [("Revenues", [2000, 1600]), ("Operating income", [500, ""])],
+        [("Revenues", [2000, 0]), ("Operating income", [500, 480])],
+    ):
+        findings, built = table(mapped(tools(alpha(), **rows_)), [Q1], newest([*gap, rows[2]]))
+        assert findings == [] and built is not None
+        assert built["groups"][0]["margin"]["ago"] is None
+        assert built["groups"][0]["margin"]["now"] == pytest.approx(0.25)
+    # A profit row with no figure, at its path.
+    group = tools(alpha(), revenue={"row": "Revenues"}, profit={"row": "Pre-tax income"})
+    findings, _ = table(mapped(group), [Q1], newest(rows))
+    assert [(f.where, f.what) for f in findings] == [("segments.groups[0].profit", NO_FIGURE)]
+    # A fourth quarter's, by subtraction: 8000 less 5800 against 7000 less 5100.
+    year = books(
+        {
+            (2026, "FY"): [("Revenues", [8000, 7000]), ("Sales", SALES[(2026, "FY")])],
+            (2026, "Q3"): [("Revenues", [2000, 1800, 5800, 5100]), ("Sales", SALES[(2026, "Q3")])],
+        }
+    )
+    _, built = table(mapped(tools(alpha(), revenue={"row": "Revenues"})), [Q4], year)
+    assert built is not None and built["groups"][0]["revenue"]["now"] == 2200e6
+    assert built["groups"][0]["revenue"]["growth"] == pytest.approx(2200 / 1900 - 1)
+
+
+def test_the_table_s_keys() -> None:
+    rows = [("Revenues", [2000, 1600]), ("Operating income", [500, 480]), ("Sales", [1200, 1000])]
+    held = {**FILINGS, **newest(rows)}
+    group = tools(alpha(), revenue={"row": "Revenues"}, profit={"row": "Operating income"})
+    findings, built = table(mapped(group), [Q1, Q4, Q3], held)
+    assert findings == [] and built is not None
+    assert set(built) == {"quarters", "groups"}
+    assert built["quarters"] == [
+        {"period": "2026-Q3", "tick": "Q3 26"},
+        {"period": "2026-Q4", "tick": "Q4 26"},
+        {"period": "2027-Q1", "tick": "Q1 27"},
+    ]
+    g = built["groups"][0]
+    assert set(g) == {"name", "revenue", "margin", "lines"} and g["name"] == "Tools"
+    assert set(g["revenue"]) == {"now", "growth", "source"}
+    assert set(g["margin"]) == {"name", "now", "ago"}
+    assert set(g["lines"][0]) == {
+        "name",
+        "revenue",
+        "revenueSource",
+        "growth",
+        "sources",
+        "change",
+        "word",
+        "changed",
+        "cells",
+    }
+    assert g["lines"][0]["name"] == "Alpha"
+
+
+def test_every_finding_comes_in_one_answer() -> None:
+    group = tools(
+        {"name": "Alpha", "row": "Nothing"},
+        {"name": "Beta", "row": "None either"},
+        revenue={"row": "Total"},
+    )
+    findings, built = table(mapped(group), [Q1], FILINGS)
+    assert built is None
+    assert [f.where for f in findings] == [
+        "segments.groups[0].revenue",
+        "segments.groups[0].lines[0]",
+        "segments.groups[0].lines[1]",
+    ]
+
+
+def test_the_change_is_in_points_and_needs_two_quarters() -> None:
+    line = first(table(one_line(), [Q1, Q4, Q3], FILINGS)[1])
+    assert line["growth"] == [
+        pytest.approx(1000 / 850 - 1),
+        pytest.approx(1100 / 900 - 1),
+        pytest.approx(0.2),
+    ]
+    assert line["change"] == pytest.approx((0.2 - (1100 / 900 - 1)) * 100)  # −2.2 points
+    assert line["word"] == "Decelerating"
+    line = first(table(one_line(), [Q4, Q3, Q2], FILINGS)[1])
+    assert line["change"] == pytest.approx((1100 / 900 - 1000 / 850) * 100)  # +4.6 points
+    assert line["word"] == "Accelerating"
+    # Two quarters give two columns; one gives one, and no change.
+    findings, built = table(one_line(), [Q1, Q4], FILINGS)
+    assert findings == [] and built is not None
+    assert [q["tick"] for q in built["quarters"]] == ["Q4 26", "Q1 27"]
+    line = first(built)
+    assert len(line["growth"]) == len(line["sources"]) == 2
+    assert line["change"] == pytest.approx((0.2 - (1100 / 900 - 1)) * 100)
+    findings, built = table(one_line(), [Q1], FILINGS)
+    line = first(built)
+    assert line["growth"] == [pytest.approx(0.2)] and len(line["sources"]) == 1
+    assert (line["change"], line["word"]) == (None, None)
+
+
+def test_a_missing_figure_of_the_year_before_is_a_dash_and_no_finding() -> None:
+    findings, built = table(one_line(), [Q1], newest([("Sales", [1200, ""])]))
+    line = first(built)
+    assert findings == [] and line["revenue"] == 1200e6 and line["revenueSource"] is not None
+    assert line["growth"] == [None] and line["sources"] == [None]
+
+
+def test_a_source_names_the_filing_the_sheet_and_the_row() -> None:
+    rows = under("Alpha | Tools")
+    rows[(2026, "Q3")] = [("Sales", SALES[(2026, "Q3")])]  # under no head
+    findings, built = table(one_line(row="SALES"), [Q1, Q4, Q3], books(rows))
+    line = first(built)
+    head = ' under "Alpha | Tools"'
+    assert findings == [] and line["sources"] == [
+        f'The quarterly report of Q3 2026, sheet "{T}", row "Sales".',
+        (
+            f'The annual report of 2026, sheet "{T}", row "Sales"{head}, less the quarterly'
+            f' report of Q3 2026, sheet "{T}", row "Sales".'
+        ),
+        f'The quarterly report of Q1 2027, sheet "{T}", row "Sales"{head}.',
+    ]
+    assert line["revenueSource"] == line["sources"][2]
+
+
+def test_the_cells_are_every_cell_read_for_the_line_the_oldest_first() -> None:
+    line = first(table(one_line(), [Q1, Q4], FILINGS)[1])
+    # The fourth quarter: the year and the nine months, then each a year before; then the first.
+    assert line["cells"] == [
+        [2, "revenue", 2, 0],
+        [3, "revenue", 2, 2],
+        [2, "revenue", 2, 1],
+        [3, "revenue", 2, 3],
+        [1, "revenue", 2, 0],
+        [1, "revenue", 2, 1],
+    ]
