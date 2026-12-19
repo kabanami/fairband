@@ -158,12 +158,13 @@ table. `SKILL.md`, step 13, says when to write the map and how to read a sheet f
 **The quarters.** The last quarter is the newest quarter the report's valuation read. Take it from
 what you can see: it is the last quarter the report's own text discusses, the last bar of The last
 quarter's chart on a deck of the report on file (`server.quarters` of `slides(report_id)`), and the
-quarter a finding of a missing report names. The dates of the inputs in the report's Appendix A are
-not the test: for some companies they are a fiscal year's, and would give a quarter too old. The
+quarter a finding of a missing report names. The dates of the trailing figures in Appendix A are not
+the test: for some companies they are a fiscal year's, and would give a quarter too old. The
 server's rule, for a reader who wants it: the newest stored quarter that ended on or before the
-later of the snapshot's trailing period end and the period end of the newest quarterly row the
-snapshot read, or its data date where it holds neither. It compares each quarter's end with that
-day, so a quarter that ended after it is none of the deck's, though it ended before the data date.
+later of the snapshot's trailing period end and the date of its share count, the period end of the
+newest quarterly row the snapshot read, or of the newest annual row where that quarterly row holds
+no count; or its data date where it holds neither. It compares each quarter's end with that day, so
+a quarter that ended after it is none of the deck's, though it ended before the data date.
 The slide reads the last quarter and the two quarters before it. A first to third quarter's figure
 is in its quarterly report, the column of 3 months at the quarter's end. A fourth quarter's is the
 annual report's 12 months at the year's end less the third quarter report's 9 months, so the server
@@ -172,9 +173,11 @@ days of the day, the room a year of 52 or 53 weeks needs. A sheet's first row na
 (`3 Months Ended`), each over its column and the ones after it with no span of their own, and its
 row `items` the dates, so the sheet's `columns` may give a column's date alone. The figure a year
 before is read from the same report's column a year earlier, so the two figures of a growth stand on
-one basis. The server reads each sheet's scale from its title (`$ in Millions`, `€ in Thousands`),
-never the shares' scale, so you write no scale. A company whose newest stored period is a half-year
-has no quarter to read.
+one basis. The server reads each sheet's scale from its title, the scale of the sheet's money: the
+currency its title names in a part such as `- USD ($)`, else the one most of the report's titles
+name, so `$ in Millions` on a sheet in dollars and `€ in Thousands` on one in euros, never the
+shares' scale or another unit's (`employee in Thousands, $ in Millions` is millions). You write no
+scale. A company whose newest stored period is a half-year has no quarter to read.
 
 **The address.** Each line names a row of the reports' sheets by these keys beside its `name`, and a
 group's own `revenue` and `profit` each by an object of them (below, "The group's band"):
@@ -259,8 +262,9 @@ acceleration: mark a line `changed` where it is new, or a business moved into or
 purchase or a sale of a business among them where the report or a filing gives it as a reason for
 the line's change in revenue, within the last five quarters, and say so in a note. A line is new
 where an earlier quarter's report holds no row of it, which the finding
-`no figure in an earlier quarter` says; a line the company only began to disclose, with its figure a
-year before on the same basis, is not new, since its growth compares like with like.
+`no figure in an earlier quarter` says; a line that each of the three quarters' reports gives with
+its figure a year before is not new, though the company began to disclose it within the last five
+quarters, since each growth compares like with like.
 
 **The budget.** The slide has room for ten rows: a group takes one row, a line one, and the notes
 one together, one note or two; with no note, none. Three groups and six lines in all, with the

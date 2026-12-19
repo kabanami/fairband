@@ -33,11 +33,12 @@ nothing on file is ``None``, a list with nothing on file empty:
   2026", "H1 2026") and ``period`` its name under a bar as the Research tab's charts write it ("Q3
   26", "H1 26"). The last day is the later of the two dates the snapshot holds of the periods it
   read: its trailing period end (``trailing_end``) and the date of its ``shares_diluted`` input,
-  the period end of the newest quarterly row it read, on a trailing figure that fell back to a
-  fiscal year too; the data date where it holds neither. So the last bar is the newest quarter
-  the report's valuation read: a deck written after the company's next results does not draw the
-  newer quarter, which ended before the data date too, and a snapshot whose trailing figures fell
-  back to a fiscal year still draws the quarters stored after that year.
+  the period end of the newest quarterly row it read, or of the newest annual row where that
+  quarterly row holds no count, on a trailing figure that fell back to a fiscal year too; the
+  data date where it holds neither. So the last bar is the newest quarter the report's valuation
+  read: a deck written after the company's next results does not draw the newer quarter, which
+  ended before the data date too, and a snapshot whose trailing figures fell back to a fiscal
+  year still draws the quarters stored after that year.
 - ``valuation``: ``{bridge, grid, peForward}``: Appendix A's bridge (``render.appendix_a``),
   ``None`` without a review; the first sensitivity reading the report cites, as its read answers
   it (``sensitivity_api``); the forward P/E at the value, at each end of the fair band and at the
@@ -370,10 +371,13 @@ def segment_quarters(
 def _last_day(snapshot: SnapshotRow) -> date:
     """The day the stored periods of The last quarter and of the quarter by segment end by: the
     later of the snapshot's trailing period end and the date of its ``shares_diluted`` input, the
-    period end of the newest quarterly row it read; its data date where it holds neither. The
-    later of the two, since a trailing figure that fell back to a fiscal year (stored quarters not
-    four in a row of 80 to 100 days) ends at that year's end, while the share count is still the
-    newest quarterly row's (``inputs_statements._shares``)."""
+    period end of the newest quarterly row it read, or of the newest annual row where that
+    quarterly row holds no count (``inputs_statements._shares``); its data date where it holds
+    neither. The later of the two, since a trailing figure that fell back to a fiscal year
+    (``inputs_statements._trailing``), where the stored quarters are not four in a row of 80 to
+    100 days, where a company that reports half-years has not its last two 170 to 195 days apart,
+    or where one of those periods is in another currency than the newest annual statement, ends at
+    that year's end, while the share count is still the newest quarterly row's."""
     result = snapshot.result
     trailing = result.intermediates.get("trailing_end")
     shares = next((i for i in result.inputs if i.name == "shares_diluted"), None)

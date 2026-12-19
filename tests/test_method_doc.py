@@ -3752,7 +3752,11 @@ def test_16_10_states_the_slides_check_as_built() -> None:
             " points`) or percent (`%`)"
         ),
         "one of the deck's own cites before the others; one signed as the number is",
-        "The financial record is the exception: it draws the fiscal years that ended by the data date",
+        (
+            "The financial record and The last quarter's chart are the exceptions: both draw from"
+            " the statements on file at the read, since the store keeps no statements by snapshot"
+        ),
+        "The financial record draws the fiscal years that ended by the data date.",
         # the final review's corrections (2026-12-18): a + in words is a sign, and the answers'
         # order is the route's
         "a `+` written directly before a quantity read as its sign, as a figure field's is",
@@ -3796,11 +3800,11 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
     slides = " ".join(_section(16)[_section(16).index("### 16.10") :].split())
     assert "up to fourteen slides" in slides and "thirteen slides" not in slides
     assert "reserved" not in slides
-    # each rule of the series with its exception after it: the data date, the financial record,
-    # then the last day of The last quarter's chart
+    # each rule of the series with its exceptions after it: the data date, the financial record
+    # and The last quarter's chart, then the last day of The last quarter's chart
     assert (
         slides.index("the series to the snapshot's data date")
-        < slides.index("The financial record is the exception")
+        < slides.index("The financial record and The last quarter's chart are the exceptions")
         < slides.index("The last quarter's chart draws")
     )
     keys = ", ".join(f"`{key}`" for key in SLIDES[:-1])
@@ -3833,10 +3837,24 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
             " the third quarter report's nine months"
         ),
         "a head is a row with no figure whose label stands once among the sheet's rows with no figure",
+        # the scale: the money's phrase, the money by the title's part, else the filing's
+        "The scale is that of the sheet's own money's phrase in its title",
+        "A title may name its currency in a part ` - CODE (sign)`",
         (
-            'after any currency\'s sign or word ("$ in Millions", "€ in Millions", "kr in'
-            ' Thousands"), never the shares\' ("shares in Thousands")'
+            "a part whose parenthesised text is a word of four or more plain letters is none"
+            ' ("- NET (Details)"), and of several the last is the title\'s'
         ),
+        "the part the most of the filing's titles name, the first named of a tie",
+        (
+            "the scale is that of the first phrase whose word is the money's sign or its code,"
+            " without regard to case, and units where the title holds no phrase of it"
+        ),
+        (
+            "Where no title of the filing names a currency, it is that of the first phrase whose"
+            ' word is not "shares", never the shares\' ("shares in Thousands")'
+        ),
+        'A title can scale another unit before its money ("employee in Thousands, $ in Millions")',
+        "with a finite number in the column wanted",
         # the quarters, the word and the store
         (
             "The last quarter's chart draws the stored periods that ended on or before the"
@@ -3844,10 +3862,17 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
         ),
         (
             "the later of its trailing period end and the date of its `shares_diluted` input, the"
-            " period end of the newest quarterly row the snapshot read, or the data date where the"
-            " snapshot holds neither"
+            " period end of the newest quarterly row the snapshot read, or of the newest annual row"
+            " where that quarterly row holds no count, or the data date where the snapshot holds"
+            " neither"
         ),
-        "a trailing figure that fell back to a fiscal year",
+        # the three causes of the fallback to a fiscal year (4.2), each in a clause
+        (
+            "a trailing figure that fell back to a fiscal year (4.2), where the stored quarters are"
+            " not four in a row of 80 to 100 days, where a company that reports half-years has not"
+            " its last two 170 to 195 days apart, or where one of those periods is in another"
+            " currency than the newest annual statement, ends at that year's end"
+        ),
         "The quarters are the newest stored quarter that ended on or before the snapshot's last day",
         "three at most; none where the newest stored period is no quarter",
         "Decelerating at a change of −1.5 points or less",

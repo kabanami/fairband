@@ -4,6 +4,8 @@ rows a finding offers in its place; and the slide's table (sections 6 and 9): ea
 its growth in three quarters, the change and its word, and the findings of a map that does not
 resolve. On sheets made here in FMP's shape, synthetic."""
 
+import json
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date
@@ -24,6 +26,7 @@ from fairband.reports.segments import (
     Candidate,
     Cell,
     Filing,
+    Money,
     Place,
     Quarter,
     Read,
@@ -193,26 +196,74 @@ def test_labels_are_compared_served_and_without_case() -> None:
     assert candidates(f, "NET SALES", 3, d1) == [Candidate("ALPHA | Tools", T)]
 
 
+USD = Money("USD", "$")
+EUR = Money("EUR", "€")
+DKK = Money("DKK", "kr")
+
+
 @pytest.mark.parametrize(
-    ("title", "expected"),
+    ("title", "money", "expected"),
     [
-        ("Segments (Details) - USD ($) $ in Thousands", 1e3),
-        (T, 1e6),
-        ("Segments (Details) - USD ($) $ IN BILLIONS", 1e9),
-        ("Segments (Details) - USD ($) shares in Thousands, $ in Millions", 1e6),
-        ("Segments (Details) - USD ($)", 1.0),
-        ("Revenue (Details) - USD ($) $ in Millions", 1e6),
-        ("Revenue (Details) - EUR (€) € in Millions", 1e6),
-        ("Revenue (Details) - DKK (kr) kr in Thousands", 1e3),
-        ("Revenue (Details) - USD ($) shares in Thousands, $ in Millions", 1e6),
-        ("Equity (Details) - shares shares in Thousands", 1.0),
-        ("Revenue (Details) - USD ($) $ in Billions", 1e9),
+        # The title's own currency part names its money.
+        ("Segments (Details) - USD ($) $ in Thousands", None, 1e3),
+        (T, None, 1e6),
+        ("Segments (Details) - USD ($) $ IN BILLIONS", None, 1e9),
+        ("Segments (Details) - USD ($) shares in Thousands, $ in Millions", None, 1e6),
+        ("Segments (Details) - USD ($)", None, 1.0),
+        ("Revenue (Details) - EUR (€) € in Millions", None, 1e6),
+        ("Revenue (Details) - DKK (kr) kr in Thousands", None, 1e3),
+        ("Equity (Details) - shares shares in Thousands", None, 1.0),
+        # A unit's phrase before the money's, in a filing in dollars.
+        ("Segments (Details) employee in Thousands, $ in Millions", USD, 1e6),
+        ("Segments (Details) MWh in Millions, € in Billions, $ in Billions", USD, 1e9),
+        ("Segments (Details) ¥ in Thousands, € in Millions, $ in Millions", USD, 1e6),
+        # A currency written in letters, in a filing in kroner.
+        ("Revenue (Details) kr in Millions, $ in Billions", DKK, 1e6),
+        # A title's own part before the filing's money.
+        ("Debt (Details) - EUR (€) $ in Billions, € in Millions", USD, 1e6),
+        # A part whose parenthesised text is a word of four letters or more is no currency's.
+        ("Receivables - NET (Details) - USD ($) $ in Millions", EUR, 1e6),
+        ("Investments - AFS (Details) $ in Millions", USD, 1e6),
+        ("Investments - AFS (Details) $ in Millions", None, 1e6),
+        # The money known and no phrase of it: units.
+        ("Equity (Details) - USD ($) shares in Thousands", None, 1.0),
+        ("Revenue (Details) € in Millions", USD, 1.0),
+        # No title of the filing names a currency: the first phrase not the shares'.
+        ("Equity (Details) Shares in Millions, $ in Thousands", None, 1e3),
+        ("Equity (Details) Shares in Millions", None, 1.0),
     ],
 )
-def test_the_scale_is_the_title_s(title: str, expected: float) -> None:
-    assert scale(title) == expected
-    f = filing(2027, "Q1", revenue=sheet(title, ["3 Months Ended"], [D1], [("Sales", [600])]))
+def test_the_scale_is_the_money_s(title: str, money: Money | None, expected: float) -> None:
+    """``money`` is the filing's: the read takes it from two more sheets whose titles name it."""
+    assert scale(title, money) == expected
+    others = {
+        f"other_{n}": sheet(
+            f"Other {n} (Details) - {money.code} ({money.sign}) {money.sign} in Millions",
+            ["3 Months Ended"],
+            [D1],
+            [],
+        )
+        for n in (1, 2)
+        if money is not None
+    }
+    revenue = sheet(title, ["3 Months Ended"], [D1], [("Sales", [600])])
+    f = filing(2027, "Q1", revenue=revenue, **others)
     assert read(f, Address("Sales"), 3, d1).value == 600 * expected
+
+
+def test_the_filing_s_money_is_the_part_most_of_its_titles_name() -> None:
+    """A title with no part of its own takes the part the most of the filing's titles name, the
+    first named of a tie, and none where no title names one."""
+
+    def titled(*titles: str) -> Filing:
+        sheets = {f"s{n}": sheet(t, ["3 Months Ended"], [D1], []) for n, t in enumerate(titles)}
+        return filing(2027, "Q1", **sheets)
+
+    eur, usd = "Debt (Details) - EUR (€) € in Millions", T
+    assert titled(eur, usd, usd).money == USD
+    assert titled(eur, usd).money == EUR
+    assert titled("Investments - AFS (Details) $ in Millions").money is None
+    assert titled().money is None
 
 
 @pytest.mark.parametrize("cell", ["[1]", "", None, True])
@@ -858,6 +909,35 @@ def test_a_source_names_the_filing_the_sheet_and_the_row() -> None:
         f'The quarterly report of Q1 2027, sheet "{T}", row "Sales"{head}.',
     ]
     assert line["revenueSource"] == line["sources"][2]
+
+
+def test_a_line_under_a_unit_before_the_money_is_read_in_the_money_s_scale() -> None:
+    """A sheet whose title scales a count of employees in thousands before its dollars in
+    millions, in a filing whose other titles name its dollars: the line's revenue is in millions.
+    A revenue a thousand times too small is no finding, since the checks of a revenue catch one
+    too large alone."""
+    title = "Segments (Details) employee in Thousands, $ in Millions"
+    rows = sheet(title, *COLUMNS[(2027, "Q1")], [("Sales", [1200, 1000])])
+    region = sheet(REGION, *COLUMNS[(2027, "Q1")], [("Headcount", [9, 8])])
+    held = {(2027, "Q1"): filing(2027, "Q1", 1, revenue=rows, region=region)}
+    findings, built = table(one_line(), [Q1], held)
+    assert findings == [] and first(built)["revenue"] == 1200e6
+
+
+@pytest.mark.parametrize("cell", [math.inf, -math.inf, math.nan])
+def test_a_cell_that_is_not_finite_is_no_figure(cell: float) -> None:
+    f = filing(2027, "Q1", revenue=sheet(T, ["3 Months Ended"], [D1, D0], [("Sales", [cell, 500])]))
+    assert read(f, Address("Sales"), 3, d1) == NONE
+    assert read(f, Address("Sales"), 3, d0).value == 500e6
+    assert figure_rows(sheet(T, ["3 Months Ended"], [D1], [("Sales", [cell])])) == []
+    # A newest figure not finite is none, where it made a growth the write's JSON cannot hold.
+    no_revenue = replace(Q1, revenue=None)
+    findings, built = table(one_line(), [no_revenue], newest([("Sales", [cell, 1000])]))
+    assert [(f.where, f.what) for f in findings] == [(ALPHA, NO_FIGURE)] and built is None
+    # A figure of the year before not finite is a dash, and the table is stored.
+    findings, built = table(one_line(), [Q1], newest([("Sales", [1200, cell])]))
+    assert findings == [] and first(built)["growth"] == [None]
+    assert json.loads(json.dumps(built, allow_nan=False)) == built
 
 
 def test_the_cells_are_every_cell_read_for_the_line_the_oldest_first() -> None:

@@ -863,7 +863,7 @@ line:
    `quarters(symbol)` answers, with its `fiscalYear` and `fiscalPeriod`. Written later, with a newer
    quarter on file, it is still the report's quarter, the one its own text discusses and the last
    bar of The last quarter's chart on a deck of it; a finding of a missing report names the quarter
-   the server took. The dates of the report's Appendix A inputs are not the test
+   the server took. The dates of the trailing figures in Appendix A are not the test
    (`reference/slides.md`, "The quarters"). `filing_report(symbol)` must list that year with that
    period, `Q1` to `Q3`; for a fourth quarter, the year's `FY` and its `Q3`, since the server takes
    the fourth quarter as the year less its first nine months. Where it does not, leave `segments`
@@ -895,10 +895,12 @@ line:
 5. **Mark what changed.** Mark a line `changed` where it is new, or a business moved into or out of
    it, a purchase or a sale where the report or a filing gives it as a reason for the line's change
    in revenue, within the last five quarters, and say so in a note. A line is new where an earlier
-   quarter's report holds no row of it, not where the company only began to disclose it with its
-   figure a year before. A segment the newest report draws for the first time is a line marked
-   `changed`, or is left out, and a note says it. Set `intersegment` where the lines hold sales
-   between segments, so they add to more than the company's revenue.
+   quarter's report holds no row of it, as the finding `no figure in an earlier quarter` says; a
+   line that each of the three quarters' reports gives with its figure a year before is not new,
+   though the company began to disclose it within the last five quarters. A segment the newest
+   report draws for the first time is a line marked `changed`, or is left out, and a note says it.
+   Set `intersegment` where the lines hold sales between segments, so they add to more than the
+   company's revenue.
 6. **Keep to ten rows at most**: each group one, each line one, and the notes one together (none
    where there is no note). Three groups and six lines in all, with the notes, fill it.
 

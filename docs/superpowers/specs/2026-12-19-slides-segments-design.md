@@ -139,13 +139,15 @@ The body is one grouped table, as the mockup drew it, and up to two notes under 
 | Growth is | the word |
 
 - **The quarter** is the newest quarter on file that ended on or before the snapshot's last day: the
-  later of its trailing period end and the period end of the newest quarterly row it read, the date
-  of its share count, or the report's data date where the snapshot holds neither. The later of the
-  two, since a snapshot whose trailing figures fell back to a fiscal year, where the stored quarters
-  are not four in a row of 80 to 100 days, holds that year's end as its trailing period end, while
-  its share count is still the newest quarterly row's. It is the last bar of The last quarter's
-  chart, which ends there too. The two quarters before it are the other two columns. A quarter's
-  name is the stored period's, as on the Financials tab.
+  later of its trailing period end and the date of its share count, the period end of the newest
+  quarterly row it read, or of the newest annual row where that quarterly row holds no count; or the
+  report's data date where the snapshot holds neither. The later of the two, since a snapshot whose
+  trailing figures fell back to a fiscal year, where the stored quarters are not four in a row of 80
+  to 100 days, where a company that reports half-years has not its last two 170 to 195 days apart,
+  or where one of those periods is in another currency than the newest annual statement, holds that
+  year's end as its trailing period end, while its share count is still the newest quarterly row's.
+  It is the last bar of The last quarter's chart, which ends there too. The two quarters before it
+  are the other two columns. A quarter's name is the stored period's, as on the Financials tab.
 - **A group's band** holds the group's name. Where the map gives the group's own revenue row, its
   right side reads the revenue, "up" or "down" and the growth, or "flat" with no figure where the
   growth shows as 0%; where the map also gives the group's profit row, it adds the margin now
@@ -164,8 +166,10 @@ The body is one grouped table, as the mockup drew it, and up to two notes under 
   and the server cannot see that. The agent's mark is the one guard against it.
 - **Colour** as on every slide: Accelerating and its change in `--move-up`, Decelerating and
   Declining and their change in `--move-down`, Steady in `--ink-muted`, each with its word.
-- **A figure's hover** names its source: the filing's form and period, the sheet's title and the
-  row's label; a fourth quarter's names both filings.
+- **A figure's hover** names its source on a figure read from a filing, a line's revenue and each
+  of its growths and a group's revenue: the filing's form and period, the sheet's title and the
+  row's label; a fourth quarter's names both filings. A figure computed from two read figures, a
+  group's growth, its margins and a line's change, has no hover.
 - **The foot** carries the currency line of every slide.
 
 ## 7. The fields
@@ -242,10 +246,17 @@ of the filing with its `row` label, under one of its `heads` where it gives any,
 title holds its `sheet` where it gives one, with a number in the column wanted. One figure, or
 several equal ones, is the figure. Two different figures are a finding. None is no figure.
 
-**The scale** is the money's that the sheet's title names, in thousands, millions or billions,
-after any currency's sign or word, "$ in Millions", "€ in Millions" or "kr in Thousands", and never
-the shares' ("shares in Thousands, $ in Millions" is millions; "shares in Thousands" alone is
-units); units where the title names none.
+**The scale** is that of the sheet's own money's phrase in its title, in thousands, millions or
+billions: "$ in Millions", "€ in Millions" or "kr in Thousands". A title may name its currency in a
+part " - CODE (sign)", three capital letters and the text in the parentheses ("- USD ($) $ in
+Millions", "- DKK (kr) kr in Millions"); a part whose parenthesised text is a word of four or more
+plain letters is none ("- NET (Details)"), and of several the last is the title's. The sheet's
+money is its title's part, else the filing's, the part the most of the filing's titles name. The
+scale is that of the first phrase whose word is the money's sign or its code, and units where the
+title holds no phrase of it ("- USD ($) shares in Thousands", or "€ in Millions" in a filing in
+dollars), so "employee in Thousands, $ in Millions" is millions. Where no title of the filing names
+a currency, it is that of the first phrase that is not the shares' ("shares in Thousands, $ in
+Millions" is millions; "shares in Thousands" alone is units), and units where there is none.
 
 ## 9. The check, the store, the read
 
@@ -504,3 +515,15 @@ file when its report is written, the days between an earnings release and the fi
   unclear, since for a fourth quarter the report FMP lacks is often the annual one while the third
   quarter's is on file. Its words, "that 2026-Q4 can be read from", hold for a report on file whose
   copy holds no column of the period too, which the finding names among those lacking.
+- 2026-12-19, Claude's call, not put to the founder yet, the founder's to overturn: a sheet's scale
+  is that of its own money's phrase, the money named by the title's currency part (" - USD ($)"),
+  else by the part the most of the filing's titles name; before, it was the first phrase not the
+  shares'. A title can scale another unit before its money ("employee in Thousands, $ in Millions",
+  "MWh in Millions, € in Billions, $ in Billions"), and the first phrase then read each line a
+  thousand times too small with no finding, since the checks catch a revenue too large alone. A
+  rule by the word's form cannot replace the part: a currency written in letters ("kr in Millions,
+  $ in Billions" in a filing in kroner) cannot be told from a unit ("bbl", "MWh") by its form. Tried
+  on every sheet title of a store's filings, about 18,000, the rule corrects every title the first
+  phrase read wrongly and agrees with it on all others. Where two parts are named by as many titles,
+  the first named is the filing's. A cell that is not finite, an infinity or a NaN, is no figure:
+  an infinite growth would make the table one that JSON cannot store.

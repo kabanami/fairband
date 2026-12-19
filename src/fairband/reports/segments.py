@@ -4,8 +4,8 @@ functions over the parsed payload of FMP's ``financial-reports-json``, in the fo
 docstring of ``filing_report`` states; the write reads the store and fetches what it lacks.
 
 - A column (``spans``): a sheet has one column a cell of its row ``items``, the row of the dates,
-  where one of the sheet's first three rows after the title is labelled so, as
-  ``filing_report.column`` finds it; with no such row it has none. A column's span is the title
+  where one of the sheet's two rows after the title is labelled so, the label
+  ``filing_report.column`` finds; with no such row it has none. A column's span is the title
   row's cell at the column, or the cell before it where its own is ``None`` or missing: the title
   row holds a span once for the columns it covers, a merged head. A title cell that is an empty
   text is a column with no span, and it ends the span before it. A span reads ``N Months Ended``.
@@ -15,10 +15,11 @@ docstring of ``filing_report`` states; the write reads the store and fetches wha
   A head is such a row whose served label stands once among the sheet's rows with no figure; it
   names a line's member ("Alpha | Tools"), and the rule tells it from a row with no figure
   repeated under every head of the sheet ("Revenue", a ``[Line Items]`` row). A figure row, a row
-  with a number in it, stands under the nearest head above it, or none. The title row and the row
+  with a figure in it, stands under the nearest head above it, or none. The title row and the row
   ``items`` are neither.
-- A number is an ``int`` or a ``float`` and no ``bool``. A text cell, a note's mark "[1]" among
-  them, is no figure.
+- A figure is a finite number, an ``int`` or a ``float`` and no ``bool`` (``_figure``). A text
+  cell, a note's mark "[1]" among them, is no figure, nor an infinity or a NaN, which a payload
+  parsed from JSON may hold.
 - A read (``read``): over every sheet whose title holds the address's ``sheet`` where it gives
   one, the figure rows of its ``row`` label under one of its ``heads`` where it gives any, labels
   compared as ``served`` serves them and without regard to case; in such a row, the cells of the
@@ -27,10 +28,21 @@ docstring of ``filing_report`` states; the write reads the store and fetches wha
   figures in the row, one span and date a member, gives nothing for the row: the first column is
   never taken. One figure, or several equal ones, is the figure; two different figures are a
   clash.
-- The scale (``scale``): the money's scale the sheet's title names after any currency's sign or
-  word, "$ in Millions", "€ in Millions" or "kr in Thousands", and never the shares' scale
-  ("shares in Thousands"); units where it names none. A figure is read in units, so two figures
-  of two sheets in two scales are compared as the same amount.
+- The scale (``scale``): a sheet's scale is that of its own money's phrase in its served title, a
+  phrase ``<word> in Thousands``, ``Millions`` or ``Billions``, without regard to case. A title
+  may name its currency in a part `` - CODE (sign)``, three capital letters and the text in the
+  parentheses: "- USD ($) $ in Millions", "- DKK (kr) kr in Millions". A part whose parenthesised
+  text is a word of four or more plain letters is none ("- NET (Details)"), and of several the
+  last is the title's. The sheet's money is its title's part, else the filing's
+  (``Filing.money``): the part the most of the filing's titles name, the first named of a tie.
+  The scale is that of the first phrase whose word is the money's sign or its code, without
+  regard to case, and units where the title holds no phrase of it ("- USD ($) shares in
+  Thousands"; "€ in Millions" in a filing in dollars). Where no title of the filing names a
+  currency, it is that of the first phrase whose word is not "shares", and units where there is
+  none. A title can scale another unit before its money ("employee in Thousands, $ in
+  Millions"), and a currency written in letters ("kr") cannot be told from a unit's word
+  ("MWh") by its form, so the money is read from the part. A figure is read in units, so two
+  figures of two sheets in two scales are compared as the same amount.
 
 The slide's table (``table``, sections 6 and 9), over one to three quarters, the newest first:
 
@@ -66,6 +78,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from functools import cached_property
 from typing import Any
 
 from fairband.reports.check import Finding
@@ -83,11 +96,15 @@ _MONTHS = {
         start=1,
     )
 }
-# A scale's phrase in a served title: the word before " in" (a currency's sign or word, or
-# "shares") and the scale's name.
+# A scale's phrase in a served title: the word before " in" (a currency's sign or code, a unit's
+# word, or "shares") and the scale's name.
 _SCALE = re.compile(r"(\S+) in (thousands|millions|billions)\b", re.IGNORECASE)
 _SCALES = {"thousands": 1e3, "millions": 1e6, "billions": 1e9}
-_SHARES = "shares"  # the word of the shares' scale, which is never the money's
+_SHARES = "shares"  # the word of the shares' scale, where the money is not known
+# A currency's part in a served title, " - USD ($)": its code, three capital letters, and its
+# sign, the text in the parentheses.
+_PART = re.compile(r" - ([A-Z]{3}) \(([^()]*)\)")
+_WORD = re.compile(r"[A-Za-z]{4,}")  # a part's text that is a word, "NET (Details)": no currency's
 
 # The table.
 TURN = 1.5  # points: a change of growth this large either way turns the word
@@ -113,14 +130,35 @@ _MARK = "mark the line changed where it is new or a business moved into or out o
 
 
 @dataclass(frozen=True)
+class Money:
+    """A currency as a sheet's title names it in its part `` - CODE (sign)``: its code, three
+    capital letters, and its sign, the text in the parentheses (``USD`` and ``$``)."""
+
+    code: str
+    sign: str
+
+
+@dataclass(frozen=True)
 class Filing:
     """A stored filing report: its fiscal year, its period (``FY``, ``Q1`` to ``Q3``), the id of
-    the stored response its ``filing:`` refs name and its parsed payload."""
+    the stored response its ``filing:`` refs name and its parsed payload; and its money
+    (``money``), found once a filing, since every read of it scales each sheet by it."""
 
     year: int
     period: str
     response_id: int
     report: Mapping[str, Any]
+
+    @cached_property
+    def money(self) -> Money | None:
+        """The filing's money: the currency part the most of its sheets' titles name, the first
+        named of a tie; ``None`` where no title names one (module docstring)."""
+        named = Counter(
+            part
+            for _, rows in _sheets(self.report)
+            if (title := _title(rows)) is not None and (part := _currency(title)) is not None
+        )
+        return max(named, key=named.__getitem__) if named else None
 
 
 @dataclass(frozen=True)
@@ -197,20 +235,40 @@ def spans(rows: Sequence[Any]) -> list[tuple[int, date] | None]:
     return columns
 
 
-def scale(title: str) -> float:
-    """The money's scale the title names: the first phrase ``<word> in Thousands``, ``Millions``
-    or ``Billions`` of the served title, without regard to case, whose word, the run of non-space
-    characters before " in", is not "shares": 1e3, 1e6 or 1e9, after any currency's sign or word
-    ("$ in Millions", "€ in Millions", "kr in Thousands"). The shares' scale is never the
-    money's; with no such phrase, 1.0, units."""
-    for match in _SCALE.finditer(served(title)):
-        if match[1].casefold() != _SHARES:
+def scale(title: str, money: Money | None) -> float:
+    """The scale of the sheet's money in its served title, 1e3, 1e6 or 1e9: that of the first
+    phrase ``<word> in Thousands``, ``Millions`` or ``Billions``, without regard to case, whose
+    word, the run of non-space characters before " in", is the money's sign or its code, without
+    regard to case; 1.0, units, where the money is known and no phrase is of it. The sheet's
+    money is its title's currency part, else ``money``, the filing's (``Filing.money``). Where
+    neither is known, the first phrase whose word is not "shares"; 1.0 with none (module
+    docstring)."""
+    text = served(title)
+    own = _currency(text)
+    held = money if own is None else own
+    for match in _SCALE.finditer(text):
+        if _of(match[1], held):
             return _SCALES[match[2].casefold()]
     return 1.0
 
 
+def _currency(title: str) -> Money | None:
+    """The currency part of a served title: the last part `` - CODE (sign)`` whose parenthesised
+    text is no word of four or more plain letters; ``None`` where there is none."""
+    parts = [Money(m[1], m[2]) for m in _PART.finditer(title) if not _WORD.fullmatch(m[2])]
+    return parts[-1] if parts else None
+
+
+def _of(word: str, money: Money | None) -> bool:
+    """Whether a scale's phrase of ``word`` is the money's: its sign or its code, without regard
+    to case; where the money is not known, any word but "shares"."""
+    if money is None:
+        return word.casefold() != _SHARES
+    return word.casefold() in (money.sign.casefold(), money.code.casefold())
+
+
 def figure_rows(rows: Sequence[Any]) -> list[tuple[int, str | None, str, list[Any]]]:
-    """Each row with a number in it, in the sheet's order: its index, its head's served label
+    """Each row with a figure in it, in the sheet's order: its index, its head's served label
     (``None`` where no head is above it), its served label and its cells (module docstring)."""
     found = _items(rows)
     top = {0} if found is None else {0, found[0]}  # the title row and the row ``items``
@@ -223,7 +281,7 @@ def figure_rows(rows: Sequence[Any]) -> list[tuple[int, str | None, str, list[An
     figures: list[tuple[int, str | None, str, list[Any]]] = []
     head: str | None = None
     for n, label, cells in labelled:
-        if any(_number(cell) for cell in cells):
+        if any(_figure(cell) for cell in cells):
             figures.append((n, head, label, cells))
         elif _blank(cells) and blank[label] == 1:
             head = label
@@ -238,7 +296,7 @@ def read(filing: Filing, address: Address, months: int, day: date) -> Read:
     heads = {_key(head) for head in address.heads}
     words = None if address.sheet is None else _key(address.sheet)
     found: list[tuple[float, Cell, Place]] = []
-    for sheet, title, n, head, label, figures in _rows(filing.report, address.row, months, day):
+    for sheet, title, n, head, label, figures in _rows(filing, address.row, months, day):
         if words is not None and words not in _key(title):
             continue
         if heads and (head is None or _key(head) not in heads):
@@ -263,11 +321,11 @@ def holds(filing: Filing, months: int, day: date) -> bool:
 
 
 def candidates(filing: Filing, row: str, months: int, day: date) -> list[Candidate]:
-    """The rows labelled ``row`` with a number in a column of ``months`` dated within
+    """The rows labelled ``row`` with a figure in a column of ``months`` dated within
     ``TOLERANCE_DAYS`` of ``day``, under any head, in any sheet, each as its head and its sheet's
     title: each pair once, in the payload's order, ``CANDIDATES`` at most."""
     named: list[Candidate] = []
-    for _, title, _, head, _, _ in _rows(filing.report, row, months, day):
+    for _, title, _, head, _, _ in _rows(filing, row, months, day):
         candidate = Candidate(head, title)
         if candidate not in named:
             named.append(candidate)
@@ -277,19 +335,19 @@ def candidates(filing: Filing, row: str, months: int, day: date) -> list[Candida
 
 
 def _rows(
-    report: Mapping[str, Any], row: str, months: int, day: date
+    filing: Filing, row: str, months: int, day: date
 ) -> Iterator[tuple[str, str, int, str | None, str, list[tuple[int, float]]]]:
-    """Each figure row labelled ``row`` with a number in a column of ``months`` dated within
+    """Each figure row labelled ``row`` with a figure in a column of ``months`` dated within
     ``TOLERANCE_DAYS`` of ``day``, in the payload's order: its sheet's served name and title, its
-    index, its head, its served label and those numbers with their columns, in units. ``row`` is
-    compared served and without regard to case; a sheet with no title has no span and gives
-    none."""
+    index, its head, its served label and those figures with their columns, in units, each sheet
+    at its scale with the filing's money. ``row`` is compared served and without regard to case;
+    a sheet with no title has no span and gives none."""
     target = _key(row)
-    for key, rows in _sheets(report):
+    for key, rows in _sheets(filing.report):
         title = _title(rows)
         if title is None:
             continue
-        factor = scale(title)
+        factor = scale(title, filing.money)
         wanted = _wanted(rows, months, day)
         for n, head, label, cells in figure_rows(rows):
             if _key(label) != target:
@@ -297,7 +355,7 @@ def _rows(
             figures = [
                 (col, cells[col] * factor)
                 for col in wanted
-                if col < len(cells) and _number(cells[col])
+                if col < len(cells) and _figure(cells[col])
             ]
             if figures:
                 yield served(key), title, n, head, label, figures
@@ -313,8 +371,8 @@ def _wanted(rows: Sequence[Any], months: int, day: date) -> list[int]:
 
 
 def _items(rows: Sequence[Any]) -> tuple[int, list[Any]] | None:
-    """The index and the cells of the row ``items`` among the sheet's first three rows after the
-    title, as ``filing_report.column`` finds it; ``None`` where there is none."""
+    """The index and the cells of the row ``items``, one of the sheet's two rows after the title;
+    ``None`` where neither is labelled so."""
     for n in range(1, min(len(rows), 3)):
         found = _labelled(rows[n])
         if found is not None and served(found[0]) == ITEMS:
@@ -343,6 +401,12 @@ def _date(cell: Any) -> date | None:
         return date(int(match[3]), month, int(match[2]))
     except ValueError:  # a day the month does not have
         return None
+
+
+def _figure(cell: Any) -> bool:
+    """Whether a cell is a figure: a number (``filing_report._number``) that is finite. A payload
+    parsed from JSON may hold an infinity or a NaN, which no figure of the table may be."""
+    return _number(cell) and math.isfinite(cell)
 
 
 def _blank(cells: Sequence[Any]) -> bool:
@@ -552,8 +616,8 @@ def _line(
             taken.append(None)
             continue
         figures = _figures(line, quarter, filings, changed)
-        missing = NO_FIGURE if n == 0 else None if changed else NO_EARLIER_FIGURE
-        found += _faults(where, line, figures, missing)
+        absent = NO_FIGURE if n == 0 else None if changed else NO_EARLIER_FIGURE
+        found += _faults(where, line, figures, absent)
         taken.append(figures)
     rates = [None if f is None else growth(f.now, f.ago) for f in taken]
     sources = [None if r is None or f is None else _source(f.own) for f, r in zip(taken, rates)]
@@ -645,16 +709,16 @@ def _source(own: Sequence[_Got]) -> str | None:
     return sentence[:1].upper() + sentence[1:] + "."
 
 
-def _faults(where: str, row: SegmentRow, figures: _Figures, missing: str | None) -> list[Finding]:
+def _faults(where: str, row: SegmentRow, figures: _Figures, absent: str | None) -> list[Finding]:
     """A finding for each read of ``figures`` that found two different figures, and, where
-    ``missing`` is the finding's word, for each read of the quarter's own figure that found
+    ``absent`` is the finding's word, for each read of the quarter's own figure that found
     none."""
     found: list[Finding] = []
     for got in figures.own:
         if got.read.clash:
             found.append(_clash(where, row, got))
-        elif got.read.value is None and missing is not None:
-            found.append(_missing(where, row, got, missing))
+        elif got.read.value is None and absent is not None:
+            found.append(_missing(where, row, got, absent))
     found += [_clash(where, row, got) for got in figures.before if got.read.clash]
     return found
 

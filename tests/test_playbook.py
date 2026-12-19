@@ -677,11 +677,15 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         # the quarter read: what an agent can see of it, then the server's rule
         "The last quarter is the newest quarter the report's valuation read",
         "it is the last quarter the report's own text discusses",
-        "The dates of the inputs in the report's Appendix A are not the test",
+        "The dates of the trailing figures in Appendix A are not the test",
         (
-            "the later of the snapshot's trailing period end and the period end of the newest"
-            " quarterly row the snapshot read"
+            "the later of the snapshot's trailing period end and the date of its share count, the"
+            " period end of the newest quarterly row the snapshot read, or of the newest annual row"
+            " where that quarterly row holds no count"
         ),
+        # the scale: the sheet's money's, never another unit's
+        "the scale of the sheet's money",
+        "never the shares' scale or another unit's (`employee in Thousands, $ in Millions` is millions)",
         "It compares each quarter's end with that day",
         "the store holds no quarter that ended by the day",
         # the two causes of a missing report, which the finding's words hold for both
@@ -702,7 +706,7 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         "`intersegment`",
         "a few seconds",
         "the newest quarter the report's valuation read",
-        "The dates of the report's Appendix A inputs are not the test",
+        "The dates of the trailing figures in Appendix A are not the test",
         "a finding of a missing report names the quarter the server took",
     ):
         assert words in step, words
@@ -729,6 +733,11 @@ def test_the_quarter_by_segment_answers_the_writers_questions() -> None:
         "Where the one group is the whole company, leave both out",
         "a purchase or a sale where the report or a filing gives it as a reason",
         "A line is new where an earlier quarter's report holds no row of it",
+        # a line disclosed of late is not new where each report gives it a year before
+        (
+            "a line that each of the three quarters' reports gives with its figure a year before is"
+            " not new, though the company began to disclose it within the last five quarters"
+        ),
         "A segment the newest report draws for the first time is a line marked `changed`",
         "Three groups and six lines in all, with the notes, fill it",
     ):
@@ -740,6 +749,10 @@ def test_the_quarter_by_segment_answers_the_writers_questions() -> None:
         "leave out its `revenue` and `profit`, and the band holds the group's name alone",
         "a purchase or a sale of a business among them where the report or a filing gives it",
         "A line is new where an earlier quarter's report holds no row of it",
+        (
+            "a line that each of the three quarters' reports gives with its figure a year before is"
+            " not new, though the company began to disclose it within the last five quarters"
+        ),
         "A segment the newest report draws for the first time",
         "Three groups and six lines in all, with the notes, fill it (3 + 6 + 1)",
         "has no footnote",

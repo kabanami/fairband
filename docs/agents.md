@@ -90,7 +90,10 @@ next call asks FMP again. On a key that states FMP's Premium plan (below), `tran
 call to FMP, and the other seven answer as on Ultimate. Twenty-six write: the identity, the work inbox, notes, findings,
 guidance records, the moat class, overrides, a review made again, the secondary valuation, the
 sensitivity reading, derivations, reports, a report's slides, kill criteria, news items,
-refreshes and the owner's watchlists. The newest are `slides_submit` and `slides`: an agent
+refreshes and the owner's watchlists. Of these, `slides_submit` may reach FMP too: for a deck
+with the quarter by segment, it fetches with the server's key each filing report the slide reads
+that the store lacks, and stores it as `filing_report` does, one copy for both. The newest are
+`slides_submit` and `slides`: an agent
 writes a published report's slides as fields of one document, which the server checks against
 the report's figures and stores, and reads them back. Before them came the four watchlist writes,
 `watchlist_create`, `watchlist_rename`, `watchlist_add` and `watchlist_remove`: an agent makes a
