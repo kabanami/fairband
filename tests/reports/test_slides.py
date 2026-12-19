@@ -1,7 +1,8 @@
 """The slide fields document (spec 2026-12-17 slides view, 10 and 11) and the check of its form on
 the synthetic decks of ``support/slides.py``: the smallest a deck may be and the worst case the
-limits allow. A document of another version, with the reserved key or an unknown key is refused
-with one sentence; every other failure of form is one finding at the field's path.
+limits allow, and the map of the quarter by segment (spec 2026-12-19 slides segments, 7). A
+document of another version or with an unknown key is refused with one sentence; every other
+failure of form is one finding at the field's path.
 
 The number check runs on the reports fixtures' AAPL, which reports in dollars, and on FXCO
 reporting in EUR (``euros``): a report stored whole with the parts of its first section given,
@@ -10,14 +11,24 @@ the document's own cites or one the server writes."""
 
 import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from support.engine_companies import fx_inputs, universe_deciles
-from support.slides import EARLIER, FIGURES, GAP, GAP_POINTS, RANGE, deck, outlook_with, worst
+from support.slides import (
+    EARLIER,
+    FIGURES,
+    GAP,
+    GAP_POINTS,
+    RANGE,
+    deck,
+    outlook_with,
+    segments_fields,
+    worst,
+)
 from support.web import TODAY
 
 from fairband.engine.route import value_company
@@ -28,6 +39,7 @@ from fairband.reports.slides import (
     NAMES,
     NOT_THE_REPORTS,
     OPTIONAL,
+    SEGMENT_LINES,
     SLIDES,
     VERSION,
     WRONG_FORM,
@@ -70,7 +82,6 @@ def test_the_worst_case_deck_is_read() -> None:
     ("change", "sentence"),
     [
         ({"version": "fairband-slides/2"}, "the fields are not of the version fairband-slides/1"),
-        ({"segments": {}}, "the key segments is reserved for the quarter by segment"),
         ({"appendix": {}}, "unknown key appendix"),
     ],
 )
@@ -510,6 +521,83 @@ def test_the_deck_s_keys_are_the_slides_in_order() -> None:
     assert tuple(MoatSources.model_fields) == MOAT_SOURCES
 
 
+def test_a_deck_with_segments_reads() -> None:
+    read, findings = read_fields(deck(segments=segments_fields()))
+    assert findings == [] and read is not None and read.segments is not None
+    assert read.segments.groups[0].lines[0].heads  # a list, as written
+
+
+def test_a_deck_without_segments_is_as_valid_as_before() -> None:
+    read, findings = read_fields(deck())
+    assert findings == [] and read is not None and read.segments is None
+
+
+def test_segments_stands_sixth() -> None:
+    assert SLIDES.index("segments") == SLIDES.index("quarter") + 1 == 5
+    assert NAMES["segments"] == "The quarter by segment" and "segments" in OPTIONAL
+
+
+def test_a_line_s_heads_left_out_read_as_an_empty_list_and_stay_left_out() -> None:
+    """A line's ``heads`` left out reads as an empty list, any head or none; the stored document,
+    the deck dumped with what was set alone, leaves it out still."""
+    read, _ = read_fields(deck(segments=segments_fields()))
+    assert read is not None and read.segments is not None
+    line = read.segments.groups[0].lines[1]
+    assert line.heads == [] and "heads" not in line.model_dump(exclude_unset=True)
+
+
+def _group(lines: int) -> dict[str, Any]:
+    """A group of the quarter by segment of ``lines`` lines, with no row of its own."""
+    return {"name": "Parts", "lines": [{"name": "Part", "row": "Parts"}] * lines}
+
+
+@pytest.mark.parametrize(
+    ("change", "where"),
+    [
+        (lambda s: s["groups"][0].pop("revenue"), "segments.groups[0]"),  # profit, no revenue
+        (lambda s: s["groups"][1].update(margin="gross"), "segments.groups[1]"),  # no profit
+        # twelve lines in all, each group within its six
+        (lambda s: s.update(groups=[_group(4), _group(4), _group(4)]), "segments.groups"),
+        (
+            lambda s: s["groups"][0]["lines"][0].update(heads=["a", "b", "c", "d"]),
+            "segments.groups[0].lines[0].heads",
+        ),
+        (lambda s: s.update(intersegment=False), "segments.intersegment"),
+    ],
+)
+def test_a_map_of_the_wrong_form_is_a_finding(
+    change: Callable[[dict[str, Any]], object], where: str
+) -> None:
+    s = segments_fields()
+    change(s)
+    read, findings = read_fields(deck(segments=s))
+    assert read is None and [f.where for f in findings] == [where]
+
+
+def test_a_map_holds_its_most_lines_in_all() -> None:
+    """``SEGMENT_LINES`` lines in all read, in groups each within its six; one more is a finding
+    at ``segments.groups``."""
+    sizes = [6] * (SEGMENT_LINES // 6) + [SEGMENT_LINES % 6]
+    s = segments_fields()
+    s["groups"] = [_group(n) for n in sizes if n]
+    assert read_fields(deck(segments=s))[1] == []
+    s["groups"].append(_group(1))
+    findings = read_fields(deck(segments=s))[1]
+    assert [(f.where, f.detail) for f in findings] == [
+        ("segments.groups", f"{SEGMENT_LINES} lines at most: {SEGMENT_LINES + 1}"),
+    ]
+
+
+def test_the_number_check_reads_the_title_and_the_notes_alone() -> None:
+    s = segments_fields()
+    line = s["groups"][0]["lines"][0]
+    line.update(name="Suite 365", row="Revenue 365", heads=["Plan 2400 | Tools"])
+    read, _ = read_fields(deck(segments=s))
+    assert read is not None
+    paths = [path for path, _, _ in texts(read) if path.startswith("segments")]
+    assert paths == ["segments.title", "segments.notes[0].name", "segments.notes[0].text"]
+
+
 def test_the_smallest_deck_holds_its_figures_where_figures_says() -> None:
     fields = deck(outlook=outlook_with("$150.00"))
     for path, figure in FIGURES.items():
@@ -519,7 +607,8 @@ def test_the_smallest_deck_holds_its_figures_where_figures_says() -> None:
 
 def test_the_worst_case_deck_is_at_every_limit() -> None:
     fields = worst()
-    assert fields.keys() == {"version", *SLIDES}
+    # the page's answer() draws worst()'s thirteen; Task 6 measures the worst case of segments
+    assert fields.keys() == {"version", *SLIDES} - {"segments"}
     assert len(fields["call"]["title"]) == 125 and len(fields["call"]["thesis"]) == 320
     assert [len(g["items"]) for g in fields["business"]["groups"]] == [4, 3]  # 13 rows
     assert len(fields["business"]["facts"]) == 3 and "note" not in fields["business"]
@@ -536,6 +625,7 @@ def test_the_worst_case_deck_is_at_every_limit() -> None:
     assert [r["against"] for r in outlook_rows] == [GAP] * 5 + [GAP_POINTS]
     positions = [r["position"] for r in fields["claims"]["rows"]]
     assert sorted(positions) == ["Accepted", "Accepted", "Held open", "Held open", "Rejected"]
+    fields["segments"] = segments_fields() | {"title": fields["call"]["title"]}  # at its 125
     assert {len(fields[slide]["title"]) for slide in SLIDES} == {125}
     assert fields["bear"]["title"].startswith("The bear case: Words")
     for slide in SLIDES:
@@ -709,7 +799,7 @@ def test_the_figures_of_a_text(text: str, whole: bool, figures: list[str]) -> No
 
 
 def test_the_texts_of_a_deck_leave_out_its_choices_dates_and_ids() -> None:
-    read, _ = read_fields(worst())
+    read, _ = read_fields(worst() | {"segments": segments_fields()})
     assert read is not None
     found = {path: (text, whole) for path, text, whole in texts(read)}
     assert found["call.title"] == (worst()["call"]["title"], False)

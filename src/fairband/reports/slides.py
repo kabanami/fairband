@@ -1,16 +1,18 @@
 """The slide fields of a report (spec 2026-12-17 slides view, 10 and 11): one JSON document of the
 version ``fairband-slides/1``, a key a slide, whose text an agent writes into fixed fields and the
-Slides view draws, thirteen slides in the order of ``SLIDES``.
+Slides view draws, up to fourteen slides in the order of ``SLIDES``. The sixth, the quarter by
+segment (``segments``, spec 2026-12-19 slides segments, 7), is a map of the company's lines, each
+a row of a filing's sheets named by its labels, whose figures the server reads.
 
 ``read_fields`` checks the document's form. A document that is not an object, that is of another
-version, that holds the key ``segments`` (reserved for the quarter by segment, part 2) or a key the
-fields do not name, at any depth, is refused with one sentence (``Refused``, the route's 400). Every
-other failure is one finding, ``wrong form``, at the field's path (``bull.points[2].text``; the
-slide's key alone for a missing slide or a rule across its fields), all of them in one answer: a
-list's count is a finding beside its items' own.
+version or that holds a key the fields do not name, at any depth, is refused with one sentence
+(``Refused``, the route's 400). Every other failure is one finding, ``wrong form``, at the field's
+path (``bull.points[2].text``; the slide's key alone for a missing slide or a rule across its
+fields), all of them in one answer: a list's count is a finding beside its items' own.
 
-The limits are section 10's. A text is stripped, not empty and no longer than its limit; a list
-holds its count of items. A "figure" holds one number as a report's cite writes one and nothing
+The limits are section 10's, and the quarter by segment's those of its design's section 7. A text
+is stripped, not empty and no longer than its limit, and so is a label (``_label``); a list holds
+its count of items. A "figure" holds one number as a report's cite writes one and nothing
 else, read by the report check's own reading (``check._parsed``) after a currency's code before the
 number is taken off (``EUR 1,200 million``, ``−SEK 1,500``; a code stands before a plain amount
 alone) and ``points`` is read as ``percentage points``. A "range" is two figures joined by `` to ``,
@@ -21,12 +23,15 @@ thesis titles open with "The bull case: ", "The bear case: " and "The thesis: " 
 report that holds no growth for a line, gives no move on the next trading day or already says buy.
 An outlook row's ``before``, the earlier outlook, a range or a figure of 24 characters at most, and
 its ``against``, the gap to the analysts' average, may be left out too; ``against`` is a figure in
-percent or in percentage points, never an amount, a multiple or a plain number. The rules across
-fields: a quarter's row gives ``estimate`` and ``surprise`` together or neither, the outlook
-``move`` and ``move_note``, the price slide ``needs`` and ``assumes``, and ``growth_of``
+percent or in percentage points, never an amount, a multiple or a plain number. A row's ``heads``
+in the quarter by segment, left out, is an empty list: the row under any head or none. The rules
+across fields: a quarter's row gives ``estimate`` and ``surprise`` together or neither, the
+outlook ``move`` and ``move_note``, the price slide ``needs`` and ``assumes``, and ``growth_of``
 (``earnings`` or ``revenue``) with them alone; an outlook row whose step is First given gives no
-``before``, at the row's path; The business slide holds 7 lines in all at most and the outlook 6
-rows; The business slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1
+``before``, at the row's path; a group of the quarter by segment gives ``profit`` with ``revenue``
+alone and ``margin`` with ``profit`` alone, at the group's path; The business slide holds 7 lines
+in all at most, the quarter by segment ``SEGMENT_LINES`` and the outlook 6 rows; The business
+slide holds 13 rows at most (``ROWS``), a group counting 2, a line 1, the note 1
 and the facts, one or more, 2 (``ROW_WEIGHTS``), what its body holds under a two-line title; on The
 business slide ``total``, each group's ``revenue`` and each line's are amounts of one currency,
 ``$``, one code or none, for the shares; a wait's ``date`` is a day, ``YYYY-MM-DD``, or a month,
@@ -37,9 +42,11 @@ is the number check's.
 ``check_deck`` checks the deck's numbers (section 11). A field of words gives the quantities the
 report check finds in a plain part (``check.quantities``), each with a ``+`` written directly
 before it as its sign, a figure field its figure and a range its two (``figures_of``); a choice of
-words (a step, a position), a strength, a wait's date and a kill criterion's id give none
-(``texts``). A number passes where it is the same figure as one of these: a cite the report
-published, and for a valuation review one of the full report it reuses, as the sections hold it, no
+words (a step, a position), a strength, a wait's date, a kill criterion's id and a label give none
+(``texts``): a label of the quarter by segment, a name, a row, a head or a sheet's words, may hold
+a number no report cites ("Suite 365"), while its title and its notes are read as words. A number
+passes where it is the same figure as one of these: a cite the report published, and for a
+valuation review one of the full report it reuses, as the sections hold it, no
 reference read again (``published``); a cite of the document's own ``cites``, each checked first by
 the report's cite check as it is, under the heading "Risks and kill criteria", and stored with its
 source; or a figure the server writes on the deck, as text. Else it is a finding, ``a number the
@@ -130,6 +137,7 @@ SLIDES: tuple[str, ...] = (
     "moat",
     "financials",
     "quarter",
+    "segments",
     "outlook",
     "claims",
     "bull",
@@ -145,6 +153,7 @@ NAMES: dict[str, str] = {
     "moat": "Moat and phase",
     "financials": "Financial record",
     "quarter": "The last quarter",
+    "segments": "The quarter by segment",
     "outlook": "Outlook and reaction",
     "claims": "Management's claims",
     "bull": "The bull case",
@@ -154,8 +163,9 @@ NAMES: dict[str, str] = {
     "price": "Price against value",
     "risks": "Risks and kill criteria",
 }
-# The slides a document may leave out: a company that gives no outlook, a call with no claims.
-OPTIONAL = frozenset({"outlook", "claims"})
+# The slides a document may leave out: a company with no quarterly report or no revenue by line,
+# one that gives no outlook, a call with no claims.
+OPTIONAL = frozenset({"segments", "outlook", "claims"})
 # The report template's five sources of a moat.
 MOAT_SOURCES = ("brand", "switching_costs", "network_effect", "cost_advantages", "efficient_scale")
 WRONG_FORM = "wrong form"
@@ -164,8 +174,6 @@ _NOT_HELD = (
     "write a figure the report cites, at its rounding or a coarser one, or name its reference in"
     " cites"
 )
-# The key of part 2's slide, the quarter by segment, refused until then.
-_RESERVED = "segments"
 
 # A currency's code before a figure's number, a sign or a parenthesis before the code or not.
 _CODE = re.compile(r"(?P<lead>\(?[−+-]?)(?P<code>[A-Z]{3}) (?P<number>.+)")
@@ -259,15 +267,39 @@ def _text(most: int) -> AfterValidator:
     """A text stripped, not empty and of ``most`` characters at most."""
 
     def check(text: str) -> str:
-        text = text.strip()
-        if not text:
-            raise PydanticCustomError("text_empty", "the text is empty")
-        if len(text) > most:
-            detail = f"at most {most} characters: {len(text)} written"
-            raise PydanticCustomError("text_too_long", detail)
-        return text
+        return _stripped(text, most)
 
     return AfterValidator(check)
+
+
+def _stripped(text: str, most: int) -> str:
+    """``text`` stripped, failing where it is empty or longer than ``most`` characters."""
+    text = text.strip()
+    if not text:
+        raise PydanticCustomError("text_empty", "the text is empty")
+    if len(text) > most:
+        detail = f"at most {most} characters: {len(text)} written"
+        raise PydanticCustomError("text_too_long", detail)
+    return text
+
+
+class _Label:
+    """The check of a label (``_label``): a text as ``_text`` reads one. A class, so ``_read_as``
+    knows a label by its check."""
+
+    def __init__(self, most: int) -> None:
+        self.most = most
+
+    def __call__(self, text: str) -> str:
+        return _stripped(text, self.most)
+
+
+def _label(most: int) -> AfterValidator:
+    """A label, stripped, not empty and of ``most`` characters at most: a row's label, a head's or
+    words of a sheet's title as a filing's sheets write them, or the name the quarter by segment
+    gives a group or a line. The number check reads no number in it (``_read_as``): a label may
+    hold one that no report cites ("Suite 365")."""
+    return AfterValidator(_Label(most))
 
 
 def _count(low: int, high: int) -> WrapValidator:
@@ -433,6 +465,9 @@ EVENT = 85
 INPUTS_ROOM = (5, 5, 5, 4, 4, 3, 3, 2, 2)
 FEWEST_INPUTS = 2
 ROW_WEIGHTS = {"group": 2, "line": 1, "note": 1, "facts": 2}
+# The most lines the quarter by segment holds in all its groups (spec 2026-12-19 slides segments,
+# 7), each group six at most.
+SEGMENT_LINES = 9
 
 
 class Business(_Slide):
@@ -527,6 +562,63 @@ class QuarterRow(_Fields):
 class Quarter(_Slide):
     period: Annotated[str, _text(70)]
     rows: Annotated[list[QuarterRow], _count(2, 5)]
+
+
+class SegmentRow(_Fields):
+    """Where a row stands in a filing's sheets (spec 2026-12-19 slides segments, 7), each part a
+    label: the row's label as the sheet writes it; the heads it stands under, as the quarterly
+    report writes one and as the annual report does where that differs, any head or none where
+    left out; and words of the sheet's title, for a head and a row that stand in two sheets with
+    two figures."""
+
+    row: Annotated[str, _label(120)]
+    heads: Annotated[list[Annotated[str, _label(200)]], _count(0, 3)] = []
+    sheet: Annotated[str, _label(80)] | None = None
+
+
+class SegmentLine(SegmentRow):
+    """A line of the quarter by segment: its name and its row; ``changed`` where the line is new,
+    or a business moved into or out of it, within the last five quarters."""
+
+    name: Annotated[str, _label(32)]
+    changed: Literal[True] | None = None
+
+
+class SegmentGroup(_Fields):
+    """A group of lines: its name, the rows of its own revenue and its profit where the map gives
+    them, and the margin the profit makes, operating where left out."""
+
+    name: Annotated[str, _label(30)]
+    revenue: SegmentRow | None = None
+    profit: SegmentRow | None = None
+    margin: Literal["operating", "gross", "pre-tax"] | None = None
+    lines: Annotated[list[SegmentLine], _count(1, 6)]
+
+    @model_validator(mode="after")
+    def _profit_with_revenue(self) -> Self:
+        if self.profit is not None and self.revenue is None:
+            raise PydanticCustomError("together", "profit is given with revenue")
+        if self.margin is not None and self.profit is None:
+            raise PydanticCustomError("together", "margin is given with profit")
+        return self
+
+
+class Segments(_Slide):
+    """The quarter by segment: a map of the company's lines in one to three groups, whose figures
+    the server reads from the filings' sheets; ``intersegment`` where the lines hold sales between
+    segments and add to more than the company's revenue; up to two notes under the table."""
+
+    groups: Annotated[list[SegmentGroup], _count(1, 3)]
+    intersegment: Literal[True] | None = None
+    notes: Annotated[list[Note], _count(0, 2)] = []
+
+    @field_validator("groups")
+    @classmethod
+    def _lines_in_all(cls, groups: list[SegmentGroup]) -> list[SegmentGroup]:
+        lines = sum(len(g.lines) for g in groups)
+        if lines > SEGMENT_LINES:
+            raise PydanticCustomError("lines", f"{SEGMENT_LINES} lines at most: {lines}")
+        return groups
 
 
 class OutlookRow(_Fields):
@@ -705,14 +797,15 @@ class Risks(_Slide):
 
 
 class Deck(_Fields):
-    """The slides' fields read, a slide a key in the deck's order; ``outlook`` and ``claims``
-    ``None`` when left out."""
+    """The slides' fields read, a slide a key in the deck's order; ``segments``, ``outlook`` and
+    ``claims`` ``None`` when left out."""
 
     call: Call
     business: Business
     moat: Moat
     financials: Financials
     quarter: Quarter
+    segments: Segments | None = None
     outlook: Outlook | None = None
     claims: Claims | None = None
     bull: Bull
@@ -726,14 +819,11 @@ class Deck(_Fields):
 def read_fields(fields: Mapping[str, object]) -> tuple[Deck | None, list[Finding]]:
     """The deck the fields hold and no finding, or ``None`` and every failure of form, each one
     finding at the field's path. Raises ``Refused`` for a document that is not an object, is of
-    another version, or holds the reserved key or a key the fields do not name (module
-    docstring)."""
+    another version, or holds a key the fields do not name (module docstring)."""
     if not isinstance(fields, Mapping):
         raise Refused("the fields are not a JSON object")
     if fields.get("version") != VERSION:
         raise Refused(f"the fields are not of the version {VERSION}")
-    if _RESERVED in fields:
-        raise Refused(f"the key {_RESERVED} is reserved for the quarter by segment")
     slides = {key: value for key, value in fields.items() if key != "version"}
     try:
         return Deck.model_validate(slides), []
@@ -906,8 +996,9 @@ def _stated(part: Mapping[str, object], before: str) -> Mapping[str, object]:
 
 def texts(deck: Deck) -> Iterator[tuple[str, str, bool]]:
     """Each text of the deck in its order with its path, ``True`` for a figure or range field,
-    taken whole, and ``False`` for words. A choice of words (a step, a position) and a wait's date
-    are left out, and a strength and a kill criterion's id are whole numbers, no text."""
+    taken whole, and ``False`` for words. A choice of words (a step, a position), a wait's date and
+    a label (``_label``) are left out, and a strength and a kill criterion's id are whole numbers,
+    no text."""
     yield from _texts(deck, (), whole=False)
 
 
@@ -928,14 +1019,14 @@ def _texts(
 
 def _read_as(field: FieldInfo) -> bool | None:
     """How ``texts`` reads a field: ``True`` whole, a figure or a range; ``False`` as words, or as
-    the fields inside it; ``None`` for a field it leaves out, a choice of words or a date. A field
-    that may be ``None`` carries its checks inside its type."""
+    the fields inside it; ``None`` for a field it leaves out, a choice of words, a date or a label,
+    or a list of labels. A field that may be ``None`` carries its checks inside its type."""
     types = (field.annotation, *get_args(field.annotation))
     if any(get_origin(t) is Literal for t in types):
         return None
     metadata = [*field.metadata, *(m for t in types for m in getattr(t, "__metadata__", ()))]
     checks = {m.func for m in metadata if isinstance(m, AfterValidator)}
-    if _day_or_month in checks:
+    if _day_or_month in checks or any(isinstance(c, _Label) for c in checks):
         return None
     return _one_figure in checks or _figure_or_range in checks
 

@@ -4,7 +4,8 @@ allow, every field given and at its limit but the business slide's note, which t
 draw. Every figure of both is ``$150.00``, the price a report on the tests' AAPL cites, but the
 worst case's outlook: its earlier outlooks, each a range at its limit of 24 characters
 (``EARLIER``), and its gaps to the analysts' average, in percent (``GAP``) and one in points
-(``GAP_POINTS``)."""
+(``GAP_POINTS``). Neither holds the quarter by segment, ``segments``, an optional slide whose map
+``segments_fields`` gives."""
 
 from typing import Any
 
@@ -134,6 +135,43 @@ def deck(**slides: Any) -> dict[str, Any]:
     return fields
 
 
+def segments_fields() -> dict[str, Any]:
+    """A map of the quarter by segment (spec 2026-12-19 slides segments, 7), its labels invented:
+    two groups, the first with its own revenue's row and its profit's, and its first line under a
+    head as the quarterly report writes it and as the annual report does; three lines in all, the
+    last marked changed; one note. Its title and its note hold no number."""
+    return {
+        "title": "Design tools grew faster while support slowed.",
+        "groups": [
+            {
+                "name": "Tools",
+                "revenue": {"row": "Revenues", "heads": ["Tools segment"]},
+                "profit": {"row": "Operating income", "heads": ["Tools segment"]},
+                "lines": [
+                    {
+                        "name": "Design tools",
+                        "row": "Design",
+                        "heads": ["Revenue by product", "Revenues by product line"],
+                    },
+                    {"name": "Build tools", "row": "Build"},
+                ],
+            },
+            {
+                "name": "Services",
+                "lines": [
+                    {
+                        "name": "Support",
+                        "row": "Support services",
+                        "sheet": "Segment information",
+                        "changed": True,
+                    }
+                ],
+            },
+        ],
+        "notes": [{"name": "Support", "text": "Support took in the training business this year."}],
+    }
+
+
 def outlook_with(range_text: str, **fields: Any) -> dict[str, Any]:
     """The smallest ``outlook``, its first row's ``range`` the text given, its ``step`` Raised,
     with no move on the next trading day; a keyword sets another field of the row (``before``,
@@ -146,19 +184,19 @@ def outlook_with(range_text: str, **fields: Any) -> dict[str, Any]:
 
 
 def worst() -> dict[str, Any]:
-    """The worst case the limits allow: every slide and every optional field given, every count at
-    its most, every text at its limit in words of five letters, every figure ``$150.00`` but the
-    outlook's earlier outlooks and gaps, and every field that takes a range a range of two; five
-    claims, two Accepted, two Held open and one Rejected; the outlook's six rows, four and two, of
-    each of the four steps, each with its gap to the analysts' average (``GAP``, the last row's
-    ``GAP_POINTS``) and each but the one first given with its earlier outlook at its limit
-    (``EARLIER``); two waits, each a day; five inputs, the most the valuation slide holds under a
-    bridge of four changes or fewer (``inputs_room``); the price's growth of earnings, the longer
-    of its row's two names; six kill criteria, ids 1 to 6, the most the risks slide holds. The
-    bull, the bear and the thesis titles hold their openings within the 125. The business slide is
-    the tallest its 13 rows allow by the Slides view's measure (spec 2026-12-17 slides view, 10):
-    two groups of 4 and 3 lines, each with its growth, and three facts, 13 rows, and no note, the
-    one optional field left out."""
+    """The worst case the limits allow: every slide but ``segments`` and every optional field
+    given, every count at its most, every text at its limit in words of five letters, every figure
+    ``$150.00`` but the outlook's earlier outlooks and gaps, and every field that takes a range a
+    range of two; five claims, two Accepted, two Held open and one Rejected; the outlook's six
+    rows, four and two, of each of the four steps, each with its gap to the analysts' average
+    (``GAP``, the last row's ``GAP_POINTS``) and each but the one first given with its earlier
+    outlook at its limit (``EARLIER``); two waits, each a day; five inputs, the most the valuation
+    slide holds under a bridge of four changes or fewer (``inputs_room``); the price's growth of
+    earnings, the longer of its row's two names; six kill criteria, ids 1 to 6, the most the risks
+    slide holds. The bull, the bear and the thesis titles hold their openings within the 125. The
+    business slide is the tallest its 13 rows allow by the Slides view's measure (spec 2026-12-17
+    slides view, 10): two groups of 4 and 3 lines, each with its growth, and three facts, 13 rows,
+    and no note, the one optional field left out."""
 
     def lines(count: int) -> list[dict[str, Any]]:
         line = {"name": _words(32), "revenue": FIGURE, "growth": FIGURE, "driver": _words(85)}

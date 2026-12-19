@@ -222,7 +222,7 @@ def test_left_out_slides_close_the_numbers() -> None:
     tree = _slides(small(), {"at": 0, "all": False, "full": False})
     frames = classed(tree, "app-slides__frame")
     assert [f["props"]["data-slide"] for f in frames] == [
-        k for k in SLIDES if k not in ("outlook", "claims")
+        k for k in SLIDES if k not in ("segments", "outlook", "claims")
     ]
     assert [text(_one(f, "app-slides__eyebrow"))[:2] for f in frames] == [
         f"{n:02d}" for n in range(1, 12)
@@ -543,7 +543,8 @@ def test_a_figure_field_has_every_footnote_under_its_path() -> None:
 
 
 def test_no_body_draws_a_footnote_mark() -> None:
-    for key in SLIDES:
+    # segments: Task 6 draws its body and gives the page's fixture its slide
+    for key in (k for k in SLIDES if k != "segments"):
         assert classed(_body(key), "fb-cite") == [], key
 
 

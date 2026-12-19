@@ -277,7 +277,8 @@ def test_the_page_s_decks_have_the_server_s_parts(
     the page's fixture cannot drift from the server."""
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     fixture = {s["key"]: s["server"] for s in slides_answers.answer()["slides"]}
-    for key in SLIDES:
+    # segments: Task 5 serves its part and Task 6 gives the page's fixture its slide
+    for key in (k for k in SLIDES if k != "segments"):
         made, served = fixture[key], parts.get(key)
         assert (made is None) == (served is None), key
         assert made is None or made.keys() == served.keys(), key
@@ -288,7 +289,7 @@ def test_the_read_s_answer(
 ) -> None:
     answer = deck_json(conn, aapl_report, aapl_deck_row, POLICY, TAX)
     assert [s["key"] for s in answer["slides"]] == [
-        k for k in SLIDES if k not in ("outlook", "claims")
+        k for k in SLIDES if k not in ("segments", "outlook", "claims")
     ]
     assert [s["n"] for s in answer["slides"]] == list(range(1, 12))
     assert answer["slides"][0]["name"] == "The call"
