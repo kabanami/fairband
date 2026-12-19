@@ -160,7 +160,7 @@ The rules:
 - `profit` is given with `revenue` alone, and `margin` with `profit` alone: each a finding of form at the group's path.
 - More than `SEGMENT_LINES` lines in all is a finding of form at `segments.groups`.
 - The key is no longer reserved: `_RESERVED` and its refusal go.
-- The number check reads `title` and each note's `text`, as words. It reads no other text of `segments`: a `name`, a `row`, a head and a `sheet` are labels, and a label may hold a number ("Suite 365"). Give those fields a validator of their own and have `_read_as` leave them out, as it leaves a choice of words out. *The plan's call.*
+- The number check reads `title` and each note's `name` and `text`, as words, the note being The business slide's `Note`. It reads no other text of `segments`: a group's and a line's `name`, a `row`, a head and a `sheet` are labels, and a label may hold a number ("Suite 365"). Give those fields a validator of their own and have `_read_as` leave them out, as it leaves a choice of words out. *The plan's call.*
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -199,7 +199,7 @@ def test_the_number_check_reads_the_title_and_the_notes_alone() -> None:
     s["groups"][0]["lines"][0].update(name="Suite 365", row="Revenue 365", heads=["Plan 2400 | Tools"])
     deck, _ = read_fields({**fields(), "segments": s})
     paths = [path for path, _, _ in texts(deck) if path.startswith("segments")]
-    assert paths == ["segments.title", "segments.notes[0].text"]
+    assert paths == ["segments.title", "segments.notes[0].name", "segments.notes[0].text"]
 ```
 
 Change the tests that expect the reserved key's refusal: the key now reads.
