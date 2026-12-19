@@ -387,6 +387,35 @@ def test_the_word(rate: float | None, change: float | None, expected: str | None
     assert word(rate, change) == expected
 
 
+@pytest.mark.parametrize(
+    ("rate", "change", "expected"),
+    [
+        (0.10, 1.4999999999999902, "Accelerating"),  # 11.5% against 10.0% in floats
+        (0.10, -1.4999999999999902, "Decelerating"),
+        (0.04999999999999982, 2.0, "Accelerating"),
+        (0.10, 1.4999, "Steady"),
+        (0.0499, 2.0, "Steady"),
+        (0.0, 3.0, "Steady"),  # below the floor, and no decline
+        (-1e-12, 3.0, "Declining"),
+    ],
+)
+def test_a_threshold_in_exact_arithmetic_reads_as_the_threshold(
+    rate: float, change: float, expected: str
+) -> None:
+    assert word(rate, change) == expected
+
+
+def test_a_change_of_exactly_one_and_a_half_points_accelerates() -> None:
+    # 1115 against 1000 after 1100 against 1000: a change of 1.5 points, 1.4999999999999902 in
+    # floats.
+    rows = {
+        (2026, "Q3"): [("Sales", [1115, 1000, 3000, 2700])],
+        (2026, "Q2"): [("Sales", [1100, 1000])],
+    }
+    line = first(table(one_line(), [Q3, Q2], books(rows))[1])
+    assert line["change"] == pytest.approx(1.5) and line["word"] == "Accelerating"
+
+
 def test_the_day_a_year_before_a_leap_day() -> None:
     assert year_before(date(2028, 2, 29)) == date(2027, 2, 28)
     assert year_before(date(2027, 1, 31)) == date(2026, 1, 31)

@@ -44,8 +44,10 @@ The slide's table (``table``, sections 6 and 9), over one to three quarters, the
 - A growth (``growth``) is a dash where either figure is missing. The change is the newest growth
   less the quarter before's, in points. The word (``word``): Declining below zero; else none
   without a change; Decelerating at ``-TURN`` or below; Accelerating at ``TURN`` or above with a
-  growth of ``FLOOR`` or more; else Steady. A line marked changed has no change and no word, and
-  its fourth quarter is a dash: the annual report alone is read, for its findings.
+  growth of ``FLOOR`` or more; else Steady. The last three thresholds are met within ``_EPSILON``,
+  so a figure at one in exact arithmetic meets it; a growth of zero is no decline. A line marked
+  changed has no change and no word, and its fourth quarter is a dash: the annual report alone is
+  read, for its findings.
 - The findings, each at its row's path: a row with no figure of its own in the newest quarter
   (``NO_FIGURE``), or a line not marked changed with none in an earlier quarter on file
   (``NO_EARLIER_FIGURE``), each with the rows of its label the filing holds (``candidates``); two
@@ -88,6 +90,10 @@ _SHARES = "shares"  # the word of the shares' scale, which is never the money's
 # The table.
 TURN = 1.5  # points: a change of growth this large either way turns the word
 FLOOR = 0.05  # the growth Accelerating needs at least
+# The room the word's thresholds give a growth and a change, so a figure at a threshold in exact
+# arithmetic reads as at it: growths of 11.5% and 10.0% read from 1115 and 1100 over 1000 differ
+# by 1.4999999999999902 points in floats, shown "+1.5".
+_EPSILON = 1e-9
 THIRD_QUARTER = 91  # days from a fourth quarter's end back to the third's, thirteen weeks
 ABOVE = 1.01  # a revenue over the company's by more than 1% is a finding
 MISSING = "FMP holds no quarterly report of the newest quarter: leave segments out"
@@ -431,9 +437,9 @@ def word(growth: float | None, change: float | None) -> str | None:
         return "Declining"
     if change is None:
         return None
-    if change <= -TURN:
+    if change <= -TURN + _EPSILON:
         return "Decelerating"
-    if change >= TURN and growth >= FLOOR:
+    if change >= TURN - _EPSILON and growth >= FLOOR - _EPSILON:
         return "Accelerating"
     return "Steady"
 
