@@ -213,6 +213,8 @@ is decided now, so part 1 does not block it:
 Until part 2 the claims slide and the bull and bear slides carry the segments' figures that the
 report cites, as its text does.
 
+Part 2 is designed in `2026-12-19-slides-segments-design.md` and built.
+
 ## 9. The slides
 
 Thirteen slides in a fixed order. A slide is a title and a body in a frame of 1200 × 675 px. The

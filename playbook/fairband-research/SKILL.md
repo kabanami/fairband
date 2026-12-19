@@ -833,12 +833,12 @@ own words. A rejection (422) lists the findings: fix each one and submit again.
 
 ### 13. The slides
 
-The report has a second form, its slides: up to thirteen slides on the company page (the outlook
-and the claims may be left out), from the call to the risks, which the server draws from fields you
-write. After `report_submit` answers the report's id, write the fields of `reference/slides.md`
-from the report you have just written, and send them with `slides_submit(report_id, fields)`. Each
-slide states one point of the report in its title and a few short fields; the server draws the
-charts and its own figures beside them.
+The report has a second form, its slides: up to fourteen slides on the company page (the quarter
+by segment, the outlook and the claims may be left out), from the call to the risks, which the
+server draws from fields you write. After `report_submit` answers the report's id, write the
+fields of `reference/slides.md` from the report you have just written, and send them with
+`slides_submit(report_id, fields)`. Each slide states one point of the report in its title and a
+few short fields; the server draws the charts and its own figures beside them.
 
 Every number you write must stand on one of three: a figure the report cites, at its rounding or
 a coarser one (`9%` for the report's `9.0%`); a cite you add in `cites`, with its reference, for a
@@ -852,6 +852,58 @@ A figure as the report cites it or rounded further, never changed, with its sign
 surprise or a gap. A comparison on one basis: an estimate on the company's adjusted basis stands
 beside the adjusted result, not the reported one. Nothing that only repeats another slide.
 
+The quarter by segment (`segments`) is the one slide whose figures you do not write. You write a
+map of the company's lines, each named by where its row stands in a filing's sheets, and the
+server reads each line's revenue in the last three quarters from the filing reports and computes
+its growth, the change in points and the word. Write the map where the newest quarter's filing
+report is on file and splits revenue by line:
+
+1. **Is the quarterly report on file?** The slide reads the last quarter, the last bar of The last
+   quarter's chart (the newest stored quarter that ended by the data date of the report's
+   snapshot), and the two quarters before it. `quarters(symbol)` gives its `fiscalYear` and
+   `fiscalPeriod`; a deck on file names it last under The last quarter's `server.quarters`.
+   `filing_report(symbol)` must list that year with that period, `Q1` to `Q3`; for a fourth
+   quarter, the year's `FY` and its `Q3`, since the server takes the fourth quarter as the year
+   less its first nine months. Where the list does not hold them (an annual report alone,
+   half-years, a quarter whose 10-Q is not filed yet), or the company reports no revenue by line,
+   leave `segments` out.
+2. **Find the sheet.** `filing_report(symbol, year, period)` lists that report's sheets with their
+   titles, and `filing_search(symbol, year, period, text)` with a line's name finds its rows. Take
+   the detail sheet in which each line is a row with a figure in the quarter's column of three
+   months: the sheet's first row names the spans (`3 Months Ended`), each over its column and the
+   ones after it with no span of their own, and its row `items` the dates. A sheet whose columns
+   are the lines, a member's name in each column's words, gives no figure: take another.
+3. **Copy the row and its head.** Read the sheet with `filing_report(symbol, year, period, sheet)`.
+   A line's figure row stands under its head: the row with no figure above it that names the line
+   and stands once in the sheet. A row with no figure that stands under every head ("Revenue",
+   "Net revenue:", a `[Line Items]` row) is the row repeated under every head, never a head: skip
+   it. Copy the figure row's `label` into `row` and the head's `label` into `heads`, as the sheet
+   writes them. Where the row's own label names the line and no other row of the report carries
+   it, leave `heads` out. Leave `sheet` out until a finding asks for it.
+4. **Name and group the lines** as The business slide names and groups them where they are the
+   same lines. A group may name its own revenue row in `revenue`, and with it its profit row in
+   `profit` for a margin. Start from the last deck's map where the company has one (`slides` of its
+   report before), and check that each line still stands where its address says.
+5. **Mark what changed.** Mark a line `changed` where it is new, or a business moved into or out
+   of it, within the last five quarters, and say so in a note. Set `intersegment` where the lines
+   hold sales between segments, so they add to more than the company's revenue.
+6. **Keep to ten rows at most**: each group one, each line one, and the notes one together (none
+   where there is no note). Three groups of six lines and the notes fill it.
+
+The write reads the filings and fetches from FMP any the store lacks, so it can take a few
+seconds. A finding of the map stands at the path of its line or group and says what to do: add
+`heads` or `sheet` from the rows it lists, add the head as that filing writes it (an annual
+report often writes it another way: add it as a second entry of `heads`), mark the line
+`changed`, or take another row. A finding that ends "leave segments out" means it: send the deck
+without `segments`. One that ends "send the deck again" means send it as it is. Where the map
+still fails after a second correction, leave `segments` out and send the rest.
+`reference/slides.md`, "The quarter by segment", gives each finding and what to do.
+
+A title, a note or another slide's text may state a figure of the table: a line's revenue, a
+growth, a change or a margin, at its rounding or a coarser one. The server computes them, so you
+learn them from the deck: send it, read the table back with `slides(report_id)`, under the slide's
+`server`, and send it again with the figure.
+
 The server stores the slides whole or rejects them whole. A rejection (422) lists every finding at
 its field's path, such as `call.thesis: $131` for a number the report does not hold: correct each
 one and send again. When the slides still fail after a second correction, leave them: the report
@@ -860,9 +912,10 @@ stands without slides. Say so in your last message, with the findings that remai
 A valuation review starts from the slides of the full report it reuses: read them with
 `slides(report_id)`, the full report's id from `reports`. Each slide's `key` and `fields` give the
 document again, with its `version`: keep the fields that still hold, rewrite the rest and send the
-whole document for the review. Every slide but `outlook` and `claims` is required for a review
-too. The full report's cites count as the review's, so a figure of the full report still passes
-the check after the review has changed it: check every figure you keep against the new report.
+whole document for the review. Every slide but `segments`, `outlook` and `claims` is required for
+a review too, and a map you keep is read again on the review's last quarter. The full report's
+cites count as the review's, so a figure of the full report still passes the check after the
+review has changed it: check every figure you keep against the new report.
 
 When the user asks in words for the slides of a report on file, identify yourself (step 1), read
 the report with `report(symbol, id)` and do this step alone, with no work item. Where the report's

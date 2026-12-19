@@ -142,9 +142,10 @@ The body is one grouped table, as the mockup drew it, and up to two notes under 
   the last bar of The last quarter's chart. The two quarters before it are the other two columns.
   A quarter's name is the stored period's, as on the Financials tab.
 - **A group's band** holds the group's name. Where the map gives the group's own revenue row, its
-  right side reads the revenue, "up" or "down" and the growth; where the map also gives the
-  group's profit row, it adds the margin now "against" the margin a year before, named Operating
-  margin, Gross margin or Pre-tax margin as the map says.
+  right side reads the revenue, "up" or "down" and the growth, or "flat" with no figure where the
+  growth shows as 0%; where the map also gives the group's profit row, it adds the margin now
+  "against" the margin a year before, named Operating margin, Gross margin or Pre-tax margin as
+  the map says.
 - **A growth** is the quarter's figure over the figure of the same quarter a year before, less
   one, both read from the one filing that reports the quarter, so both are on that filing's
   basis. It is a dash where either figure is missing or the earlier one is zero or below.
@@ -235,33 +236,45 @@ of the filing with its `row` label, under one of its `heads` where it gives any,
 title holds its `sheet` where it gives one, with a number in the column wanted. One figure, or
 several equal ones, is the figure. Two different figures are a finding. None is no figure.
 
-**The scale** is the one in the sheet's title, "$ in Millions" or "$ in Thousands" or "$ in
-Billions", and units where the title names none.
+**The scale** is the money's that the sheet's title names, in thousands, millions or billions,
+after any currency's sign or word, "$ in Millions", "€ in Millions" or "kr in Thousands", and never
+the shares' ("shares in Thousands, $ in Millions" is millions; "shares in Thousands" alone is
+units); units where the title names none.
 
 ## 9. The check, the store, the read
 
 The write is part 1's, `slides_submit` and its `POST`. With `segments` in the document the check
 reads the filings, and each failure is a finding of part 1's form, the deck refused whole:
 
-- **No quarterly report.** FMP lists no filing report of the newest quarter, its plan does not
-  serve the route, or the filing holds no three-month column at the quarter's end: "leave
-  `segments` out". A vendor failure says to send the deck again.
-- **A line with no figure in the newest quarter**, at the line's path. The finding lists up to
-  five rows of the filing that carry the `row` label, each with its head and its sheet's title,
-  for the agent to choose from.
-- **Two different figures** for one address in one filing, at the line's path, with the same
-  list: the agent adds `heads` or `sheet`.
-- **A line with no row in an earlier filing that is on file**, unless the line is marked
-  `changed`, at the line's path, with the same list from that filing: the agent adds the head as
-  that filing writes it, or marks a new line. Without this finding a head written another way in
-  the annual report would leave a dash and no word, and nobody would learn of it.
+- **No quarterly report.** FMP lists no filing report of the newest quarter, the server holds no
+  FMP key, its plan does not serve the route, the newest stored period is no quarter, or the
+  filing holds no three-month column at the quarter's end: "leave `segments` out". For a newest
+  fourth quarter that is either of its two filings: the annual report with its twelve months at
+  the year's end, and the third quarter's report with its nine months. A passing failure of the
+  fetch, the pass-throughs busy or FMP's call failed, says to send the deck again. Each is a fixed
+  sentence, never a vendor's words, which may carry the call's key.
+- **A line with no figure in the newest quarter**, at the line's path, or at a group's `revenue`
+  or `profit`: no figure of the quarter's own, a missing figure of the year before alone being no
+  finding and its growth a dash. The finding lists up to five rows of the filing that carry the
+  `row` label, each with its head and its sheet's title, for the agent to choose from. A line
+  marked changed in a newest fourth quarter still has the annual report's twelve months read for
+  this finding and the next, though its figure there is a dash.
+- **Two different figures** for one address in one filing, in any read, a quarter's own or its
+  year before, at the line's path, with the same list: the agent adds `heads` or `sheet`.
+- **A line with no row in an earlier filing that is on file**, no figure of that quarter's own,
+  unless the line is marked `changed`, at the line's path, with the same list from that filing:
+  the agent adds the head as that filing writes it, or marks a new line. Without this finding a
+  head written another way in the annual report would leave a dash and no word, and nobody would
+  learn of it.
 - **A line whose newest revenue is zero or below**, or above the quarter's revenue, the stored
   quarter's, by over 1%: a wrong row or a wrong scale.
 - **The lines add to more than the quarter's revenue** by over 1%, unless the document says
   `intersegment`: a line is counted twice or a row is not revenue. Less than the revenue is no
   finding: a map may leave small lines out, as The business slide may.
 
-An earlier filing that FMP does not hold is no finding: that quarter's column holds dashes.
+An earlier filing that FMP does not hold, or that holds no column of its span at the day, is no
+finding: that quarter's column holds dashes. The findings and the number check's come in one
+answer, these first.
 
 **The store.** The server stores the table it computed with the deck, at the write: a new column
 of `report_slides` in migration 017, JSON, each figure with the two cells it was read from, as
@@ -354,3 +367,27 @@ file when its report is written, the days between an earnings release and the fi
   companies and compares with the reader's kept output.
 - 2026-12-19, put to the founder: a company with no quarterly report gets no such slide; and
   Claude's calls above, named one by one. The founder: "approved".
+- 2026-12-19, Claude's calls while building this design, none put to the founder yet, each his to
+  overturn. The map holds a budget of ten rows, a group 1 to 9 lines (section 7), where the design
+  first asked for the most lines in all: a cap of six lines in all, the most the measured frame
+  holds with three groups and two notes, refused a company of seven lines in three groups. A
+  note's `name` is read by the number check, as The business slide's is, so a number in it needs
+  a figure it stands on. The scale is the money's after any currency's sign or word, never the
+  shares' (section 8): a company that files in euros would otherwise read its lines a million
+  times too small with no finding, since the checks catch a figure too large alone. "No figure"
+  in the findings of the newest and of an earlier quarter is the quarter's own figure, and a
+  missing figure of the year before alone leaves a dash. A newest fourth quarter needs both its
+  filings, each with its column, else the first finding. An earlier filing on file that holds no
+  column of its span at the day is read as one not on file, since the agent cannot repair a
+  filing's columns. A changed line in a fourth quarter still has its annual report read for its
+  findings, as the address is otherwise never checked there. The word's thresholds are met within
+  1e-9 of a point, so growths of 11.5% and 10.0% read Accelerating beside "+1.5", and not Steady
+  on a float's last bit. The write reads the filings in the request, through the pass-through as
+  the filing reads do, before its transaction, and only for a deck that holds `segments` and whose
+  form passes, so every other deck is answered as before. A failure of the fetch is a fixed
+  sentence, never a vendor's words, which may carry the call's key. The map's findings and the
+  numbers' come in one answer, the map's first. Each change in points is also given to the number
+  check as a plain number, since the check reads "1.5 points" in words as a number with no unit
+  (B-447). A group's growth that shows as 0% reads "flat", since "up 0%" claims a direction the
+  figure does not show. A revenue is shown in whole millions, in tenths where the table's largest
+  revenue is under 100 million.

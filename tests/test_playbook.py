@@ -57,7 +57,17 @@ from fairband.reports.check import (
 )
 from fairband.reports.refs import KILL_FORM, NUMBER_FORM, NUMBERS, day_words
 from fairband.reports.render import resting_words
-from fairband.reports.slides import SLIDES, figures_of, holds, read_fields, texts
+from fairband.reports.segments import (
+    ABOVE_REVENUE,
+    MISSING,
+    NO_EARLIER_FIGURE,
+    NO_FIGURE,
+    NO_REPORT,
+    OUT_OF_RANGE,
+    TOLERANCE_DAYS,
+    TWO_FIGURES,
+)
+from fairband.reports.slides import SEGMENT_ROWS, SLIDES, figures_of, holds, read_fields, texts
 from fairband.reports.tables import QUARTERS, TABLES, Kind
 from fairband.store.currency import check_currency
 from fairband.store.db import connect, migrate
@@ -74,6 +84,14 @@ from fairband.web.reviews_api import (
     NEEDS_A_FIGURE,
     REDERIVE,
     SET_THE_MOAT,
+)
+from fairband.web.slides_api import (
+    BUSY_AGAIN,
+    FAILED_AGAIN,
+    LATE_AGAIN,
+    NO_KEY,
+    NOT_READ,
+    UNSERVED,
 )
 from fairband.web.vendor_api import NO_FMP_KEY
 
@@ -136,7 +154,7 @@ STEPS: dict[int, tuple[str, ...]] = {
     ),
     11: (),
     12: ("report_submit",),
-    13: ("slides_submit", "slides", "report"),
+    13: ("slides_submit", "slides", "report", "quarters", "filing_report", "filing_search"),
     14: ("inbox_complete",),
 }
 REF_FORMS = (
@@ -558,7 +576,7 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
         ),
         'write `"growth_of": "revenue"`',
         # the second send's corrections: the count, the set, the bridge, the record, the footnote
-        "so a deck holds eleven to thirteen slides",
+        "so a deck holds eleven to fourteen slides",
         "a triggered one counts in the set like any other and may be named",
         "`slides(report_id)` lists the whole set under the risks slide's `server.criteria`",
         "has room for 5 inputs. Leave `bridge_note` out then",
@@ -602,6 +620,56 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
     template = {(p["cite"], p["ref"]) for s in example for p in s["parts"] if isinstance(p, dict)}
     for c in blocks[-2]["report_cites"]:
         assert c["ref"] not in {ref for _, ref in template} or (c["cite"], c["ref"]) in template, c
+
+
+def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> None:
+    """Spec 2026-12-19 slides segments, 7, 9 and 11: the reference gives the map's address and its
+    budget of rows as the form check counts it, quotes each finding of the map and of the fetch as
+    the server words it, and holds the map in its example deck; the step says when to write the
+    map, how to read a head from a sheet, and when to leave it out. The key is no longer reserved,
+    and no text counts thirteen slides."""
+    reference = _flat(_read(REFERENCE / "slides.md"))
+    step = _flat(_steps(_frontmatter(_read(SKILL))[1])[13])
+    for what in (
+        NO_REPORT,
+        NO_FIGURE,
+        NO_EARLIER_FIGURE,
+        TWO_FIGURES,
+        OUT_OF_RANGE,
+        ABOVE_REVENUE,
+        NOT_READ,
+    ):
+        assert f"`{what}`" in reference, what
+    for sentence in (MISSING, NO_KEY, UNSERVED, BUSY_AGAIN, FAILED_AGAIN, LATE_AGAIN):
+        assert f'"{sentence}"' in reference, sentence
+    for words in (
+        f"{SEGMENT_ROWS} rows at most",
+        "a group takes one row, a line one, and the notes one together",
+        f"within {TOLERANCE_DAYS} days",
+        "add heads or sheet to name one of its rows of that label",
+        "add the head as that filing writes it",
+        "a wrong row or a wrong scale",
+        "where the lines hold sales between segments, mark the map intersegment",
+        # the forms in which another text states a figure of the table, which the server computes
+        "read the table back with `slides(report_id)`",
+        "`+1.5 percentage points`",
+    ):
+        assert words in reference, words
+    assert "reserved" not in reference and "thirteen slides" not in reference
+    deck = _fenced(_read(REFERENCE / "slides.md"), "json")[-1]
+    read, findings = read_fields(json.loads(deck)["fields"])
+    assert findings == [] and read is not None and read.segments is not None
+    for words in (
+        "up to fourteen slides",
+        "leave `segments` out",
+        "stands once in the sheet",
+        "the row repeated under every head",
+        "ten rows at most",
+        "`changed`",
+        "`intersegment`",
+        "a few seconds",
+    ):
+        assert words in step, words
 
 
 def test_the_secondary_valuation_is_the_fallback_only() -> None:

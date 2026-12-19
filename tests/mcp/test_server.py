@@ -1199,6 +1199,25 @@ def test_the_slides_tools() -> None:
     assert (read.method, read.url.path) == ("GET", "/api/reports/7/slides")
 
 
+def test_the_slides_tools_name_the_quarter_by_segment(api: FairbandClient) -> None:
+    """Spec 2026-12-19 slides segments, 11: ``slides_submit`` names the quarter by segment's map
+    and says that the write reads the company's filing reports for it, which can take a few
+    seconds; ``slides`` names the slide's table, which the write read from them."""
+
+    async def listed() -> list[Any]:
+        async with Client(build_server(api)) as session:
+            return (await session.list_tools()).tools
+
+    described = {t.name: t.description or "" for t in anyio.run(listed)}
+    assert (
+        "for the quarter by segment a map of the company's lines, whose figures the server reads"
+        " from the company's filing reports, which can take a few seconds"
+    ) in described["slides_submit"]
+    assert (
+        "the quarter by segment's table as the write read it from the filing reports"
+    ) in described["slides"]
+
+
 @pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")  # a report needs the three
 def test_slides_submit_stores_a_deck_and_slides_reads_it(
     api: FairbandClient, client: TestClient

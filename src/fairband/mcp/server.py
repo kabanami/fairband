@@ -458,7 +458,8 @@ def build_server(client: FairbandClient) -> MCPServer:
 
     @server.tool(
         description="Read the slides of a report: each slide's fields as written, with the figures"
-        " and the series the page draws beside them; a report with no slides says so.",
+        " and the series the page draws beside them, the quarter by segment's table as the write"
+        " read it from the filing reports; a report with no slides says so.",
         annotations=_READ,
     )
     def slides(report_id: ReportId) -> dict[str, Any]:
@@ -1325,8 +1326,10 @@ def build_server(client: FairbandClient) -> MCPServer:
 
     @server.tool(
         description="Submit the slides of a published report, the fields of reference/slides.md"
-        " with every number one the report cites, at its rounding or a coarser one: stored whole,"
-        " it answers the deck's id; rejected whole, each finding to fix.",
+        " with every number one the report cites, at its rounding or a coarser one, and for the"
+        " quarter by segment a map of the company's lines, whose figures the server reads from the"
+        " company's filing reports, which can take a few seconds: stored whole, it answers the"
+        " deck's id; rejected whole, each finding to fix.",
         annotations=_WRITE,
     )
     def slides_submit(

@@ -26,9 +26,36 @@ from fairband.policy import load_policy
 from fairband.policy.moat_rule import CYCLICAL
 from fairband.refresh.fetch import PAGE_ENDPOINTS
 from fairband.reports.check import FAILURES, NO_REVIEW, OWN_GROWTH, OWN_HURDLE
-from fairband.reports.slides import NOT_THE_REPORTS, SLIDES, VERSION, WRONG_FORM, Bear, Bull, Thesis
+from fairband.reports.segments import (
+    ABOVE_REVENUE,
+    MISSING,
+    NO_EARLIER_FIGURE,
+    NO_FIGURE,
+    NO_REPORT,
+    OUT_OF_RANGE,
+    TOLERANCE_DAYS,
+    TWO_FIGURES,
+)
+from fairband.reports.slides import (
+    NOT_THE_REPORTS,
+    SEGMENT_ROWS,
+    SLIDES,
+    VERSION,
+    WRONG_FORM,
+    Bear,
+    Bull,
+    Thesis,
+)
 from fairband.store.guidance import METRICS
 from fairband.web.reviews_api import DEPENDS_ON_A_FIGURE, FIXED_NUMBERS, NEEDS_A_FIGURE, REDERIVE
+from fairband.web.slides_api import (
+    BUSY_AGAIN,
+    FAILED_AGAIN,
+    LATE_AGAIN,
+    NO_KEY,
+    NOT_READ,
+    UNSERVED,
+)
 
 METHOD = Path(__file__).parent.parent / "docs" / "method.md"
 
@@ -3697,7 +3724,7 @@ def test_16_10_states_the_slides_check_as_built() -> None:
         "a document with `cites` is refused with one sentence",
         '"rejected: <n> findings"',
         '"slides of <mode> revision <n>"',
-        "It calls no vendor and no model.",
+        "It calls no model, and no vendor but for the quarter by segment (below).",
         "`hasSlides`",
         # the two tools, as the other subsections of section 16 name theirs
         "the tool `slides_submit(report_id, fields, cites?)`",
@@ -3743,3 +3770,53 @@ def test_16_10_states_the_slides_check_as_built() -> None:
     ):
         assert words in slides, words
     assert "A leading `+` is ignored" not in slides
+
+
+def test_16_10_states_the_quarter_by_segment_as_built() -> None:
+    """Spec 2026-12-19 slides segments: 16.10 names the key in its place among fourteen slides and
+    no longer reserves it; states the read of a figure (the column by its span and its date, the
+    fourth quarter by subtraction, the head, the scale), the quarters taken, the word's rule at its
+    thresholds, each finding of the map and of the fetch as the server words it, the fetch before
+    the write's transaction, the table stored with the deck and served as stored, and the forms
+    in which a text states a figure of the table."""
+    slides = " ".join(_section(16)[_section(16).index("### 16.10") :].split())
+    assert "up to fourteen slides" in slides and "thirteen slides" not in slides
+    assert "reserved" not in slides
+    keys = ", ".join(f"`{key}`" for key in SLIDES[:-1])
+    assert f"{keys} and `{SLIDES[-1]}`" in slides  # the deck's order, `segments` sixth
+    for what in (
+        NO_REPORT,
+        NO_FIGURE,
+        NO_EARLIER_FIGURE,
+        TWO_FIGURES,
+        OUT_OF_RANGE,
+        ABOVE_REVENUE,
+        NOT_READ,
+    ):
+        assert f"`{what}`" in slides, what
+    for sentence in (MISSING, NO_KEY, UNSERVED, BUSY_AGAIN, FAILED_AGAIN, LATE_AGAIN):
+        assert f'"{sentence}"' in slides, sentence
+    for words in (
+        # the read of a figure in four parts
+        f"each within {TOLERANCE_DAYS} days of the day, the room a year of 52 or 53 weeks needs",
+        (
+            "A fourth quarter's figure is the annual report's twelve months at the year's end less"
+            " the third quarter report's nine months"
+        ),
+        "a head is a row with no figure whose label stands once among the sheet's rows with no figure",
+        (
+            'after any currency\'s sign or word ("$ in Millions", "€ in Millions", "kr in'
+            ' Thousands"), never the shares\' ("shares in Thousands")'
+        ),
+        # the quarters, the word and the store
+        "three at most; none where the newest stored period is no quarter",
+        "Decelerating at a change of −1.5 points or less",
+        "Accelerating at +1.5 points or more with a growth of 5% or more",
+        f"{SEGMENT_ROWS} rows at most",
+        "Before its transaction, on a connection that holds none",
+        "in the column `segments` of its row (migration 017)",
+        "the quarter by segment's part the table as stored, no filing read",
+        "the quarter by segment's findings first",
+        "`+1.5 percentage points`",
+    ):
+        assert words in slides, words

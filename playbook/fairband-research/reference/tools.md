@@ -146,8 +146,9 @@ be left out.
 - `slides(report_id)`: the slides of a report, its newest deck: the report's line, the deck's
   `slidesAt`, `slidesBy` and `version`, and `slides` in order, each with its `key`, its number
   `n`, its `name`, its `fields` as stored and `server`, the figures and the series the page draws
-  beside them; and `notes`, by a field's path and a number of it, the footnote of the cite the
-  number stands on. A report with no slides answers `refused`, "no slides", with
+  beside them, for the quarter by segment the table the write read from the filing reports and
+  stored with the deck; and `notes`, by a field's path and a number of it, the footnote of the cite
+  the number stands on. A report with no slides answers `refused`, "no slides", with
   `status` 404 and its `reportId`; an unknown report "no report <id>" (404).
 - `notes(symbol)`: the company's notes, newest first.
 - `findings(symbol)`: the company's findings with their sources, each with `currency`, the
@@ -504,12 +505,15 @@ and store nothing:
   cites at its rounding or a coarser one; `cites` the cites `{cite, ref, period?}` of figures the
   report does not hold, only while the report's snapshot is the company's latest or one the latest
   reprices, a price refresh that moved only the price (`reference/slides.md`, "What a number may
-  be"). Stored whole, it answers `{id, reportId, createdAt}`; a second call adds a deck, and the
-  newest is the one the page draws. Rejected whole (422), the `findings`, each at its field's path,
-  `call.thesis: $131`. Refused with one sentence (400): "the fields are not of the version
-  fairband-slides/1", "unknown key <path>", and "the report rests on snapshot <id> and the company's
-  latest is snapshot <id>: a deck of this report holds no cites"; an unknown report "no report <id>"
-  (404). `reference/slides.md` gives every rule.
+  be"). With `segments`, the quarter by segment's map, the write reads the company's filing reports
+  of the last three quarters, the stored copies `filing_report` reads, fetching from FMP any the
+  store lacks, so it can take a few seconds. Stored whole, it answers `{id, reportId, createdAt}`;
+  a second call adds a deck, and the newest is the one the page draws. Rejected whole (422), the
+  `findings`, each at its field's path, `call.thesis: $131`, the quarter by segment's first
+  (`reference/slides.md`, "The quarter by segment"). Refused with one sentence (400): "the fields
+  are not of the version fairband-slides/1", "unknown key <path>", and "the report rests on
+  snapshot <id> and the company's latest is snapshot <id>: a deck of this report holds no cites";
+  an unknown report "no report <id>" (404). `reference/slides.md` gives every rule.
 - `kill_criterion_add(symbol, text, threshold?, unit?, currency?)`: add an open kill criterion to
   the company: `text`, the event that would prove the view wrong, and, where you chose the line it
   crosses, `threshold` and `unit` together, the unit one of a finding's, with `currency` for a

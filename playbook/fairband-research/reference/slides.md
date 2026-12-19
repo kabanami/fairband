@@ -1,11 +1,12 @@
 # The slides
 
-A published report has a second form, its slides: up to thirteen slides on the company page's
+A published report has a second form, its slides: up to fourteen slides on the company page's
 Research tab, in the order of an investor's questions, from the call to the risks and kill
 criteria. You write their text into fixed fields of one JSON document, and the server checks every
 number in it against the report, stores it and draws each slide with its charts and its own
-figures: those of the records the report rests on, and the financial record's from the statements
-on file (below). The slides change no value, no level and no record of the report.
+figures: those of the records the report rests on, the financial record's from the statements on
+file, and the quarter by segment's from the company's filing reports (below). The slides change no
+value, no level and no record of the report.
 
 `SKILL.md`, step 13, says when to write them. This file gives the fields, the numbers that pass,
 the writing rules and an example deck that passes the check.
@@ -15,16 +16,21 @@ the writing rules and an example deck that passes the check.
 One JSON object of the version `fairband-slides/1`: the key `version`, then one key a slide, each
 holding the slide's `title` and its fields. `slides_submit` sends it as you write it, so name the
 keys exactly as the table below does, in snake_case (`reasons_for`), never camelCase. A key the
-table does not name is refused, at any depth, and so is `segments`, which is reserved.
+table does not name is refused, at any depth.
 
-`outlook` and `claims` may be left out: `outlook` for a company that gives no outlook, `claims` for
-a call with no claims to weigh. Their slides are then left out, so a deck holds eleven to thirteen
-slides. Every other slide is required, for a valuation review as for a full report.
+`segments`, `outlook` and `claims` may be left out: `segments` for a company whose quarterly
+report of the last quarter is not on file or that reports no revenue by line, `outlook` for a
+company that gives no outlook, `claims` for a call with no claims to weigh. Their slides are then
+left out, so a deck holds eleven to fourteen slides. Every other slide is required, for a valuation
+review as for a full report.
 
-Each field is one of four kinds:
+Each field is one of five kinds:
 
 - A text: plain words, stripped of the spaces around it, not empty, and within its limit in
   characters.
+- A label, on the quarter by segment alone: a row's label, a head's, words of a sheet's title, or
+  the name of a group or a line, held as a text is. The number check reads no number in a label,
+  so a name may hold one that no report cites ("Suite 365").
 - A figure: one number as a report's cite writes one, and nothing else: its sign, `$` or a
   currency's code before it, the number, a scale word, and `%`, `x`, `percentage points` or
   `years` after it: `$12.50`, `9.0%`, `1.20x`, `+6.1%`, `$1.84 billion`, `EUR 1,200 million`. In a
@@ -38,7 +44,8 @@ Each field is one of four kinds:
 
 Limits are in characters. "1 to 3" is a list's count. The server draws the rest of each slide
 from the records (the stance, the value, the levels, the price, the charts, the bridge, the grid,
-the kill criteria's text and state): write no field for them.
+the kill criteria's text and state) and the quarter by segment's table from the filings: write no
+field for them.
 
 | Key | The slide | Fields |
 |---|---|---|
@@ -48,6 +55,7 @@ the kill criteria's text and state): write no field for them.
 | `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 30, a figure the rating sets in the value; `phase` ≤ 180 |
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
+| `segments` | The quarter by segment | `groups`, 1 to 3, each `name` ≤ 30, a label; `revenue`, an address optional, the group's own revenue row; `profit`, an address optional, its profit row, given with `revenue` alone; `margin` optional, given with `profit` alone, one of `operating` (where left out), `gross` and `pre-tax`; and `lines`, 1 to 9, each `name` ≤ 32, a label, an address, and `changed` optional, `true`; `intersegment` optional, `true`; `notes`, 0 to 2, each `name` ≤ 20 and `text` ≤ 145; ten rows at most. An address is `row` ≤ 120, `heads`, 0 to 3, each ≤ 200, and `sheet` ≤ 80 optional, each a label. All below |
 | `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` a range or a figure, the outlook now, `step` one of `Raised`, `Held`, `Cut` and `First given`, against the earlier outlook, `before` a range or a figure ≤ 24 optional, the earlier outlook, never with `First given`, and `against` a figure in percent or in points optional, the gap to the analysts' average, below; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
 | `claims` | Management's claims | `frame` ≤ 130 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
@@ -138,6 +146,135 @@ the statements on file when the deck is read, with the six figures of the newest
 store keeps no statements by snapshot, so a year's figure completed or restated after the report
 can differ from the report's text: write the slide's title on what the report says.
 
+## The quarter by segment
+
+The sixth slide, after The last quarter: the last quarter's revenue by line, each line's growth on
+the same quarter a year before in the last three quarters, the change of that growth in points
+from the quarter before, and a word for it. You write a map of the company's lines in `segments`;
+at the write the server reads every figure from FMP's filing reports, fetching any the store
+lacks, computes the table and stores it with the deck. You cite no cell and write no figure of the
+table. `SKILL.md`, step 13, says when to write the map and how to read a sheet for it.
+
+**The quarters.** The last quarter is the newest stored quarter that ended by the data date of the
+report's snapshot, the last bar of The last quarter's chart; the slide reads it and the two
+quarters before it. A first to third quarter's figure is in its quarterly report, the column of 3
+months at the quarter's end. A fourth quarter's is the annual report's 12 months at the year's end
+less the third quarter report's 9 months, so the server reads both reports. A column counts where
+its span reads that many months and its date is within 12 days of the day, the room a year of 52
+or 53 weeks needs. A sheet's first row names the spans (`3 Months Ended`), each over its column
+and the ones after it with no span of their own, and its row `items` the dates, so the sheet's
+`columns` may give a column's date alone. The figure a year before is read from the same report's column a year earlier,
+so the two figures of a growth stand on one basis. The server reads each sheet's scale from its
+title (`$ in Millions`, `€ in Thousands`), never the shares' scale, so you write no scale. A
+company whose newest stored period is a half-year has no quarter to read.
+
+**The address.** Each line, and a group's own `revenue` and `profit`, names a row of the reports'
+sheets:
+
+- `row`: the figure row's label, as the sheet writes it.
+- `heads`: the label of the head the row stands under, as the quarterly report writes it, and as
+  the annual report writes it where that differs, up to three. Left out, the row is taken under
+  any head or none.
+- `sheet`: words of the sheet's title, its `title` in the sheet list and not its `name`, for a
+  row that stands under one head in two sheets with two figures. A sheet counts where its title
+  holds the words. One address is read in every report of the three quarters, so take words that
+  stand in that table's title in each: a company may title one table one way in its 10-Q and
+  another in its 10-K.
+
+A label is compared with every run of white space as one space and without regard to case, so copy
+the `label` that `filing_report` serves. In a sheet, a head is a row with no figure, every cell
+empty, whose label stands once among the sheet's rows with no figure; a figure row stands under the
+nearest head above it, and one above every head stands under none. A row with no figure repeated
+under every head ("Revenue", "Net revenue:", a `[Line Items]` row) is no head. The server takes
+every figure row of the report that carries the `row` label, under one of the `heads` where you give
+any, in a sheet whose title holds `sheet` where you give it, with a number in the column it reads.
+One figure, or the same figure in several sheets, is the line's; two different figures are a
+finding. A sheet whose columns share one span and date, a column a member, gives no figure for a
+row whose figures differ across them: take the sheet in which the line is a row.
+
+A quarterly report's sheet, as `filing_report(symbol, year, period, sheet)` serves its labels and
+cells:
+
+```text
+row 0  Revenue by Product (Details) - USD ($) $ in Millions  "3 Months Ended", null
+row 1  items                                         "Sep. 30, 2026", "Sep. 30, 2025"
+row 2  Revenue from External Customer [Line Items]   "", ""
+row 3  Total revenues                                405.2, 361.9
+row 4  Subscriptions | Accounting Software           "", ""
+row 5  Revenue from External Customer [Line Items]   "", ""
+row 6  Total revenues                                373.0, 330.6
+row 7  Services | Accounting Software                "", ""
+row 8  Revenue from External Customer [Line Items]   "", ""
+row 9  Total revenues                                32.2, 31.3
+```
+
+Rows 4 and 7 are heads: no figure, each label once. Rows 2, 5 and 8 stand under every head, so none
+is a head. Row 6 is Subscriptions' revenue: `"row": "Total revenues"`, `"heads": ["Subscriptions |
+Accounting Software"]`. Row 3 stands under no head: the company's total. `"row": "Total revenues"`
+with no `heads` would read rows 3, 6 and 9, three different figures.
+
+**The group's band.** A group's `revenue` gives its revenue in the last quarter and its growth;
+with `profit`, its margin now against the margin a year before, named by `margin`: Operating
+margin, Gross margin or Pre-tax margin. Both are read in the last quarter alone.
+
+**The word.** A line's word follows its newest growth and the change from the quarter before:
+Declining where the growth is below zero; Decelerating where it fell 1.5 points or more;
+Accelerating where it rose 1.5 points or more and is 5% or more; else Steady. Where the quarter
+before has no growth, the change is a dash, and the word is Declining or none. A line marked
+`changed` shows its growths, no change and "Line changed" in the word's place; its figure of a
+fourth quarter, which takes a subtraction, is a dash, since the annual report may state the line
+on another basis than the third quarter's report. The mark is the one guard against a false
+acceleration: mark a line `changed` where it is new, or a business moved into or out of it, within
+the last five quarters, and say so in a note. Set `"intersegment": true` where the lines hold sales
+between segments and so add to more than the company's revenue.
+
+**The budget.** The slide has room for ten rows: a group takes one row, a line one, and the notes
+one together, one note or two; with no note, none. Three groups of six lines and the notes fill it,
+and so does one group of nine lines with no note. One more row is a finding of form at
+`segments.groups`, "10 rows at most: 11 (a group takes 1, a line 1, the notes 1)". The server checks
+the lines' sum from above alone, so leave the smallest lines out where the company has more.
+
+**The findings.** The server reads the map at the write, and a map that does not resolve rejects
+the deck whole (422), its findings before the numbers', each `{where, what, detail}`. A finding
+names a report by its fiscal year and period, "the quarterly report of Q3 2026" or "the annual
+report of 2026": open it with `filing_report(symbol, 2026, "Q3")` or `filing_report(symbol, 2026,
+"FY")`. It names the column it read as "its column of 3 months to 2026-09-30": the span and the day
+the server asked for, a quarter's end or the day a year before; the report's own column may be
+dated up to 12 days from it. Where it lists rows, each is a row of the report that carries the
+`row` label with a figure in that column, by its head and its sheet's title, five at most.
+
+| `what` | Where | The detail, in the server's words | What to do |
+|---|---|---|---|
+| `no quarterly report` | `segments` | "FMP holds no quarterly report of the newest quarter: leave segments out"; "the server holds no FMP key to read a quarterly report with: leave segments out"; "FMP's plan does not serve filing reports: leave segments out" | Leave `segments` out and send the deck again. The first comes where FMP holds no report of the last quarter or its report holds no column of 3 months at the quarter's end; for a fourth quarter, where the annual report or the third quarter's report is missing or lacks its column. |
+| `a filing report not read` | `segments` | "the pass-throughs are busy: send the deck again"; "FMP's call for a filing report failed: send the deck again"; "the report was stored as the deck was read: send the deck again" | Send the deck again as it is. |
+| `no figure in the newest quarter` | the line's path (`segments.groups[0].lines[1]`), or a group's `revenue` or `profit` | "the quarterly report of … holds no figure of the row "…" under "…" in its column of 3 months to …: add heads or sheet to name one of its rows of that label: under "…" in the sheet "…"; …"; where no row of that label has a figure in the column, it ends ", and no row of that label in a column of the quarter: write the row's label as the filing writes it" | Of the rows it lists, take the line's own and add its head to `heads`, beside the head the other reports write, or words of its sheet's title in `sheet`. With none listed, copy `row` again from the sheet, or take another sheet. For a fourth quarter the report it names is often the annual report, which may write the head another way. |
+| `two different figures` | the line's or the group's path | "… holds two different figures of the row "…" in its column of …: add heads or sheet to name one of its rows of that label: …" | The address reads rows of two figures: add the line's head to `heads`, or, where one head and row stand in two sheets, words of the right sheet's title in `sheet`. |
+| `no figure in an earlier quarter` | the line's path | "the annual report of … holds no figure of the row "…" under "…" in its column of 12 months to …: add the head as that filing writes it, or mark the line changed where it is new or a business moved into or out of it; its rows of that label: …"; with none listed, ", and no row of that label in a column of the quarter: mark the line changed where it is new or a business moved into or out of it" | Where that report writes the line's head another way, as an annual report often does, add the head it lists as another entry of `heads`. Where the line is new, or a business moved into or out of it, mark it `changed` and say so in a note. |
+| `a revenue out of range` | the line's path | "the line's revenue in Q3 26, … million, is zero or below: a wrong row or a wrong scale"; or "… is over 1% above the company's revenue in the quarter, … million: a wrong row or a wrong scale" | The row is not the line's revenue: a cost row, a total, or a row of the same label in another table. Take the line's revenue row. |
+| `lines above the revenue` | `segments.groups` | "the lines' revenues in Q3 26 add to … million, over 1% above the company's revenue in the quarter, … million: a line counted twice or a row that is not revenue; where the lines hold sales between segments, mark the map intersegment" | Take out a line counted twice, such as a group's total among its lines, or a row that is not revenue. Where the lines hold sales between segments, set `"intersegment": true`. |
+
+A missing figure of the year before alone is no finding: that growth is a dash. Nor is an earlier
+quarter whose report FMP does not hold, or holds with no column of its span at its day: that
+quarter's column holds dashes. Where the map still fails after a second correction, leave `segments` out
+and send the rest of the deck.
+
+**The table's figures on the deck.** The table's figures count among the figures the server writes
+on the deck (rule 3 below), so a title, a note or another slide's text may state one, at the
+table's rounding or a coarser one. The server computes them, so you learn them from the deck: send
+it, read the table back with `slides(report_id)`, under the slide's `server` (each revenue in
+units, each growth and margin a fraction, `0.126` for 12.6%, each change in points, each list of
+growths the oldest quarter first), and send the deck again with the figure. Write:
+
+- a revenue, a group's or a line's in the last quarter, as an amount: `$1.48 billion` or
+  `$1,476 million`, and in another reporting currency with its code and no `$`
+  (`EUR 1,476 million`);
+- a growth, or a margin now or a year before, in percent: `12.6%` or `13%`, `+12.6%` with a sign;
+- a change in percentage points: `+1.5 percentage points` or `1.5pp` inside a sentence, `+1.5
+  points` in a figure field.
+
+A figure written with a sign must have the sign of the table's figure. The title and the notes, a
+note's `name` among them, are read as words, as on every slide; a label gives no number.
+
 ## What a number may be
 
 The check reads every number in a field of words by the report's own rule
@@ -179,8 +316,9 @@ ways.
    business slide's total, the six figures of the newest fiscal year (free cash flow over net
    income, stock pay over revenue, net debt over EBITDA, interest coverage, Altman Z″, Piotroski
    F), the bridge's values and each line's change, a cell and an axis value of the sensitivity
-   grid, and a kill criterion's threshold. So a title may say that the value is so many times the
-   next twelve months' earnings. Most of them are the report's own cites too; `slides` answers
+   grid, a kill criterion's threshold, and the quarter by segment's table: each revenue, growth,
+   change and margin, in the forms that section gives. So a title may say that the value is so
+   many times the next twelve months' earnings, and a bull point may state a line's growth. Most of them are the report's own cites too; `slides` answers
    the others under each slide's `server` once a deck of the report is stored. A chart's figure is
    not among them.
 
@@ -222,21 +360,24 @@ value, write the sentence so the subject is plain.
 
 ## The answers
 
-- **Stored.** The deck is stored whole and `slides_submit` answers `{id, reportId, createdAt}`. A
-  second send for the same report adds a deck, and the newest one is the one the page draws.
+- **Stored.** The deck is stored whole, with the quarter by segment's table where it has one, and
+  `slides_submit` answers `{id, reportId, createdAt}`. A second send for the same report adds a
+  deck, and the newest one is the one the page draws. A send with `segments` reads the filing
+  reports, so it can take a few seconds; a second send reads the stored copies.
 - **Rejected (422).** Nothing is stored, and the answer lists every finding at once, each
   `{where, what, detail}`. The form comes first: while any field breaks the table above, every
   finding is `wrong form`, at the field's path (`bull.points[1].text`; the slide's key alone for a
   missing slide or a rule across its fields), the detail naming the rule ("at most 125
-  characters: 131 written"). Once the form passes, the findings are the numbers' and the kill
-  criteria's: `a number the report does not hold`, and a cite of `cites` that fails at
+  characters: 131 written"). Once the form passes, the findings are the quarter by segment's
+  first ("The quarter by segment" above), then the numbers' and the kill criteria's: `a number the
+  report does not hold`, and a cite of `cites` that fails at
   `cites[<i>]: <cite>` with the report check's own failure; then, again `wrong form`, an `id` that
   is no kill criterion of this report at `risks.criteria[<i>].id`, more than six criteria with
   none named, a criterion shown whose text runs past a row with no `event`, and more inputs than
   the bridge leaves room for. Correct each one and send again.
 - **Refused (400), one sentence.** "the fields are not a JSON object"; "the fields are not of the
-  version fairband-slides/1"; "the key segments is reserved for the quarter by segment"; "unknown
-  key <path>", such as "unknown key call.subtitle"; and the sentence on `cites` above.
+  version fairband-slides/1"; "unknown key <path>", such as "unknown key call.subtitle"; and the
+  sentence on `cites` above.
 - **No report (404).** "no report <id>".
 
 ## The writing rules
@@ -283,6 +424,12 @@ the template's words shorten: the revenue outlook of the call of July, guidance 
 record 18 superseded, and each outlook's gap to the analysts' average, derivations 543 and 544,
 the `growth` of the midpoint over the analysts' average estimate for fiscal 2027. The company gave
 an outlook, so the deck has its `outlook`; the call's claims are left out, so it has no `claims`.
+Its last quarter is the fourth of fiscal 2026, whose annual report and third quarter's report are
+on file and split revenue by product, so the deck has `segments`. The map names the two lines as
+The business slide does, each by its row and its head in the sheet of revenue by product (the
+quarterly report's sheet above). The annual report writes each head with its members' tags, as the
+first send's finding `no figure in the newest quarter` listed it, so each line gives that form as
+its second head.
 
 The cites of the report the deck rests on, each as the report writes it:
 
@@ -433,6 +580,32 @@ revenue outlook's row gives the outlook it raised. Kill criterion 23 is the repo
           "surprise": "+3.6%"
         },
         {"name": "Operating margin", "now": "33.0%", "before": "30.9%", "change": "+2.1 points"}
+      ]
+    },
+    "segments": {
+      "title": "Subscriptions grew faster than services in each of the last three quarters.",
+      "groups": [
+        {
+          "name": "Accounting software",
+          "lines": [
+            {
+              "name": "Subscriptions",
+              "row": "Total revenues",
+              "heads": [
+                "Subscriptions | Accounting Software",
+                "Subscriptions [Member] | Accounting Software [Member]"
+              ]
+            },
+            {
+              "name": "Services",
+              "row": "Total revenues",
+              "heads": [
+                "Services | Accounting Software",
+                "Services [Member] | Accounting Software [Member]"
+              ]
+            }
+          ]
+        }
       ]
     },
     "outlook": {
