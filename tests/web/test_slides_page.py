@@ -7,7 +7,8 @@ fiscal 2014 to 2025 and five quarters to 30 Sep 2026, each ended before that dat
 AAPL is published through the report route, as ``test_reports_api.py`` publishes one; the report
 on AAL's refused snapshot is stored whole, resting on no secondary valuation, so no record gives
 it a value. A report on HGCO, whose stored periods are half-years, and one on FXCO, which reports
-in SEK, are stored whole too."""
+in SEK, are stored whole too. The quarter by segment's table is written by hand
+(``SEGMENTS_TABLE``), as the write stores one."""
 
 import sqlite3
 from collections.abc import Iterator, Sequence
@@ -33,7 +34,7 @@ from support.engine_companies import fx_inputs, universe_deciles
 from support.payloads import store_payloads
 from support.pe_history import closes_payload, store_pe_history, unit_quarters
 from support.reports import body, published, snapshot_id
-from support.slides import deck, outlook_with
+from support.slides import deck, outlook_with, segments_fields
 from support.web import CREATED, NOW, TODAY
 
 from fairband.engine.route import value_company
@@ -44,7 +45,16 @@ from fairband.policy.tax import load_tax_table
 from fairband.reports.charts import band_quarters
 from fairband.reports.check import HEADINGS, headings
 from fairband.reports.render import references
-from fairband.reports.slides import SLIDES, VERSION, deck_currency, holds, same_figure
+from fairband.reports.segments import Quarter as SegmentQuarter
+from fairband.reports.slides import (
+    NAMES,
+    SLIDES,
+    VERSION,
+    deck_currency,
+    figures_of,
+    holds,
+    same_figure,
+)
 from fairband.store.db import connect
 from fairband.store.ledger import Writer
 from fairband.store.reports import ReportRow, insert_report, report_row
@@ -52,9 +62,16 @@ from fairband.store.research import add_kill_criterion, kill_criteria_for, set_k
 from fairband.store.secondary import secondary_row
 from fairband.store.sensitivities import insert_sensitivity
 from fairband.store.slides import SlidesRow, insert_slides, latest_slides
-from fairband.store.snapshots import insert_snapshot, latest_snapshot, snapshot_row
+from fairband.store.snapshots import SnapshotRow, insert_snapshot, latest_snapshot, snapshot_row
 from fairband.web.research_page import of_report
-from fairband.web.slides_page import deck_json, server_parts, shares, text_figures
+from fairband.web.slides_page import (
+    deck_json,
+    segment_quarters,
+    segments_figures,
+    server_parts,
+    shares,
+    text_figures,
+)
 
 # The policy and the tax table the app under test runs on: the packaged ones.
 POLICY = load_policy()
@@ -806,3 +823,241 @@ def test_the_read_s_head_and_its_slides(
     assert [k for k, s in slides.items() if "shares" in s] == ["business"]
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     assert {k: s["server"] for k, s in slides.items() if s["server"] is not None} == parts
+
+
+# The quarter by segment (spec 2026-12-19 slides segments, 6 and 9).
+
+
+def _aapl_snapshot(conn: sqlite3.Connection) -> SnapshotRow:
+    snapshot = latest_snapshot(conn, "AAPL")
+    assert snapshot is not None
+    return snapshot
+
+
+def test_the_segments_read_the_newest_three_quarters_to_the_data_date(
+    conn: sqlite3.Connection, later_year: Later
+) -> None:
+    """The stored quarters ended on or before the data date, 30 Oct 2026, the newest first, each
+    with its stored name, its tick and the stored revenue; the fourth quarter of 2026, ended after
+    it, is not one."""
+    assert segment_quarters(conn, "AAPL", _aapl_snapshot(conn)) == [
+        SegmentQuarter(2026, "Q3", date(2026, 9, 30), "2026-Q3", "Q3 26", 340e6),
+        SegmentQuarter(2026, "Q2", date(2026, 6, 30), "2026-Q2", "Q2 26", 330e6),
+        SegmentQuarter(2026, "Q1", date(2026, 3, 31), "2026-Q1", "Q1 26", 320e6),
+    ]
+
+
+def test_the_quarter_before_a_first_quarter_is_the_year_before_s_fourth(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    earlier = replace(_aapl_snapshot(conn), data_date=date(2026, 7, 15))
+    assert [q.stored for q in segment_quarters(conn, "AAPL", earlier)] == [
+        "2026-Q2",
+        "2026-Q1",
+        "2025-Q4",
+    ]
+
+
+def test_the_segments_quarters_stop_at_a_gap(conn: sqlite3.Connection) -> None:
+    """A company whose store lacks its first quarter of 2026: the quarters run back to the gap."""
+    kept = (QUARTERS[0], QUARTERS[1], QUARTERS[3], QUARTERS[4])
+    payloads = {e: p for e, p in bodies(quarters=kept).items() if e != "earnings"}
+    store_payloads(conn, "GAPS", payloads, NOW)
+    found = segment_quarters(conn, "GAPS", _aapl_snapshot(conn))
+    assert [q.stored for q in found] == ["2026-Q3", "2026-Q2"]
+
+
+def test_half_years_give_no_segments_quarter(
+    conn: sqlite3.Connection, half_year_report: ReportRow
+) -> None:
+    snapshot = snapshot_row(conn, half_year_report.snapshot_id)
+    assert snapshot is not None
+    assert segment_quarters(conn, "HGCO", snapshot) == []
+
+
+# A table of the quarter by segment as the write stores it (``reports.segments.table`` with its
+# currency): a group with its own revenue and margin and three lines, one Accelerating at a change
+# of 1.5 points in exact arithmetic, one Declining, one changed; and a group with neither.
+SEGMENTS_TABLE: dict[str, Any] = {
+    "currency": "USD",
+    "quarters": [
+        {"period": "2026-Q1", "tick": "Q1 26"},
+        {"period": "2026-Q2", "tick": "Q2 26"},
+        {"period": "2026-Q3", "tick": "Q3 26"},
+    ],
+    "groups": [
+        {
+            "name": "Tools",
+            "revenue": {"now": 1_200e6, "growth": 0.2, "source": "The quarterly report."},
+            "margin": {"name": "Operating margin", "now": 0.253, "ago": 0.22},
+            "lines": [
+                {
+                    "name": "Design tools",
+                    "revenue": 845.6e6,
+                    "revenueSource": "The quarterly report.",
+                    "growth": [0.09, 0.1, 0.115],
+                    "sources": [None, None, None],
+                    "change": 1.4999999999999902,  # 11.5% against 10.0% in floats
+                    "word": "Accelerating",
+                    "changed": False,
+                    "cells": [],
+                },
+                {
+                    "name": "Build tools",
+                    "revenue": 354.4e6,
+                    "revenueSource": "The quarterly report.",
+                    "growth": [0.05, 0.02, -0.034],
+                    "sources": [None, None, None],
+                    "change": -5.4,
+                    "word": "Declining",
+                    "changed": False,
+                    "cells": [],
+                },
+            ],
+        },
+        {
+            "name": "Services",
+            "revenue": None,
+            "margin": None,
+            "lines": [
+                {
+                    "name": "Support",
+                    "revenue": 60e6,
+                    "revenueSource": "The quarterly report.",
+                    "growth": [None, 0.1, 0.2],
+                    "sources": [None, None, None],
+                    "change": None,
+                    "word": None,
+                    "changed": True,
+                    "cells": [],
+                }
+            ],
+        },
+    ],
+}
+
+
+def test_the_segments_figures_are_the_table_s_written_as_cites() -> None:
+    """Each revenue in the currency's units, each growth and margin in percent to one decimal, a
+    minus on a fall, and each change twice: in percent, as the check reads points, and as a plain
+    number, as it reads "1.5 points" in words; each once, a missing figure none."""
+    assert segments_figures(SEGMENTS_TABLE, "USD") == [
+        "$1,200,000,000",
+        "20.0%",
+        "25.3%",
+        "22.0%",
+        "$845,600,000",
+        "9.0%",
+        "10.0%",
+        "11.5%",
+        "1.5%",
+        "1.50",
+        "$354,400,000",
+        "5.0%",
+        "2.0%",
+        "−3.4%",
+        "−5.4%",
+        "−5.40",
+        "$60,000,000",
+    ]
+    assert all(holds(f, f, "USD") for f in segments_figures(SEGMENTS_TABLE, "USD"))
+
+
+def _held(text: str, figures: Sequence[str], currency: str, whole: bool = False) -> bool:
+    """Whether the number check holds every number of ``text`` on one of ``figures``, as it reads
+    a field of words, or a figure field for ``whole``."""
+    return all(
+        any(holds(quantity, figure, currency) for figure in figures)
+        for quantity in figures_of(text, whole)
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tools grew 20% on the year.",  # a round figure with no ".0"
+        "Tools grew +20% on the year.",
+        "Design tools grew 11.5%, up from 10.0%.",
+        "Build tools fell 3.4%.",
+        "Build tools: −3.4% on the year.",
+        "Design tools' growth rose 1.5 points.",
+        "Design tools' growth rose +1.5 points.",
+        "Design tools' growth rose +1.5 percentage points.",
+        "Design tools' growth rose 1.5pp.",
+        "Build tools slowed by 5.4 points.",
+        "Build tools' growth moved −5.4 points.",
+        "Design tools made $845.6 million, or $846 million.",
+        "Tools made $1.2 billion, $1,200 million.",
+        "An operating margin of 25.3% against 22% a year before.",
+        "Support made $60 million.",
+    ],
+)
+def test_a_text_may_write_a_figure_of_the_table_as_a_person_would(text: str) -> None:
+    assert _held(text, segments_figures(SEGMENTS_TABLE, "USD"), "USD"), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Build tools grew +3.4%.",  # a fall written as a rise
+        "Design tools' growth fell −1.5 points.",
+        "Design tools' growth rose 1.6 points.",
+        "Design tools grew 13%.",
+        "Design tools made $845.7 million.",
+    ],
+)
+def test_a_text_may_not_write_a_figure_the_table_does_not_hold(text: str) -> None:
+    assert not _held(text, segments_figures(SEGMENTS_TABLE, "USD"), "USD"), text
+
+
+def test_a_change_in_points_holds_in_a_figure_field() -> None:
+    figures = segments_figures(SEGMENTS_TABLE, "USD")
+    assert _held("+1.5 points", figures, "USD", whole=True)
+    assert _held("−5.4 points", figures, "USD", whole=True)
+
+
+def test_the_segments_figures_carry_the_currency() -> None:
+    """A company in euros: each revenue carries the code, so "EUR 1,200 million" stands on it, in
+    a figure field and in words, and "$1,200 million" does not."""
+    figures = segments_figures({**SEGMENTS_TABLE, "currency": "EUR"}, "EUR")
+    assert "EUR 1,200,000,000" in figures and "$1,200,000,000" not in figures
+    assert _held("EUR 1,200 million", figures, "EUR", whole=True)
+    assert _held("Tools made EUR 1,200 million.", figures, "EUR")
+    assert not _held("$1,200 million", figures, "EUR", whole=True)
+    assert not _held("Tools made $1,200 million.", figures, "EUR")
+
+
+def test_the_read_serves_the_stored_table_as_the_segments_slide(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """The slide stands sixth, its server part the table as stored, its currency within; the read
+    computes nothing of it."""
+    fields = deck(segments=segments_fields())
+    insert_slides(conn, aapl_report.id, VERSION, fields, [], WRITER, NOW, segments=SEGMENTS_TABLE)
+    row = latest_slides(conn, aapl_report.id)
+    assert row is not None
+    answer = deck_json(conn, aapl_report, row, POLICY, TAX)
+    [slide] = [s for s in answer["slides"] if s["key"] == "segments"]
+    assert slide == {
+        "key": "segments",
+        "n": 6,
+        "name": NAMES["segments"],
+        "fields": fields["segments"],
+        "server": SEGMENTS_TABLE,
+    }
+    assert [s["n"] for s in answer["slides"]] == list(range(1, 13))
+
+
+def test_a_deck_with_no_stored_table_has_no_segments_slide(
+    conn: sqlite3.Connection, aapl_report: ReportRow
+) -> None:
+    """A row whose fields hold ``segments`` and that holds no table: no such slide, whatever the
+    fields hold, and the others number without it."""
+    insert_slides(conn, aapl_report.id, VERSION, deck(segments=segments_fields()), [], WRITER, NOW)
+    row = latest_slides(conn, aapl_report.id)
+    assert row is not None
+    answer = deck_json(conn, aapl_report, row, POLICY, TAX)
+    assert [s["key"] for s in answer["slides"]] == [
+        k for k in SLIDES if k not in ("segments", "outlook", "claims")
+    ]
+    assert [s["n"] for s in answer["slides"]] == list(range(1, 12))

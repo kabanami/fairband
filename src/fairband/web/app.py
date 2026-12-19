@@ -722,7 +722,7 @@ def create_app(
     add_valuation_routes(app, conn_factory, policy, taxed, table, clock)
     add_sensitivity_routes(app, conn_factory, policy, taxed, clock)
     add_report_routes(app, conn_factory, policy, taxed, clock)
-    add_slides_routes(app, conn_factory, policy, taxed, clock)
+    add_slides_routes(app, conn_factory, policy, taxed, clock, passthrough)
     add_company_page_routes(app, conn_factory, policy, taxed, clock, passthrough)
     add_research_routes(app, conn_factory)
     add_history_routes(app, conn_factory)

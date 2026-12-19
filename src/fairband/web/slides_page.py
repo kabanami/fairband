@@ -1,9 +1,11 @@
 """The server's parts of a report's deck (spec 2026-12-17 slides view, 9 and 12): what the read of
-the Slides view adds to the fields an agent wrote, so the page draws thirteen slides from one read
-and computes no figure. Every part reads the stored records the report rests on, its own snapshot,
-review and secondary valuation, never the company's latest, and the series the Research tab reads
-today, read under the company's main ticker (``store.tickers.main_ticker``) as the report's export
-reads them (``reports.charts``). No vendor is called.
+the Slides view adds to the fields an agent wrote, so the page draws up to fourteen slides from one
+read and computes no figure. Every part reads the stored records the report rests on, its own
+snapshot, review and secondary valuation, never the company's latest, and the series the Research
+tab reads today, read under the company's main ticker (``store.tickers.main_ticker``) as the
+report's export reads them (``reports.charts``). No vendor is called. The quarter by segment's part
+is none of ``server_parts``: the write computes its table from the filings and stores it with the
+deck (spec 2026-12-19 slides segments, 9; ``slides_api``), and the read serves it as stored.
 
 ``server_parts`` answers the parts by slide key, camelCase; a figure, a record or a series with
 nothing on file is ``None``, a list with nothing on file empty:
@@ -56,13 +58,33 @@ its axes that are figures; the valuation's and the price table's multiples; a ki
 threshold, in its currency; and, where the parts hold ``business`` as ``shares`` answers it, each
 share. ``shares`` reads The business slide's revenues, each over the total.
 
+``segment_quarters`` finds the quarters the quarter by segment reads (spec 2026-12-19 slides
+segments, 6): of the stored periods The last quarter reads, those ended on or before the
+snapshot's data date, the newest, where the store names it a quarter (``2026-Q3``), and each
+before it while it is the quarter directly before the last one taken (``2026-Q4`` before
+``2027-Q1``), ``SEGMENT_QUARTERS`` at most, the newest first; none where the newest is a period the
+store names otherwise, a half-year. Each holds its fiscal year and quarter, its end, its stored
+name, its tick as The last quarter's chart writes it and the stored revenue, in units.
+
+``segments_figures`` writes the figures of the quarter by segment's table as ``text_figures``
+writes its own, for the number check's rule 3: each revenue, a group's own and a line's newest, in
+units of the table's currency, its code where it is not USD (``$1,200,000,000``, ``EUR
+1,200,000,000``), so it holds an amount written in millions or billions; each growth, a group's
+and each of a line's, and each margin, now and a year before, in percent to one decimal with a
+minus on a fall (``20.0%``, ``−3.4%``), so it holds "grew 20%" and "+20%"; and each change twice,
+in percent (``1.5%``), which holds "+1.5 percentage points", "1.5pp" and a figure field's "1.5
+points", the check reading points as percent, and as a plain number (``1.50``), which holds "1.5
+points" in words, where the check reads a number with no unit.
+
 ``deck_json`` is the read's answer: the report's line as the revisions list answers it, the deck's
 time, writer and version, the slides in the deck's order with their numbers, names, fields and
-server parts, a slide the document leaves out skipped, and ``notes``: by a field's path and a
-number of it as the number check reads it (``slides.figures_of``, a ``+`` written directly before a
-quantity of words its sign), the footnote of a figure it stands on (``slides.holds``, on the
-reporting currency of ``slides.deck_currency``), the first of them by five steps, each breaking the
-ties of the one before: a cite in the number's own unit word, points or percent
+server parts, a slide the document leaves out skipped, the quarter by segment's part the table
+stored with the deck, and no such slide for a row that holds none whatever its fields hold; and
+``notes``: by a field's path and a number of it as the number check reads it
+(``slides.figures_of``, a ``+`` written directly before a quantity of words its sign), the
+footnote of a figure it stands on (``slides.holds``, on the reporting currency of
+``slides.deck_currency``), the first of them by five steps, each breaking the ties of the one
+before: a cite in the number's own unit word, points or percent
 (``slides.same_unit_word``); one written at the number's own rounding before one the number rounds
 (``slides.same_rounding``); one of the deck's own before the report's and the reused full report's;
 one signed as the number is, or unsigned as it is (``slides.same_signing``); and last the order of
@@ -89,6 +111,7 @@ from fairband.reports.check import shown
 from fairband.reports.multiples import last_points, stored_series
 from fairband.reports.refs import day_words
 from fairband.reports.render import appendix_a, references
+from fairband.reports.segments import Quarter as SegmentQuarter
 from fairband.reports.slides import (
     NAMES,
     SLIDES,
@@ -147,6 +170,7 @@ _YEARS = {
 }
 # A stored quarter's name: its fiscal year and quarter, ``2026-Q3``.
 _QUARTER = re.compile(r"\d\d(\d\d)-(Q[1-4])")
+SEGMENT_QUARTERS = 3  # the quarters the quarter by segment reads at most
 # A label that ends in a year of four digits, the two the tick keeps.
 _LABEL_YEAR = re.compile(r"(^|\D)\d\d(\d\d)$")
 
@@ -308,6 +332,43 @@ def _quarters(
     ]
 
 
+def segment_quarters(
+    conn: sqlite3.Connection, company: str, snapshot: SnapshotRow
+) -> list[SegmentQuarter]:
+    """The quarters the quarter by segment reads (module docstring), the newest first: none where
+    the newest stored period ended on or before the data date is no quarter."""
+    ended = [
+        q for q in stored_quarters(conn, company).periods if q.period_end <= snapshot.data_date
+    ]
+    taken: list[QuarterFigures] = []
+    for stored in reversed(ended):
+        if len(taken) == SEGMENT_QUARTERS or _QUARTER.fullmatch(stored.period) is None:
+            break
+        if taken and stored.period != _quarter_before(taken[-1]):
+            break
+        taken.append(stored)
+    return [
+        SegmentQuarter(
+            q.fiscal_year,
+            q.fiscal_period,
+            q.period_end,
+            q.period,
+            _tick(Column(q.period, "quarter", f"{q.fiscal_period} {q.fiscal_year}")),
+            q.revenue,
+        )
+        for q in taken
+    ]
+
+
+def _quarter_before(quarter: QuarterFigures) -> str:
+    """The store's name of the quarter directly before ``quarter``: ``2026-Q4`` before
+    ``2027-Q1``."""
+    number = int(quarter.fiscal_period.removeprefix("Q"))
+    if number == 1:
+        return f"{quarter.fiscal_year - 1}-Q4"
+    return f"{quarter.fiscal_year}-Q{number - 1}"
+
+
 def _tick(column: Column) -> str:
     """A stored period's name under its bar, as the Research tab's charts write it: a quarter and
     the last two digits of its year, "Q3 26" for ``2026-Q3``; a period the store names otherwise, a
@@ -417,6 +478,29 @@ def _axis_words(grid: Mapping[str, Any] | None) -> list[str]:
     return [w for v, w in zip(values, words, strict=True) if not isinstance(v, str)]
 
 
+def segments_figures(table: Mapping[str, Any], currency: str | None) -> list[str]:
+    """The figures of the quarter by segment's ``table`` that stand on its slide, each as a cite of
+    it reads, each once (module docstring); ``currency`` is its revenues'."""
+    found: list[tuple[Any, str, str | None]] = []  # a figure, its unit and its currency
+    for group in table.get("groups") or ():
+        revenue, margin = group.get("revenue") or {}, group.get("margin") or {}
+        found += [
+            (revenue.get("now"), "currency", currency),
+            (revenue.get("growth"), "percent", None),
+        ]
+        found += [(margin.get("now"), "percent", None), (margin.get("ago"), "percent", None)]
+        for line in group.get("lines") or ():
+            found.append((line.get("revenue"), "currency", currency))
+            found += [(rate, "percent", None) for rate in line.get("growth") or ()]
+            change = line.get("change")
+            if change is not None:
+                # in points: as a percent, the check's reading of points and of ``pp``, and as a
+                # plain number, its reading of "1.5 points" in words, a number with no unit
+                found += [(change / 100, "percent", None), (change, "score", None)]
+    written = [shown(figure, unit, money) for figure, unit, money in found if figure is not None]
+    return list(dict.fromkeys(written))
+
+
 def shares(business: Mapping[str, Any]) -> dict[str, Any]:
     """The share of the total of each revenue group of The business slide's fields and of each of
     its lines, ``{groups: [{share, items}]}``: the amount over ``total``, both read as amounts of
@@ -455,8 +539,13 @@ def deck_json(
 ) -> dict[str, Any]:
     """The read's answer for ``report``'s deck ``row`` (module docstring); ``policy`` is the
     effective one and ``tax`` the statements' table."""
-    parts = server_parts(conn, report, policy, tax)
-    shown_keys = [key for key in SLIDES if row.fields.get(key) is not None]
+    # the quarter by segment's part is the table stored with the deck, and without one no slide
+    parts = {**server_parts(conn, report, policy, tax), "segments": row.segments}
+    shown_keys = [
+        key
+        for key in SLIDES
+        if row.fields.get(key) is not None and (key != "segments" or row.segments is not None)
+    ]
     slides = []
     for n, key in enumerate(shown_keys, 1):
         fields = row.fields[key]
