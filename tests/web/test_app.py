@@ -1365,7 +1365,9 @@ def test_index_mounts_the_header_and_the_favicon(client: TestClient) -> None:
 def test_controls_js_mounts_app_header() -> None:
     script = _static_file("controls.js")
     assert "h(F.AppHeader, {" in script
-    assert "engineRanAt:" in script and "onViewChange: show" in script
+    # a press on a view goes through the loading bar (tests/web/test_loading_bar.py)
+    assert "engineRanAt:" in script and "onViewChange: press" in script
+    assert "function press(tab) { P.working(function () { show(tab); }); }" in script
 
 
 def test_header_has_the_seven_views() -> None:
@@ -1525,7 +1527,8 @@ def test_page_opens_the_view_the_hash_names() -> None:
     assert "if (P.onShow[tab]) P.onShow[tab]();" in show
     assert "var parts = location.hash.slice(1).split('/');" in js
     assert "else show(parts[0], parts[1], parts[2], parts[3]);" in js
-    assert "window.addEventListener('hashchange', fromHash);" in js
+    # a change of the address goes through the loading bar (tests/web/test_loading_bar.py)
+    assert "window.addEventListener('hashchange', function () { P.working(fromHash); });" in js
     # the first view opens once the later scripts have registered their loaders
     assert "document.addEventListener('DOMContentLoaded', fromHash);" in js
     assert "P.show = show;" in js and "P.onShow = {};" in js and "P.section = null;" in js

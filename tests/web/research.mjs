@@ -129,12 +129,15 @@ const fetch = (url, init) => {
   return new Promise((land) => { held.push({ url, land: () => land(response) }); });
 };
 const listening = {}; // the window's listeners by event
+// A frame passes in no time: what app.js asks of the next frame, the end of the loading bar's
+// count two frames after a read lands, runs at once.
 const window = {
   React, ReactDOM, document, fetch,
   addEventListener(event, listener) { (listening[event] = listening[event] || []).push(listener); },
   removeEventListener(event, listener) {
     listening[event] = (listening[event] || []).filter((held) => held !== listener);
   },
+  requestAnimationFrame(run) { run(); },
 };
 
 let items = null; // the store's items, where it keeps any

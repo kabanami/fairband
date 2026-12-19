@@ -32,10 +32,11 @@ Package in `src/fairband/`; tests in `tests/`, mirroring the package.
   places and no other (the founder, 2026-11-23 and 2026-12-19): the refresh layer's fade, the run
   bar's fill, the highlight of a changed figure, which on a price is an arrow in the colour of
   its move, shown 3 seconds (the founder, 2026-11-27 and 2026-11-28), and the loading bar under
-  the header, which shows while the page waits for a read longer than 0.2 seconds. The two fades
-  and the loading bar run under the system's reduced-motion setting too. A chart draws one
-  measure, with one exception (the founder, 2026-12-17): on a slide the operating margin is a
-  line over the revenue bars, with no second axis and its zero on the bars' baseline.
+  the header, which shows while the page waits longer than 0.2 seconds for a read, a write or the
+  drawing of a view. The two fades and the loading bar run under the system's reduced-motion
+  setting too. A chart draws one measure, with one exception (the founder, 2026-12-17): on a
+  slide the operating margin is a line over the revenue bars, with no second axis and its zero on
+  the bars' baseline.
 
 ## Keys and data
 

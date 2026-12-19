@@ -125,9 +125,13 @@ const fetch = (url, init) => new Promise((resolve, reject) => {
   inFlight.push({ url, resolve, reject });
 });
 
+// A frame passes in no time: what the scripts ask of the next frame (app.js's working, by which
+// a change of the address shows the loading bar's element first, and the end of the bar's count
+// two frames after a read lands) runs at once.
 const window = {
   React, ReactDOM, document, fetch, innerWidth: 1600, innerHeight: 1100,
   addEventListener(event, listener) { (listeners[event] = listeners[event] || []).push(listener); },
+  requestAnimationFrame(run) { run(); },
 };
 // company.js's timers, each held until a tick step fires it: { id, run, ms }, in the order set.
 const timers = [];

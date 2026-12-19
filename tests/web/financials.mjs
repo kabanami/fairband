@@ -69,7 +69,11 @@ const document = {
   addEventListener() {},
 };
 const fetch = () => new Promise(() => {});
-const window = { React, ReactDOM, document, fetch, addEventListener() {} };
+// A frame passes in no time: what app.js asks of the next frame, the end of the loading bar's
+// count two frames after a read lands, runs at once.
+const window = {
+  React, ReactDOM, document, fetch, addEventListener() {}, requestAnimationFrame(run) { run(); },
+};
 
 let items = null; // the store's items, where it keeps any
 if (input.store === 'throws') {

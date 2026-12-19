@@ -22,7 +22,7 @@
 // first (/api/companies/<symbol>).
 //
 // The input on stdin is the steps, a JSON list, or an object, {"steps", "storage", "hidden",
-// "local", "notification", "secure"}: `storage` is the browser tab's session storage as the
+// "local", "notification", "secure", "frames"}: `storage` is the browser tab's session storage as the
 // scripts load, its entries, as a reload finds them, or "throws", where the browser refuses it (a
 // private window, blocked site data); with none it starts empty. With `hidden` true the page loads
 // hidden, as the browser restores a tab in the background. `local` is the browser's local storage
@@ -30,7 +30,14 @@
 // notification permission the browser holds, "granted", "default" or "denied", or "throws",
 // granted with a Notification whose constructor throws, as a browser that wants a service worker
 // does; with none, null, the browser has no Notification. With `secure` false the page is not a
-// secure context, as at an address other than 127.0.0.1 or localhost. Each step is one object:
+// secure context, as at an address other than 127.0.0.1 or localhost. With `frames` true the
+// browser's frames wait for a step: what the scripts ask of the next frame
+// (window.requestAnimationFrame) runs when a frame step comes; with none, each runs at once, as
+// if a frame passed in no time. Each step is one object:
+//   {"do": "view", "view"}                       the header's view `view` is pressed (AppHeader's
+//                                                onViewChange)
+//   {"do": "frame"}                              a frame passes: what the scripts asked of it
+//                                                runs, and what that asks waits for the next
 //   {"do": "show", "view", "section"}            a header view, a link or a hash opens `view`
 //                                                (FairbandPage.show, controls.js)
 //   {"do": "hash", "hash"}                       the browser's Back or Forward, or a link, moves
@@ -102,7 +109,8 @@
 //                                                calls redraw
 // After each step and the work it sets off, the trace on stdout gains the urls fetched since the
 // step before (the reads the scripts start as they load are not counted), whether the loading
-// bar under the header shows (`loading`: #wait is not hidden), whether a view's panel
+// bar under the header shows (`loading`: #wait is not hidden), the count of what the scripts ask
+// of the next frame (`frames`), whether a view's panel
 // holds is-recomputing, the delays of the scripts' pending timers, the view the
 // header marks, the header's views as [id, label], the names of its refresh controls (each
 // button's aria-label, else its words), the hash, whether its right slot holds the
@@ -165,6 +173,7 @@ const extras = process.argv.slice(7).map((path) => readFileSync(path, 'utf8'));
 const given = JSON.parse(readFileSync(0, 'utf8'));
 const {
   steps, storage: stored = {}, hidden = false, local: kept = {}, notification = null, secure = true,
+  frames: held = false,
 } = Array.isArray(given) ? { steps: given } : given;
 const later = globalThis.setTimeout; // the driver's own wait for the work a step sets off
 
@@ -343,6 +352,7 @@ class Notification {
 }
 Notification.permission = notification === 'throws' ? 'granted' : notification;
 const listeners = {}; // the window's listeners by event
+const frames = []; // what the scripts ask of the next frame, where the frames wait for a step
 const window = {
   React, ReactDOM, document, fetch, location, innerWidth: 1600, innerHeight: 1100,
   isSecureContext: secure,
@@ -356,6 +366,10 @@ const window = {
   },
   focus() { windowFocused = true; },
   addEventListener(event, listener) { (listeners[event] = listeners[event] || []).push(listener); },
+  requestAnimationFrame(run) {
+    if (held) frames.push(run);
+    else run();
+  },
 };
 if (notification !== null) window.Notification = Notification;
 // The scripts' timers (app.js's, controls.js's and an extra script's, prices.js's), each held
@@ -593,7 +607,10 @@ for (const step of steps) {
   closed = 0;
   windowFocused = false;
   if (step.do === 'show') P.show(step.view, step.section);
-  else if (step.do === 'hash') {
+  else if (step.do === 'view') rootOn('header').drawn.props.onViewChange(step.view);
+  else if (step.do === 'frame') {
+    for (const run of frames.splice(0)) run();
+  } else if (step.do === 'hash') {
     location.hash = step.hash;
     for (const listener of listeners.hashchange || []) listener();
   } else if (step.do === 'answer') answered(step);
@@ -692,6 +709,7 @@ for (const step of steps) {
     do: step.do,
     reads: asked.splice(0),
     loading: !document.getElementById('wait').hidden,
+    frames: frames.length,
     recomputing: Object.values(panels).some((e) => e.classList.contains('is-recomputing')),
     waits: timers.map((timer) => timer.ms),
     view: header.props.view,

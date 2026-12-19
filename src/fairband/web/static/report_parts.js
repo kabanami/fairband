@@ -259,9 +259,10 @@
   /* ------------------------------------------------------------------ the controls */
 
   /* Download .md: the report's Markdown (spec 13.6) fetched and saved as a file; a refusal is
-     handed to `failed` as one sentence with the server's, which the caller draws under its line. */
+     handed to `failed` as one sentence with the server's, which the caller draws under its line.
+     The loading bar counts the read (FairbandPage.reading). */
   function download(report, failed) {
-    fetch('/api/reports/' + report.id + '/markdown')
+    P.reading(fetch('/api/reports/' + report.id + '/markdown'))
       .then(function (response) { return response.ok ? response.blob() : refused(response); })
       .then(function (blob) {
         var link = document.createElement('a');

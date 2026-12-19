@@ -19,24 +19,34 @@
      drawer, fills the rest under it (spec 2026-11-22; spec 2026-12-09 portfolio, 10.1). */
   .app-page { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; }
   #header { flex: none; }
-  /* The loading bar (the founder, 2026-12-19): while a read the page waits for is out (app.js,
-     reading), a segment in accent moves along the header's lower edge. The element stands 2px
-     high over that edge and gives back a pixel above and a pixel below, so nothing under it moves
-     as it comes and goes. The segment has no strength of its own: its animation gives it, 0.2
-     seconds after the element shows, so a read that lands sooner draws nothing. It runs under
-     the system's reduced-motion setting too, as the two fades do: a bar that stood still would
-     say nothing. */
+  /* The loading bar (the founder, 2026-12-19): while the page waits for a request or for its own
+     drawing (app.js, reading and working), a segment in accent moves along the header's lower
+     edge. The element stands 2px high over that edge and gives back a pixel above and a pixel
+     below, so nothing under it moves as it comes and goes. The segment has no strength of its
+     own and stands off the page at the left. One part of its rule gives it its strength 0.2
+     seconds after the element shows, in one step, and keeps it, so a wait that ends sooner
+     draws nothing; the other moves it, begun 0.95 seconds into its 1.15, so that it enters at
+     the left edge as it takes its strength. Neither part waits to start: the browser moves a
+     rule through the drawing of a big table only once the rule started (measured, 2026-12-19:
+     with a 0.2 second delay the bar drew no frame while the page was held). It runs under the
+     system's reduced-motion setting too, as the two fades do: a bar that stood still would say
+     nothing. */
   .app-wait {
     flex: none; position: relative; z-index: 1; height: 2px; margin: -1px 0; overflow: hidden;
     pointer-events: none;
   }
   .app-wait::before {
     content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 32%;
-    background: var(--accent); opacity: 0; animation: app-wait 1.15s linear 0.2s infinite;
+    background: var(--accent); opacity: 0; transform: translateX(-100%);
+    animation: app-wait 1.15s linear -0.95s infinite, app-wait-seen 0.2s steps(1, end) forwards;
   }
   @keyframes app-wait {
-    from { opacity: 1; transform: translateX(-100%); }
-    to { opacity: 1; transform: translateX(313%); }
+    from { transform: translateX(-100%); }
+    to { transform: translateX(313%); }
+  }
+  @keyframes app-wait-seen {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   #controls { padding: var(--space-2) var(--space-6) 0; }
   #screen, #statistics, #methodology, #settings, #inbox {

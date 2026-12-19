@@ -61,7 +61,11 @@ const setTimeout = (run, ms) => {
 };
 const clearTimeout = (id) => { timers = timers.filter((timer) => timer.id !== id); };
 
-const window = { React, ReactDOM, document, fetch, addEventListener() {} };
+// A frame passes in no time: what app.js asks of the next frame, the end of the loading bar's
+// count two frames after a read lands, runs at once.
+const window = {
+  React, ReactDOM, document, fetch, addEventListener() {}, requestAnimationFrame(run) { run(); },
+};
 new Function('window', 'React', bundle)(window, React);
 new Function('window', 'React', 'ReactDOM', 'Fairband', 'document', 'fetch', 'setTimeout',
   'clearTimeout', app)(

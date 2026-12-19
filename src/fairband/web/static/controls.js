@@ -495,6 +495,13 @@
     render();
   }
 
+  /* A press on a view of the header: the loading bar's element shows first, then the view opens
+     (FairbandPage.working, app.js). A press on the Screen reads nothing, since the rows are
+     held, and the browser draws them for 0.3 to 0.6 seconds (the founder, 2026-12-19: "when I
+     click the screen link from the menu, the animation is not showing, that is one of the
+     slowest pages"). */
+  function press(tab) { P.working(function () { show(tab); }); }
+
   /* The Inbox's tab a hash names, kept in P.inboxTab: 'queue', the Work queue, for the word
      queue, else 'messages', the Messages tab (spec 2026-11-25 owner's inbox, 7.4). True when it
      is not the tab already kept. */
@@ -782,7 +789,7 @@
         { id: 'inbox', label: 'Inbox', count: state.unread }],
       /* the company page is no header view: none is marked while it shows */
       view: state.tab === 'company' ? '' : state.tab,
-      onViewChange: show,
+      onViewChange: press,
       engineRanAt: ran ? P.localIso(ran) : null,
       /* the right slot: the finder (finder.js) on every view but the Screen, whose table has a
          field of its own, then the refresh controls */
@@ -1008,7 +1015,10 @@
       var word = g.by === 'phase' ? phaseName(row.name) : row.name;
       return row.filter ? h('a', {
         className: 'app-link', href: location.pathname,
-        onClick: function (event) { event.preventDefault(); P.filterScreen(row.filter); }
+        onClick: function (event) {
+          event.preventDefault();
+          P.working(function () { P.filterScreen(row.filter); });
+        }
       }, word) : word;
     }
     return h('table', { className: 'fb-table app-groups__table' },
@@ -1108,8 +1118,12 @@
     render();
   };
 
-  window.addEventListener('hashchange', fromHash);
-  /* The first view opens once the page's later scripts have run and registered their loaders. */
+  /* A change of the address (a link, the finder, a notification, the browser's Back and
+     Forward) opens its view with the loading bar's element shown first (FairbandPage.working):
+     Back from a company's page to the Screen reads nothing and held the page 0.5 seconds. */
+  window.addEventListener('hashchange', function () { P.working(fromHash); });
+  /* The first view opens once the page's later scripts have run and registered their loaders,
+     with no wait for a frame: no press asked for it, and the page's first reads show the bar. */
   document.addEventListener('DOMContentLoaded', fromHash);
 
   render();

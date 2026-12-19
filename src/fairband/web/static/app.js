@@ -227,6 +227,13 @@
     render();
   }
 
+  /* A choice in the table's Filters or Columns menu. Either draws every row again, which held
+     the page 0.1 to 0.55 seconds on 1,571 rows, so the loading bar's element shows first
+     (working). The words typed in FIND are kept at once (setQuery): a field cannot wait two
+     frames for its own letters. */
+  function chooseFilters(filters) { working(function () { setFilters(filters); }); }
+  function chooseColumns(columns) { working(function () { setColumns(columns); }); }
+
   /* A symbol's row from another view (the Methodology page's examples): the symbol in the
      Screen's own FIND, the Screen's filters cleared so nothing hides its row, and the Screen view
      open; the watchlist page's FIND and filters stay as they are. */
@@ -256,28 +263,67 @@
 
   /* The loading bar under the header (the founder, 2026-12-19: with no sign of a wait "the user
      is unsure what is happening"; of a spinner and a bar on a mockup he chose the bar). The page
-     counts the reads it waits for: `promise` is one, out until it lands or fails, and the bar's
-     element, #wait, shows while any is out and hides as the last one ends. The element showing
-     is not yet the bar seen: its rule (index.html) gives the bar its strength 0.2 seconds after
-     the element shows, so a read that lands sooner draws nothing, and no timer runs here. The
-     promise comes back as it was handed, for the caller's own then. */
+     counts what it waits for, its requests (reading) and its own drawing (working): the bar's
+     element, #wait, shows while any is out (began) and hides as the last one ends (ended). The
+     element showing is not yet the bar seen: its rule (index.html) gives the bar its strength
+     0.2 seconds after the element shows, so a wait that ends sooner draws nothing, and no timer
+     runs here. */
   var out = 0;
-  function reading(promise) {
-    var bar = document.getElementById('wait');
-    var ended = function () {
-      out -= 1;
-      if (out === 0) bar.hidden = true;
-    };
+  function began() {
     out += 1;
-    bar.hidden = false;
-    promise.then(ended, ended);
+    document.getElementById('wait').hidden = false;
+  }
+  function ended() {
+    out -= 1;
+    if (out === 0) document.getElementById('wait').hidden = true;
+  }
+
+  /* `then` runs two frames on, at the start of the second frame from now. The browser moves
+     the bar through a drawing that holds the page only where a frame went out between the
+     element showing and that drawing, and takes the bar away with the frame in which the
+     element hides. React draws in a task of its own after the script that asked, so the next
+     frame may go out before that drawing; the second follows it. */
+  function inTwoFrames(then) {
+    window.requestAnimationFrame(function () { window.requestAnimationFrame(then); });
+  }
+
+  /* A request the page waits for: `promise` is one, out until it lands or fails and what the
+     page draws of it is on the page, two frames on (measured, 2026-12-19: of four sorts of the
+     Screen, one lost the bar as its read landed, 0.4 seconds before the sorted rows showed). A
+     hidden page gets no frame and has no reader: there the count ends with the landing. The
+     promise comes back as it was handed, for the caller's own then. */
+  function reading(promise) {
+    var landed = function () {
+      if (document.hidden) ended();
+      else inTwoFrames(ended);
+    };
+    began();
+    promise.then(landed, landed);
     return promise;
+  }
+
+  /* Work of the page's own that a press starts and that can hold the page (the founder,
+     2026-12-19: "when I click the screen link from the menu, the animation is not showing").
+     A press on the Screen reads nothing: the rows are held, and the wait is the browser drawing
+     them, 1,571 rows in 0.3 to 0.6 seconds, as is a change of the table's filters or columns.
+     So the element shows now, `work` runs two frames on, after the frame that shows the
+     element, and the count ends two frames after `work`; a read `work` starts keeps the element
+     shown past it. The wait before `work`, about a thirtieth of a second, is the price. */
+  function working(work) {
+    began();
+    inTwoFrames(function () {
+      try {
+        work();
+      } finally {
+        inTwoFrames(ended);
+      }
+    });
   }
 
   /* A read of the page's own, counted for the loading bar (reading); `quiet` true for a read no
      press started, which a timer or a notification runs (the refresh's state, the header's
      inbox, a launch that is followed, a notification's words): the bar says the page is at work
-     for the reader, so such a read shows none. */
+     for the reader, so such a read shows none. Every write is a press's, and counted (send). */
   function getJson(url, quiet) {
     var answer = fetch(url).then(function (response) {
       if (!response.ok) throw new Error('the server answered ' + response.status);
@@ -290,9 +336,11 @@
      cannot send it, nor a cross-origin script without a preflight the server never answers. The
      refresh controls post through here, the watchlist popup posts and puts, and the Watchlists
      view also renames and deletes; the promise gives the status and the parsed body, null when
-     the answer is not JSON (a 500's plain text), so the refusal names the status. */
+     the answer is not JSON (a 500's plain text), so the refusal names the status. The loading
+     bar counts each write until its answer is read (reading): a press started it, and the page
+     waits for the server as it does for a read. */
   function send(method, url, body) {
-    return fetch(url, {
+    return reading(fetch(url, {
       method: method,
       headers: { 'Content-Type': 'application/json', 'X-Fairband-Request': '1' },
       body: JSON.stringify(body || {})
@@ -300,7 +348,7 @@
       return response.json().catch(function () { return null; }).then(function (json) {
         return { ok: response.ok, status: response.status, body: json };
       });
-    });
+    }));
   }
 
   var api = {
@@ -358,7 +406,8 @@
      (fmpKey), and not as a run leaves, whose read at the end draws it (the same point), the write
      helpers and a refused write's sentence and its reason
      (refusalDetail), the GET helper, whose read the loading bar counts but where it is handed
-     `quiet`, and reading, by which a view counts a read it fetches itself, the
+     `quiet`, reading, by which a view counts a read it fetches itself, and working, by which a
+     press shows the bar's element before work that holds the page (a view opened), the
      local-time helper, whether a launch is followed (following), the phase numbers, a work
      item's open states and
      filterScreen, by which the Statistics view opens the Screen on a group's filter; and the
@@ -433,6 +482,7 @@
     redraw: render, noSnapshot: noSnapshot,
     band: band, priced: priced, liveOrder: liveOrder, applyPrices: applyPrices,
     api: api, refusal: refusal, refusalDetail: refusalDetail, getJson: getJson, reading: reading,
+    working: working,
     localIso: localIso, following: following,
     PHASE_NUMBER: PHASE_NUMBER, OPEN_STATES: OPEN_STATES,
     find: find, finds: finds, filterScreen: filterScreen,
@@ -1504,11 +1554,11 @@
         query: view.query,
         onQueryChange: portfolio ? undefined : setQuery,
         filters: view.filters,
-        onFiltersChange: portfolio ? undefined : setFilters,
+        onFiltersChange: portfolio ? undefined : chooseFilters,
         sectors: sectorsOf(all),
         industries: industriesOf(all, view.filters.sector),
         columns: portfolio ? state.portfolio.columns : state.columns,
-        onColumnsChange: setColumns,
+        onColumnsChange: chooseColumns,
         sort: view.sort,
         onSort: sortBy,
         onOpen: open,

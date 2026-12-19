@@ -271,7 +271,7 @@ def test_the_table_turns_to_the_portfolio() -> None:
     for pin in (
         "scope: portfolio ? 'portfolio' : undefined,",
         "onQueryChange: portfolio ? undefined : setQuery,",
-        "onFiltersChange: portfolio ? undefined : setFilters,",
+        "onFiltersChange: portfolio ? undefined : chooseFilters,",
     ):
         assert pin in render, pin
     assert "var PORTFOLIO_COLUMNS_KEY = 'fairband.portfolio.columns';" in app

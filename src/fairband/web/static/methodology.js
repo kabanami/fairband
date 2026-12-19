@@ -182,7 +182,9 @@
     if (target) target.scrollIntoView({ block: 'start' });
   }
 
-  /* A link inside the view: Open today's row finds its symbol on the Screen; a link to a place in
+  /* A link inside the view: Open today's row finds its symbol on the Screen, the loading bar's
+     element shown first, since the Screen's rows take the browser 0.3 to 0.6 seconds to draw
+     (FairbandPage.working); a link to a place in
      the page (#methodology/<id>, #settings) opens it through show, so the hash names it and a
      section scrolls into view, a second press included. Other links leave the page as links do. */
   panel.addEventListener('click', function (event) {
@@ -190,7 +192,8 @@
     var row = target && target.closest('[data-find]');
     if (row) {
       event.preventDefault();
-      P.find(row.getAttribute('data-find'));
+      var symbol = row.getAttribute('data-find');
+      P.working(function () { P.find(symbol); });
       return;
     }
     var link = target && target.closest('a[href^="#"]');

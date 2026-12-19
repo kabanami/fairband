@@ -127,14 +127,21 @@ def _trace(
     hidden: bool = False,
     local: dict[str, str] | None = None,
     extra: tuple[str, ...] = (),
+    frames: bool = False,
 ) -> list[dict[str, Any]]:
     """The trace of ``steps`` on a page loaded with the tab's session storage ``storage``: its
     entries, as a reload finds them, ``"throws"`` where the browser refuses it, or empty; with
     ``hidden``, a page loaded in a hidden tab; with the browser's local storage ``local``, its
-    entries, or empty; and with the scripts ``extra`` loaded after controls.js, as index.html
-    loads them (prices.js)."""
+    entries, or empty; with the scripts ``extra`` loaded after controls.js, as index.html
+    loads them (prices.js); and with ``frames``, the browser's frames waiting for a frame step,
+    where without it each passes at once."""
     assert NODE is not None
-    given = {"steps": steps, "storage": {} if storage is None else storage, "hidden": hidden}
+    given = {
+        "steps": steps,
+        "storage": {} if storage is None else storage,
+        "hidden": hidden,
+        "frames": frames,
+    }
     if local is not None:
         given["local"] = local
     scripts = ("app.js", "finder.js", "messages.js", "controls.js", *extra)
