@@ -55,7 +55,7 @@ field for them.
 | `moat` | Moat and phase | `sources`, all five of `brand`, `switching_costs`, `network_effect`, `cost_advantages` and `efficient_scale`, each `strength` 1, 2 or 3 and `text` ≤ 150; `decision` ≤ 220, the decision on the rating; `sets`, 0 to 3, each `figure` and `label` ≤ 30, a figure the rating sets in the value; `phase` ≤ 180 |
 | `financials` | Financial record | the title alone |
 | `quarter` | The last quarter | `period` ≤ 70, the quarter in words; `rows`, 2 to 5, each `name` ≤ 20, `now` a figure, `before` a figure, `change` a figure, optional, and `estimate` and `surprise`, two figures given together or not at all |
-| `segments` | The quarter by segment | `groups`, 1 to 3, each `name` ≤ 30, a label; `revenue`, an address optional, the group's own revenue row; `profit`, an address optional, its profit row, given with `revenue` alone; `margin` optional, given with `profit` alone, one of `operating` (where left out), `gross` and `pre-tax`; and `lines`, 1 to 9, each `name` ≤ 32, a label, an address, and `changed` optional, `true`; `intersegment` optional, `true`; `notes`, 0 to 2, each `name` ≤ 20 and `text` ≤ 145; ten rows at most. An address is `row` ≤ 120, `heads`, 0 to 3, each ≤ 200, and `sheet` ≤ 80 optional, each a label. All below |
+| `segments` | The quarter by segment | `groups`, 1 to 3, each `name` ≤ 30, a label; `revenue`, an address optional, the group's own revenue row; `profit`, an address optional, its profit row, given with `revenue` alone; `margin` optional, given with `profit` alone, one of `operating` (where left out), `gross` and `pre-tax`; and `lines`, 1 to 9, each `name` ≤ 32, a label, an address, and `changed` optional, `true`; `intersegment` optional, `true`; `notes`, 0 to 2, each `name` ≤ 20 and `text` ≤ 145; ten rows at most. An address is `row` ≤ 120, `heads`, 0 to 3, each ≤ 200, and `sheet` ≤ 80 optional, each a label: a line holds these keys beside its `name`, and a group's `revenue` and `profit` are each an object of them, `{"row": "Revenues", "heads": ["Tools segment"]}`. All below |
 | `outlook` | Outlook and reaction | `groups`, 1 or 2, each `name` ≤ 32 and `rows`, 1 to 4 (6 in all at most), each `name` ≤ 24, the measure with its basis, `range` a range or a figure, the outlook now, `step` one of `Raised`, `Held`, `Cut` and `First given`, against the earlier outlook, `before` a range or a figure ≤ 24 optional, the earlier outlook, never with `First given`, and `against` a figure in percent or in points optional, the gap to the analysts' average, below; `feeds` ≤ 130 optional, what the outlook feeds in the value, a whole sentence; `move` a figure, the price's change on the next trading day, and `move_note` ≤ 100, a sentence on it, given together or not at all, below; `positives`, 0 to 3, each ≤ 40; `negatives`, 0 to 3, each ≤ 40 |
 | `claims` | Management's claims | `frame` ≤ 130 optional, management's frame in its own words; `rows`, 1 to 5, each `position` one of `Accepted`, `Held open` and `Rejected`, `strength` 1, 2 or 3 (drawn as Possible, Plausible, Probable), `claim` ≤ 80, `shows` ≤ 95, what the figures show, `test` ≤ 80 |
 | `bull` | The bull case | `points`, 2 to 4, each `head` ≤ 50, `text` ≤ 175 and `proof`, 0 to 2, each `figure` (a figure or a range) and `label` ≤ 40 |
@@ -171,8 +171,8 @@ stand on one basis. The server reads each sheet's scale from its title (`$ in Mi
 `€ in Thousands`), never the shares' scale, so you write no scale. A company whose newest stored
 period is a half-year has no quarter to read.
 
-**The address.** Each line, and a group's own `revenue` and `profit`, names a row of the reports'
-sheets:
+**The address.** Each line names a row of the reports' sheets by these keys beside its `name`, and a
+group's own `revenue` and `profit` each by an object of them (below, "The group's band"):
 
 - `row`: the figure row's label, as the sheet writes it.
 - `heads`: the label of the head the row stands under, as the quarterly report writes it, and as
@@ -195,47 +195,71 @@ One figure, or the same figure in several sheets, is the line's; two different f
 finding. A sheet whose columns share one span and date, a column a member, gives no figure for a
 row whose figures differ across them: take the sheet in which the line is a row.
 
-A quarterly report's sheet, as `filing_report(symbol, year, period, sheet)` serves its labels and
-cells:
+The sheet of revenue by product in the third quarter's report of fiscal 2026 of Example Corp, the
+company of the example below, whose fiscal year ends in September, as
+`filing_report("EXMP", 2026, "Q3", sheet)` serves its labels and cells: each row's label, then its
+cells, the first two rows' on the line below.
 
 ```text
-row 0  Revenue by Product (Details) - USD ($) $ in Millions  "3 Months Ended", null
-row 1  items                                         "Sep. 30, 2026", "Sep. 30, 2025"
-row 2  Revenue from External Customer [Line Items]   "", ""
-row 3  Total revenues                                405.2, 361.9
-row 4  Subscriptions | Accounting Software           "", ""
-row 5  Revenue from External Customer [Line Items]   "", ""
-row 6  Total revenues                                373.0, 330.6
-row 7  Services | Accounting Software                "", ""
-row 8  Revenue from External Customer [Line Items]   "", ""
-row 9  Total revenues                                32.2, 31.3
+row 0  Revenue by Product (Details) - USD ($) $ in Millions
+       "3 Months Ended", null, "9 Months Ended", null
+row 1  items
+       "Jun. 30, 2026", "Jun. 30, 2025", "Jun. 30, 2026", "Jun. 30, 2025"
+row 2  Revenue from External Customer [Line Items]  "", "", "", ""
+row 3  Total revenues                               405.2, 361.9, 1192.5, 1064.9
+row 4  Subscriptions | Accounting Software          "", "", "", ""
+row 5  Revenue from External Customer [Line Items]  "", "", "", ""
+row 6  Total revenues                               373.0, 330.6, 1096.4, 971.6
+row 7  Services | Accounting Software               "", "", "", ""
+row 8  Revenue from External Customer [Line Items]  "", "", "", ""
+row 9  Total revenues                               32.2, 31.3, 96.1, 93.3
 ```
 
 Rows 4 and 7 are heads: no figure, each label once. Rows 2, 5 and 8 stand under every head, so none
-is a head. Row 6 is Subscriptions' revenue: `"row": "Total revenues"`, `"heads": ["Subscriptions |
-Accounting Software"]`. Row 3 stands under no head: the company's total. `"row": "Total revenues"`
-with no `heads` would read rows 3, 6 and 9, three different figures.
+is a head. Row 6 is Subscriptions' revenue: `"row": "Total revenues"`,
+`"heads": ["Subscriptions | Accounting Software"]`. Row 3 stands under no head: the company's total.
+`"row": "Total revenues"` with no `heads` would read rows 3, 6 and 9, three different figures. The
+third quarter's figure is the 3 months, 373.0 against 330.6 a year before. The fourth quarter's is
+the annual report's 12 months at 30 September less the 9 months here: 1,476.4 less 1,096.4, 380.0,
+against 1,311.2 less 971.6, 339.6. With Services' 32.3 against 31.2, the lines add to the company's
+412.3 against 370.8.
 
-**The group's band.** A group's `revenue` gives its revenue in the last quarter and its growth;
-with `profit`, its margin now against the margin a year before, named by `margin`: Operating
-margin, Gross margin or Pre-tax margin. Both are read in the last quarter alone.
+**The groups.** Name and group the lines as The business slide does where they are the same lines,
+and as the newest report draws them. The groups are one cut of the company's revenue, by product or
+by region, never two: the lines of all groups together may not add to over 1% above the quarter's
+revenue (`lines above the revenue`), so two groups never cut one revenue twice. Set
+`"intersegment": true` only where the lines hold sales between segments and so add to more than the
+company's revenue. A segment the newest report draws for the first time is a line marked `changed`,
+or is left out within the ten rows, and a note says it, as a note says where a group's band now
+reads a narrower segment than The business slide's group of that name.
+
+**The group's band.** A group's `revenue` and `profit` are each an address in an object,
+`"revenue": {"row": "Revenues", "heads": ["Tools segment"]}`. `revenue` gives the group's revenue in
+the last quarter and its growth; with `profit`, its margin now against the margin a year before,
+named by `margin`: Operating margin, Gross margin or Pre-tax margin. Both are read in the last
+quarter alone. A segment's own profit measure, an operating income or an EBIT before corporate
+costs, is `operating`; where its margin is far from the company's own on The last quarter, a note
+may say that it stands before corporate costs. Where the one group is the whole company, its revenue
+repeats The last quarter's: leave out its `revenue` and `profit`, and the band holds the group's
+name alone.
 
 **The word.** A line's word follows its newest growth and the change from the quarter before:
 Declining where the growth is below zero; Decelerating where it fell 1.5 points or more;
 Accelerating where it rose 1.5 points or more and is 5% or more; else Steady. Where the quarter
 before has no growth, the change is a dash, and the word is Declining or none. A line marked
 `changed` shows its growths, no change and "Line changed" in the word's place; its figure of a
-fourth quarter, which takes a subtraction, is a dash, since the annual report may state the line
-on another basis than the third quarter's report. The mark is the one guard against a false
-acceleration: mark a line `changed` where it is new, or a business moved into or out of it, within
-the last five quarters, and say so in a note. Set `"intersegment": true` where the lines hold sales
-between segments and so add to more than the company's revenue.
+fourth quarter, which takes a subtraction, is a dash, since the annual report may state the line on
+another basis than the third quarter's report. The mark is the one guard against a false
+acceleration: mark a line `changed` where it is new, or a business moved into or out of it, a
+purchase or a sale of a business among them where the filing gives it as a reason for the line's
+change in revenue, within the last five quarters, and say so in a note.
 
 **The budget.** The slide has room for ten rows: a group takes one row, a line one, and the notes
-one together, one note or two; with no note, none. Three groups of six lines and the notes fill it,
-and so does one group of nine lines with no note. One more row is a finding of form at
-`segments.groups`, "10 rows at most: 11 (a group takes 1, a line 1, the notes 1)". The server checks
-the lines' sum from above alone, so leave the smallest lines out where the company has more.
+one together, one note or two; with no note, none. Three groups and six lines in all, with the
+notes, fill it (3 + 6 + 1), and so does one group of nine lines with no note. One more row is a
+finding of form at `segments.groups`, "10 rows at most: 11 (a group takes 1, a line 1, the notes
+1)". The server checks the lines' sum from above alone, so leave the smallest lines out where the
+company has more.
 
 **The findings.** The server reads the map at the write, and a map that does not resolve rejects
 the deck whole (422), its findings before the numbers', each `{where, what, detail}`. A finding
@@ -258,8 +282,8 @@ dated up to 12 days from it. Where it lists rows, each is a row of the report th
 
 A missing figure of the year before alone is no finding: that growth is a dash. Nor is an earlier
 quarter whose report FMP does not hold, or holds with no column of its span at its day: that
-quarter's column holds dashes. Where the map still fails after a second correction, leave `segments` out
-and send the rest of the deck.
+quarter's column holds dashes. Where the map still fails after a second correction, leave `segments`
+out and send the rest of the deck.
 
 **The table's figures on the deck.** The table's figures count among the figures the server writes
 on the deck (rule 3 below), so a title, a note or another slide's text may state one, at the
@@ -312,18 +336,18 @@ ways.
    `cites` of the full report's deck: `slides` gives a number's footnote as text, not its `ref`,
    so where a figure you keep stood on one of them, make that cite again in the review's `cites`,
    with its reference.
-3. **A figure the server itself writes on the slides, outside a chart,** at the rounding the
-   slide shows or a coarser one: the value, the mechanical value, a level, the price, the price
-   over the value and its gap in percent, the forward and the trailing P/E at the price and at the
-   value, the forward P/E at each end of the fair band, each group's and each line's share of The
-   business slide's total, the six figures of the newest fiscal year (free cash flow over net
-   income, stock pay over revenue, net debt over EBITDA, interest coverage, Altman Z″, Piotroski
-   F), the bridge's values and each line's change, a cell and an axis value of the sensitivity
-   grid, a kill criterion's threshold, and the quarter by segment's table: each revenue, growth,
-   change and margin, in the forms that section gives. So a title may say that the value is so
-   many times the next twelve months' earnings, and a bull point may state a line's growth. Most of them are the report's own cites too; `slides` answers
-   the others under each slide's `server` once a deck of the report is stored. A chart's figure is
-   not among them.
+3. **A figure the server itself writes on the slides, outside a chart,** at the rounding the slide
+   shows or a coarser one: the value, the mechanical value, a level, the price, the price over the
+   value and its gap in percent, the forward and the trailing P/E at the price and at the value, the
+   forward P/E at each end of the fair band, each group's and each line's share of The business
+   slide's total, the six figures of the newest fiscal year (free cash flow over net income, stock
+   pay over revenue, net debt over EBITDA, interest coverage, Altman Z″, Piotroski F), the bridge's
+   values and each line's change, a cell and an axis value of the sensitivity grid, a kill
+   criterion's threshold, and the quarter by segment's table: each revenue, growth, change and
+   margin, in the forms that section gives. So a title may say that the value is so many times the
+   next twelve months' earnings, and a bull point may state a line's growth. Most of them are the
+   report's own cites too; `slides` answers the others under each slide's `server` once a deck of
+   the report is stored. A chart's figure is not among them.
 
 Two more conditions hold on every number:
 
@@ -347,9 +371,12 @@ A number that stands on none of the three is a finding, `a number the report doe
 the field's path and the number (`call.thesis: $131`): "write a figure the report cites, at its
 rounding or a coarser one, or name its reference in cites".
 
-The page footnotes each number, in a figure field as in a sentence, with a cite of the same
-value. Where several hold it, it takes the first by these steps, each breaking the ties of the one
-before:
+The page footnotes each number that stands on a cite, in a figure field as in a sentence, with a
+cite of the same value. A number that stands on a figure of the server's alone (rule 3), such as a
+figure of the quarter by segment's table written in a title or on another slide, has no footnote; on
+the quarter by segment's slide, a revenue's and a growth's hover names the filing, the sheet and the
+row it was read from. Where several cites hold a number, it takes the first by these steps, each
+breaking the ties of the one before:
 
 1. a cite in the number's own unit word: percentage points (`points`, `pp` or
    `percentage points`) or percent (`%`);
@@ -422,17 +449,19 @@ below is yours to keep.
 The deck of Example Corp (`EXMP`), the invented company of `reference/report-template.md`. It rests
 on that full submission, whose section 2 holds in full what the template shortens: fiscal 2026's
 revenue (`fact:EXMP/revenue/2026`), its two lines from FMP's segments (`response:907`) and each
-line's growth (derivations 541 and 542). Its guidance table, in section 5, gives in figures what
-the template's words shorten: the revenue outlook of the call of July, guidance record 15, which
-record 18 superseded, and each outlook's gap to the analysts' average, derivations 543 and 544,
-the `growth` of the midpoint over the analysts' average estimate for fiscal 2027. The company gave
-an outlook, so the deck has its `outlook`; the call's claims are left out, so it has no `claims`.
-Its last quarter is the fourth of fiscal 2026, whose annual report and third quarter's report are
-on file and split revenue by product, so the deck has `segments`. The map names the two lines as
-The business slide does, each by its row and its head in the sheet of revenue by product (the
-quarterly report's sheet above). The annual report writes each head with its members' tags, as the
-first send's finding `no figure in the newest quarter` listed it, so each line gives that form as
-its second head.
+line's growth (derivations 541 and 542). Its guidance table, in section 5, gives in figures what the
+template's words shorten: the revenue outlook of the call of July, guidance record 15, which record
+18 superseded, and each outlook's gap to the analysts' average, derivations 543 and 544, the
+`growth` of the midpoint over the analysts' average estimate for fiscal 2027. The company gave an
+outlook, so the deck has its `outlook`; the call's claims are left out, so it has no `claims`. Its
+last quarter is the fourth of fiscal 2026, ended 30 September, whose annual report and third
+quarter's report are on file and split revenue by product, so the deck has `segments`. The map names
+the two lines as The business slide does, each by its row and its head in the third quarter report's
+sheet of revenue by product (above), whose 3 months give the third quarter and whose 9 months, with
+the annual report's 12, the fourth. The annual report writes each head with its members' tags, as
+the first send's finding `no figure in the newest quarter` listed it, so each line gives that form
+as its second head. Its one group is the whole company, so the group gives no `revenue`: its band
+would repeat The last quarter's revenue.
 
 The cites of the report the deck rests on, each as the report writes it:
 

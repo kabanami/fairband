@@ -697,6 +697,78 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         assert words in step, words
 
 
+def test_the_quarter_by_segment_answers_the_writers_questions() -> None:
+    """What the agents who wrote decks from the playbook could not learn from it: where a fourth
+    quarter's sheet is found, the commonest cases with no quarterly report, the form of a group's
+    rows, one cut of the revenue, the margin of a segment's own measure, a purchase or a sale as a
+    business moved, a segment drawn anew, a company of one segment, and what a reader finds for a
+    figure of the table written elsewhere. The step says each in a sentence or two, the reference
+    in full."""
+    reference = _flat(_read(REFERENCE / "slides.md"))
+    step = _flat(_steps(_frontmatter(_read(SKILL))[1])[13])
+    for words in (
+        "You write no figure on the quarter by segment",
+        "a fourth quarter whose annual report is not filed yet",
+        "`filings` and `filing_report` list no report at all",
+        "For a fourth quarter, take it from the third quarter's report",
+        "add it as a second entry of `heads`",
+        "The groups are one cut of the revenue",
+        "each an object of `row`, `heads` and `sheet`",
+        "is `operating`",
+        "Where the one group is the whole company, leave both out",
+        "a purchase or a sale where the filing gives it as a reason",
+        "A segment the newest report draws for the first time is a line marked `changed`",
+        "Three groups and six lines in all, with the notes, fill it",
+    ):
+        assert words in step, words
+    for words in (
+        '`{"row": "Revenues", "heads": ["Tools segment"]}`',
+        "The groups are one cut of the company's revenue",
+        "an operating income or an EBIT before corporate costs, is `operating`",
+        "leave out its `revenue` and `profit`, and the band holds the group's name alone",
+        "a purchase or a sale of a business among them",
+        "A segment the newest report draws for the first time",
+        "Three groups and six lines in all, with the notes, fill it (3 + 6 + 1)",
+        "has no footnote",
+        "a revenue's and a growth's hover names the filing, the sheet and the row",
+    ):
+        assert words in reference, words
+    assert "Three groups of six lines" not in reference + step
+    assert "the one slide whose figures you do not write" not in step
+
+
+def test_the_slides_example_sheet_agrees_with_its_deck() -> None:
+    """The reference's sheet is the third quarter report of the example's company, whose fiscal
+    year ends in September: its columns end on 30 June, three months and nine. Its lines add to its
+    total in each column, and the annual report's twelve months the report cites, less the nine
+    months, give the fourth quarter's revenue the deck states on The last quarter."""
+    text = _read(REFERENCE / "slides.md")
+    sheet = next(block for block in _fenced(text, "text") if block.startswith("row 0"))
+    assert '"3 Months Ended", null, "9 Months Ended", null' in sheet
+    assert '"Jun. 30, 2026", "Jun. 30, 2025", "Jun. 30, 2026", "Jun. 30, 2025"' in sheet
+    figures = [
+        [float(cell) for cell in line.split("Total revenues")[1].split(",")]
+        for line in sheet.splitlines()
+        if "Total revenues" in line
+    ]
+    total, subscriptions, services = figures
+    assert all(
+        abs(t - a - b) < 0.05 for t, a, b in zip(total, subscriptions, services, strict=True)
+    )
+    cited = next(b for b in map(json.loads, _fenced(text, "json")) if "report_cites" in b)
+    cites = {c["ref"]: c["cite"] for c in cited["report_cites"]}
+    year = {
+        line: float(
+            cites[f"response:907/0/data/{line}"].removeprefix("$").split()[0].replace(",", "")
+        )
+        for line in ("Subscriptions", "Services")
+    }
+    fourth = year["Subscriptions"] - subscriptions[2] + year["Services"] - services[2]
+    deck = json.loads(_fenced(text, "json")[-1])["fields"]
+    revenue = next(row for row in deck["quarter"]["rows"] if row["name"] == "Revenue")
+    assert f"${fourth:.1f} million" == revenue["now"] == cites["fact:EXMP/revenue/2026-Q4"]
+
+
 def test_the_secondary_valuation_is_the_fallback_only() -> None:
     """The founder's rule of 2026-11-08, as ruled on the final review of plan 3: the secondary
     valuation is made where neither the route nor the review values the company, and only there;

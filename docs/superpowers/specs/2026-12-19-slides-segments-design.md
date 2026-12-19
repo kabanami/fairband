@@ -209,8 +209,9 @@ scrollbars shown, against a body of 475 px:
 | 1 | 8 | 2 | 19 px | 22 px |
 | 1 | 9 | 0 | 56 px | 59 px |
 
-The least room to spare is 9 px, three groups of six lines with two notes at 1366 px. A number in
-`title` or in a note's `text` passes by part 1's section 11 as on every slide.
+The least room to spare is 9 px, three groups with six lines among them and two notes, at
+1366 px. A number in `title` or in a note's `text` passes by part 1's section 11 as on every
+slide.
 The table's figures, each revenue, growth, change and margin, join the server's figures of its
 rule 3 for the whole deck, as the check keeps one set of them (`slides.py`): a bull point may
 state a line's growth.
@@ -257,8 +258,9 @@ reads the filings, and each failure is a finding of part 1's form, the deck refu
   them, and the quarter as the store names it: "FMP holds no filing report of 2026 FY, which
   2026-Q4 is read from: leave segments out". Where the newest stored period is no quarter: "The
   report's last period on file is no quarter: leave segments out". A passing failure of the
-  fetch, the pass-throughs busy or FMP's call failed, says to send the deck again. Each is a fixed
-  sentence, never a vendor's words, which may carry the call's key.
+  fetch, the pass-throughs busy or FMP's call failed, says to send the deck again, and so does a
+  report stored between the write's first read and its transaction, so that nothing was fetched.
+  Each is a fixed sentence, never a vendor's words, which may carry the call's key.
 - **A line with no figure in the newest quarter**, at the line's path, or at a group's `revenue`
   or `profit`: no figure of the quarter's own, a missing figure of the year before alone being no
   finding and its growth a dash. The finding lists up to five rows of the filing that carry the

@@ -852,53 +852,60 @@ A figure as the report cites it or rounded further, never changed, with its sign
 surprise or a gap. A comparison on one basis: an estimate on the company's adjusted basis stands
 beside the adjusted result, not the reported one. Nothing that only repeats another slide.
 
-The quarter by segment (`segments`) is the one slide whose figures you do not write. You write a
-map of the company's lines, each named by where its row stands in a filing's sheets, and the
-server reads each line's revenue in the last three quarters from the filing reports and computes
-its growth, the change in points and the word. Write the map where the newest quarter's filing
-report is on file and splits revenue by line:
+You write no figure on the quarter by segment (`segments`). You write a map of the company's lines,
+each named by where its row stands in a filing's sheets, and the server reads each line's revenue in
+the last three quarters from the filing reports and computes its growth, the change in points and
+the word. Write the map where the newest quarter's filing report is on file and splits revenue by
+line:
 
-1. **Is the quarterly report on file?** The slide reads the last quarter the report's valuation
-   was computed on, the last bar of The last quarter's chart, and the two quarters before it.
-   Written with the report, that is the last quarter `quarters(symbol)` answers, with its
-   `fiscalYear` and `fiscalPeriod`. Written later, with a newer quarter on file, it is still the
-   report's quarter, the one its own text discusses; a finding of a missing report names the
-   quarter the server took. `filing_report(symbol)` must list that year with that period, `Q1`
-   to `Q3`; for a fourth quarter, the year's `FY` and its `Q3`, since the server takes the fourth
-   quarter as the year less its first nine months. Where the list does not hold them (an annual
-   report alone, half-years, a quarter whose 10-Q is not filed yet), or the company reports no
-   revenue by line, leave `segments` out.
+1. **Is the quarterly report on file?** The slide reads the last quarter the report's valuation was
+   computed on, the last bar of The last quarter's chart, and the two quarters before it. Written
+   with the report, that is the last quarter `quarters(symbol)` answers, with its `fiscalYear` and
+   `fiscalPeriod`. Written later, with a newer quarter on file, it is still the report's quarter,
+   the one its own text discusses; a finding of a missing report names the quarter the server took.
+   `filing_report(symbol)` must list that year with that period, `Q1` to `Q3`; for a fourth quarter,
+   the year's `FY` and its `Q3`, since the server takes the fourth quarter as the year less its
+   first nine months. Where it does not, leave `segments` out: most often a fourth quarter whose
+   annual report is not filed yet, for weeks after the year's results, though its `Q3` is on file;
+   or a company for which `filings` and `filing_report` list no report at all. So too for an annual
+   report alone, half-years, a quarter whose 10-Q is not filed yet, and a company that reports no
+   revenue by line.
 2. **Find the sheet.** `filing_report(symbol, year, period)` lists that report's sheets with their
    titles, and `filing_search(symbol, year, period, text)` with a line's name finds its rows. Take
    the detail sheet in which each line is a row with a figure in the quarter's column of three
-   months: the sheet's first row names the spans (`3 Months Ended`), each over its column and the
-   ones after it with no span of their own, and its row `items` the dates. A sheet whose columns
-   are the lines, a member's name in each column's words, gives no figure: take another.
+   months (`3 Months Ended`). For a fourth quarter, take it from the third quarter's report, whose
+   nine months the server reads with the annual report's twelve; where the annual report writes a
+   line's head another way, the first send's finding lists it: add it as a second entry of `heads`.
 3. **Copy the row and its head.** Read the sheet with `filing_report(symbol, year, period, sheet)`.
    A line's figure row stands under its head: the row with no figure above it that names the line
-   and stands once in the sheet. A row with no figure that stands under every head ("Revenue",
-   "Net revenue:", a `[Line Items]` row) is the row repeated under every head, never a head: skip
-   it. Copy the figure row's `label` into `row` and the head's `label` into `heads`, as the sheet
-   writes them. Where the row's own label names the line and no other row of the report carries
-   it, leave `heads` out. Leave `sheet` out until a finding asks for it.
-4. **Name and group the lines** as The business slide names and groups them where they are the
-   same lines. A group may name its own revenue row in `revenue`, and with it its profit row in
-   `profit` for a margin. Start from the last deck's map where the company has one (`slides` of its
-   report before), and check that each line still stands where its address says.
-5. **Mark what changed.** Mark a line `changed` where it is new, or a business moved into or out
-   of it, within the last five quarters, and say so in a note. Set `intersegment` where the lines
-   hold sales between segments, so they add to more than the company's revenue.
+   and stands once in the sheet. A row with no figure that stands under every head ("Revenue", "Net
+   revenue:", a `[Line Items]` row) is the row repeated under every head, never a head: skip it.
+   Copy the figure row's `label` into `row` and the head's `label` into `heads`, as the sheet writes
+   them. Where the row's own label names the line and no other row of the report carries it, leave
+   `heads` out. Leave `sheet` out until a finding asks for it.
+4. **Name and group the lines** as The business slide does where they are the same lines, and as the
+   newest report draws them. The groups are one cut of the revenue, by product or by region, never
+   two: all their lines together may not add to more than the quarter's revenue. A group may name
+   its own revenue row in `revenue`, and with it its profit row in `profit` for a margin, each an
+   object of `row`, `heads` and `sheet`; a segment's own profit measure, before corporate costs, is
+   `operating`. Where the one group is the whole company, leave both out: its revenue would repeat
+   The last quarter's. Start from the last deck's map where the company has one (`slides` of its
+   report before).
+5. **Mark what changed.** Mark a line `changed` where it is new, or a business moved into or out of
+   it, a purchase or a sale where the filing gives it as a reason for the line's change in revenue,
+   within the last five quarters, and say so in a note. A segment the newest report draws for the
+   first time is a line marked `changed`, or is left out, and a note says it. Set `intersegment`
+   where the lines hold sales between segments, so they add to more than the company's revenue.
 6. **Keep to ten rows at most**: each group one, each line one, and the notes one together (none
-   where there is no note). Three groups of six lines and the notes fill it.
+   where there is no note). Three groups and six lines in all, with the notes, fill it.
 
-The write reads the filings and fetches from FMP any the store lacks, so it can take a few
-seconds. A finding of the map stands at the path of its line or group and says what to do: add
-`heads` or `sheet` from the rows it lists, add the head as that filing writes it (an annual
-report often writes it another way: add it as a second entry of `heads`), mark the line
-`changed`, or take another row. A finding that ends "leave segments out" means it: send the deck
-without `segments`. One that ends "send the deck again" means send it as it is. Where the map
-still fails after a second correction, leave `segments` out and send the rest.
-`reference/slides.md`, "The quarter by segment", gives each finding and what to do.
+The write reads the filings and fetches from FMP any the store lacks, so it can take a few seconds.
+A finding of the map stands at the path of its line or group and says what to do: add `heads` or
+`sheet` from the rows it lists, add the head as that filing writes it, mark the line `changed`, or
+take another row. A finding that ends "leave segments out" means it: send the deck without
+`segments`. One that ends "send the deck again" means send it as it is. Where the map still fails
+after a second correction, leave `segments` out and send the rest. `reference/slides.md`, "The
+quarter by segment", gives each finding and what to do.
 
 A title, a note or another slide's text may state a figure of the table: a line's revenue, a
 growth, a change or a margin, at its rounding or a coarser one. The server computes them, so you

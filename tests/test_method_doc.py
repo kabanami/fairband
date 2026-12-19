@@ -3848,5 +3848,9 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
         "the quarter by segment's part the table as stored, no filing read",
         "the quarter by segment's findings first",
         "`+1.5 percentage points`",
+        (
+            "or, for a revenue of the quarter by segment's table, which the check holds in units,"
+            " at any rounding of it"
+        ),
     ):
         assert words in slides, words
