@@ -762,8 +762,27 @@ def test_a_round_growth_shows_no_zero_decimals() -> None:
     assert "app-slides__dir--up" in str(lines["Cloud seats"][5])
     assert "app-slides__dir--down" in str(lines["Patent pool"][5])
     assert "app-slides__dir" not in str(lines["Field services"][5])
+    assert "app-slides__shift" in lines["Field services"][5]["props"]["className"]
     assert "app-slides__now" in lines["Cloud seats"][4]["props"]["className"]
     assert "app-slides__then" in lines["Cloud seats"][2]["props"]["className"]
+
+
+@pytest.mark.parametrize(
+    ("growth", "shown"),
+    [
+        (12.345, "1234.5%"),  # a growth past a thousand percent
+        (0.0115, "1.1%"),  # on a rounding edge: 1.15 in binary is a hair under it
+    ],
+)
+def test_a_growth_reads_the_same_in_a_line_and_in_its_band(growth: float, shown: str) -> None:
+    """One formatter writes a growth in percent on the slide, the one the other slides use: a
+    growth reads the same figure in a line's cell and in a group's band."""
+    deck = answer_with_segments()
+    group = _segments(deck)["groups"][0]
+    group["revenue"]["growth"], group["margin"] = growth, None
+    group["lines"][0]["growth"][2] = growth
+    assert text(_lines(_body("segments", deck))["Cloud seats"][4]) == "+" + shown
+    assert _sides(deck)[0] == f"$1,480 million, up {shown}."
 
 
 def test_a_small_table_s_revenue_takes_one_decimal() -> None:

@@ -977,8 +977,9 @@
         })) : null);
   }
 
-  /* A fraction as a percentage to one decimal with its sign, tidied: +9%, −1.2%. */
-  function signedPercent(v) { return tidy(C.signed(C.percent(Math.abs(v)), v)); }
+  /* A fraction as a percentage to one decimal with its sign, tidied, by the slides' one percent
+     formatter, as a band writes it: +9%, −1.2%. */
+  function signedPercent(v) { return C.signed(percent(Math.abs(v)), v); }
 
   /* A figure of the server's whose hover names its source, where it has one. */
   function sourced(key, shown, source) {
