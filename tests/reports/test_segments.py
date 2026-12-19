@@ -179,6 +179,12 @@ def test_labels_are_compared_served_and_without_case() -> None:
         ("Segments (Details) - USD ($) $ IN BILLIONS", 1e9),
         ("Segments (Details) - USD ($) shares in Thousands, $ in Millions", 1e6),
         ("Segments (Details) - USD ($)", 1.0),
+        ("Revenue (Details) - USD ($) $ in Millions", 1e6),
+        ("Revenue (Details) - EUR (€) € in Millions", 1e6),
+        ("Revenue (Details) - DKK (kr) kr in Thousands", 1e3),
+        ("Revenue (Details) - USD ($) shares in Thousands, $ in Millions", 1e6),
+        ("Equity (Details) - shares shares in Thousands", 1.0),
+        ("Revenue (Details) - USD ($) $ in Billions", 1e9),
     ],
 )
 def test_the_scale_is_the_title_s(title: str, expected: float) -> None:

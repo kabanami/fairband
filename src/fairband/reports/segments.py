@@ -27,9 +27,10 @@ docstring of ``filing_report`` states; the write reads the store and fetches wha
   figures in the row, one span and date a member, gives nothing for the row: the first column is
   never taken. One figure, or several equal ones, is the figure; two different figures are a
   clash.
-- The scale (``scale``): the one the sheet's title names, "$ in Millions" or "$ in Thousands" or
-  "$ in Billions", and units where it names none. A figure is read in units, so two figures of
-  two sheets in two scales are compared as the same amount.
+- The scale (``scale``): the money's scale the sheet's title names after any currency's sign or
+  word, "$ in Millions", "€ in Millions" or "kr in Thousands", and never the shares' scale
+  ("shares in Thousands"); units where it names none. A figure is read in units, so two figures
+  of two sheets in two scales are compared as the same amount.
 """
 
 import math
@@ -53,8 +54,11 @@ _MONTHS = {
         start=1,
     )
 }
-# The title's words of each scale, served and case-folded, the largest first.
-_SCALES = (("$ in billions", 1e9), ("$ in millions", 1e6), ("$ in thousands", 1e3))
+# A scale's phrase in a served title: the word before " in" (a currency's sign or word, or
+# "shares") and the scale's name.
+_SCALE = re.compile(r"(\S+) in (thousands|millions|billions)\b", re.IGNORECASE)
+_SCALES = {"thousands": 1e3, "millions": 1e6, "billions": 1e9}
+_SHARES = "shares"  # the word of the shares' scale, which is never the money's
 
 
 @dataclass(frozen=True)
@@ -130,10 +134,15 @@ def spans(rows: Sequence[Any]) -> list[tuple[int, date] | None]:
 
 
 def scale(title: str) -> float:
-    """The scale the title names: 1e9, 1e6 or 1e3 for "$ in Billions", "$ in Millions" or "$ in
-    Thousands" in it, without regard to case; else 1.0, units."""
-    words = _key(title)
-    return next((factor for name, factor in _SCALES if name in words), 1.0)
+    """The money's scale the title names: the first phrase ``<word> in Thousands``, ``Millions``
+    or ``Billions`` of the served title, without regard to case, whose word, the run of non-space
+    characters before " in", is not "shares": 1e3, 1e6 or 1e9, after any currency's sign or word
+    ("$ in Millions", "€ in Millions", "kr in Thousands"). The shares' scale is never the
+    money's; with no such phrase, 1.0, units."""
+    for match in _SCALE.finditer(served(title)):
+        if match[1].casefold() != _SHARES:
+            return _SCALES[match[2].casefold()]
+    return 1.0
 
 
 def figure_rows(rows: Sequence[Any]) -> list[tuple[int, str | None, str, list[Any]]]:
