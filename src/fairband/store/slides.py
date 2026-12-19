@@ -3,9 +3,11 @@
 A row is one submit of the fields an agent writes for a report's slides, stored once the check
 passes and never changed: the report, the version of the fields document, the fields and the
 cites as JSON (a cite ``{cite, ref, period?, source}``, the source the sentence the check
-resolved), the writer and the time. A second submit for a report adds a row; the report's deck is
-its newest row. Nothing is deleted. Each write is one transaction; it joins the caller's when there
-is one, so the caller's ledger row commits with it.
+resolved), the writer and the time, and the table of the quarter by segment the server computed
+from the filings at the write, as JSON (spec 2026-12-19 slides segments, 9), or none for a deck
+with no such slide. A second submit for a report adds a row; the report's deck is its newest row.
+Nothing is deleted. Each write is one transaction; it joins the caller's when there is one, so the
+caller's ledger row commits with it.
 """
 
 import json
@@ -31,6 +33,7 @@ class SlidesRow:
     actor: str | None
     client: str | None
     created_at: datetime
+    segments: dict[str, Any] | None  # the computed table of the quarter by segment, or none
 
 
 def insert_slides(
@@ -41,12 +44,14 @@ def insert_slides(
     cites: Sequence[Mapping[str, Any]],
     writer: Writer,
     at: datetime,
+    segments: Mapping[str, Any] | None = None,
 ) -> int:
-    """Store the report's slide fields as a new row; return its id."""
+    """Store the report's slide fields, and the table of the quarter by segment computed for them
+    when there is one, as a new row; return its id."""
     with transaction(conn):
         cursor = conn.execute(
             "INSERT INTO report_slides (report_id, version, fields, cites, principal, actor,"
-            " client, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " client, created_at, segments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 report_id,
                 version,
@@ -56,6 +61,7 @@ def insert_slides(
                 writer.actor,
                 writer.client,
                 dump_stamp(at),
+                None if segments is None else json.dumps(dict(segments), allow_nan=False),
             ),
         )
         return inserted_id(cursor)
@@ -92,4 +98,5 @@ def _slides(row: sqlite3.Row) -> SlidesRow:
         actor=row["actor"],
         client=row["client"],
         created_at=load_stamp(row["created_at"]),
+        segments=None if row["segments"] is None else json.loads(row["segments"]),
     )

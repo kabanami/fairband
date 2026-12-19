@@ -1,5 +1,6 @@
 """A report's slide fields (spec 2026-12-17 slides view, 11): a row a submit, the newest row the
-deck; the fields and the cites read back as written."""
+deck; the fields and the cites read back as written, and so does the computed table of the quarter
+by segment (spec 2026-12-19 slides segments, 9), none on a deck without one."""
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -35,6 +36,20 @@ def test_the_newest_row_is_the_deck(conn: sqlite3.Connection, report_id: int) ->
     assert (row.principal, row.actor, row.client) == ("agent", "claude-opus-5-5", "claude-code/2.1")
     assert row.created_at == later
     assert conn.execute("SELECT COUNT(*) FROM report_slides").fetchone()[0] == 2
+
+
+def test_a_deck_s_table_is_stored_and_read(conn: sqlite3.Connection, report_id: int) -> None:
+    table = {"quarters": [{"period": "2026-Q3", "tick": "Q3 26"}], "groups": []}
+    insert_slides(conn, report_id, V, {"call": {}}, [], WRITER, NOW, segments=table)
+    row = latest_slides(conn, report_id)
+    assert row is not None and row.segments == table
+
+
+def test_a_row_of_before_reads_with_no_table(conn: sqlite3.Connection, report_id: int) -> None:
+    insert_slides(conn, report_id, V, {"call": {}}, [], WRITER, NOW)
+    row = latest_slides(conn, report_id)
+    assert row is not None and row.segments is None
+    assert conn.execute("SELECT segments FROM report_slides").fetchone()[0] is None
 
 
 def test_a_report_with_no_deck_has_none(conn: sqlite3.Connection, report_id: int) -> None:
