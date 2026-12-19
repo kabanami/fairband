@@ -254,10 +254,11 @@ reads the filings, and each failure is a finding of part 1's form, the deck refu
   filing holds no three-month column at the quarter's end: "leave `segments` out". For a newest
   fourth quarter that is either of its two filings: the annual report with its twelve months at
   the year's end, and the third quarter's report with its nine months. Where a report is not on
-  file, the finding names each such report by its fiscal year and period, as the filing tools take
-  them, and the quarter as the store names it: "FMP holds no filing report of 2026 FY, which
-  2026-Q4 is read from: leave segments out". Where the newest stored period is no quarter: "The
-  report's last period on file is no quarter: leave segments out". A passing failure of the
+  file, or is on file and holds no column of its read, the finding names each such report by its
+  fiscal year and period, as the filing tools take them, and the quarter as the store names it, in
+  words true of both: "FMP holds no filing report of 2026 FY that 2026-Q4 can be read from: leave
+  segments out". Where the newest stored period is no quarter: "The report's last period on file
+  is no quarter: leave segments out". A passing failure of the
   fetch, the pass-throughs busy or FMP's call failed, says to send the deck again, and so does a
   report stored between the write's first read and its transaction, so that nothing was fetched.
   Each is a fixed sentence, never a vendor's words, which may carry the call's key.
@@ -375,8 +376,8 @@ file when its report is written, the days between an earnings release and the fi
   companies and compares with the reader's kept output.
 - 2026-12-19, put to the founder: a company with no quarterly report gets no such slide; and
   Claude's calls above, named one by one. The founder: "approved".
-- 2026-12-19, Claude's calls while building this design, none put to the founder yet, each his to
-  overturn. The map holds a budget of ten rows, a group 1 to 9 lines (section 7), where the design
+- 2026-12-19, Claude's calls while building this design, none put to the founder yet, each the
+  founder's to overturn. The map holds a budget of ten rows, a group 1 to 9 lines (section 7), where the design
   first asked for the most lines in all: a cap of six lines in all, the most the measured frame
   holds with three groups and two notes, refused a company of seven lines in three groups. A
   note's `name` is read by the number check, as The business slide's is, so a number in it needs
@@ -400,7 +401,7 @@ file when its report is written, the days between an earnings release and the fi
   figure does not show. A revenue is shown in whole millions, in tenths where the table's largest
   revenue is under 100 million.
 - 2026-12-19, Claude's calls after the acceptance, in which agents wrote decks from the playbook
-  alone, none put to the founder yet, each his to overturn. The slide reads the quarters ended by
+  alone, none put to the founder yet, each the founder's to overturn. The slide reads the quarters ended by
   the snapshot's trailing period end, and The last quarter's chart ends there too, where both
   read to the data date before: a report dated a day after a quarter's end rests on the quarter
   before it, and a deck written weeks later, once the store held the new quarter, drew a quarter
@@ -408,4 +409,6 @@ file when its report is written, the days between an earnings release and the fi
   The financial record and the price slide stay by the data date. The finding of a missing report
   names each report FMP lacks and the quarter the server took, where it said "the newest quarter"
   before: every writer read the old sentence as wrong or unclear, since for a fourth quarter the
-  report FMP lacks is often the annual one while the third quarter's is on file.
+  report FMP lacks is often the annual one while the third quarter's is on file. Its words, "that
+  2026-Q4 can be read from", hold for a report on file whose copy holds no column of the period
+  too, which the finding names among those lacking.

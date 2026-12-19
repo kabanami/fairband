@@ -21,9 +21,9 @@ to its route (``fairband.web.slides_api``).
 Beside its sentence each tool carries its annotations, what it does to the store (``_READ``,
 ``_FETCH``, ``_WRITE``, ``_WRITE_FETCH``, ``_WRITE_ONCE``, ``_REPLACE`` and ``_REFRESH``), and each
 argument its description in the input schema, so a host or a tool directory reads a tool's effect
-and its arguments without the playbook. A tool is marked destructive only where no record keeps what it
-replaced or removed, ``watchlist_rename`` and ``watchlist_remove``: every other write adds a
-record or moves a state.
+and its arguments without the playbook. A tool is marked destructive only where no record keeps
+what it replaced or removed, ``watchlist_rename`` and ``watchlist_remove``: every other write adds
+a record or moves a state.
 
 A tool answers the API's JSON, an object; ``watchlists``, whose route answers a list, answers it as
 ``{"watchlists": [...]}``. A refusal is ``{"refused": <the API's sentence>, "status":

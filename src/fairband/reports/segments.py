@@ -40,8 +40,9 @@ The slide's table (``table``, sections 6 and 9), over one to three quarters, the
   before (``year_before``). A quarter is on file where each of its filings is in ``filings`` and
   holds the column of its own figure (``holds``). The newest not on file is the one finding, which
   names each of its reports not on file and the quarter (``missing``); an earlier one is a dash.
-  Where the store names no quarter to read, the write answers ``NO_QUARTER``. A group's own revenue and profit are read in the newest
-  quarter alone, the margin the profit over the revenue, now and a year before.
+  Where the store names no quarter to read, the write answers ``NO_QUARTER``. A group's own
+  revenue and profit are read in the newest quarter alone, the margin the profit over the revenue,
+  now and a year before.
 - A growth (``growth``) is a dash where either figure is missing. The change is the newest growth
   less the quarter before's, in points. The word (``word``): Declining below zero; else none
   without a change; Decelerating at ``-TURN`` or below; Accelerating at ``TURN`` or above with a
@@ -493,10 +494,11 @@ def _holds(part: _Part, filings: Mapping[tuple[int, str], Filing]) -> bool:
 def missing(quarter: Quarter, lacking: Sequence[tuple[int, str]]) -> str:
     """The finding of the newest quarter not on file: the reports it is read from that are not, by
     their fiscal year and period as the filing tools take them, in the order ``filings_needed``
-    gives them, and the quarter as the store names it."""
+    gives them, and the quarter as the store names it. The words hold for both causes: a report
+    FMP does not hold, and one on file that holds no column the quarter can be read from."""
     reports = " or ".join(f"{year} {period}" for year, period in lacking)
     return (
-        f"FMP holds no filing report of {reports}, which {quarter.stored} is read from: leave"
+        f"FMP holds no filing report of {reports} that {quarter.stored} can be read from: leave"
         " segments out"
     )
 

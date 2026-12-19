@@ -66,8 +66,9 @@ segments, 6): of the stored periods The last quarter reads, those ended on or be
 snapshot's trailing period end, or its data date, the newest, where the store names it a quarter
 (``2026-Q3``), and each before it while it is the quarter directly before the last one taken
 (``2026-Q4`` before ``2027-Q1``), ``SEGMENT_QUARTERS`` at most, the newest first; none where the
-newest is a period the store names otherwise, a half-year. Each holds its fiscal year and quarter, its end, its stored
-name, its tick as The last quarter's chart writes it and the stored revenue, in units.
+newest is a period the store names otherwise, a half-year. Each holds its fiscal year and
+quarter, its end, its stored name, its tick as The last quarter's chart writes it and the stored
+revenue, in units.
 
 ``segments_figures`` writes the figures of the quarter by segment's table as ``text_figures``
 writes its own, for the number check's rule 3: each revenue, a group's own and a line's newest, in

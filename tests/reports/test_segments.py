@@ -538,17 +538,18 @@ def test_an_earlier_filing_with_no_column_of_its_quarter_leaves_a_dash() -> None
 
 def test_the_finding_of_a_missing_report_names_it_and_the_quarter_read_from_it() -> None:
     """The quarter as the store names it, each report it lacks by its fiscal year and period, as
-    the filing tools take them, in the order ``filings_needed`` gives them."""
+    the filing tools take them, in the order ``filings_needed`` gives them. The words hold for a
+    report FMP does not hold and for one on file with no column the quarter can be read from."""
     q2 = Quarter(2027, "Q2", date(2027, 4, 30), "2027-Q2", "Q2 27", 3000e6)
     assert missing(Q4, [(2026, "FY")]) == (
-        "FMP holds no filing report of 2026 FY, which 2026-Q4 is read from: leave segments out"
+        "FMP holds no filing report of 2026 FY that 2026-Q4 can be read from: leave segments out"
     )
     assert missing(Q4, [(2026, "FY"), (2026, "Q3")]) == (
-        "FMP holds no filing report of 2026 FY or 2026 Q3, which 2026-Q4 is read from: leave"
+        "FMP holds no filing report of 2026 FY or 2026 Q3 that 2026-Q4 can be read from: leave"
         " segments out"
     )
     assert missing(q2, [(2027, "Q2")]) == (
-        "FMP holds no filing report of 2027 Q2, which 2027-Q2 is read from: leave segments out"
+        "FMP holds no filing report of 2027 Q2 that 2027-Q2 can be read from: leave segments out"
     )
 
 
@@ -585,6 +586,19 @@ def test_a_newest_filing_with_no_column_at_the_quarter_s_end_is_the_first_findin
     for f in (annual, third):
         held = {**FILINGS, (f.year, f.period): f}
         assert table(one_line(), [Q4, Q3, Q2], held) == lacking(Q4, (f.year, f.period))
+
+
+def test_a_newest_report_on_file_with_no_column_of_its_quarter_is_named() -> None:
+    """The report is on file, but its copy holds six months at the quarter's end and no three, so
+    the first quarter of 2027 cannot be read from it: the finding names it."""
+    half = sheet(
+        T, ["6 Months Ended"], ["Jan. 31, 2027", "Jan. 31, 2026"], [("Sales", [2300, 1900])]
+    )
+    held = {**FILINGS, (2027, "Q1"): filing(2027, "Q1", 9, revenue=half)}
+    detail = (
+        "FMP holds no filing report of 2027 Q1 that 2027-Q1 can be read from: leave segments out"
+    )
+    assert table(one_line(), [Q1, Q4, Q3], held) == ([Finding("segments", NO_REPORT, detail)], None)
 
 
 def test_a_row_with_no_figure_lists_the_candidates() -> None:

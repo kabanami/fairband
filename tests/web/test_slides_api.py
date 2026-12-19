@@ -573,7 +573,9 @@ def test_a_newest_quarter_with_no_filing_report_is_a_finding(
     filings.absent.add(NEWEST)
     report_id = _aapl(with_filings)
     r = _post(with_filings, report_id, _mapped())
-    detail = "FMP holds no filing report of 2026 Q3, which 2026-Q3 is read from: leave segments out"
+    detail = (
+        "FMP holds no filing report of 2026 Q3 that 2026-Q3 can be read from: leave segments out"
+    )
     assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, detail)])
     assert with_filings.get(f"/api/reports/{report_id}/slides").status_code == 404
 
@@ -605,12 +607,14 @@ def test_a_fourth_quarter_s_finding_names_each_report_fmp_lacks(
     filings.reports[THIRD_2025] = dict(filing(2025, "Q3", segment_information=nine).report)
     filings.absent |= {YEAR_2025, SECOND_2025}
     r = _post(with_filings, report_id, _mapped())
-    detail = "FMP holds no filing report of 2025 FY, which 2025-Q4 is read from: leave segments out"
+    detail = (
+        "FMP holds no filing report of 2025 FY that 2025-Q4 can be read from: leave segments out"
+    )
     assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, detail)])
     filings.absent.add(THIRD_2025)
     r = _post(with_filings, report_id, _mapped())
     detail = (
-        "FMP holds no filing report of 2025 FY or 2025 Q3, which 2025-Q4 is read from: leave"
+        "FMP holds no filing report of 2025 FY or 2025 Q3 that 2025-Q4 can be read from: leave"
         " segments out"
     )
     assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, detail)])

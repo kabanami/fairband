@@ -676,6 +676,8 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         "`+1.5 percentage points`",
         # the quarter read: the one the report's valuation was computed on
         "The last quarter is the one the report's valuation was computed on",
+        # the two causes of a missing report, which the finding's words hold for both
+        "the report is not filed yet, or FMP's copy of it holds no column of the period",
     ):
         assert words in reference, words
     assert "reserved" not in reference and "thirteen slides" not in reference
