@@ -59,13 +59,15 @@ from fairband.reports.refs import KILL_FORM, NUMBER_FORM, NUMBERS, day_words
 from fairband.reports.render import resting_words
 from fairband.reports.segments import (
     ABOVE_REVENUE,
-    MISSING,
     NO_EARLIER_FIGURE,
     NO_FIGURE,
+    NO_QUARTER,
     NO_REPORT,
     OUT_OF_RANGE,
     TOLERANCE_DAYS,
     TWO_FIGURES,
+    Quarter,
+    missing,
 )
 from fairband.reports.slides import SEGMENT_ROWS, SLIDES, figures_of, holds, read_fields, texts
 from fairband.reports.tables import QUARTERS, TABLES, Kind
@@ -622,6 +624,17 @@ def test_the_slides_reference_states_the_fields_and_its_example_passes() -> None
         assert c["ref"] not in {ref for _, ref in template} or (c["cite"], c["ref"]) in template, c
 
 
+# The finding of a filing report of the last quarter that FMP does not hold, as the server words it
+# for a third quarter and for a fourth whose annual report and third quarter's report it lacks.
+MISSING_REPORTS = (
+    missing(Quarter(2026, "Q3", date(2026, 6, 30), "2026-Q3", "Q3 26", None), [(2026, "Q3")]),
+    missing(
+        Quarter(2026, "Q4", date(2026, 9, 30), "2026-Q4", "Q4 26", None),
+        [(2026, "FY"), (2026, "Q3")],
+    ),
+)
+
+
 def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> None:
     """Spec 2026-12-19 slides segments, 7, 9 and 11: the reference gives the map's address and its
     budget of rows as the form check counts it, quotes each finding of the map and of the fetch as
@@ -640,7 +653,15 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         NOT_READ,
     ):
         assert f"`{what}`" in reference, what
-    for sentence in (MISSING, NO_KEY, UNSERVED, BUSY_AGAIN, FAILED_AGAIN, LATE_AGAIN):
+    for sentence in (
+        *MISSING_REPORTS,
+        NO_QUARTER,
+        NO_KEY,
+        UNSERVED,
+        BUSY_AGAIN,
+        FAILED_AGAIN,
+        LATE_AGAIN,
+    ):
         assert f'"{sentence}"' in reference, sentence
     for words in (
         f"{SEGMENT_ROWS} rows at most",
@@ -653,6 +674,8 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         # the forms in which another text states a figure of the table, which the server computes
         "read the table back with `slides(report_id)`",
         "`+1.5 percentage points`",
+        # the quarter read: the one the report's valuation was computed on
+        "The last quarter is the one the report's valuation was computed on",
     ):
         assert words in reference, words
     assert "reserved" not in reference and "thirteen slides" not in reference
@@ -668,6 +691,8 @@ def test_the_slides_reference_and_the_step_state_the_quarter_by_segment() -> Non
         "`changed`",
         "`intersegment`",
         "a few seconds",
+        "the last quarter the report's valuation was computed on",
+        "a finding of a missing report names the quarter the server took",
     ):
         assert words in step, words
 

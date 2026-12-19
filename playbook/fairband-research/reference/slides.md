@@ -155,18 +155,21 @@ at the write the server reads every figure from FMP's filing reports, fetching a
 lacks, computes the table and stores it with the deck. You cite no cell and write no figure of the
 table. `SKILL.md`, step 13, says when to write the map and how to read a sheet for it.
 
-**The quarters.** The last quarter is the newest stored quarter that ended by the data date of the
-report's snapshot, the last bar of The last quarter's chart; the slide reads it and the two
-quarters before it. A first to third quarter's figure is in its quarterly report, the column of 3
-months at the quarter's end. A fourth quarter's is the annual report's 12 months at the year's end
-less the third quarter report's 9 months, so the server reads both reports. A column counts where
-its span reads that many months and its date is within 12 days of the day, the room a year of 52
-or 53 weeks needs. A sheet's first row names the spans (`3 Months Ended`), each over its column
-and the ones after it with no span of their own, and its row `items` the dates, so the sheet's
-`columns` may give a column's date alone. The figure a year before is read from the same report's column a year earlier,
-so the two figures of a growth stand on one basis. The server reads each sheet's scale from its
-title (`$ in Millions`, `€ in Thousands`), never the shares' scale, so you write no scale. A
-company whose newest stored period is a half-year has no quarter to read.
+**The quarters.** The last quarter is the one the report's valuation was computed on: the newest
+stored quarter that ended by the trailing period end of the report's snapshot (by its data date
+where the snapshot names none), the last bar of The last quarter's chart, which ends there too. A
+quarter stored after the report's snapshot, though it ended before the data date, is none of the
+deck's. The slide reads the last quarter and the two quarters before it. A first to third quarter's
+figure is in its quarterly report, the column of 3 months at the quarter's end. A fourth quarter's
+is the annual report's 12 months at the year's end less the third quarter report's 9 months, so the
+server reads both reports. A column counts where its span reads that many months and its date is
+within 12 days of the day, the room a year of 52 or 53 weeks needs. A sheet's first row names the
+spans (`3 Months Ended`), each over its column and the ones after it with no span of their own, and
+its row `items` the dates, so the sheet's `columns` may give a column's date alone. The figure a
+year before is read from the same report's column a year earlier, so the two figures of a growth
+stand on one basis. The server reads each sheet's scale from its title (`$ in Millions`,
+`€ in Thousands`), never the shares' scale, so you write no scale. A company whose newest stored
+period is a half-year has no quarter to read.
 
 **The address.** Each line, and a group's own `revenue` and `profit`, names a row of the reports'
 sheets:
@@ -245,7 +248,7 @@ dated up to 12 days from it. Where it lists rows, each is a row of the report th
 
 | `what` | Where | The detail, in the server's words | What to do |
 |---|---|---|---|
-| `no quarterly report` | `segments` | "FMP holds no quarterly report of the newest quarter: leave segments out"; "the server holds no FMP key to read a quarterly report with: leave segments out"; "FMP's plan does not serve filing reports: leave segments out" | Leave `segments` out and send the deck again. The first comes where FMP holds no report of the last quarter or its report holds no column of 3 months at the quarter's end; for a fourth quarter, where the annual report or the third quarter's report is missing or lacks its column. |
+| `no quarterly report` | `segments` | "FMP holds no filing report of 2026 Q3, which 2026-Q3 is read from: leave segments out", or for a fourth quarter "FMP holds no filing report of 2026 FY or 2026 Q3, which 2026-Q4 is read from: leave segments out"; "The report's last period on file is no quarter: leave segments out"; "the server holds no FMP key to read a quarterly report with: leave segments out"; "FMP's plan does not serve filing reports: leave segments out" | Leave `segments` out and send the deck again. The first names each report of the last quarter that FMP does not hold, or holds with no column of its own figure (3 months at the quarter's end; for a fourth quarter the annual report's 12 months and the third quarter report's 9), by its fiscal year and period, and the quarter the server took. The second comes where the report's last stored period is a half-year. |
 | `a filing report not read` | `segments` | "the pass-throughs are busy: send the deck again"; "FMP's call for a filing report failed: send the deck again"; "the report was stored as the deck was read: send the deck again" | Send the deck again as it is. |
 | `no figure in the newest quarter` | the line's path (`segments.groups[0].lines[1]`), or a group's `revenue` or `profit` | "the quarterly report of … holds no figure of the row "…" under "…" in its column of 3 months to …: add heads or sheet to name one of its rows of that label: under "…" in the sheet "…"; …"; where no row of that label has a figure in the column, it ends ", and no row of that label in a column of the quarter: write the row's label as the filing writes it" | Of the rows it lists, take the line's own and add its head to `heads`, beside the head the other reports write, or words of its sheet's title in `sheet`. With none listed, copy `row` again from the sheet, or take another sheet. For a fourth quarter the report it names is often the annual report, which may write the head another way. |
 | `two different figures` | the line's or the group's path | "… holds two different figures of the row "…" in its column of …: add heads or sheet to name one of its rows of that label: …" | The address reads rows of two figures: add the line's head to `heads`, or, where one head and row stand in two sheets, words of the right sheet's title in `sheet`. |

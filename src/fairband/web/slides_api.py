@@ -36,13 +36,14 @@ fetches each filing they need (``segments.filings_needed``) through the pass-thr
 ``filing-report`` with its fiscal ``year`` and ``period``, as the filing tools ask one
 (``filings_api``), so the two share one stored copy, reused whatever its age: a second write calls
 no vendor. Every other document is answered as above and fetches nothing. A filing FMP holds none
-of (stored with its error) is left out: the newest quarter's is the first finding of the table, an
-earlier one's a dash. Each finding of the fetch stands at ``segments`` in fixed words, never a
-vendor's, which may carry the call's URL and its key: no quarter, ``segments.MISSING``; no
-pass-through, a server with no FMP key (``NO_KEY``), or a plan that does not serve the route
-(``UNSERVED``), "leave segments out"; the pass-throughs busy (``BUSY_AGAIN``) or a failed call
-(``FAILED_AGAIN``), "send the deck again", the first failure ending the fetch; and a report stored
-between that read and the transaction, so nothing was fetched, the same (``LATE_AGAIN``). In the
+of (stored with its error) is left out: the newest quarter's is the first finding of the table,
+which names it (``segments.missing``), an earlier one's a dash. Each finding of the fetch stands at
+``segments`` in fixed words, never a vendor's, which may carry the call's URL and its key: no
+quarter, ``segments.NO_QUARTER``; no pass-through, a server with no FMP key (``NO_KEY``), or a
+plan that does not serve the route (``UNSERVED``), "leave segments out"; the pass-throughs busy
+(``BUSY_AGAIN``) or a failed call (``FAILED_AGAIN``), "send the deck again", the first failure
+ending the fetch; and a report stored between that read and the transaction, so nothing was
+fetched, the same (``LATE_AGAIN``). In the
 transaction the table is computed from the filings (``segments.table``) and stored with
 ``currency``, the reporting currency of the quarters (``server_parts``' ``quarter``).
 
@@ -67,7 +68,7 @@ from fairband.policy import Policy
 from fairband.policy.tax import TaxTable
 from fairband.refresh.passthrough import NotServed, Passthrough, PassthroughBusy
 from fairband.reports.check import Finding
-from fairband.reports.segments import MISSING, NO_REPORT, Filing, filings_needed, table
+from fairband.reports.segments import NO_QUARTER, NO_REPORT, Filing, filings_needed, table
 from fairband.reports.segments import Quarter as SegmentQuarter
 from fairband.reports.slides import VERSION, Deck, Refused, check_deck, read_fields
 from fairband.store.db import transaction
@@ -230,7 +231,7 @@ def _filed(
     company = main_ticker(conn, report.symbol)
     quarters = tuple(segment_quarters(conn, company, snapshot))
     if not quarters:
-        return _Filed((), {}, Finding(SEGMENTS, NO_REPORT, MISSING))
+        return _Filed((), {}, Finding(SEGMENTS, NO_REPORT, NO_QUARTER))
     if passthrough is None:
         return _Filed(quarters, {}, Finding(SEGMENTS, NO_REPORT, NO_KEY))
     filings: dict[tuple[int, str], Filing] = {}

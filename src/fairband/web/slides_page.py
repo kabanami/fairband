@@ -28,9 +28,12 @@ nothing on file is ``None``, a list with nothing on file empty:
   The slides draw no trailing column and no estimate, so the tables are read without the
   consensus. ``currency`` is the statements', else the snapshot's, as the export names it.
 - ``quarter``: ``{currency, quarters}``, the quarters table (``tables.quarters_table``) of the
-  stored periods ended on or before the data date, the newest eight, each ``{period, label,
+  stored periods ended on or before the snapshot's trailing period end (``held.trailing_end_of``),
+  or the data date where the snapshot names none, the newest eight, each ``{period, label,
   revenue, operatingMargin, eps}``: ``label`` the stored period's words ("Q3 2026", "H1 2026") and
-  ``period`` its name under a bar as the Research tab's charts write it ("Q3 26", "H1 26").
+  ``period`` its name under a bar as the Research tab's charts write it ("Q3 26", "H1 26"). The
+  last is the quarter the report's valuation was computed on: a deck written after the company's
+  next results does not draw the newer quarter, which ended before the data date too.
 - ``valuation``: ``{bridge, grid, peForward}``: Appendix A's bridge (``render.appendix_a``),
   ``None`` without a review; the first sensitivity reading the report cites, as its read answers
   it (``sensitivity_api``); the forward P/E at the value, at each end of the fair band and at the
@@ -60,10 +63,10 @@ share. ``shares`` reads The business slide's revenues, each over the total.
 
 ``segment_quarters`` finds the quarters the quarter by segment reads (spec 2026-12-19 slides
 segments, 6): of the stored periods The last quarter reads, those ended on or before the
-snapshot's data date, the newest, where the store names it a quarter (``2026-Q3``), and each
-before it while it is the quarter directly before the last one taken (``2026-Q4`` before
-``2027-Q1``), ``SEGMENT_QUARTERS`` at most, the newest first; none where the newest is a period the
-store names otherwise, a half-year. Each holds its fiscal year and quarter, its end, its stored
+snapshot's trailing period end, or its data date, the newest, where the store names it a quarter
+(``2026-Q3``), and each before it while it is the quarter directly before the last one taken
+(``2026-Q4`` before ``2027-Q1``), ``SEGMENT_QUARTERS`` at most, the newest first; none where the
+newest is a period the store names otherwise, a half-year. Each holds its fiscal year and quarter, its end, its stored
 name, its tick as The last quarter's chart writes it and the stored revenue, in units.
 
 ``segments_figures`` writes the figures of the quarter by segment's table as ``text_figures``
@@ -101,6 +104,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
+from fairband.engine.held import trailing_end_of
 from fairband.engine.levels import moat_of
 from fairband.engine.types import PHASE_NUMBER, money_of
 from fairband.policy import Policy
@@ -316,8 +320,9 @@ def _quarters(
     snapshot: SnapshotRow,
     stored: Sequence[QuarterFigures],
 ) -> list[dict[str, Any]]:
-    """The newest eight stored periods ended on or before the data date (module docstring)."""
-    ended = [q for q in stored if q.period_end <= snapshot.data_date]
+    """The newest eight stored periods the report rests on (module docstring)."""
+    day = _last_day(snapshot)
+    ended = [q for q in stored if q.period_end <= day]
     table = quarters_table(conn, company, stored=ended)
     cells = _cells([table])
     return [
@@ -336,10 +341,9 @@ def segment_quarters(
     conn: sqlite3.Connection, company: str, snapshot: SnapshotRow
 ) -> list[SegmentQuarter]:
     """The quarters the quarter by segment reads (module docstring), the newest first: none where
-    the newest stored period ended on or before the data date is no quarter."""
-    ended = [
-        q for q in stored_quarters(conn, company).periods if q.period_end <= snapshot.data_date
-    ]
+    the newest stored period the report rests on is no quarter."""
+    day = _last_day(snapshot)
+    ended = [q for q in stored_quarters(conn, company).periods if q.period_end <= day]
     taken: list[QuarterFigures] = []
     for stored in reversed(ended):
         if len(taken) == SEGMENT_QUARTERS or _QUARTER.fullmatch(stored.period) is None:
@@ -358,6 +362,14 @@ def segment_quarters(
         )
         for q in taken
     ]
+
+
+def _last_day(snapshot: SnapshotRow) -> date:
+    """The day the stored periods of The last quarter and of the quarter by segment end by: the
+    snapshot's trailing period end, the period its valuation was computed on, or its data date
+    where it names none."""
+    trailing = trailing_end_of(snapshot.result)
+    return snapshot.data_date if trailing is None else trailing
 
 
 def _quarter_before(quarter: QuarterFigures) -> str:

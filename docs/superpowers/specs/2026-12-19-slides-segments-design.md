@@ -138,8 +138,10 @@ The body is one grouped table, as the mockup drew it, and up to two notes under 
 | Change, points | the newest growth less the growth of the quarter before |
 | Growth is | the word |
 
-- **The quarter** is the newest quarter on file that ended on or before the report's data date:
-  the last bar of The last quarter's chart. The two quarters before it are the other two columns.
+- **The quarter** is the newest quarter on file that ended on or before the snapshot's trailing
+  period end, the quarter the report's valuation was computed on, or on or before the report's
+  data date where the snapshot names none: the last bar of The last quarter's chart, which ends
+  there too. The two quarters before it are the other two columns.
   A quarter's name is the stored period's, as on the Financials tab.
 - **A group's band** holds the group's name. Where the map gives the group's own revenue row, its
   right side reads the revenue, "up" or "down" and the growth, or "flat" with no figure where the
@@ -250,7 +252,11 @@ reads the filings, and each failure is a finding of part 1's form, the deck refu
   FMP key, its plan does not serve the route, the newest stored period is no quarter, or the
   filing holds no three-month column at the quarter's end: "leave `segments` out". For a newest
   fourth quarter that is either of its two filings: the annual report with its twelve months at
-  the year's end, and the third quarter's report with its nine months. A passing failure of the
+  the year's end, and the third quarter's report with its nine months. Where a report is not on
+  file, the finding names each such report by its fiscal year and period, as the filing tools take
+  them, and the quarter as the store names it: "FMP holds no filing report of 2026 FY, which
+  2026-Q4 is read from: leave segments out". Where the newest stored period is no quarter: "The
+  report's last period on file is no quarter: leave segments out". A passing failure of the
   fetch, the pass-throughs busy or FMP's call failed, says to send the deck again. Each is a fixed
   sentence, never a vendor's words, which may carry the call's key.
 - **A line with no figure in the newest quarter**, at the line's path, or at a group's `revenue`
@@ -391,3 +397,13 @@ file when its report is written, the days between an earnings release and the fi
   (B-447). A group's growth that shows as 0% reads "flat", since "up 0%" claims a direction the
   figure does not show. A revenue is shown in whole millions, in tenths where the table's largest
   revenue is under 100 million.
+- 2026-12-19, Claude's calls after the acceptance, in which agents wrote decks from the playbook
+  alone, none put to the founder yet, each his to overturn. The slide reads the quarters ended by
+  the snapshot's trailing period end, and The last quarter's chart ends there too, where both
+  read to the data date before: a report dated a day after a quarter's end rests on the quarter
+  before it, and a deck written weeks later, once the store held the new quarter, drew a quarter
+  the report never saw and asked for its filing report, which the report's own map does not fit.
+  The financial record and the price slide stay by the data date. The finding of a missing report
+  names each report FMP lacks and the quarter the server took, where it said "the newest quarter"
+  before: every writer read the old sentence as wrong or unclear, since for a fourth quarter the
+  report FMP lacks is often the annual one while the third quarter's is on file.

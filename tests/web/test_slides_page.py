@@ -38,6 +38,7 @@ from support.reports import body, published, snapshot_id
 from support.slides import deck, outlook_with, segments_fields
 from support.web import CREATED, NOW, TODAY
 
+from fairband.engine.held import trailing_end_of
 from fairband.engine.route import value_company
 from fairband.engine.sensitivity import SensitivityGrid
 from fairband.engine.types import Levels
@@ -246,10 +247,11 @@ def test_a_refused_snapshot_gives_no_value_parts(
     assert parts["financials"]["years"]  # the statements are on file
 
 
-def test_a_period_after_the_data_date_is_not_served(
+def test_a_year_after_the_data_date_or_a_quarter_after_the_trailing_end_is_not_served(
     conn: sqlite3.Connection, aapl_report: ReportRow, later_year: Later
 ) -> None:
-    # later_year stores one more fiscal year and one more quarter, ended after the data date
+    # later_year stores one more fiscal year and one more quarter, ended after the data date and
+    # after the trailing period end
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     assert later_year.year not in [y["period"] for y in parts["financials"]["years"]]
     assert later_year.quarter not in [q["period"] for q in parts["quarter"]["quarters"]]
@@ -349,12 +351,12 @@ def test_the_read_s_answer(
     assert note.startswith("[1] ")
 
 
-def test_the_series_run_by_the_stored_periods_to_the_data_date(
+def test_the_series_run_by_the_stored_periods_the_report_rests_on(
     conn: sqlite3.Connection, aapl_report: ReportRow
 ) -> None:
-    """The last five fiscal years, each by its year, and the stored quarters, each by its quarter
-    and the last two digits of its year under the bar and in full beside it; the six figures of
-    the newest year; the statements' currency."""
+    """The last five fiscal years to the data date, each by its year, and the stored quarters to
+    the trailing period end, each by its quarter and the last two digits of its year under the bar
+    and in full beside it; the six figures of the newest year; the statements' currency."""
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     financials, quarter = parts["financials"], parts["quarter"]
     assert financials["currency"] == quarter["currency"] == "USD"
@@ -379,8 +381,8 @@ def test_the_later_periods_are_on_file(
     conn: sqlite3.Connection, aapl_report: ReportRow, later_year: Later
 ) -> None:
     """``later_year``'s periods stand in the store's own read, so the served series leave them
-    out by the data date alone: the years stop at 2025, four of the tables' five, and the
-    quarters at the third of 2026."""
+    out by the data date and the trailing period end alone: the years stop at 2025, four of the
+    tables' five, and the quarters at the third of 2026."""
     parts = server_parts(conn, aapl_report, POLICY, TAX)
     assert [y["period"] for y in parts["financials"]["years"]] == ["2022", "2023", "2024", "2025"]
     assert parts["financials"]["stats"]["period"] == "2025"
@@ -868,23 +870,81 @@ def _aapl_snapshot(conn: sqlite3.Connection) -> SnapshotRow:
     return snapshot
 
 
-def test_the_segments_read_the_newest_three_quarters_to_the_data_date(
+def _ending(
+    snapshot: SnapshotRow, trailing_end: date | None, data_date: date | None = None
+) -> SnapshotRow:
+    """``snapshot`` with ``trailing_end`` as its result's trailing period end, or with none and no
+    ``shares_diluted`` input, which ``held.trailing_end_of`` would read in its place; and with
+    ``data_date`` where given."""
+    result = snapshot.result
+    intermediates = {k: v for k, v in result.intermediates.items() if k != "trailing_end"}
+    inputs = result.inputs
+    if trailing_end is None:
+        inputs = tuple(i for i in inputs if i.name != "shares_diluted")
+    else:
+        intermediates["trailing_end"] = trailing_end.isoformat()
+    on = data_date or snapshot.data_date
+    result = replace(result, intermediates=intermediates, inputs=inputs, data_date=on)
+    return replace(snapshot, result=result, data_date=on)
+
+
+def _report_on(conn: sqlite3.Connection, snapshot: SnapshotRow) -> ReportRow:
+    """A report on AAPL stored on a new snapshot of ``snapshot``'s result, the latest."""
+    insert_snapshot(conn, snapshot.result, snapshot.refresh_id, clock=lambda: CREATED)
+    return _report(conn, "AAPL", {})
+
+
+def test_a_trailing_period_end_on_the_newest_quarter_s_end_takes_that_quarter(
     conn: sqlite3.Connection, later_year: Later
 ) -> None:
-    """The stored quarters ended on or before the data date, 30 Oct 2026, the newest first, each
-    with its stored name, its tick and the stored revenue; the fourth quarter of 2026, ended after
-    it, is not one."""
-    assert segment_quarters(conn, "AAPL", _aapl_snapshot(conn)) == [
+    """The snapshot's trailing period end is 30 Sep 2026, the third quarter's end: the stored
+    quarters ended on or before it, the newest first, each with its stored name, its tick and the
+    stored revenue; the fourth quarter of 2026, ended after it, is not one."""
+    snapshot = _aapl_snapshot(conn)
+    assert trailing_end_of(snapshot.result) == date(2026, 9, 30)
+    assert segment_quarters(conn, "AAPL", snapshot) == [
         SegmentQuarter(2026, "Q3", date(2026, 9, 30), "2026-Q3", "Q3 26", 340e6),
         SegmentQuarter(2026, "Q2", date(2026, 6, 30), "2026-Q2", "Q2 26", 330e6),
         SegmentQuarter(2026, "Q1", date(2026, 3, 31), "2026-Q1", "Q1 26", 320e6),
     ]
 
 
+def test_the_quarters_stop_at_the_trailing_period_end_before_a_newer_quarter(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    """A report on the second quarter's figures, read after the third quarter was stored: the
+    third, ended before the data date of 30 Oct 2026, is no quarter of its deck, on the quarter by
+    segment nor on The last quarter's chart. The fiscal years stay by the data date."""
+    snapshot = _ending(_aapl_snapshot(conn), date(2026, 6, 30))
+    assert snapshot.data_date == date(2026, 10, 30)
+    assert [q.stored for q in segment_quarters(conn, "AAPL", snapshot)] == [
+        "2026-Q2",
+        "2026-Q1",
+        "2025-Q4",
+    ]
+    parts = server_parts(conn, _report_on(conn, snapshot), POLICY, TAX)
+    assert parts["quarter"]["quarters"][-1]["period"] == "Q2 26"
+    assert parts["financials"]["years"][-1]["period"] == "2025"
+
+
+def test_a_snapshot_with_no_trailing_period_end_goes_by_the_data_date(
+    conn: sqlite3.Connection, statements: None
+) -> None:
+    snapshot = _ending(_aapl_snapshot(conn), None, data_date=date(2026, 7, 15))
+    assert trailing_end_of(snapshot.result) is None
+    assert [q.stored for q in segment_quarters(conn, "AAPL", snapshot)] == [
+        "2026-Q2",
+        "2026-Q1",
+        "2025-Q4",
+    ]
+    parts = server_parts(conn, _report_on(conn, snapshot), POLICY, TAX)
+    assert parts["quarter"]["quarters"][-1]["period"] == "Q2 26"
+
+
 def test_the_quarter_before_a_first_quarter_is_the_year_before_s_fourth(
     conn: sqlite3.Connection, statements: None
 ) -> None:
-    earlier = replace(_aapl_snapshot(conn), data_date=date(2026, 7, 15))
+    earlier = _ending(_aapl_snapshot(conn), date(2026, 6, 30), data_date=date(2026, 7, 15))
     assert [q.stored for q in segment_quarters(conn, "AAPL", earlier)] == [
         "2026-Q2",
         "2026-Q1",

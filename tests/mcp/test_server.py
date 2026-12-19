@@ -379,6 +379,9 @@ FETCHES = (
 )
 # The two writes with no record of what they replace or remove: a watchlist keeps no author.
 UNRECORDED = ("watchlist_rename", "watchlist_remove")
+# The writes that reach the vendor: the refresh, and the slides' write, which may fetch the filing
+# reports of a deck's quarter by segment.
+VENDOR_WRITES = ("refresh_start", "slides_submit")
 
 
 def test_every_tool_names_its_effect_and_describes_each_argument(api: FairbandClient) -> None:
@@ -386,8 +389,8 @@ def test_every_tool_names_its_effect_and_describes_each_argument(api: FairbandCl
     sentence. Every tool carries annotations: a read of the store changes nothing and calls no
     vendor; a read that fetches FMP's answer stores it, destroys nothing and reaches the vendor; a
     write is marked destructive only where no record keeps what it replaced or removed, and
-    ``refresh_start`` alone among the writes reaches the vendor. Every argument of every tool has
-    its description in the schema."""
+    ``refresh_start`` and ``slides_submit`` alone among the writes reach the vendor. Every argument
+    of every tool has its description in the schema."""
 
     async def listed() -> list[Any]:
         async with Client(build_server(api)) as session:
@@ -404,7 +407,7 @@ def test_every_tool_names_its_effect_and_describes_each_argument(api: FairbandCl
         elif tool.name in FETCHES:
             assert effect == (False, False, True), tool.name
         else:
-            reaches_the_vendor = tool.name == "refresh_start"
+            reaches_the_vendor = tool.name in VENDOR_WRITES
             assert effect == (False, tool.name in UNRECORDED, reaches_the_vendor), tool.name
         for argument, schema in tool.input_schema["properties"].items():
             assert schema.get("description"), f"{tool.name}({argument})"
@@ -1216,6 +1219,24 @@ def test_the_slides_tools_name_the_quarter_by_segment(api: FairbandClient) -> No
     assert (
         "the quarter by segment's table as the write read it from the filing reports"
     ) in described["slides"]
+
+
+def test_slides_submit_is_a_write_that_may_fetch(api: FairbandClient) -> None:
+    """The slides' write adds a deck and may fetch FMP's filing reports first: not read-only, not
+    destructive, not idempotent, since each submit adds a row, and open to the world."""
+
+    async def listed() -> list[Any]:
+        async with Client(build_server(api)) as session:
+            return (await session.list_tools()).tools
+
+    hints = next(t.annotations for t in anyio.run(listed) if t.name == "slides_submit")
+    assert hints is not None
+    assert (
+        hints.read_only_hint,
+        hints.destructive_hint,
+        hints.idempotent_hint,
+        hints.open_world_hint,
+    ) == (False, False, False, True)
 
 
 @pytest.mark.usefixtures("secondaries", "verdicts", "reviewed")  # a report needs the three

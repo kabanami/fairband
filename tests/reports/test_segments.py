@@ -15,7 +15,6 @@ from support.filing_sheets import filing, sheet
 from fairband.reports.check import Finding
 from fairband.reports.segments import (
     ABOVE_REVENUE,
-    MISSING,
     NO_EARLIER_FIGURE,
     NO_FIGURE,
     NO_REPORT,
@@ -33,6 +32,7 @@ from fairband.reports.segments import (
     filings_needed,
     growth,
     holds,
+    missing,
     read,
     scale,
     spans,
@@ -536,32 +536,55 @@ def test_an_earlier_filing_with_no_column_of_its_quarter_leaves_a_dash() -> None
     assert findings == [] and first(built)["growth"][0] is None
 
 
-FIRST = ([Finding("segments", NO_REPORT, MISSING)], None)
+def test_the_finding_of_a_missing_report_names_it_and_the_quarter_read_from_it() -> None:
+    """The quarter as the store names it, each report it lacks by its fiscal year and period, as
+    the filing tools take them, in the order ``filings_needed`` gives them."""
+    q2 = Quarter(2027, "Q2", date(2027, 4, 30), "2027-Q2", "Q2 27", 3000e6)
+    assert missing(Q4, [(2026, "FY")]) == (
+        "FMP holds no filing report of 2026 FY, which 2026-Q4 is read from: leave segments out"
+    )
+    assert missing(Q4, [(2026, "FY"), (2026, "Q3")]) == (
+        "FMP holds no filing report of 2026 FY or 2026 Q3, which 2026-Q4 is read from: leave"
+        " segments out"
+    )
+    assert missing(q2, [(2027, "Q2")]) == (
+        "FMP holds no filing report of 2027 Q2, which 2027-Q2 is read from: leave segments out"
+    )
+
+
+def lacking(quarter: Quarter, *keys: tuple[int, str]) -> tuple[list[Finding], None]:
+    """The first finding of a table whose newest quarter, ``quarter``, lacks the reports ``keys``."""
+    return [Finding("segments", NO_REPORT, missing(quarter, keys))], None
 
 
 def test_a_newest_quarter_with_no_filing_is_the_first_finding() -> None:
     held = {key: f for key, f in FILINGS.items() if key != (2027, "Q1")}
-    assert table(one_line(), [Q1, Q4, Q3], held) == FIRST
-    assert table(one_line(row="Nothing"), [Q1, Q4, Q3], held) == FIRST  # it alone
+    assert table(one_line(), [Q1, Q4, Q3], held) == lacking(Q1, (2027, "Q1"))
+    # it alone
+    assert table(one_line(row="Nothing"), [Q1, Q4, Q3], held) == lacking(Q1, (2027, "Q1"))
     for key in ((2026, "FY"), (2026, "Q3")):
         held = {k: f for k, f in FILINGS.items() if k != key}
-        assert table(one_line(), [Q4, Q3, Q2], held) == FIRST
+        assert table(one_line(), [Q4, Q3, Q2], held) == lacking(Q4, key)
+    held = {k: f for k, f in FILINGS.items() if k not in ((2026, "FY"), (2026, "Q3"))}
+    assert table(one_line(), [Q4, Q3, Q2], held) == lacking(Q4, (2026, "FY"), (2026, "Q3"))
 
 
 def test_a_newest_filing_with_no_column_at_the_quarter_s_end_is_the_first_finding() -> None:
+    """A report on file with no column of its own figure is one not on file, so the finding names
+    it among the reports lacking."""
     dates = ["Jan. 31, 2027", "Jan. 31, 2026"]
     half = sheet(T, ["6 Months Ended"], dates, [("Sales", [2300, 1900])])
     earlier = sheet(T, ["3 Months Ended"], [D1, D0], [("Sales", [1100, 900])])
     for rows in (half, earlier):
         held = {**FILINGS, (2027, "Q1"): filing(2027, "Q1", 9, revenue=rows)}
-        assert table(one_line(), [Q1, Q4, Q3], held) == FIRST
+        assert table(one_line(), [Q1, Q4, Q3], held) == lacking(Q1, (2027, "Q1"))
     # A fourth quarter: an annual report with no 12 months at the year's end, or a third
     # quarter's report with no nine months.
     annual = filing(2026, "FY", 9, revenue=sheet(T, ["3 Months Ended"], [D1], [("Sales", [1100])]))
     third = filing(2026, "Q3", 9, revenue=sheet(T, ["3 Months Ended"], [J1], [("Sales", [1000])]))
     for f in (annual, third):
         held = {**FILINGS, (f.year, f.period): f}
-        assert table(one_line(), [Q4, Q3, Q2], held) == FIRST
+        assert table(one_line(), [Q4, Q3, Q2], held) == lacking(Q4, (f.year, f.period))
 
 
 def test_a_row_with_no_figure_lists_the_candidates() -> None:

@@ -3,6 +3,7 @@ them."""
 
 import ast
 import re
+from datetime import date
 from importlib import resources
 from pathlib import Path
 from typing import get_args
@@ -28,13 +29,15 @@ from fairband.refresh.fetch import PAGE_ENDPOINTS
 from fairband.reports.check import FAILURES, NO_REVIEW, OWN_GROWTH, OWN_HURDLE
 from fairband.reports.segments import (
     ABOVE_REVENUE,
-    MISSING,
     NO_EARLIER_FIGURE,
     NO_FIGURE,
+    NO_QUARTER,
     NO_REPORT,
     OUT_OF_RANGE,
     TOLERANCE_DAYS,
     TWO_FIGURES,
+    Quarter,
+    missing,
 )
 from fairband.reports.slides import (
     NOT_THE_REPORTS,
@@ -3772,6 +3775,17 @@ def test_16_10_states_the_slides_check_as_built() -> None:
     assert "A leading `+` is ignored" not in slides
 
 
+# The finding of a filing report of the last quarter that FMP does not hold, as the server words it
+# for a third quarter and for a fourth whose annual report and third quarter's report it lacks.
+MISSING_REPORTS = (
+    missing(Quarter(2026, "Q3", date(2026, 6, 30), "2026-Q3", "Q3 26", None), [(2026, "Q3")]),
+    missing(
+        Quarter(2026, "Q4", date(2026, 9, 30), "2026-Q4", "Q4 26", None),
+        [(2026, "FY"), (2026, "Q3")],
+    ),
+)
+
+
 def test_16_10_states_the_quarter_by_segment_as_built() -> None:
     """Spec 2026-12-19 slides segments: 16.10 names the key in its place among fourteen slides and
     no longer reserves it; states the read of a figure (the column by its span and its date, the
@@ -3794,7 +3808,15 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
         NOT_READ,
     ):
         assert f"`{what}`" in slides, what
-    for sentence in (MISSING, NO_KEY, UNSERVED, BUSY_AGAIN, FAILED_AGAIN, LATE_AGAIN):
+    for sentence in (
+        *MISSING_REPORTS,
+        NO_QUARTER,
+        NO_KEY,
+        UNSERVED,
+        BUSY_AGAIN,
+        FAILED_AGAIN,
+        LATE_AGAIN,
+    ):
         assert f'"{sentence}"' in slides, sentence
     for words in (
         # the read of a figure in four parts
@@ -3809,6 +3831,14 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
             ' Thousands"), never the shares\' ("shares in Thousands")'
         ),
         # the quarters, the word and the store
+        (
+            "The last quarter's chart draws the stored periods that ended on or before the"
+            " snapshot's trailing period end"
+        ),
+        (
+            "The quarters are the newest stored quarter that ended on or before the snapshot's"
+            " trailing period end, or its data date where it names none"
+        ),
         "three at most; none where the newest stored period is no quarter",
         "Decelerating at a change of −1.5 points or less",
         "Accelerating at +1.5 points or more with a growth of 5% or more",

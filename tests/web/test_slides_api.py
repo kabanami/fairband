@@ -15,7 +15,8 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import closing
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +39,7 @@ from fairband.policy.moat import MoatTable
 from fairband.refresh.fetch import unusable
 from fairband.refresh.passthrough import BUSY, Fetched, NotServed, PassthroughBusy
 from fairband.reports.check import HEADINGS
-from fairband.reports.segments import MISSING, NO_FIGURE, NO_REPORT
+from fairband.reports.segments import NO_FIGURE, NO_QUARTER, NO_REPORT
 from fairband.reports.slides import NOT_THE_REPORTS, SLIDES, WRONG_FORM
 from fairband.store.db import connect, transaction
 from fairband.store.ledger import Writer
@@ -568,18 +569,73 @@ def test_a_refused_or_misformed_deck_fetches_nothing(
 def test_a_newest_quarter_with_no_filing_report_is_a_finding(
     with_filings: TestClient, filings: Filings
 ) -> None:
+    """The finding names the report FMP lacks and the quarter the server took."""
     filings.absent.add(NEWEST)
     report_id = _aapl(with_filings)
     r = _post(with_filings, report_id, _mapped())
-    assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, MISSING)])
+    detail = "FMP holds no filing report of 2026 Q3, which 2026-Q3 is read from: leave segments out"
+    assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, detail)])
     assert with_filings.get(f"/api/reports/{report_id}/slides").status_code == 404
+
+
+def _ended_on(db_path: Path, trailing_end: date) -> int:
+    """A report on AAPL stored on a new snapshot of its latest result whose trailing period end
+    is ``trailing_end``, as a snapshot made before the store held the quarters after it."""
+    with closing(connect(db_path)) as conn:
+        aapl = latest_snapshot(conn, "AAPL")
+        assert aapl is not None
+        ended = {**aapl.result.intermediates, "trailing_end": trailing_end.isoformat()}
+        result = replace(aapl.result, intermediates=ended)
+        insert_snapshot(conn, result, aapl.refresh_id, clock=lambda: CREATED)
+        return _stored_report(conn, "AAPL")
+
+
+# The fourth quarter of 2025, the newest of a report whose trailing period end is 31 Dec 2025, and
+# the quarters before it, by the filing reports they are read from.
+YEAR_2025, THIRD_2025, SECOND_2025 = (2025, "FY"), (2025, "Q3"), (2025, "Q2")
+
+
+def test_a_fourth_quarter_s_finding_names_each_report_fmp_lacks(
+    with_filings: TestClient, filings: Filings, db_path: Path
+) -> None:
+    """A fourth quarter is read from the annual report and the third quarter's: the finding names
+    the one FMP lacks, or both."""
+    report_id = _ended_on(db_path, date(2025, 12, 31))
+    nine = sheet(SHEET, ["9 Months Ended"], ["Sep. 30, 2025", "Sep. 30, 2024"], [])
+    filings.reports[THIRD_2025] = dict(filing(2025, "Q3", segment_information=nine).report)
+    filings.absent |= {YEAR_2025, SECOND_2025}
+    r = _post(with_filings, report_id, _mapped())
+    detail = "FMP holds no filing report of 2025 FY, which 2025-Q4 is read from: leave segments out"
+    assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, detail)])
+    filings.absent.add(THIRD_2025)
+    r = _post(with_filings, report_id, _mapped())
+    detail = (
+        "FMP holds no filing report of 2025 FY or 2025 Q3, which 2025-Q4 is read from: leave"
+        " segments out"
+    )
+    assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, detail)])
+
+
+def test_a_deck_reads_the_quarter_of_its_snapshot_s_trailing_period_end(
+    with_filings: TestClient, filings: Filings, db_path: Path
+) -> None:
+    """A report on the second quarter's figures whose deck is written once the third quarter is
+    stored, ended before the data date: the write asks FMP for the second quarter's reports and
+    those before it, never the third's."""
+    report_id = _ended_on(db_path, date(2026, 6, 30))
+    filings.absent |= {YEAR_2025, THIRD_2025}  # the fourth quarter of 2025 a dash
+    r = _post(with_filings, report_id, _mapped())
+    assert r.status_code == 201, r.text
+    assert filings.calls == [SECOND, OLDEST, YEAR_2025, THIRD_2025]
+    server = _segments_slide(with_filings, report_id)["server"]
+    assert [q["tick"] for q in server["quarters"]] == ["Q4 25", "Q1 26", "Q2 26"]
 
 
 def test_half_years_give_no_quarter(
     with_filings: TestClient, filings: Filings, db_path: Path
 ) -> None:
-    """HGCO's stored periods are half-years, each named as FMP names one: no quarter, so the
-    first finding, and no filing is fetched."""
+    """HGCO's stored periods are half-years, each named as FMP names one: the report's last period
+    is no quarter, which the finding says, and no filing is fetched."""
     payloads = {e: p for e, p in bodies(cadence="half-yearly").items() if e != "earnings"}
     for endpoint in ("income-quarter", "cashflow-quarter", "balance-quarter"):
         for row in payloads[endpoint]:
@@ -588,7 +644,7 @@ def test_half_years_give_no_quarter(
         store_payloads(conn, "HGCO", payloads, NOW)
         report_id = _stored_report(conn, "HGCO")
     r = _post(with_filings, report_id, _mapped())
-    assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, MISSING)])
+    assert (r.status_code, _found(r)) == (422, [("segments", NO_REPORT, NO_QUARTER)])
     assert filings.calls == []
 
 

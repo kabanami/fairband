@@ -858,15 +858,16 @@ server reads each line's revenue in the last three quarters from the filing repo
 its growth, the change in points and the word. Write the map where the newest quarter's filing
 report is on file and splits revenue by line:
 
-1. **Is the quarterly report on file?** The slide reads the last quarter, the last bar of The last
-   quarter's chart (the newest stored quarter that ended by the data date of the report's
-   snapshot), and the two quarters before it. `quarters(symbol)` gives its `fiscalYear` and
-   `fiscalPeriod`; a deck on file names it last under The last quarter's `server.quarters`.
-   `filing_report(symbol)` must list that year with that period, `Q1` to `Q3`; for a fourth
-   quarter, the year's `FY` and its `Q3`, since the server takes the fourth quarter as the year
-   less its first nine months. Where the list does not hold them (an annual report alone,
-   half-years, a quarter whose 10-Q is not filed yet), or the company reports no revenue by line,
-   leave `segments` out.
+1. **Is the quarterly report on file?** The slide reads the last quarter the report's valuation
+   was computed on, the last bar of The last quarter's chart, and the two quarters before it.
+   Written with the report, that is the last quarter `quarters(symbol)` answers, with its
+   `fiscalYear` and `fiscalPeriod`. Written later, with a newer quarter on file, it is still the
+   report's quarter, the one its own text discusses; a finding of a missing report names the
+   quarter the server took. `filing_report(symbol)` must list that year with that period, `Q1`
+   to `Q3`; for a fourth quarter, the year's `FY` and its `Q3`, since the server takes the fourth
+   quarter as the year less its first nine months. Where the list does not hold them (an annual
+   report alone, half-years, a quarter whose 10-Q is not filed yet), or the company reports no
+   revenue by line, leave `segments` out.
 2. **Find the sheet.** `filing_report(symbol, year, period)` lists that report's sheets with their
    titles, and `filing_search(symbol, year, period, text)` with a line's name finds its rows. Take
    the detail sheet in which each line is a row with a figure in the quarter's column of three

@@ -19,9 +19,9 @@ read of a report's deck, and ``slides_submit`` after ``report_submit``, its writ
 to its route (``fairband.web.slides_api``).
 
 Beside its sentence each tool carries its annotations, what it does to the store (``_READ``,
-``_FETCH``, ``_WRITE``, ``_WRITE_ONCE``, ``_REPLACE`` and ``_REFRESH``), and each argument its
-description in the input schema, so a host or a tool directory reads a tool's effect and its
-arguments without the playbook. A tool is marked destructive only where no record keeps what it
+``_FETCH``, ``_WRITE``, ``_WRITE_FETCH``, ``_WRITE_ONCE``, ``_REPLACE`` and ``_REFRESH``), and each
+argument its description in the input schema, so a host or a tool directory reads a tool's effect
+and its arguments without the playbook. A tool is marked destructive only where no record keeps what it
 replaced or removed, ``watchlist_rename`` and ``watchlist_remove``: every other write adds a
 record or moves a state.
 
@@ -179,6 +179,11 @@ _FETCH = ToolAnnotations(
 # A write that adds a record or moves a state, with what was there before kept on record.
 _WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+)
+# Such a write that may fetch FMP's answer and store it first: the slides' write reads the filing
+# reports of a deck's quarter by segment.
+_WRITE_FETCH = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
 )
 # Such a write whose repeat changes nothing more.
 _WRITE_ONCE = ToolAnnotations(
@@ -1330,7 +1335,7 @@ def build_server(client: FairbandClient) -> MCPServer:
         " quarter by segment a map of the company's lines, whose figures the server reads from the"
         " company's filing reports, which can take a few seconds: stored whole, it answers the"
         " deck's id; rejected whole, each finding to fix.",
-        annotations=_WRITE,
+        annotations=_WRITE_FETCH,
     )
     def slides_submit(
         report_id: ReportId,

@@ -38,8 +38,9 @@ The slide's table (``table``, sections 6 and 9), over one to three quarters, the
   quarter's, the annual report's twelve months at its end less the third quarter report's nine
   months 91 days before. The figure a year before is read from the same columns at the day a year
   before (``year_before``). A quarter is on file where each of its filings is in ``filings`` and
-  holds the column of its own figure (``holds``). The newest not on file is the one finding
-  (``MISSING``); an earlier one is a dash. A group's own revenue and profit are read in the newest
+  holds the column of its own figure (``holds``). The newest not on file is the one finding, which
+  names each of its reports not on file and the quarter (``missing``); an earlier one is a dash.
+  Where the store names no quarter to read, the write answers ``NO_QUARTER``. A group's own revenue and profit are read in the newest
   quarter alone, the margin the profit over the revenue, now and a year before.
 - A growth (``growth``) is a dash where either figure is missing. The change is the newest growth
   less the quarter before's, in points. The word (``word``): Declining below zero; else none
@@ -96,7 +97,8 @@ FLOOR = 0.05  # the growth Accelerating needs at least
 _EPSILON = 1e-9
 THIRD_QUARTER = 91  # days from a fourth quarter's end back to the third's, thirteen weeks
 ABOVE = 1.01  # a revenue over the company's by more than 1% is a finding
-MISSING = "FMP holds no quarterly report of the newest quarter: leave segments out"
+# The one finding where the report's last stored period is no quarter, a half-year.
+NO_QUARTER = "The report's last period on file is no quarter: leave segments out"
 # The findings' words (module docstring).
 NO_REPORT = "no quarterly report"
 NO_FIGURE = "no figure in the newest quarter"
@@ -450,8 +452,10 @@ def table(
     """The slide's table of ``segments`` over ``quarters``, the newest first, one to three, each
     ``Q1`` to ``Q4``, read from ``filings``, the ones on file among ``filings_needed``; or every
     finding and ``None`` (module docstring)."""
-    if not _on_file(quarters[0], filings):
-        return [Finding("segments", NO_REPORT, MISSING)], None
+    newest = quarters[0]
+    if not _on_file(newest, filings):
+        lacking = [part.key for part in _parts(newest) if not _holds(part, filings)]
+        return [Finding("segments", NO_REPORT, missing(newest, lacking))], None
     on_file = [_on_file(quarter, filings) for quarter in quarters]
     found: list[Finding] = []
     groups: list[dict[str, Any]] = []
@@ -478,9 +482,22 @@ def _parts(quarter: Quarter) -> list[_Part]:
 
 def _on_file(quarter: Quarter, filings: Mapping[tuple[int, str], Filing]) -> bool:
     """Whether every filing of the quarter is on file and holds the column of its own figure."""
-    return all(
-        part.key in filings and holds(filings[part.key], part.months, part.day)
-        for part in _parts(quarter)
+    return all(_holds(part, filings) for part in _parts(quarter))
+
+
+def _holds(part: _Part, filings: Mapping[tuple[int, str], Filing]) -> bool:
+    """Whether the filing of ``part`` is on file and holds the column of its read."""
+    return part.key in filings and holds(filings[part.key], part.months, part.day)
+
+
+def missing(quarter: Quarter, lacking: Sequence[tuple[int, str]]) -> str:
+    """The finding of the newest quarter not on file: the reports it is read from that are not, by
+    their fiscal year and period as the filing tools take them, in the order ``filings_needed``
+    gives them, and the quarter as the store names it."""
+    reports = " or ".join(f"{year} {period}" for year, period in lacking)
+    return (
+        f"FMP holds no filing report of {reports}, which {quarter.stored} is read from: leave"
+        " segments out"
     )
 
 
