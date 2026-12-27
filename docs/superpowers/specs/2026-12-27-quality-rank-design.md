@@ -555,6 +555,9 @@ The founder's words, 2026-12-27 unless dated.
     B-467 at Task 8's review, B-475 to B-479 from the review of the whole branch and B-480 and
     B-481 from the review of its corrections; B-221 and B-40 name the archive's and the bundle's
     new patches.
+- After the merge, of the build's three questions for him (B-478, the column's help of 155
+  characters; B-479, a rank below 0.5 shown as 0; B-471, the tooltip's number at weight 500): "I
+  fine with what exists now". Each stays as built, and the three rows are in the backlog's Done.
 
 ## Acceptance readout
 
