@@ -4,8 +4,8 @@ a store at migration 018 before its first ranking. ``ranked`` seeds a ranking th
 (``support.quality.seed``): AAPL ranked 73.4 and HGCO 12.0, with ``a_rank``'s parts, and AAL with
 the first reason. Every Screen row carries the rank, its five parts and the reason
 (``quality``, ``qualityParts``, ``qualityNote``), the rank a row key that sorts; the company's
-detail carries ``quality``, its company's under any of its tickers; and the MCP ``screen`` tool
-names the rank."""
+detail carries ``quality``, its company's under any of its tickers; and the MCP ``screen`` and
+``company`` tools name the rank."""
 
 from contextlib import closing
 from datetime import timedelta
@@ -198,16 +198,30 @@ def test_a_linked_ticker_s_row_and_detail_carry_the_company_s_rank(
     assert by_linked == by_main and by_main["rank"] == 73.4
 
 
-def test_the_screen_tool_names_the_rank(client: TestClient) -> None:
-    """The ``screen`` tool's one sentence names the rank among a row's figures, and its ``sort``
-    argument names ``quality`` among the keys it sorts by."""
+def test_the_screen_and_company_tools_name_the_rank(client: TestClient) -> None:
+    """The ``screen`` tool's one sentence names the rank among a row's figures, and says the rank
+    and its parts are unrounded where the page shows each as its whole number, rounded half up;
+    its ``sort`` argument names ``quality`` among the keys it sorts by. The ``company`` tool's one
+    sentence says its answer carries the detail's ``quality`` (the whole-branch review,
+    2026-12-27)."""
 
     async def listed() -> list[Any]:
         async with Client(build_server(FairbandClient(client))) as session:
             return (await session.list_tools()).tools
 
-    screen = next(tool for tool in anyio.run(listed) if tool.name == "screen")
+    tools = {tool.name: tool for tool in anyio.run(listed)}
+    screen = tools["screen"]
     description = screen.description or ""
     assert "Quality rank" in description
-    assert description.endswith(".") and ". " not in description
+    assert (
+        "(`quality` and its five parts in `qualityParts`, each unrounded where the page shows its"
+        " whole number, rounded half up, and the reason a company has none in `qualityNote`)"
+    ) in description
     assert "quality" in screen.input_schema["properties"]["sort"]["description"]
+    company = tools["company"].description or ""
+    assert (
+        "; its Quality rank with its five parts, its measures and its group, or the reason it has"
+        " none (`quality`, null for a company with no record);"
+    ) in company
+    for one in (description, company):
+        assert one.endswith(".") and ". " not in one

@@ -1192,17 +1192,28 @@ but stay out of the rank: they say a value may be wrong.</p>
 <h3 class="heading">The five parts</h3>
 <p class="body">Each part holds one or two measures, read from the company's yearly statements.</p>
 <ul class="body">
-<li>Returns: the return on invested capital over the last ten years, and gross profit ÷ total
-assets over the last three.</li>
+<li>Returns: the return on invested capital over the last ten years
+<a class="app-cite" href="#methodology/src-roic">[McKinsey, Mauboussin and Morningstar]</a>. It
+also reads gross profit ÷ total assets over the last three years
+<a class="app-cite" href="#methodology/src-novy-marx">[Novy-Marx 2013]</a>.</li>
 <li>Stability: the share of the last ten years whose return on invested capital is above the
-hurdle rate, and how little it varies.</li>
-<li>Cash conversion: free cash flow after stock-based pay ÷ net income over the last ten years,
-counted up to 100%.</li>
-<li>Dilution: the change in the diluted share count over the last five years. A falling count
-ranks higher.</li>
+hurdle rate
+<a class="app-cite" href="#methodology/src-roic">[McKinsey, Mauboussin and Morningstar]</a>. It
+also reads how little that return varies
+<a class="app-cite" href="#methodology/src-msci">[MSCI]</a>.</li>
+<li>Cash conversion: free cash flow after stock-based pay ÷ net income over the last ten years
+<a class="app-cite" href="#methodology/src-buffett">[Buffett 1986, 1992]</a>, counted up to
+100%.</li>
+<li>Dilution: the change in the diluted share count over the last five years
+<a class="app-cite" href="#methodology/src-pontiff">[Pontiff and Woodgate 2008]</a>
+<a class="app-cite" href="#methodology/src-daniel-titman">[Daniel and Titman 2006]</a>. A falling
+count ranks higher.</li>
 <li>Safety: operating cash flow ÷ total debt over the last three years, each year counted between
-−100% and 100%.</li>
+−100% and 100% <a class="app-cite" href="#methodology/src-ftse">[FTSE Russell]</a>.</li>
 </ul>
+<p class="body">Three choices are Fairband's own, with no source. They are the periods of ten, five
+and three years, the 100% limit on cash conversion, and dividing the variation by the average
+return.</p>
 
 <h3 class="heading">How a rank is formed</h3>
 <p class="body">Every rank is a percentile among the ranked companies. It is the share of them whose
@@ -1211,13 +1222,15 @@ the higher rank.</p>
 <ul class="body">
 <li>Each measure is ranked first. A part with two measures is then ranked on the average of its
 two ranks.</li>
-<li>Quality is ranked on the average of the five parts, which weigh the same.</li>
+<li>Quality is ranked on the average of the five parts, which weigh the same
+<a class="app-cite" href="#methodology/src-qmj">[Asness, Frazzini and Pedersen 2019]</a>.</li>
 <li>Cash conversion counts up to 100%, so every company at or above that limit ties at 100.</li>
 <li>For Stability, each yearly return is held between the 5th and 95th percentiles of all ranked
-companies' yearly returns.</li>
+companies' yearly returns <a class="app-cite" href="#methodology/src-msci">[MSCI]</a>.</li>
 <li>The hurdle rate follows the reporting currency, as the valuation's required return does.</li>
-<li>Safety is ranked within the company's industry when it holds three ranked companies or more,
-else within its sector, else among all.</li>
+<li>Safety is ranked within the company's industry
+<a class="app-cite" href="#methodology/src-ftse">[FTSE Russell]</a> when it holds three ranked
+companies or more, else within its sector, else among all.</li>
 </ul>
 
 <h3 class="heading">A company with no rank</h3>
@@ -1467,6 +1480,22 @@ The expected inflation of each currency, the mean of five years of projections.<
 Economies</cite>, at
 <a href="https://www.ifrs.org/issued-standards/list-of-standards/ias-29-financial-reporting-in-hyperinflationary-economies/" target="_blank" rel="noreferrer">ifrs.org</a>.
 Why a currency with inflation above the bound gets no value.</li>
+<li id="src-qmj">Asness, Frazzini and Pedersen, “Quality minus junk” (2019). One rank from parts of
+equal weight, each company placed among the others.</li>
+<li id="src-novy-marx">Novy-Marx, “The other side of value: the gross profitability premium”
+(2013). Gross profit ÷ total assets.</li>
+<li id="src-roic">McKinsey, Mauboussin and Morningstar. The return on capital against its
+cost.</li>
+<li id="src-msci">MSCI's quality index method. The 5% and 95% limits, and the variability of
+earnings.</li>
+<li id="src-buffett">Buffett's letters to Berkshire Hathaway shareholders of 1986 and 1992. Cash
+earnings after stock-based pay.</li>
+<li id="src-pontiff">Pontiff and Woodgate, “Share issuance and cross-sectional returns” (2008).
+The change in the diluted share count.</li>
+<li id="src-daniel-titman">Daniel and Titman, “Market reactions to tangible and intangible
+information” (2006). The change in the diluted share count.</li>
+<li id="src-ftse">FTSE Russell's ground rules. Operating cash flow ÷ debt, against the industry,
+limited to one.</li>
 <li id="src-method">Fairband's own method, docs/method.md in the repository. It states every rule on
 this page in full.</li>
 </ul>

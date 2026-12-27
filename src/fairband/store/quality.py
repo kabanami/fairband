@@ -11,6 +11,10 @@ the ranking in force. A company's earlier ranks are not kept.
 A record and a rank are stored as JSON of their fields, with no NaN and no infinity: a capital sum
 at or below zero is stored as the word of its case, so a record reads back as written and ranks
 the same. A figure in a column of its own is its ``repr``, as ``store._codec`` stores a float.
+A read builds the record, its ``KeptYear`` years and the rank from those fields by name, so a
+change of the fields of ``Record``, ``KeptYear`` or ``Rank`` needs a new ``QUALITY_VERSION``,
+whose reads leave the old rows out: under the same version every row on file could fail to read
+(``tests/engine/test_quality.py`` pins the fields to the version).
 
 Every read answers the rows of ``QUALITY_VERSION`` alone: a row of another version is no row.
 ``save_record`` replaces a company's record; a row on file of the same version keeps its ranking,

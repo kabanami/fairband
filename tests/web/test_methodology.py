@@ -728,11 +728,16 @@ def test_every_data_policy_name_is_served(client: TestClient) -> None:
 
 
 def test_sources_have_links() -> None:
+    """The Sources list links the works it can link, and names the rest; the Quality rank's eight
+    sources, which ``tests/test_method_doc.py`` pins against ``docs/method.md`` 12, stand in it with
+    no link, since section 12 gives none."""
     html = _static_file("methodology.html")
     sources = _section(html, "sources")
     assert sources.count('href="https://') >= 8
     assert "Base Rate Book" in sources and "pages.stern.nyu.edu" in sources
     for work in ("Dickinson", "Altman", "Piotroski", "Measuring the Moat", "McKinsey", "Graham"):
+        assert work in sources, work
+    for work in ("Asness", "Novy-Marx", "MSCI", "Buffett", "Pontiff", "Daniel", "FTSE Russell"):
         assert work in sources, work
     assert "OECD" in sources and "docs/method.md" in sources
 

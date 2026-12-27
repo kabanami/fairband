@@ -293,9 +293,10 @@ def build_server(client: FairbandClient) -> MCPServer:
     @server.tool(
         description="The Screen's rows from the stored valuations, each with its fair value, band,"
         " buy and trim levels, price to value, designation, phase, flags and Quality rank from 0"
-        " to 100, 100 best (`quality`, its five parts in `qualityParts` and the reason a company"
-        " has none in `qualityNote`), sorted by a row key; start here to find or rank companies,"
-        " then read one in full with company.",
+        " to 100, 100 best (`quality` and its five parts in `qualityParts`, each unrounded where"
+        " the page shows its whole number, rounded half up, and the reason a company has none in"
+        " `qualityNote`), sorted by a row key; start here to find or rank companies, then read one"
+        " in full with company.",
         annotations=_READ,
     )
     def screen(
@@ -317,7 +318,9 @@ def build_server(client: FairbandClient) -> MCPServer:
     @server.tool(
         description="The company's latest snapshot in full: value, levels, inputs, intermediates,"
         " phase and flags; its universe row; its row of the moat table, the class in force and"
-        " whose it is (`moatClass`); the reporting currency (`currency`), the ADR flag"
+        " whose it is (`moatClass`); its Quality rank with its five parts, its measures and its"
+        " group, or the reason it has none (`quality`, null for a company with no record); the"
+        " reporting currency (`currency`), the ADR flag"
         " (`isAdr`), the whole number Fairband found between FMP's stored share count and the"
         " quote's (`adrRatio`, null where the counts agree) and the exchange rate and its date"
         " (`fxRate`, `fxDate`) its figures are read by; and the company brief, FMP's paragraph on"

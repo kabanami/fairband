@@ -13,7 +13,9 @@ approved the design on 2026-12-27 ("Approved, proceed"). The build plan is
 to 8 of that plan, on the branch `quality-rank`: the decision log's part "The build" states what
 the build decided beyond or against this text, and sections 8.3, 9, 10 and 11 say what was built.
 The acceptance (section 15) ran on 2026-12-27 on a copy of the live store, and the part
-"Acceptance readout" at the end gives its counts. The push for the Windows CI, the founder's look,
+"Acceptance readout" at the end gives its counts. A review of the whole branch ran on 2026-12-27
+and found no critical and no important issue; its minor findings were corrected in the commit
+after it, or are B-475 to B-479 in the backlog. The push for the Windows CI, the founder's look,
 the merge, the restart, the live revalue and the push wait for his word.
 
 No valuation moves. The engine's routes, the classifier, the universe rule and the policy are not
@@ -333,8 +335,9 @@ Before the first ranking every row shows no rank. Going live runs a revalue of e
 
 `/api/companies/{symbol}` gains `quality`: null where the company has no row, else the rank, the
 five parts, the seven measures, the kept years, the group's name, kind, size and the position,
-the reason, the version, and the population's size and the ranking's time where the ranking in
-force read the company. The MCP `company` tool carries it, since it reads this route.
+the reason, the version, and the population's size and the ranking's time where the company's
+row carries the id of the ranking in force ("The build", 12). The MCP `company` tool carries it,
+since it reads this route.
 
 The Overview gains a block, "Quality", between Fairband value and Key statistics.
 
@@ -512,9 +515,11 @@ The founder's words, 2026-12-27 unless dated.
     that transaction rolls the record back with the snapshot. (11) The Screen reads only the rank
     and the reason of each row (`store/quality.py`, `row_quality_by_ticker`); the company's
     detail reads the whole row (`quality_row`). The plan's `quality_by_ticker` does not exist.
-    (12) The detail's `ranked` and `rankedAt` are set only where the ranking in force read the
-    company, the row's `ranking_id` being that ranking's id. (13) A placeholder row, a ticker not
-    yet valued, always shows no rank, also where its company has one (B-470).
+    (12) The detail's `ranked` and `rankedAt` are set only where the company's row carries the id
+    of the ranking in force, its `ranking_id`. A record rewritten during a value stage keeps its
+    row's `ranking_id` until the stage's ranking, so for that short time the detail shows the size
+    and the time of a ranking that read the company's previous record. (13) A placeholder row, a
+    ticker not yet valued, always shows no rank, also where its company has one (B-470).
   - *The Screen (10).* (14) The tooltip's word Quality takes `heading` and its number
     `figure-lg`; a part's name takes `label`, in sentence case, and its number `figure-sm`. (15) A
     segment's corner is `radius-sm`, 3 px, not the mockup's 2 px: the brand book's rule of tokens
@@ -544,8 +549,9 @@ The founder's words, 2026-12-27 unless dated.
     took their words in Task 8, and `docs/method.md` 11's row names the stage `quality`. The
     "Quality scores" that section 12 placed on the Financials tab are the reports' group of the
     Altman Z″ and the Piotroski F, on the Research tab and in the export (`reports/charts.py`);
-    section 12 now says so. The leftovers are B-460 to B-474 in the backlog, B-474 split from
-    B-467 at Task 8's review; B-221 and B-40 name the archive's and the bundle's new patches.
+    section 12 now says so. The leftovers are B-460 to B-479 in the backlog, B-474 split from
+    B-467 at Task 8's review and B-475 to B-479 from the review of the whole branch; B-221 and
+    B-40 name the archive's and the bundle's new patches.
 
 ## Acceptance readout
 
@@ -620,8 +626,8 @@ companies, field for field, and the limits, before it gave each measure's rank.
 
 **6. The look,** in the cached Chromium 1255, on the copy, served with `--no-schedule` on port 8499
 and stopped after. Both themes at 1366 and 1920 px wide, 900 px high. The controller had compared
-the Screen's column and its tooltip with frame G during Task 6, after `8be37a7`, and the company
-page's block with frame H during Task 7, at `4c58965`, on a scratch store with an invented ranking.
+the Screen's column and its tooltip with frame H during Task 6, after `8be37a7`, and the company
+page's block with frame G during Task 7, at `4c58965`, on a scratch store with an invented ranking.
 Four of the acceptance's pictures show the same drawing on the real data: the Screen in the light
 theme at 1920, the tooltip near the window's bottom in the dark theme, Fastenal's page in the dark
 theme at 1366 and Airbnb's block in the light theme. Two differences from the frames are known: a

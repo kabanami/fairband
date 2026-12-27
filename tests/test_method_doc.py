@@ -4083,3 +4083,89 @@ def test_17_7_s_worked_numbers_are_the_methodology_page_s() -> None:
         f"That return is at or above those of {count} of the 1,453 ranked companies, so it ranks"
         " 89."
     ) in example
+
+
+# The Quality rank's sources as section 12 lists them (spec 2026-12-27 quality rank, 12): each
+# one's entry on the Methodology page, its bracketed cite there, its authors or name, its title and
+# its year, the last two ``None`` where section 12 gives none (the whole-branch review, 2026-12-27).
+QUALITY_SOURCES = (
+    (
+        "src-qmj",
+        "[Asness, Frazzini and Pedersen 2019]",
+        "Asness, Frazzini and Pedersen",
+        "Quality minus junk",
+        "2019",
+    ),
+    (
+        "src-novy-marx",
+        "[Novy-Marx 2013]",
+        "Novy-Marx",
+        "The other side of value: the gross profitability premium",
+        "2013",
+    ),
+    (
+        "src-roic",
+        "[McKinsey, Mauboussin and Morningstar]",
+        "McKinsey, Mauboussin and Morningstar",
+        None,
+        None,
+    ),
+    ("src-msci", "[MSCI]", "MSCI's quality index method", None, None),
+    (
+        "src-buffett",
+        "[Buffett 1986, 1992]",
+        "Buffett's letters to Berkshire Hathaway shareholders of 1986 and 1992",
+        None,
+        None,
+    ),
+    (
+        "src-pontiff",
+        "[Pontiff and Woodgate 2008]",
+        "Pontiff and Woodgate",
+        "Share issuance and cross-sectional returns",
+        "2008",
+    ),
+    (
+        "src-daniel-titman",
+        "[Daniel and Titman 2006]",
+        "Daniel and Titman",
+        "Market reactions to tangible and intangible information",
+        "2006",
+    ),
+    ("src-ftse", "[FTSE Russell]", "FTSE Russell's ground rules", None, None),
+)
+
+
+def test_the_methodology_page_cites_section_12_s_sources_of_the_quality_rank() -> None:
+    """Section 12's rows of the Quality rank, from "The Quality rank:" to its row of the choices
+    that are Fairband's own, list eight sources; the Methodology page's section on the rank cites
+    each in the page's form, ``[label]`` linked to its entry in the Sources list, and cites no
+    other. Each entry gives the authors or name, the title and the year as section 12 gives them,
+    in the page's form: authors, the title in curly quotes, the year in brackets. The section says
+    in plain words that the periods, the 100% limit on cash conversion and the spread against the
+    average are Fairband's own, with no source."""
+    sources = _section(12)
+    rows = sources[sources.index("| The Quality rank:") :]
+    rows = rows[: rows.index("\n", rows.index("| The spread against the company's own mean"))]
+    html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
+    page = " ".join(html.split())
+    section = page[page.index('<section id="quality">') :]
+    section = section[: section.index("</section>")]
+    listed = page[page.index('<section id="sources">') :]
+    listed = listed[: listed.index("</section>")]
+    for anchor, label, authors, title, year in QUALITY_SOURCES:
+        if title is None:
+            assert authors in rows, authors
+            assert f'<li id="{anchor}">{authors}.' in listed, anchor
+        else:
+            assert f'{authors} ({year}), "{title}"' in rows, authors
+            assert f'<li id="{anchor}">{authors}, “{title}” ({year}).' in listed, anchor
+        assert f'<a class="app-cite" href="#methodology/{anchor}">{label}</a>' in section, label
+    cited = set(re.findall(r'class="app-cite" href="#methodology/([^"]+)"', section))
+    assert cited == {anchor for anchor, *_ in QUALITY_SOURCES}
+    assert "ours, with no source" in rows
+    assert (
+        "Three choices are Fairband's own, with no source. They are the periods of ten, five and"
+        " three years, the 100% limit on cash conversion, and dividing the variation by the"
+        " average return."
+    ) in section

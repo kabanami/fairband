@@ -2,19 +2,22 @@
 measure on synthetic years, its formula, its window and each rule, and the reason a company with
 a measure missing has no rank. Then the ranking of a population (8.2 and 8.3): a rank's formula,
 the limits of the yearly return, the hurdle in the company's currency, Safety inside the group,
-the mean of the parts and the position."""
+the mean of the parts and the position. Last, the fields a record and a rank are stored with,
+pinned to the rank's version."""
 
 import math
 import statistics
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import Any
 
 import pytest
 
 from fairband.engine.quality import (
+    QUALITY_VERSION,
     KeptYear,
     QualityYear,
+    Rank,
     Ranking,
     Record,
     rank_population,
@@ -416,3 +419,51 @@ def test_no_company_gives_an_empty_ranking() -> None:
         None,
         0.09,
     )
+
+
+# The fields stored under ``fairband-quality/1``: a record with its kept years, and a rank, each as
+# JSON of its fields (``store.quality``). The record's stored years are ``KeptYear``s;
+# ``QualityYear``, the annual lines it is read from, is not stored.
+STORED_FIELDS: dict[type, set[str]] = {
+    Record: {
+        "years",
+        "differential",
+        "return_on_capital",
+        "capital_case",
+        "gross_profitability",
+        "cash_conversion",
+        "conversion_loss",
+        "conversion_years",
+        "share_change",
+        "share_span",
+        "debt_cover",
+    },
+    KeptYear: {"year", "nopat", "capital"},
+    Rank: {
+        "quality",
+        "returns",
+        "stability",
+        "cash_conversion",
+        "dilution",
+        "safety",
+        "years_above",
+        "relative_spread",
+        "group",
+        "group_kind",
+        "group_size",
+        "position",
+    },
+}
+
+
+def test_the_stored_fields_change_only_with_a_new_version() -> None:
+    """A change of these fields needs a new ``QUALITY_VERSION``. A record and a rank are stored as
+    JSON of their fields and read back by name (``store.quality``, ``_record`` and ``_rank``), so a
+    field added, removed or renamed under the same version can make every row on file fail to
+    read: the stage ``quality`` would raise and fail a refresh whose valuations all committed, and
+    ``/api/screen`` would answer 500. Every read answers the rows of ``QUALITY_VERSION`` alone, so
+    under a new version a row of the old one is no row until the company's next record replaces
+    it (the whole-branch review, 2026-12-27)."""
+    assert QUALITY_VERSION == "fairband-quality/1"
+    for kind, names in STORED_FIELDS.items():
+        assert {field.name for field in fields(kind)} == names, kind.__name__
