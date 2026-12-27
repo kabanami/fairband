@@ -696,6 +696,7 @@ def test_the_migration_keeps_the_records_of_a_company_whose_ticker_changed(
             "015_transactions.sql",
             "016_slides.sql",
             "017_slides_segments.sql",
+            "018_quality.sql",
         ]
     old = replace(env, db_path=path, progress=[])
     revalue_id = old.refresh().run("revalue")
