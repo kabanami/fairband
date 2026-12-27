@@ -1,0 +1,467 @@
+# The Quality rank: design
+
+Status: written 2026-12-27 from the founder's brainstorm of 2026-12-19 to 2026-12-27, quoted in
+the decision log. The founder decided that each company gets a mechanical quality rank rooted in
+the literature; that the rank has five parts named Returns, Stability, Cash conversion, Dilution
+and Safety; the three repairs of section 4.1; the look of the rank on the Screen and on the
+company page (sections 10 and 11); the tooltips; and a section on the Methodology page. Every
+other choice below is Claude's, marked *my call* where it is more than a reading of those
+decisions, and can be overturned as any other. A builder's read of the first draft (an Opus 5.5
+subagent, 2026-12-27) found the gaps that sections 8, 9, 10 and 12 now close. The founder
+approved the design on 2026-12-27 ("Approved, proceed"). The build plan is
+`docs/superpowers/plans/2026-12-27-quality-rank.md`.
+
+No valuation moves. The engine's routes, the classifier, the universe rule and the policy are not
+touched, so the method stays `fairband-mechanical/1.11` and the policy v20. The rank has its own
+version, `fairband-quality/1`. The store gains migration 018, two tables. `docs/method.md` gains
+section 17 and the Methodology page a section, in the commit that adds the rank's code. No vendor
+call is added.
+
+## 1. What this is
+
+Fairband says what a company is worth and how sure the value is. It does not say how good the
+business is. The owner judges quality before price (his rule for a leads list, 2026-12-04), and
+today he judges it from the moat class, a three-word class, and from his own reading.
+
+The Quality rank is one number from 0 to 100 for each company: its place among all companies of
+the universe on five parts of business quality, read from ten years of its financial statements.
+100 is best. The Screen shows it as a bar of five segments, and the company page shows the number
+and its five parts.
+
+The rank is a signpost, as the mechanical value is. It reads the record, not the future: it does
+not know the source of an advantage, the management or the runway ahead.
+
+## 2. Goals
+
+- One rank a company, computed by a rule with no judgment, the same way for every company.
+- Each measure comes from a published source; a repair of ours is named as ours.
+- The parts are shown, so a reader sees why a rank is high or low.
+- The Screen can be sorted by it.
+
+## 3. The founder's decisions
+
+1. A mechanical quality rating for each ticker, "rooted in best practice and prominent
+   literature".
+2. The five parts are named Returns, Stability, Cash conversion, Dilution and Safety.
+3. The three repairs of section 4.1: cash conversion as one measure limited to 100%; each yearly
+   return limited, and its spread taken against the company's own average; a company at a limit
+   takes the rank 100.
+4. The windows of section 8.1: ten years for the record, five for dilution, three for safety.
+5. Company page: a block "Quality" with five horizontal bars, not a spider chart. A part's bar
+   and its number fade with its value over the widest range. The overall number does not fade.
+   Every part has a tooltip that defines the part.
+6. Screen: a bar of five segments in place of the number, each segment 20 points: 91 fills five.
+   The bar's tooltip shows the number, and a sort on the column sorts on the number. In that
+   tooltip the word Quality and its number are more pronounced, and the five parts are smaller
+   and fainter.
+7. The column's tooltip says that this is a quality ranking and names its parts.
+8. The Methodology page gets a section on the rank.
+
+He worked from this advice of Claude's and did not object to it: a percentile rank across all
+companies, the parts weighted equally, Safety ranked inside the industry, the column named
+"Quality", the position in the industry as a second figure, and "short record" for five to nine
+years.
+
+## 4. What two tests showed
+
+### 4.1 The trial of 2026-12-27
+
+On a data pull of 17 December 2026, 1,347 companies, the literature's eight measures gave odd
+ranks in two parts. No code of the trial is in the repository.
+
+- **Cash conversion.** The accruals measure, (net income − operating cash flow) ÷ total assets,
+  rewards heavy depreciation: Visa turned 100% of its profit into free cash and ranked 30. The
+  conversion ratio has no upper bound where the profit is small: Ford ranked 88. *Repair:* one
+  measure, limited to 100%; the accruals measure is dropped.
+- **Stability.** The standard deviation of the yearly return, in points, punishes a very high
+  return. Apple has almost no capital, its yearly return ran from −7,109% to 1,243%, and it
+  ranked 20. *Repair:* each yearly return is limited to the range that holds 90% of all yearly
+  returns, and the spread is divided by the company's own average return.
+- **Ties.** With the middle rank for a tie, a company with more cash flow than debt ranked 72 in
+  Safety, because many peers tie with it. *Repair:* a company's rank is the share of companies it
+  is at least as good as, so a company at a limit takes 100.
+
+The spread against the company's own average is our repair. It has no source in the literature,
+which takes the spread in points.
+
+### 4.2 The probe of 2026-12-27
+
+A throwaway script ran the method of section 8 on the live store, opened read-only, with no
+vendor call. It read each company of the latest universe once.
+
+- 1,571 companies. 1,453 get a rank. 117 have fewer than five years of return on capital, and 1
+  has fewer than five years of cash flow.
+- The limits of the yearly return are −51.5% and 48.7%, over 13,019 years.
+- 748 years of 178 companies have capital at or below zero. 67 companies have a ten-year capital
+  sum at or below zero.
+- 493 companies, 34%, are at the conversion limit. 344 have a ten-year net income at or below
+  zero.
+- 1,198 companies have a record of ten years, and 255 of five to nine.
+- Safety ranks 16 companies in their sector, since their industry holds fewer than three. 269
+  companies have a debt cover at its limit of 1.
+- The five segments of the Screen's bar hold 297, 291, 291, 290 and 284 companies.
+- Assembly of one company's inputs took 1.3 seconds alone, and 0.4 seconds in six parallel reads.
+
+| Company | Quality | Returns | Stability | Cash conversion | Dilution | Safety |
+|---|---|---|---|---|---|---|
+| Visa | 99 | 89 | 87 | 100 | 86 | 100 |
+| Apple | 98 | 99 | 100 | 62 | 85 | 100 |
+| Fastenal | 92 | 97 | 98 | 52 | 53 | 100 |
+| NVIDIA | 92 | 100 | 92 | 47 | 61 | 100 |
+| Microsoft | 87 | 86 | 93 | 45 | 60 | 100 |
+| Caterpillar | 70 | 73 | 71 | 56 | 87 | 50 |
+| Coca-Cola | 58 | 81 | 87 | 55 | 54 | 25 |
+| Ford | 37 | 9 | 20 | 100 | 51 | 46 |
+| Uber | 17 | 41 | 19 | 24 | 23 | 42 |
+| Boeing | 4 | 6 | 27 | 24 | 17 | 11 |
+
+The probe read every company against a hurdle of 9%. Section 8.2 reads a company in another
+currency against the hurdle in its currency, so a foreign filer's Stability can differ a little.
+
+## 5. Non-goals
+
+- No value, level, designation or moat class reads the rank. The engine does not read it.
+- No signals beside the rank in this version: no distress, manipulation or loss mark. The Altman
+  Z″ and Piotroski F columns stay as they are. Fairband holds no Beneish M.
+- No filter on the rank, no column in the Statistics view, no block in the Screen's drawer.
+- No history of a company's rank. The ranking in force replaces the one before.
+- No reference kind for the rank: a report cannot cite it in this version.
+- No setting. No growth measure inside the rank.
+- The portfolio's default columns do not change.
+
+## 6. Anti-goals
+
+- A rank that looks exact. It is shown as a whole number and as five segments.
+- A rank that a reader takes for a judgment of the future. The Methodology section says what it
+  cannot know.
+- A rank that differs between two tickers of one company.
+- A Screen that grows louder. The column is one small bar, in one colour.
+
+## 7. Approaches
+
+1. **Compute at the read.** The Screen's read computes every company's measures and ranks them.
+   Nothing is stored. Assembly takes 0.4 to 1.3 seconds a company (4.2), so a read of the Screen
+   takes minutes. Rejected.
+2. **Keep the rank in the snapshot.** A snapshot is appended and never changed, and a rank
+   depends on every other company. A scoped refresh of one company then leaves every other
+   snapshot with a rank of an older population. Rejected.
+3. **Rank at a full refresh only, as the deciles are.** Simple, but a company's rank waits for
+   the next full refresh after its annual report.
+4. **Measures at the value step, a ranking after every value stage** (chosen, *my call*). The
+   value step already holds the company's inputs, so its measures cost one more read of its
+   annual lines. The measures are kept in a table of their own, one row a company. After the
+   value stage, the ranking reads every company's stored measures and ranks them: arithmetic on
+   about 1,500 rows. A company's rank follows its statements at the refresh that reads them, and
+   every rank on the page comes from one population.
+
+## 8. The method
+
+The rank's code is a pure module, `engine/quality.py`. One function reads a company: it gives
+the company's record, each kept year's NOPAT and average capital with the company's inflation
+differential, and the five measures that need no other company. One function ranks a population:
+it finishes the two measures of Stability, which need the population's limits and the hurdle in
+force, and forms the ranks. The module raises on nothing the data can hold: a missing line gives
+no measure and a reason. Its numbers live in the code, as the moat rule's do (`docs/method.md`
+4.9a), and none is a setting (*my call*). The one policy value it reads is `required_return`.
+
+### 8.1 The measures
+
+Seven measures in five parts. "Kept years" are the ROIC years of `docs/method.md` 4.5: the last
+ten fiscal years that have a NOPAT and both capitals, at least five. A fiscal year's lines are
+its annual statements' as `annual_lines` reads them.
+
+| Part | Measure | Formula | Better |
+|---|---|---|---|
+| Returns | Return on capital | Σ NOPAT ÷ Σ average invested capital over the kept years | higher |
+| Returns | Gross profitability | gross profit ÷ total assets, the mean of the last three fiscal years | higher |
+| Stability | Years above the hurdle | the share of the kept years whose return is above the hurdle | higher |
+| Stability | Relative spread | the standard deviation of the limited yearly returns ÷ their mean | lower |
+| Cash conversion | Cash conversion | Σ (operating cash flow − capital spending − stock-based pay) ÷ Σ net income over the last ten fiscal years, at most 1 | higher |
+| Dilution | Share change | ln(diluted shares of the newest fiscal year ÷ those of five years before) | lower |
+| Safety | Debt cover | operating cash flow ÷ total debt, limited to −1 and 1, the mean of the last three fiscal years | higher |
+
+### 8.2 The rules of each measure
+
+- **Return on capital.** A capital sum at or below zero ranks above every company where the
+  NOPAT sum is above zero, and below every company otherwise: the moat rule's reading (4.9a). No
+  infinity is stored: the row holds a word for the case.
+- **Gross profitability.** A year needs both lines and total assets above zero. The measure needs
+  two of the three years.
+- **Years above the hurdle.** The hurdle is the required return in the company's reporting
+  currency, (1 + r) × (1 + d) − 1, with r the effective policy's `required_return` and d the
+  company's inflation differential (`docs/method.md` 7.5); d is zero for a USD company and for a
+  company with no differential on file (*my call*). A year with average capital at or below zero
+  is above the hurdle where its NOPAT is above zero, and below it otherwise.
+- **Relative spread.** The limits are the 5th and the 95th percentile, by the inclusive method
+  the deciles use, of the yearly returns of every kept year with capital above zero of every
+  ranked company. A yearly return outside the limits takes the nearer limit. A year with capital
+  at or below zero takes the upper limit where its NOPAT is above zero, else the lower. The
+  standard deviation is the population's. A mean at or below zero ranks below every company with
+  a mean above zero.
+- **Cash conversion.** A year needs its operating cash flow, its capital spending and its net
+  income. Stock-based pay not presented counts as nil. Capital spending carries FMP's sign, so a
+  year's free cash flow is the operating cash flow plus `capitalExpenditure`. The measure needs
+  five years. A net income sum at or below zero ranks below every company with a sum above zero.
+- **Share change.** The counts are the annual income statements' weighted-average diluted
+  shares, as stored. The newest year is the newest fiscal year with a count above zero. Where
+  the count five years before it is missing or not above zero, the measure reads four years
+  back, else three, and scales the logarithm by 5 ÷ the years (*my call*).
+- **Debt cover.** Total debt is short-term debt plus long-term debt of the fiscal year's balance
+  sheet, a line not presented counting as nil. A year with no debt has a cover of 1. A year
+  needs its operating cash flow and a balance sheet. The measure needs one year.
+
+### 8.3 The ranking
+
+A company is **ranked** when it has all seven measures. The ranked companies are the population,
+and every rank is taken among them (*my call*: the trial ranked each measure among the companies
+that had it).
+
+    rank(x) = 100 × (members whose figure is no better than x's) ÷ (members)
+
+So the best member has 100, and members with equal figures share the higher rank.
+
+1. Each measure is ranked across the population, except the debt cover.
+2. The debt cover is ranked inside the company's **group**: its industry where the industry
+   holds three ranked companies or more, else its sector, else the population.
+3. Returns is the rank, across the population, of the mean of its two measures' ranks.
+   Stability is formed the same way. Cash conversion, Dilution and Safety are their one
+   measure's rank.
+4. Quality is the rank, across the population, of the mean of the five parts.
+
+The stored ranks are exact. The page rounds a rank to a whole number, half up.
+
+A company's **position** is one plus the number of its group's companies with a higher Quality,
+out of the group's size: "3rd of 15 in Industrial - Distribution".
+
+### 8.4 A company with no rank
+
+A company with a measures row and no rank has a reason, the first that holds:
+
+1. "fewer than five years of return on capital"
+2. "no gross profit or total assets on file"
+3. "fewer than five years of cash flow and net income"
+4. "no share count three years back"
+5. "no operating cash flow or balance sheet in the last three years"
+
+### 8.5 Known limits
+
+- A split that FMP did not yet restate in the older fiscal years reads as dilution until it does.
+- The sums of the return on capital and of the cash conversion read the fiscal years as stored,
+  whatever their currency, as the ten-year aggregate ROIC does.
+- A return on capital in a currency with high inflation ranks beside one in US dollars.
+- A company with a financing arm has an operating cash flow far above its profit, so its Cash
+  conversion is at the limit: Ford.
+- A company with no debt has the top debt cover, whatever its cash flow.
+- A zero that the vendor gives for stock-based pay is read as zero.
+
+## 9. When a ranking is made, and what is stored
+
+- **The measures.** The value step of a main ticker (`run._value_symbol`) reads the company
+  (section 8) from the inputs it built and from the company's annual lines, and writes the
+  record and the five measures in the snapshot's transaction, one row a company under its main
+  ticker, the row before replaced. A refused company gets its row too: it needs statements, not
+  a value. A company whose fetch or valuation fails writes no row, and its row on file stays.
+- **The ranking.** A new stage, `quality`, follows the value stage of every refresh that values.
+  It reads the rows of the latest universe's companies, each once through its main ticker,
+  finishes Stability on the effective policy's hurdle, ranks, and replaces every company's ranks
+  in one transaction. It deletes the row of a company the latest universe no longer holds.
+- **The guard.** A full refresh that ends `done` and a revalue of every company always make a
+  ranking. A scoped refresh, a revalue of named companies (`run.revalue_company` among them) and
+  a full refresh that a 429 stopped make one only where a ranking of the current version is on
+  file, so a ranking never rests on a few companies. The deciles have the same rule
+  (`docs/method.md` 3.3).
+- A ranking reads only rows of the current version. A refresh that a cancel stops makes no
+  ranking. A price refresh makes none. An override or a review moves no rank.
+- **A company of several tickers** has one rank. A read under any of its tickers answers the
+  company's.
+- **Migration 018** adds two tables. `quality_rankings`: one row a ranking, with its refresh, its
+  version, its time, the hurdle, the two limits and the counts of ranked and unranked companies;
+  the newest row of the current version is the ranking in force. `quality`: one row a company
+  under its main ticker, with its record, its measures, the years each used, its five part
+  ranks, its Quality, its group and its position, its reason where it has no rank, the version,
+  and the refresh that wrote the record. The earlier ranks of a company are not kept (*my call*).
+
+Before the first ranking every row shows no rank. Going live runs a revalue of every company
+(section 15).
+
+## 10. The Screen
+
+- **The row.** Three more fields on every row, a placeholder row and a linked ticker's too:
+  `quality`, the exact rank or null, a row key, so `/api/screen` and the `screen` tool sort on
+  it, rows with none last; `qualityParts`, the five part ranks by `returns`, `stability`,
+  `cashConversion`, `dilution` and `safety`, or null; and `qualityNote`, the reason of 8.4 or
+  null. The last two are no row keys.
+- **The column.** Key `quality`, head "Quality", after Phase in the default list, which becomes
+  ten columns. The reader's saved column list (`fairband.columns`) gains the column once, after
+  Phase, as it gained the Day column (`withDay`). The Columns menu offers it in every scope.
+- **The cell.** A bar of five segments. With q the rank rounded to a whole number, the bar fills
+  max(1, ⌈q ÷ 20⌉) segments: 91 fills five, 80 four, 65 four and 7 one. A filled segment is
+  `chart-1`, an empty one `chart-mid`. The mockup draws a segment 14 by 8 px with a gap of 3 px
+  and a radius of 2 px. The cell is an image named "Quality 73 of 100. Returns 98, Stability 20,
+  Cash conversion 42, Dilution 85, Safety 65."
+- **No rank.** An em dash, with the reason as its title (*my call*).
+- **The tooltip.** The page draws it, since the browser's own tooltip has one style of text. It
+  opens while the pointer is on the bar and closes when it leaves, at once, with no transition.
+  It has the look of the charts' tooltip (`fb-c__tip`: `surface-raised`, a 1 px `border`,
+  `radius-md`, `shadow-popover`). Its head is the word Quality and the whole number, in `ink`,
+  in the largest type of the tooltip. Under a hairline, five rows: a part's name and its whole
+  number, in a smaller type, in `ink-muted`, fainter than the head. It stays inside the window.
+  It is the Screen's first drawn tooltip; the page draws two others, the charts' and the
+  Research tab's box of a cited number.
+- **The column's help** (`COLUMN_HELP.quality`): "Quality rank from 0 to 100 against all ranked
+  companies; 100 is best. Each segment is 20 points. The equal-weighted average of five parts:
+  Returns (return on invested capital and gross profitability), Stability (how steady that
+  return is), Cash conversion (free cash flow after stock-based pay ÷ net income), Dilution
+  (change in the share count over five years) and Safety (operating cash flow ÷ debt, against
+  the industry)."
+
+## 11. The company page
+
+`/api/companies/{symbol}` gains `quality`: null where the company has no row, else the rank, the
+five parts, the seven measures, the kept years, the group's name, kind, size and the position,
+the population's size, the reason, the version and the ranking's time. The MCP `company` tool
+carries it, since it reads this route.
+
+The Overview gains a block, "Quality", between Fairband value and Key statistics.
+
+- **The head.** "Quality", and at the right, in caption: "rank among all companies, 100 is
+  best".
+- **The number.** The whole number, the block's largest figure, at full strength. Beside it two
+  lines in caption: "at or above 91% of companies" and "3rd of 15 in Industrial -
+  Distribution". A record of five to nine kept years adds a third: "short record: 7 years".
+- **The parts.** Five rows in the order Returns, Stability, Cash conversion, Dilution, Safety,
+  each under a hairline: the name, a thin bar on a `chart-mid` track, and the whole number. The
+  bar's fill, in `chart-1`, is as wide as the rank. The fill and the number take the strength
+  0.15 + 0.85 × rank ÷ 100. The name and the track do not fade.
+- **The part's tooltip.** The browser's own, on the row (*my call*): the definition, then
+  "Rank 52 of 100." The row's accessible name is the same sentence.
+  - Returns: "Return on invested capital over ten years, and gross profit ÷ total assets over
+    three years."
+  - Stability: "The share of the last ten years with a return on invested capital above the
+    hurdle rate, and how little that return varies from year to year."
+  - Cash conversion: "Free cash flow after stock-based pay ÷ net income over ten years, counted
+    up to 100%."
+  - Dilution: "Change in the diluted share count over five years. A falling count ranks higher."
+  - Safety: "Operating cash flow ÷ total debt over three years, ranked within the industry."
+- **No rank.** The head and one line in body: "No rank: " and the reason. A company with no row
+  has "No rank yet."
+
+The pictures the founder judged are frames G and H of the mockup, kept outside the repository
+with the trial's and the probe's scripts (`~/fairband-leads/research/quality-mockup-2026-12-27/`,
+`final-overview-dark.png` and `final-screen2-dark.png`). They show real companies, so they are
+not committed.
+
+## 12. The documents
+
+- **`docs/method.md`**: the head's table names the Quality version; a new section 17, "The
+  Quality rank", states sections 8 and 9 of this design with worked numbers of one company read
+  from the store; section 10 says which refresh makes a ranking; section 11 gains the row
+  "1.11, `fairband-quality/1`, policy v20"; section 12 gains the sources; section 13 gains the
+  terms.
+- **The Methodology page**: a section "The Quality rank" after "The flags": what the rank is and
+  is not, the five parts and their measures, how a rank is formed, who has no rank, when it is
+  made, and a worked example with a link to today's row. The example's figures are read again at
+  a change of the Quality version.
+- **The "quality warnings" keep their name** (*my call*). They are the twelve flags that say a
+  value may be wrong, and they do not enter the rank. The rank's section of the Methodology page
+  and section 17 of `docs/method.md` say so in one sentence each. A new name for them would
+  change the agents' playbook, which an agent's host installs, and the glossary of every
+  published report (`reports/render.py`), so it is a backlog item.
+- **The brand book and `CLAUDE.md`**: one sentence, the founder's of 2026-12-27. In the Quality
+  block a part's bar and its number fade with the part's rank, the one place a figure reads
+  below 4.5:1, and the row's title and name carry the number. `ScreenTable.md` names the column,
+  its cell and its tooltip. The archive is repacked with its README's note, as for the loading
+  bar.
+- **The sources** (the literature report of 2026-12-19 records how each was checked): Asness,
+  Frazzini and Pedersen 2019 for a ranked composite of equal parts; Novy-Marx 2013 for gross
+  profitability; McKinsey, Mauboussin and Morningstar for the return on capital against its
+  cost; MSCI's quality index method for the 5% and 95% limits and for earnings variability;
+  Buffett 1986 and 1992 for cash earnings after stock pay; Pontiff and Woodgate 2008 and Daniel
+  and Titman 2006 for share issuance; FTSE Russell's ground rules for operating cash flow ÷
+  debt, against the industry, limited to one. Ours, with no source: the spread against the
+  company's own mean, the limit of 100% on the conversion, and the windows.
+- **The backlog** gains the non-goals of section 5 that are worth a later look: the signals, a
+  filter, the rank's history, a reference kind for reports, and a new name for the "quality
+  warnings" and for the Financials tab's "Quality scores".
+
+## 13. Tests the builder must write
+
+- Each measure on synthetic years: its formula, its window, and each rule of 8.2 (capital at or
+  below zero, a net income sum at or below zero, the limit of 1, the fall back to four and three
+  years, no debt, a missing line).
+- The ranking: a tie at the top is 100; the limits of the yearly return; Stability on the hurdle
+  in force at the ranking; the group's fall back to the sector and to the population; the mean
+  of the parts; the position; each reason of 8.4 in its order.
+- The run: the value step writes the row in the snapshot's transaction, for a refused company
+  too; each refresh kind of section 9 makes or does not make a ranking, a full refresh a 429
+  stopped among them; the guard; a failed company keeps its row; a company that left the
+  universe; a cancel; a linked ticker reads its company's rank.
+- The migration, and that the revalue of a store moves no snapshot value.
+- The routes: the three row fields, the sort on `quality` with the rows of no rank last, the
+  detail's `quality`, and the `screen` tool's answer.
+- The page: the segments of 0, 7, 20, 21, 65, 80, 91 and 100; the dash and its title; the
+  tooltip's head and rows; the saved list that gains the column once; the column's help; the
+  block's number, lines, bars, strength and titles; the two states with no rank.
+- The documents: `docs/method.md` names the version, the parts and every number of 8.1 to 8.3;
+  the Methodology page has the section; the brand book and `CLAUDE.md` have the sentence.
+
+## 14. Where the mockup differs
+
+- The mockup's figures are the trial's, on the old measures: Fastenal's Cash conversion is 25
+  there.
+- Frame G's tooltip names the accruals measure, which is dropped.
+- Frame G says "higher than 91% of companies". The page says "at or above", which is true for a
+  tie.
+- Frame H shows a dash for a refused company. The build ranks a refused company that has the
+  statements.
+- Frames A to F carry the old names, Durability and Cash backing.
+
+## 15. Acceptance
+
+1. The full check of `CLAUDE.md` passes, and the branch passes the Windows CI before a merge.
+2. On a scratch copy of the live store, served with `--no-schedule`: a revalue of every company
+   under main, then one under the branch. Every snapshot value of the second equals the first's.
+3. The second revalue ranks about 1,450 companies. The ten companies of 4.2 are within 3 points
+   of its table, or the readout explains the difference.
+4. A scoped refresh of one company changes that company's measures and makes a new ranking. A
+   price refresh makes none.
+5. In the cached Chromium, in both themes, at 1366 and 1920 px wide: the Screen's column, its
+   sort both ways, the tooltip on a row near the bottom, a row with no rank, and the company
+   page's block for a ranked company, a short record and a company with no rank, against frames
+   G and H.
+6. The founder's own look, before the merge. Then, on his word: the merge, the restart of the
+   live service, which takes migration 018, a revalue of every company, and the push.
+
+## 16. Left to the builder
+
+- The files' names and the tables' columns, but the tables' names, the row's three fields and
+  the detail's `quality`.
+- The classes and the type sizes of the bar, the tooltip and the block, inside the design
+  system's tokens, to the look of frames G and H.
+- Where the tooltip stands against the bar, and how it stays inside the window.
+- The run bar's word for the new stage, where it names stages.
+- The storage keys of the saved lists' mark.
+
+## Decision log
+
+The founder's words, 2026-12-27 unless dated.
+
+- 2026-12-19, the rating's base: the tests are to be "rooted in best practice and prominent
+  literature". Two research reports followed, kept outside the repository.
+- The column's help and the Methodology page: "make sure the tool tip explains that this is a
+  quality ranking, and show the different parts that this rank is composed of in the tool tip.
+  Also add a section on this in the methodology page."
+- The look, after the mockup's frames A to F: "I like using the bar, with the widest
+  transparency range, but don't apply the transparency on the overall quality score, only on the
+  subparts. Also, make sure you have tool tips on every part defining what each part is. Now on
+  the screen, rather than just show the number, show a bar like this [a bar of three segments]
+  but make it consist of 5 parts, and on the tooltip for the bar, show the actual number value,
+  and when we sort on it, sort on the number."
+- The segments: "like you interpreted it, 91 fills 5 segements etc."
+- The Screen's tooltip: "have the quality and its score more pronounced, and the its parts with
+  smaller font and more transparent or less pronounced." On frame H: "looks good now."
+- The names: "use Cash conversion and Stability please".
+- The three repairs of 4.1, shown with their effect on seven companies: "I agree with the
+  suggested changes."
+- The windows, after Claude's advice of ten years for the record, five for dilution and three
+  for safety: "ok proceed".
