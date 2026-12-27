@@ -9,7 +9,10 @@ other choice below is Claude's, marked *my call* where it is more than a reading
 decisions, and can be overturned as any other. A builder's read of the first draft (an Opus 5.5
 subagent, 2026-12-27) found the gaps that sections 8, 9, 10 and 12 now close. The founder
 approved the design on 2026-12-27 ("Approved, proceed"). The build plan is
-`docs/superpowers/plans/2026-12-27-quality-rank.md`.
+`docs/superpowers/plans/2026-12-27-quality-rank.md`. The design was built on 2026-12-27 in Tasks 1
+to 8 of that plan, on the branch `quality-rank`: the decision log's part "The build" states what
+the build decided beyond or against this text, and sections 8.3, 9, 10 and 11 say what was built.
+The acceptance (section 15) is still to run.
 
 No valuation moves. The engine's routes, the classifier, the universe rule and the policy are not
 touched, so the method stays `fairband-mechanical/1.11` and the policy v20. The rank has its own
@@ -228,7 +231,8 @@ So the best member has 100, and members with equal figures share the higher rank
    measure's rank.
 4. Quality is the rank, across the population, of the mean of the five parts.
 
-The stored ranks are exact. The page rounds a rank to a whole number, half up.
+The ranks are worked out as exact fractions, so equal figures tie exactly, and stored unrounded,
+as floats. The page rounds a rank to a whole number, half up.
 
 A company's **position** is one plus the number of its group's companies with a higher Quality,
 out of the group's size: "3rd of 15 in Industrial - Distribution".
@@ -261,19 +265,21 @@ A company with a measures row and no rank has a reason, the first that holds:
   record and the five measures in the snapshot's transaction, one row a company under its main
   ticker, the row before replaced. A refused company gets its row too: it needs statements, not
   a value. A company whose fetch or valuation fails writes no row, and its row on file stays.
-- **The ranking.** A new stage, `quality`, follows the value stage of every refresh that values.
-  It reads the rows of the latest universe's companies, each once through its main ticker,
-  finishes Stability on the effective policy's hurdle, ranks, and replaces every company's ranks
-  in one transaction. It deletes the row of a company the latest universe no longer holds.
+- **The ranking.** A new stage, `quality`, follows the value stage of every refresh that values,
+  unless a cancel stopped that stage. It reads the rows of the latest universe's companies, each
+  once through its main ticker, finishes Stability on the effective policy's hurdle, ranks, and
+  replaces every company's ranks in one transaction. It deletes the row of a company the latest
+  universe no longer holds.
 - **The guard.** A full refresh that ends `done` and a revalue of every company always make a
-  ranking. A scoped refresh, a revalue of named companies (`run.revalue_company` among them) and
-  a full refresh that a 429 stopped make one only where a ranking of the current version is on
-  file, so a ranking never rests on a few companies. The deciles have the same rule
-  (`docs/method.md` 3.3).
+  ranking where the latest universe holds a company. A scoped refresh, a revalue of named
+  companies (`run.revalue_company` among them) and a full refresh that a 429 stopped make one
+  only where a ranking of the current version is on file, so a ranking never rests on a few
+  companies. The deciles have the same rule (`docs/method.md` 3.3).
 - A ranking reads only rows of the current version. A refresh that a cancel stops makes no
   ranking. A price refresh makes none. An override or a review moves no rank.
-- Every refresh that values enters the stage `quality`, also where the guard makes no ranking.
-  The run bar shows the stage's own name: no word is added for it (decided at the plan).
+- Every refresh that values enters the stage `quality`, also where the guard makes no ranking,
+  but one that a cancel stopped in its value stage, which ends there. The run bar shows the
+  stage's own name: no word is added for it (decided at the plan).
 - The record holds the cash conversion without its limit of 1. The ranking applies the limit, so
   the company's detail can show the raw figure (decided at the plan).
 - **A company of several tickers** has one rank. A read under any of its tickers answers the
@@ -297,19 +303,22 @@ Before the first ranking every row shows no rank. Going live runs a revalue of e
   null. The last two are no row keys.
 - **The column.** Key `quality`, head "Quality", after Phase in the default list, which becomes
   ten columns. The reader's saved column list (`fairband.columns`) gains the column once, after
-  Phase, as it gained the Day column (`withDay`). The Columns menu offers it in every scope.
+  Phase, or after Company where it has no Phase, else after Ticker, as it gained the Day column
+  (`withDay`). The Columns menu offers it in every scope.
 - **The cell.** A bar of five segments. With q the rank rounded to a whole number, the bar fills
   max(1, ⌈q ÷ 20⌉) segments: 91 fills five, 80 four, 65 four and 7 one. A filled segment is
-  `chart-1`, an empty one `chart-mid`. The mockup draws a segment 14 by 8 px with a gap of 3 px
-  and a radius of 2 px. The cell is an image named "Quality 73 of 100. Returns 98, Stability 20,
-  Cash conversion 42, Dilution 85, Safety 65."
+  `chart-1`, an empty one `chart-mid`, and `hairline` on a hovered row, a pointed row and the open
+  row. A segment is 14 by 8 px with a gap of 3 px, as the mockup draws it, and its corner is
+  `radius-sm`, 3 px, where the mockup drew 2 px. The cell is an image named "Quality 73 of 100.
+  Returns 98, Stability 20, Cash conversion 42, Dilution 85, Safety 65."
 - **No rank.** An em dash, with the reason as its title (*my call*).
 - **The tooltip.** The page draws it, since the browser's own tooltip has one style of text. It
-  opens while the pointer is on the bar and closes when it leaves, at once, with no transition.
-  It has the look of the charts' tooltip (`fb-c__tip`: `surface-raised`, a 1 px `border`,
-  `radius-md`, `shadow-popover`). Its head is the word Quality and the whole number, in `ink`,
-  in the largest type of the tooltip. Under a hairline, five rows: a part's name and its whole
-  number, in a smaller type, in `ink-muted`, fainter than the head. It stays inside the window.
+  opens while the pointer is on the bar and closes when it leaves or the page scrolls, at once,
+  with no transition. It has the look of the charts' tooltip (`fb-c__tip`: `surface-raised`, a
+  1 px `border`, `radius-md`, `shadow-popover`). Its head is the word Quality, in `heading`, and
+  the whole number, in `figure-lg`, the largest type of the tooltip, both in `ink`. Under a
+  hairline, five rows: a part's name, in `label`, and its whole number, in `figure-sm`, both in
+  `ink-muted`, fainter than the head. It stays inside the window.
   It is the Screen's first drawn tooltip; the page draws two others, the charts' and the
   Research tab's box of a cited number.
 - **The column's help** (`COLUMN_HELP.quality`): "Quality rank among all ranked companies: 100
@@ -322,8 +331,8 @@ Before the first ranking every row shows no rank. Going live runs a revalue of e
 
 `/api/companies/{symbol}` gains `quality`: null where the company has no row, else the rank, the
 five parts, the seven measures, the kept years, the group's name, kind, size and the position,
-the population's size, the reason, the version and the ranking's time. The MCP `company` tool
-carries it, since it reads this route.
+the reason, the version, and the population's size and the ranking's time where the ranking in
+force read the company. The MCP `company` tool carries it, since it reads this route.
 
 The Overview gains a block, "Quality", between Fairband value and Key statistics.
 
@@ -334,8 +343,9 @@ The Overview gains a block, "Quality", between Fairband value and Key statistics
   Distribution". A record of five to nine kept years adds a third: "short record: 7 years".
 - **The parts.** Five rows in the order Returns, Stability, Cash conversion, Dilution, Safety,
   each under a hairline: the name, a thin bar on a `chart-mid` track, and the whole number. The
-  bar's fill, in `chart-1`, is as wide as the rank. The fill and the number take the strength
-  0.15 + 0.85 × rank ÷ 100. The name and the track do not fade.
+  bar's fill, in `chart-1`, is as wide as the whole number. The fill and the number take the
+  strength 0.15 + 0.85 × n ÷ 100, n the whole number, written with two decimals. The name and
+  the track do not fade.
 - **The part's tooltip.** The browser's own, on the row (*my call*): the definition, then
   "Rank 52 of 100." The row's accessible name is the same sentence.
   - Returns: "Return on invested capital over ten years, and gross profit ÷ total assets over
@@ -346,8 +356,8 @@ The Overview gains a block, "Quality", between Fairband value and Key statistics
     up to 100%."
   - Dilution: "Change in the diluted share count over five years. A falling count ranks higher."
   - Safety: "Operating cash flow ÷ total debt over three years, ranked within the industry."
-- **No rank.** The head and one line in body: "No rank: " and the reason. A company with no row
-  has "No rank yet."
+- **No rank.** The head and one line in body: "No rank: " and the reason. A company with no row,
+  or with a row no ranking has read yet, which has no reason, has "No rank yet."
 
 The pictures the founder judged are frames G and H of the mockup, kept outside the repository
 with the trial's and the probe's scripts (`~/fairband-leads/research/quality-mockup-2026-12-27/`,
@@ -471,3 +481,63 @@ The founder's words, 2026-12-27 unless dated.
   suggested changes."
 - The windows, after Claude's advice of ten years for the record, five for dilution and three
   for safety: "ok proceed".
+- **The build**, 27 December 2026, in Tasks 1 to 8 of the plan, on the branch `quality-rank`. The
+  build decided these points beyond or against the design's text, each read again in the code
+  before it was written here; sections 8.3, 9, 10 and 11 now say what was built where their text
+  said otherwise. The acceptance (section 15) is still to run.
+  - *The method (8).* (1) A fiscal year whose total debt is at or below zero counts as a year with
+    no debt: its cover is 1 (`engine/quality.py`, `_debt_cover`). (2) A figure that is not finite,
+    an infinity or a NaN, reads as no line (`refresh/quality.py`, `quality_years`), so no stored
+    figure can fail a company's valuation in the snapshot's transaction. (3) The ranks are worked
+    out as exact fractions, so equal means tie exactly; the stored ranks are floats, unrounded
+    (`rank_population`). (4) With fewer than two yearly returns in the population there are no
+    limits: no return is limited, a year with capital at or below zero is left out of the
+    spread, and a company with no year left has a spread of 0. (5) An empty industry or sector
+    name is no group. (6) The newest year of the share change is the newest fiscal year with a
+    count above zero, the largest year whatever the order of the years read. (7) The limits are
+    the first and the last of the nineteen cuts that `statistics.quantiles(n=20,
+    method="inclusive")` gives, the 5th and the 95th percentile; the plan's constants
+    `LIMIT_LOW` and `LIMIT_HIGH` do not exist.
+  - *The run and the store (9).* (8) A refresh that a cancel stops in its value stage ends there
+    and enters no stage `quality`; every other refresh that values enters it. (9) The ranking's
+    universe is the main tickers of the latest universe: a company valued outside it loses its
+    row at the next ranking and shows "No rank yet.", and before any universe there is no company
+    to rank, so a revalue of every company makes no ranking there. (10) The record is written
+    right after the snapshot's insert, inside the snapshot's transaction, and a failure inside
+    that transaction rolls the record back with the snapshot. (11) The Screen reads only the rank
+    and the reason of each row (`store/quality.py`, `row_quality_by_ticker`); the company's
+    detail reads the whole row (`quality_row`). The plan's `quality_by_ticker` does not exist.
+    (12) The detail's `ranked` and `rankedAt` are set only where the ranking in force read the
+    company, the row's `ranking_id` being that ranking's id. (13) A placeholder row, a ticker not
+    yet valued, always shows no rank, also where its company has one (B-470).
+  - *The Screen (10).* (14) The tooltip's word Quality takes `heading` and its number
+    `figure-lg`; a part's name takes `label`, in sentence case, and its number `figure-sm`. (15) A
+    segment's corner is `radius-sm`, 3 px, not the mockup's 2 px: the brand book's rule of tokens
+    only. (16) An empty segment is `chart-mid`, and takes `hairline` on a hovered row, a pointed
+    row and the open row, whose grounds equal or nearly equal `chart-mid`. (17) The tooltip stands
+    4 px under the bar where 160 px of room are left below it, else above it; it starts at the
+    bar's left edge, or ends at its right edge where the bar's left edge is within 200 px of the
+    window's right edge; it keeps 4 px inside the window's left and right edges; and it closes
+    when the page scrolls. (18) A row with no rank and no reason draws the dash with no title. A
+    rank with no parts is named by its number alone, and its tooltip is its head alone. (19) The
+    bar's box is as high as its row less the hairline, so the pointer finds the row it is on.
+    (20) A saved column list with no Phase gains the column after Company, else after Ticker.
+  - *The company page (11).* (21) Three states with no rank: no row, or a row with no rank and no
+    reason, both "No rank yet."; a reason gives "No rank: <reason>." (22) The position's line for
+    a company whose group is the whole population: "3rd of 1,453 companies". (23) Each part's row
+    has the role `group`, so its accessible name is read. (24) A part's row is 31 px high, as the
+    rows of the Fairband value block above it; the approved picture drew 35 px. (25) The strength
+    of a part reads the whole number: 0.15 + 0.85 × n ÷ 100, written with two decimals.
+  - *The tests (13 and the plan).* (26) `tests/store/test_quality_store.py` and
+    `tests/refresh/test_quality_run.py`, not the plan's `tests/store/test_quality.py` and
+    `tests/refresh/test_quality.py`: two test files of one name in folders with no `__init__.py`
+    stop pytest at collection. The saved-list tests are in `tests/web/test_header.py`, and a
+    driver, `tests/web/quality_bar.mjs`, runs the bar's handlers. (27) The plan's Review Focus 1
+    says `statistics.quantiles` raises on fewer than two points; on Python 3.13 it raises on no
+    point. The code gives no limits below two returns either way.
+  - *The documents (12).* The brand book, `CLAUDE.md`, `ScreenTable.md` and the archive's README
+    took their words in Task 8, and `docs/method.md` 11's row names the stage `quality`. The
+    "Quality scores" that section 12 places on the Financials tab are the reports' group of the
+    Altman Z″ and the Piotroski F, on the Research tab and in the export (`reports/charts.py`).
+    The leftovers are B-460 to B-473 in the backlog; B-221 and B-40 name the archive's and the
+    bundle's new patches.

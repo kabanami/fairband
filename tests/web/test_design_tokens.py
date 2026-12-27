@@ -16,7 +16,12 @@ them.
 The portfolio's strip (spec 2026-12-09 portfolio, 14): the archive's ``charts.md`` names it as
 the one chart off a company report and gives it a section; the brand book names it in its Charts
 paragraph and adds ``holding`` and ``transaction`` to its words; ``ScreenTable.md`` says what a
-column's scope is; and the archive's README notes the patch."""
+column's scope is; and the archive's README notes the patch.
+
+The Quality rank (spec 2026-12-27 quality rank, 12): ``ScreenTable.md`` makes the default ten
+columns and names the Quality column, its bar, its dash and its tooltip; and the archive's README
+notes the patch. The brand book's sentence on the fade of a part, the patch's third document, is
+read by ``tests/web/test_quality_block.py``."""
 
 import json
 import re
@@ -302,8 +307,9 @@ def test_the_brand_book_names_the_day_s_change_the_number_and_the_two_colours() 
 
 def test_screen_table_and_value_cell_make_room_for_the_day_column() -> None:
     """``ScreenTable.md`` allows the Day column, the one change on the day, and says the page
-    orders the rows itself for the five columns that follow a live price; the default is nine
-    columns now. ``ValueCell.md`` gives the day's change its colours, since it is no value."""
+    orders the rows itself for the five columns that follow a live price; the default is ten
+    columns now, the Quality column after Phase among them (spec 2026-12-27 quality rank, 10).
+    ``ValueCell.md`` gives the day's change its colours, since it is no value."""
     table = _member("docs/components/ScreenTable.md").decode("utf-8")
     assert (
         "`sort` drives the header indicator only — sorting happens in the engine, the only thing "
@@ -317,8 +323,9 @@ def test_screen_table_and_value_cell_make_room_for_the_day_column() -> None:
         "see." in table
     )
     assert "change-on-day column" not in table
-    assert "Omit both and the default nine render with the chooser inert." in table
-    assert "**The chooser starts from the default nine and can always return to them.**" in table
+    assert "Omit both and the default ten render with the chooser inert." in table
+    assert "**The chooser starts from the default ten and can always return to them.**" in table
+    assert "default nine" not in table
     assert "default eight" not in table
     cell = _member("docs/components/ValueCell.md").decode("utf-8")
     assert (
@@ -420,6 +427,48 @@ def test_the_archive_s_readme_notes_the_portfolio_s_patch() -> None:
         "`docs/charts.md`",
         "`docs/brand-book.md`",
         "`docs/components/ScreenTable.md`",
+        "B-221",
+    ):
+        assert named in paragraph, named
+
+
+def test_screen_table_names_the_quality_column() -> None:
+    """``ScreenTable.md`` names the Quality column in its rules: its cell, a bar of five segments
+    from ``quality``, its em dash with ``qualityNote`` for a row with no rank, and the tooltip the
+    bar draws, which leads with the number (spec 2026-12-27 quality rank, 10 and 12)."""
+    table = _member("docs/components/ScreenTable.md").decode("utf-8")
+    start = table.index("\n**Quality is a bar of five segments")
+    paragraph = table[start + 1 : table.index("\n\n", start + 1)]
+    assert table.index("\n## Rules\n") < start < table.index("\n**The chooser starts")
+    for words in (
+        "a bar of five segments",
+        "the tooltip leads with the number",
+        "`quality`",
+        "`qualityParts`",
+        "`qualityNote`",
+        "`chart-1`",
+        "`chart-mid`",
+        "`hairline`",
+        "`radius-sm`",
+        "`figure-lg`",
+        "`ink-muted`",
+    ):
+        assert words in paragraph, words
+
+
+def test_the_archive_s_readme_notes_the_quality_rank_s_patch() -> None:
+    """The README's note on the repository's patches gains the Quality rank's, under the note of
+    2026-12-19 and before "New in this build", and names the documents it patched and B-221 (spec
+    2026-12-27 quality rank, 12)."""
+    readme = _member("README.md").decode("utf-8")
+    earlier = readme.index("**Patched in the repository on 2026-12-19**")
+    note = readme.index("**Patched in the repository on 2026-12-27**")
+    assert earlier < note < readme.index("\n## New in this build\n")
+    paragraph = readme[note : readme.index("\n\n", note)]
+    for named in (
+        "`docs/brand-book.md`",
+        "`docs/components/ScreenTable.md`",
+        "`README.md`",
         "B-221",
     ):
         assert named in paragraph, named

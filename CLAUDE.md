@@ -36,7 +36,10 @@ Package in `src/fairband/`; tests in `tests/`, mirroring the package.
   drawing of a view. The two fades and the loading bar run under the system's reduced-motion
   setting too. A chart draws one measure, with one exception (the founder, 2026-12-17): on a
   slide the operating margin is a line over the revenue bars, with no second axis and its zero on
-  the bars' baseline.
+  the bars' baseline. In the company page's Quality block a part's bar and its number fade with
+  the part's rank, from 15% of their strength at a rank of 0 to full strength at 100: the one
+  place a figure reads below 4.5:1, so the row's title and its name carry the number, and the
+  overall number does not fade (the founder, 2026-12-27).
 
 ## Keys and data
 

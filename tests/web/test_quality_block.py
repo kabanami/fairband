@@ -7,10 +7,16 @@ company.js, company_overview.js and company_chart.js run in node after the bundl
 (``support.page``), and the tests read the trees their builders return.
 
 The company is ``page_answers``' LFOX with ``QUALITY``: a rank of 91.4, the parts 96.6, 98.0,
-52.3, 51.0 and 100.0 on ten kept years, 3rd of 15 in Industrial - Distribution."""
+52.3, 51.0 and 100.0 on ten kept years, 3rd of 15 in Industrial - Distribution.
+
+The fade of a part is the one place a figure reads below 4.5:1, and the brand book and
+``CLAUDE.md`` say so in one sentence, the founder's of 2026-12-27 (spec 12). The archive's brand
+book is read in place, never unpacked (CLAUDE.md)."""
 
 import copy
 import re
+import tarfile
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -227,3 +233,35 @@ def test_the_block_s_rules_use_the_tokens() -> None:
     assert "text-align: right;" in _rule(".app-quality__num {")
     for rule in (row, track, fill, head):
         assert "#" not in rule and "rgb" not in rule
+
+
+REPOSITORY = Path(__file__).parent.parent.parent
+ARCHIVE = REPOSITORY / "docs" / "design-system" / "fairband-design-system_4.tar.gz"
+FADE = (
+    "In the company page's Quality block a part's bar and its number fade with the part's rank, "
+    "from 15% of their strength at a rank of 0 to full strength at 100: the one place a figure "
+    "reads below 4.5:1, so the row's title and its name carry the number, and the overall number "
+    "does not fade (the founder, 2026-12-27)."
+)
+
+
+def _brand_book() -> str:
+    """The archive's brand book, read without unpacking, as
+    ``test_loading_bar.test_the_brand_book_allows_motion_in_four_places`` reads it."""
+    with tarfile.open(ARCHIVE, "r:gz") as archive:
+        member = archive.extractfile("fairband-design-system/docs/brand-book.md")
+        assert member is not None
+        return member.read().decode("utf-8")
+
+
+def test_the_brand_book_allows_the_fade_of_a_part() -> None:
+    """The sentence follows the brand book's rule of 4.5:1 under Visual foundations, in its
+    paragraph (spec 12)."""
+    book = _brand_book()
+    assert FADE in book
+    [rule] = [line for line in book.splitlines() if line.startswith("Every text colour's usage")]
+    assert rule.endswith(" in dark. " + FADE)
+
+
+def test_the_project_s_instructions_name_the_fade_of_a_part() -> None:
+    assert FADE in " ".join((REPOSITORY / "CLAUDE.md").read_text(encoding="utf-8").split())

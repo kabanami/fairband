@@ -19,6 +19,8 @@
 5. The record holds the cash conversion without its limit. The ranking applies the limit of 1, so the company's detail can show the raw figure.
 6. The archive holds no copy of the app's bundle. In it only the brand book, `ScreenTable.md` and the README's note change.
 
+**Changed in the build.** The build changed some names and values of the tasks below, which are left as they were written: the constants `LIMIT_LOW` and `LIMIT_HIGH`, the read `quality_by_ticker` and the test files `tests/store/test_quality.py` and `tests/refresh/test_quality.py` do not exist, among others. The design's decision log, "The build", lists every change.
+
 ## Global Constraints
 
 - Work in the worktree `.claude/worktrees/quality-rank`, branch `quality-rank`. The live server reads page files from the main checkout, so no file is saved under the main checkout.
