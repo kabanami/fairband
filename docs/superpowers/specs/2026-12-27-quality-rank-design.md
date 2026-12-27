@@ -517,8 +517,8 @@ The founder's words, 2026-12-27 unless dated.
     detail reads the whole row (`quality_row`). The plan's `quality_by_ticker` does not exist.
     (12) The detail's `ranked` and `rankedAt` are set only where the company's row carries the id
     of the ranking in force, its `ranking_id`. A record rewritten during a value stage keeps its
-    row's `ranking_id` until the stage's ranking, so for that short time the detail shows the size
-    and the time of a ranking that read the company's previous record. (13) A placeholder row, a
+    row's `ranking_id` until the next ranking, so until then the detail shows the size and the
+    time of a ranking that read the company's previous record. (13) A placeholder row, a
     ticker not yet valued, always shows no rank, also where its company has one (B-470).
   - *The Screen (10).* (14) The tooltip's word Quality takes `heading` and its number
     `figure-lg`; a part's name takes `label`, in sentence case, and its number `figure-sm`. (15) A
@@ -549,9 +549,10 @@ The founder's words, 2026-12-27 unless dated.
     took their words in Task 8, and `docs/method.md` 11's row names the stage `quality`. The
     "Quality scores" that section 12 placed on the Financials tab are the reports' group of the
     Altman Z″ and the Piotroski F, on the Research tab and in the export (`reports/charts.py`);
-    section 12 now says so. The leftovers are B-460 to B-479 in the backlog, B-474 split from
-    B-467 at Task 8's review and B-475 to B-479 from the review of the whole branch; B-221 and
-    B-40 name the archive's and the bundle's new patches.
+    section 12 now says so. The leftovers are B-460 to B-481 in the backlog, B-474 split from
+    B-467 at Task 8's review, B-475 to B-479 from the review of the whole branch and B-480 and
+    B-481 from the review of its corrections; B-221 and B-40 name the archive's and the bundle's
+    new patches.
 
 ## Acceptance readout
 
