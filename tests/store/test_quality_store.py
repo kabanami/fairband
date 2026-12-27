@@ -150,6 +150,49 @@ def test_a_row_of_another_version_is_not_read(conn: sqlite3.Connection, refresh_
     assert version == QUALITY_VERSION
 
 
+def test_a_record_that_holds_no_number_is_not_written(
+    conn: sqlite3.Connection, refresh_id: int
+) -> None:
+    """JSON holds no NaN: the write raises and leaves no row."""
+    with pytest.raises(ValueError):
+        save_record(conn, "ACME", a_record(gross_profitability=float("nan")), refresh_id, NOW)
+    assert conn.execute("SELECT COUNT(*) FROM quality").fetchone()[0] == 0
+
+
+def test_a_ranking_leaves_a_row_of_another_version_as_it_was(
+    conn: sqlite3.Connection, refresh_id: int
+) -> None:
+    """A ranking that names a company whose row is of another version gives it no rank and no
+    reason: the row keeps the ranking, the rank and the reason it held."""
+    seed(conn, refresh_id, {"ACME": a_rank()}, {"BOLT": REASONS[0]})
+    with transaction(conn):
+        conn.execute("UPDATE quality SET version = 'fairband-quality/0'")
+    held = "SELECT symbol, ranking_id, rank, reason FROM quality ORDER BY symbol"
+    before = [tuple(row) for row in conn.execute(held)]
+    ranking = Ranking(
+        ranks={"BOLT": a_rank(55.0)}, reasons={"ACME": REASONS[1]}, hurdle=0.1, low=None, high=None
+    )
+    save_ranking(conn, ranking, ["ACME", "BOLT"], refresh_id, LATER)
+    assert [tuple(row) for row in conn.execute(held)] == before
+
+
+def test_a_newer_ranking_of_another_version_is_not_in_force(
+    conn: sqlite3.Connection, refresh_id: int
+) -> None:
+    """With a newer ranking of another version on file, the ranking in force is the newest of the
+    current version."""
+    first = seed(conn, refresh_id, {"ACME": a_rank()})
+    ranking = Ranking(ranks={"ACME": a_rank(55.0)}, reasons={}, hurdle=0.1, low=None, high=None)
+    newer = save_ranking(conn, ranking, ["ACME"], refresh_id, LATER)
+    with transaction(conn):
+        conn.execute(
+            "UPDATE quality_rankings SET version = 'fairband-quality/2' WHERE id = ?", (newer,)
+        )
+    in_force = ranking_in_force(conn)
+    assert in_force is not None
+    assert (in_force.id, in_force.hurdle, in_force.made_at) == (first, 0.09, NOW)
+
+
 def test_a_linked_ticker_reads_its_company_s_row(conn: sqlite3.Connection, refresh_id: int) -> None:
     """Under the company's main ticker and under each of its other tickers; a ticker with no row
     in the ticker table reads its own row."""

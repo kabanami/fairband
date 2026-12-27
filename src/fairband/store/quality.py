@@ -21,7 +21,8 @@ reason with no rank, and deletes the row of every company outside the universe.
 classes, 5.9).
 
 Each write is one transaction; it joins the caller's when there is one, so the value step's record
-commits with its snapshot. A write begins its own immediate.
+commits with its snapshot. A write begins its own immediate, so the write lock is held before a
+row on file is read.
 """
 
 import json

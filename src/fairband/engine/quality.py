@@ -47,11 +47,12 @@ Stability:
   below zero counts where its NOPAT is above zero. It ranks as a share of the kept years.
 - **Relative spread:** the standard deviation (``pstdev``) of the yearly returns, each limited to
   the population's limits, ÷ their mean. The limits are the 5th and 95th percentiles, by the
-  inclusive method, the first and the last of ``_CUTS`` cuts, of the yearly returns of every kept
-  year with capital above zero of the population. A year with capital at or below zero takes the
-  upper limit where its NOPAT is above zero, else the lower. With fewer than two such returns
-  there are no limits, no return is limited, and a year with capital at or below zero is left
-  out; a company with no year left has a spread of 0. A mean at or below zero gives no spread.
+  inclusive method, the first and the last of the nineteen cuts that split into ``_CUTS`` parts
+  the yearly returns of every kept year with capital above zero of the population. A year with
+  capital at or below zero takes the upper limit where its NOPAT is above zero, else the lower.
+  With fewer than two such returns there are no limits, no return is limited, and a year with
+  capital at or below zero is left out; a company with no year left has a spread of 0. A mean at
+  or below zero gives no spread.
 
 Each measure but the debt cover is ranked across the population, the cash conversion first
 limited to ``CONVERSION_MAX``. The debt cover is ranked inside the company's group: its industry
@@ -370,7 +371,7 @@ def _limits(records: Iterable[Record]) -> tuple[float | None, float | None]:
     if len(returns) < 2:
         return None, None
     cuts = quantiles(returns, n=_CUTS, method="inclusive")
-    return cuts[0], cuts[-1]  # of twenty cuts, the first is the 5th percentile, the last the 95th
+    return cuts[0], cuts[-1]  # the first and the last of the 19 cuts: the 5th and 95th percentiles
 
 
 def _years_above(record: Record, hurdle: float) -> int:
