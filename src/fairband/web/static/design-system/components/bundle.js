@@ -1383,6 +1383,84 @@
     }, '•');
   }
 
+  // fairband: the Quality rank (spec 2026-12-27 quality rank, 10). The whole number the page shows
+  // of a rank, which the row holds exact: rounded half up, 20.5 to 21; null for no rank.
+  function formatRank(q) {
+    return q == null ? null : Math.floor(q + 0.5);
+  }
+  // fairband: the segments of the bar's five a rank fills, one for each 20 points of its whole
+  // number and at least one: 91 fills five, 80 four, 65 four and 7 one; none for no rank.
+  function qualitySegments(q) {
+    return q == null ? 0 : Math.max(1, Math.ceil(formatRank(q) / 20));
+  }
+  // fairband: the rank's five equal parts, each its JSON name and its name, in the order the
+  // tooltip and the bar's name read them.
+  var QUALITY_PARTS = [['returns', 'Returns'], ['stability', 'Stability'],
+                       ['cashConversion', 'Cash conversion'], ['dilution', 'Dilution'],
+                       ['safety', 'Safety']];
+  // fairband: the bar's name, "Quality 73 of 100. Returns 98, Stability 20, Cash conversion 42,
+  // Dilution 85, Safety 65.", each figure its whole number.
+  function qualityName(q, parts) {
+    return 'Quality ' + formatRank(q) + ' of 100. ' + QUALITY_PARTS.map(function (part) {
+      return part[1] + ' ' + formatRank(parts[part[0]]);
+    }).join(', ') + '.';
+  }
+  // fairband: where the tooltip of a bar stands, so it stays inside the window: 4px under the
+  // bar's box, its left edge at the bar's left; above the bar where less than 150px is left under
+  // it (`above`, the tooltip moved up by its own height), and with its right edge at the bar's
+  // right where less than 200px is left right of the bar's left (`end`, moved left by its own
+  // width). `rect` is the bar's box in the window, `win` the window's inner size.
+  function qualityTipPlace(rect, win) {
+    var above = win.height - rect.bottom < 150;
+    var end = win.width - rect.left < 200;
+    return { left: end ? rect.right : rect.left, top: above ? rect.top - 4 : rect.bottom + 4,
+             above: above, end: end };
+  }
+  // fairband: the tooltip of a bar, which the page draws, since the browser's own has one style
+  // of text: the word Quality and the whole number lead in the tooltip's largest type, in ink;
+  // under a hairline, the five parts, each its name and its whole number in a smaller type, in
+  // ink-muted. `at` is its place (qualityTipPlace). It has the look of the charts' tooltip and
+  // opens and closes at once.
+  function QualityTip(props) {
+    var at = props.at;
+    var parts = props.parts || {};
+    return h('div', {
+      className: cx('fb-quality__tip', at.above && 'is-above', at.end && 'is-end'),
+      role: 'tooltip', style: { left: at.left, top: at.top }
+    },
+      h('div', { className: 'fb-quality__tiphead' },
+        h('span', { className: 'heading' }, 'Quality'),
+        h('span', { className: 'figure' }, formatRank(props.quality))),
+      h('hr'),
+      QUALITY_PARTS.map(function (part) {
+        return h('div', { key: part[0], className: 'fb-quality__part' },
+          h('span', { className: 'caption' }, part[1]),
+          h('span', { className: 'figure-sm' }, formatRank(parts[part[0]])));
+      }));
+  }
+  // fairband: the Quality cell's bar of five segments, the first qualitySegments(quality) filled,
+  // an image named by the rank and its parts (qualityName). While the pointer is on it, its box
+  // padded to the row's height, it draws its tooltip at the place qualityTipPlace gives for the
+  // box, and the tooltip goes as the pointer leaves. No handler of a click: a click on the cell
+  // opens the row, as on every cell.
+  function QualityBar(props) {
+    var place = React.useState(null);
+    var on = qualitySegments(props.quality);
+    var segments = [0, 1, 2, 3, 4].map(function (i) {
+      return h('i', { key: i, className: cx('fb-quality__seg', i < on && 'is-on') });
+    });
+    return h('span', {
+      className: 'fb-quality', role: 'img',
+      'aria-label': qualityName(props.quality, props.parts || {}),
+      onMouseEnter: function (e) {
+        place[1](qualityTipPlace(e.currentTarget.getBoundingClientRect(),
+          { width: global.innerWidth, height: global.innerHeight }));
+      },
+      onMouseLeave: function () { place[1](null); }
+    }, segments,
+      place[0] ? h(QualityTip, { quality: props.quality, parts: props.parts, at: place[0] }) : null);
+  }
+
   var COLUMNS = [
     // fairband: the watchlist mark (spec 2026-11-04 9.4), at the left of the Ticker cell given
     // onWatch: ▶ in accent when the company is on a list, ▸ in ink-faint when on none. A click,
@@ -1570,6 +1648,18 @@
     { key: 'marketCap', head: 'Market cap', num: true,
       cell: function (r) { return figureCell(billions(r.marketCap)); } },
     { key: 'moat', head: 'Moat', cell: function (r) { return wordCell(r.moat); } },
+    // fairband: the Quality rank (spec 2026-12-27 quality rank, 10): a row with a rank draws its
+    // bar of five segments, which draws its own tooltip; a row with none an em dash in ink-faint,
+    // the reason as its title where the row has one, and no title where it has none, a company
+    // recorded and not yet ranked, or not yet recorded.
+    { key: 'quality', head: 'Quality',
+      cell: function (r) {
+        if (r.quality == null) {
+          return h('td', { className: 'body', title: r.qualityNote || null },
+            h('span', { className: 'fb-screen__none' }, '—'));
+        }
+        return h('td', null, h(QualityBar, { quality: r.quality, parts: r.qualityParts }));
+      } },
     { key: 'impliedGrowth', head: 'Implied growth', num: true,
       cell: function (r) { return figureCell(percent(r.impliedGrowth)); } },
     { key: 'expectedReturn', head: 'Expected return', num: true,
@@ -1701,6 +1791,10 @@
     marketCap: 'Market capitalisation in US dollars.',
     moat: 'Durability of the competitive advantage: Wide, Narrow or None. A wider moat earns a ' +
       'longer forecast period and a smaller margin of safety.',
+    // fairband: the Quality rank's (spec 2026-12-27 quality rank, 10); the parts' definitions
+    // stand on the company page and on the Methodology page.
+    quality: 'Quality rank among all ranked companies: 100 is best, and each segment is 20 ' +
+      'points. Equal parts: Returns, Stability, Cash conversion, Dilution and Safety.',
     impliedGrowth: 'Long-run earnings growth the current price implies, solved by reverse DCF.',
     expectedReturn: 'Estimated annual return over three years by default: net shareholder ' +
       'yield, plus growth, plus the convergence of price to fair value.',
@@ -1759,9 +1853,10 @@
   }
 
   // fairband: the designation column ends the default list (classifier-designation spec 7.3).
-  // fairband: the Day column follows the price, so the default is nine columns (spec 2026-11-27
-  // automatic refresh, 4.6 point 4).
-  var DEFAULT_COLUMNS = ['ticker', 'name', 'phase', 'band', 'mechanical',
+  // fairband: the Day column follows the price (spec 2026-11-27 automatic refresh, 4.6 point 4).
+  // fairband: the Quality column follows Phase, so the default is ten columns (spec 2026-12-27
+  // quality rank, 10).
+  var DEFAULT_COLUMNS = ['ticker', 'name', 'phase', 'quality', 'band', 'mechanical',
                          'reviewed', 'price', 'dayChange', 'designation'];
 
   // fairband: the portfolio's own default, fourteen columns, which the reset of its Columns menu
@@ -2123,8 +2218,8 @@
                 h('span', null, c.head));
             }),
             h('hr'),
-            // fairband: the reset names the default's nine columns (spec 2026-11-27 automatic
-            // refresh, 4.6 point 4).
+            // fairband: the reset names the default's ten columns (spec 2026-11-27 automatic
+            // refresh, 4.6 point 4; spec 2026-12-27 quality rank, 10).
             // fairband: under the portfolio's scope it returns the portfolio's default and names
             // its fourteen columns (spec 2026-12-09 portfolio, 10.3).
             h('button', {
@@ -2134,7 +2229,7 @@
                 p.onColumnsChange((p.scope === 'portfolio' ? PORTFOLIO_COLUMNS : DEFAULT_COLUMNS).slice());
               }
             }, p.scope === 'portfolio' ? 'Reset to the default fourteen'
-              : 'Reset to the default nine')
+              : 'Reset to the default ten')
           ) : null
         )
         )
@@ -3054,6 +3149,15 @@
     // fairband: what each column holds, by its key, the words of its head's title (the founder,
     // 2026-12-08).
     COLUMN_HELP: COLUMN_HELP,
+    // fairband: the Quality rank's whole number, its bar's filled segments, its parts, its bar
+    // and its tooltip with the tooltip's place, for the Screen's column and the company page
+    // (spec 2026-12-27 quality rank, 10 and 11).
+    formatRank: formatRank,
+    qualitySegments: qualitySegments,
+    QUALITY_PARTS: QUALITY_PARTS,
+    qualityTipPlace: qualityTipPlace,
+    QualityTip: QualityTip,
+    QualityBar: QualityBar,
     CAPS: CAPS,
     SECTORS: SECTORS,
     EMPTY_FILTERS: EMPTY_FILTERS,

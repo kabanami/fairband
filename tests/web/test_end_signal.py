@@ -43,6 +43,7 @@ DEFAULT_COLUMNS = [
     "ticker",
     "name",
     "phase",
+    "quality",
     "band",
     "mechanical",
     "reviewed",

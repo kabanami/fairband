@@ -148,9 +148,10 @@
 // count (`count`); each notification made since the step before, {title, body, tag} (`notices`);
 // the two lists the local storage keeps, {seen, notified}, each its entry parsed, or null where
 // there is none, or "throws" (`local`); the table's columns as the local storage keeps them and
-// the mark that a saved list has had the Day column, {columns, day}, the list parsed and the mark
-// as it is kept, each null where there is none, or "throws" (`saved`; spec 2026-11-27 automatic
-// refresh, 4.6 point 4); the permission's requests so far (`asks`) and the
+// the marks that a saved list has had the Day column and the Quality column, {columns, day,
+// quality}, the list parsed and each mark as it is kept, each null where there is none, or
+// "throws" (`saved`; spec 2026-11-27 automatic refresh, 4.6 point 4; spec 2026-12-27 quality
+// rank, 10); the permission's requests so far (`asks`) and the
 // permission the last ask() resolved with, null before one resolves (`askAnswer`); whether a click
 // on a notification called window.focus in the step (`windowFocused`); the indexes of the
 // notifications closed so far (`closedNotices`); and the ids of the last inbox read's items for
@@ -762,6 +763,8 @@ for (const step of steps) {
       columns: listed('fairband.columns'),
       day: 'fairband.columns.day' in localArea.entries ? localArea.entries['fairband.columns.day']
         : null,
+      quality: 'fairband.columns.quality' in localArea.entries
+        ? localArea.entries['fairband.columns.quality'] : null,
     },
     asks,
     askAnswer,

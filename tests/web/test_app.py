@@ -2280,9 +2280,10 @@ def test_no_snapshot_is_no_row_or_placeholders_alone() -> None:
 
 def test_app_js_normalises_a_saved_column_list() -> None:
     """A saved list keeps its order; a list saved under method 0.5 names the Stance column,
-    and Price vs value takes its place, where `stance` stood. The list normalised gains the Day
-    column once (withDay; spec 2026-11-27 automatic refresh, 4.6 point 4), which
-    tests/web/test_header.py drives."""
+    and Price vs value takes its place, where `stance` stood. The list normalised gains the
+    Quality column once (withQuality; spec 2026-12-27 quality rank, 10), then the Day column once
+    (withDay; spec 2026-11-27 automatic refresh, 4.6 point 4), which tests/web/test_header.py
+    drives."""
     script = _static_file("app.js")
     assert "function normalise(columns)" in script
     assert "F.COLUMN_KEYS" in script
@@ -2293,7 +2294,7 @@ def test_app_js_normalises_a_saved_column_list() -> None:
     assert "return F.COLUMN_KEYS.indexOf(key) !== -1 && named.indexOf(key) === i;" in script
     assert "if (kept.indexOf('ticker') === -1) kept.unshift('ticker');" in script
     assert "if (kept.indexOf('price') === -1) kept.push('price');" in script
-    assert "if (Array.isArray(saved)) return withDay(normalise(saved));" in script
+    assert "if (Array.isArray(saved)) return withDay(withQuality(normalise(saved)));" in script
 
 
 def test_figure_tables_scroll_by_keyboard_with_the_year_in_view() -> None:
@@ -3983,9 +3984,10 @@ def test_the_screen_has_no_clean_pe_column(client: TestClient) -> None:
 
 def test_bundle_default_columns_end_with_designation() -> None:
     """Spec 7.3's default columns, the Day column after Price since the automatic refresh (spec
-    2026-11-27, 4.6 point 4), nine of them, as the chooser's reset says. A list saved before
-    carries `stance`, which the bundle no longer has; the page's normalise puts `designation` in
-    its place."""
+    2026-11-27, 4.6 point 4) and the Quality column after Phase since the Quality rank (spec
+    2026-12-27, 10), ten of them, as the chooser's reset says. A list saved before carries
+    `stance`, which the bundle no longer has; the page's normalise puts `designation` in its
+    place."""
     bundle = _component_file("bundle.js")
     default = re.search(r"var DEFAULT_COLUMNS = \[(.*?)\];", bundle, re.DOTALL)
     assert default is not None
@@ -3993,6 +3995,7 @@ def test_bundle_default_columns_end_with_designation() -> None:
         "ticker",
         "name",
         "phase",
+        "quality",
         "band",
         "mechanical",
         "reviewed",
@@ -4000,8 +4003,8 @@ def test_bundle_default_columns_end_with_designation() -> None:
         "dayChange",
         "designation",
     ]
-    assert ": 'Reset to the default nine')" in bundle and "default eight" not in bundle
-    assert "/** fairband: the screen's default nine columns. */" in _component_file("index.d.ts")
+    assert ": 'Reset to the default ten')" in bundle and "default nine" not in bundle
+    assert "/** fairband: the screen's default ten columns. */" in _component_file("index.d.ts")
 
 
 def test_bundle_day_column_follows_the_price() -> None:

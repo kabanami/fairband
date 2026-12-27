@@ -23,13 +23,17 @@ NOTE = (
     "Preliminary estimate only. To ask an agent for a reviewed valuation, open the company and"
     " click Request research."
 )
-# The sentences of the nine columns the Screen opens with, in the founder's register.
+# The sentences of the ten columns the Screen opens with, in the founder's register.
 DEFAULT_HELP = {
     "ticker": "Ticker symbol.",
     "name": "Company name.",
     "phase": (
         "Stage in the corporate life cycle, from Start-up to Decline. It determines which"
         " valuation model applies."
+    ),
+    "quality": (
+        "Quality rank among all ranked companies: 100 is best, and each segment is 20 points."
+        " Equal parts: Returns, Stability, Cash conversion, Dilution and Safety."
     ),
     "band": ("The price range considered fairly valued: fair value ±10% at the default settings."),
     "mechanical": (
@@ -98,7 +102,7 @@ def test_every_column_has_its_sentences() -> None:
 
 
 def test_the_default_columns_read_in_the_investor_s_register() -> None:
-    """The nine columns the Screen opens with, word for word: terms an equity investor knows
+    """The ten columns the Screen opens with, word for word: terms an equity investor knows
     (intrinsic value, consensus estimates, a discount to fair value), and none of the code's."""
     table = _help()
     assert node("Fairband.DEFAULT_COLUMNS", []) == list(DEFAULT_HELP)
@@ -121,7 +125,7 @@ def test_the_columns_menu_s_rows_carry_the_sentences() -> None:
     """The Columns menu lists all the catalog's columns by their heads' words, and each row's
     title is the column's text, so a reader who chooses among them reads what each holds."""
     bundle = BUNDLE.read_text(encoding="utf-8")
-    menu = bundle[bundle.index("}, 'Columns ▾'),") : bundle.index("'Reset to the default nine'")]
+    menu = bundle[bundle.index("}, 'Columns ▾'),") : bundle.index("'Reset to the default ten'")]
     assert (
         "return h('label', { key: c.key, title: COLUMN_HELP[c.key],"
         " className: cx('fb-menu__row control', c.locked && 'is-locked') },"

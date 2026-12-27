@@ -5,7 +5,7 @@ value, Gain, Gain % and Weight, each a figure, an em dash where the row has none
 portfolio's alone: a catalog entry may carry a scope, and the table draws a scoped column, and
 offers it in the Columns menu, only under the scope the view hands it. The portfolio keeps a
 default of fourteen columns, which its menu's reset returns; the Screen's reset keeps "Reset to
-the default nine". A holding whose company left the Screen has its Price cell in caution with the
+the default ten". A holding whose company left the Screen has its Price cell in caution with the
 date of its price in the hover, and the row under the pointer is marked, as the strip marks it
 (10.4). Each a ``fairband:`` patch of the vendored bundle.
 
@@ -125,7 +125,7 @@ def test_the_portfolio_s_default_is_fourteen_and_its_reset_says_so() -> None:
     ]
     bundle = BUNDLE.read_text(encoding="utf-8")
     assert "'Reset to the default fourteen'" in bundle
-    assert ": 'Reset to the default nine')" in bundle
+    assert ": 'Reset to the default ten')" in bundle
 
 
 def test_a_price_off_the_screen_is_old() -> None:

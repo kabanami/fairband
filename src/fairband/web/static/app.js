@@ -35,6 +35,9 @@
   var COLUMNS_KEY = 'fairband.columns';
   /* The mark that the saved columns have had the Day column, '1' (loadColumns). */
   var DAY_KEY = 'fairband.columns.day';
+  /* The mark that the saved columns have had the Quality column, '1' (loadColumns; spec
+     2026-12-27 quality rank, 10). */
+  var QUALITY_KEY = 'fairband.columns.quality';
   /* Where the browser keeps the portfolio's own column list (loadPortfolioColumns; spec
      2026-12-09 portfolio, 10.3). */
   var PORTFOLIO_COLUMNS_KEY = 'fairband.portfolio.columns';
@@ -137,13 +140,35 @@
   var marking = { screen: false, list: false };
 
   /* The columns the table draws as the page loads: the reader's saved list (normalise), else the
-     bundle's defaults. A list saved before the Day column existed gains it once (withDay). */
+     bundle's defaults. A list saved before the Quality column existed gains it once
+     (withQuality), and one saved before the Day column existed gains that once (withDay). */
   function loadColumns() {
     try {
       var saved = JSON.parse(window.localStorage.getItem(COLUMNS_KEY));
-      if (Array.isArray(saved)) return withDay(normalise(saved));
+      if (Array.isArray(saved)) return withDay(withQuality(normalise(saved)));
     } catch (e) { /* no storage, or not a list: the default */ }
     return F.DEFAULT_COLUMNS.slice();
+  }
+
+  /* A saved list of `columns` with the Quality column (spec 2026-12-27 quality rank, 10): a list
+     the page has not marked (QUALITY_KEY) gains it right after Phase where it lacks it, after
+     Company where it has no Phase, else after Ticker, and is kept under COLUMNS_KEY with this
+     mark alone, so the column comes once and, removed later, stays removed. It sets no Day mark
+     (keepColumns sets both), so a list from before both columns still gains the Day column
+     (withDay). A marked list is the reader's as it stands. */
+  function withQuality(columns) {
+    if (window.localStorage.getItem(QUALITY_KEY) === '1') return columns;
+    var after = ['phase', 'name', 'ticker'].filter(function (key) {
+      return columns.indexOf(key) !== -1;
+    })[0];
+    var at = columns.indexOf(after) + 1;
+    var shown = columns.indexOf('quality') !== -1 ? columns
+      : columns.slice(0, at).concat(['quality'], columns.slice(at));
+    try {
+      window.localStorage.setItem(COLUMNS_KEY, JSON.stringify(shown));
+      window.localStorage.setItem(QUALITY_KEY, '1');
+    } catch (e) { /* no storage: the column shows until the page reloads */ }
+    return shown;
   }
 
   /* A saved list of `columns` with the Day column (spec 2026-11-27 automatic refresh, 4.6 point
@@ -200,13 +225,14 @@
     render();
   }
 
-  /* The table's `columns` kept in the browser's local storage with the mark that they have had
-     the Day column, so a list the reader chose, the Day column hidden in it or not, is never
-     given it again (withDay). */
+  /* The table's `columns` kept in the browser's local storage with the marks that they have had
+     the Day column and the Quality column, so a list the reader chose, either column hidden in it
+     or not, is never given it again (withDay, withQuality). */
   function keepColumns(columns) {
     try {
       window.localStorage.setItem(COLUMNS_KEY, JSON.stringify(columns));
       window.localStorage.setItem(DAY_KEY, '1');
+      window.localStorage.setItem(QUALITY_KEY, '1');
     } catch (e) { /* no storage: the choice lasts until the page reloads */ }
   }
 

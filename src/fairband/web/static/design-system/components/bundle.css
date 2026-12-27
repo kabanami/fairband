@@ -986,6 +986,58 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
 .fb-warnmark { font-family: var(--font-mono); font-size: 22px; line-height: 0; margin-right: 5px; vertical-align: -3px; }
 .fb-screen__none { color: var(--ink-faint); }
 .fb-screen__when { color: var(--ink-faint); }
+/* fairband: the Quality column's bar (spec 2026-12-27 quality rank, 10): five segments 14 by 8px,
+   3px apart, with a radius of 2px, as the mockup draws them, empty in chart-mid and filled in
+   chart-1. The bar's box is padded to the row's height, so the pointer finds it anywhere up and
+   down the row, and the padding is given back by a margin of the same size, so the row keeps its
+   height. */
+.fb-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+  padding: calc((var(--row-height) - 8px) / 2) 0;
+  margin: calc((8px - var(--row-height)) / 2) 0;
+}
+.fb-screen--dense .fb-quality {
+  padding: calc((var(--row-height-dense) - 8px) / 2) 0;
+  margin: calc((8px - var(--row-height-dense)) / 2) 0;
+}
+.fb-quality__seg { display: block; width: 14px; height: 8px; border-radius: 2px; background: var(--chart-mid); }
+.fb-quality__seg.is-on { background: var(--chart-1); }
+/* fairband: the bar's tooltip, which the page draws: fixed in the window at the place the bar
+   gives it, above the table's sticky head and its bar, under the screen's menus; the pointer
+   passes through it. The look of the charts' tooltip (.fb-c__tip). It opens and closes at once,
+   with no transition. Near the window's bottom it stands above the bar, moved up by its own
+   height; near its right edge it ends at the bar's right end, moved left by its own width. Its
+   rows stand 2px apart, as the mockup spaces them, which keeps it under the 146px that
+   qualityTipPlace leaves below a bar. */
+.fb-quality__tip {
+  position: fixed;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 176px;
+  padding: var(--space-2);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.fb-quality__tip.is-above { transform: translateY(-100%); }
+.fb-quality__tip.is-end { transform: translateX(-100%); }
+.fb-quality__tip.is-above.is-end { transform: translate(-100%, -100%); }
+/* fairband: the head, the word Quality and the whole number in ink, then a hairline, then a row a
+   part, its name and its whole number in ink-muted, fainter than the head; each row's two ends
+   apart. */
+.fb-quality__tiphead,
+.fb-quality__part { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
+.fb-quality__tiphead { color: var(--ink); }
+.fb-quality__part { color: var(--ink-muted); }
+.fb-quality__tip hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--space-1) 0; }
 
 /* ---------------------------------------------------------------- charts */
 

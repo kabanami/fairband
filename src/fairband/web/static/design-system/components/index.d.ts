@@ -541,6 +541,22 @@ export interface ScreenRow {
   change5y?: number | null;
   drawdown?: number | null;
   /**
+   * fairband: the Quality rank (spec 2026-12-27 quality rank, 10): `quality`, the exact rank from
+   * above 0 to 100, 100 best, which the Quality cell draws as a bar of five segments, its whole
+   * number `formatRank(quality)`; `qualityParts`, the five part ranks the bar's name and tooltip
+   * read; and `qualityNote`, the reason a company with a record has no rank, the title of the
+   * cell's em dash. The first two are `null` without a rank, all three without a record.
+   */
+  quality?: number | null;
+  qualityParts?: {
+    returns: number;
+    stability: number;
+    cashConversion: number;
+    dilution: number;
+    safety: number;
+  } | null;
+  qualityNote?: string | null;
+  /**
    * fairband: the plain words of the row's quality warnings, the snapshot's and never a review's,
    * in the order of its flags; `[]` on a placeholder. Given `mechanicalNote`, the Mechanical cell
    * of a row with a value names them in its title (`warningsHover`). `marked` puts the warnings
@@ -1044,7 +1060,7 @@ export declare function SensitivityGrid(props: SensitivityGridProps): unknown;
 export declare const PHASES: Record<Phase, string>;
 /** fairband: the five words by code, in band order. */
 export declare const DESIGNATION: Record<Designation, string>;
-/** fairband: the screen's default nine columns. */
+/** fairband: the screen's default ten columns. */
 export declare const DEFAULT_COLUMNS: string[];
 /** fairband: every column's key, in catalog order. */
 export declare const COLUMN_KEYS: string[];
@@ -1055,6 +1071,61 @@ export declare const COLUMN_KEYS: string[];
  * Columns menu (the founder, 2026-12-08).
  */
 export declare const COLUMN_HELP: Record<string, string>;
+/**
+ * fairband: the Quality rank's whole number, the exact rank rounded half up, `Math.floor(q + 0.5)`;
+ * `null` for `null` (spec 2026-12-27 quality rank, 10).
+ */
+export declare function formatRank(q: number | null): number | null;
+/**
+ * fairband: the segments of the bar's five a rank fills, `Math.max(1, Math.ceil(formatRank(q) /
+ * 20))`: 91 fills five, 80 four, 65 four and 7 one; `0` for `null`.
+ */
+export declare function qualitySegments(q: number | null): number;
+/**
+ * fairband: the rank's five parts, each `[JSON name, name]`, in the order the bar's name and the
+ * tooltip read them: Returns, Stability, Cash conversion, Dilution, Safety.
+ */
+export declare const QUALITY_PARTS: [string, string][];
+/** fairband: where a bar's tooltip stands in the window, as `qualityTipPlace` gives it. */
+export interface QualityTipPlace {
+  left: number;
+  top: number;
+  /** The tooltip stands above the bar, moved up by its own height. */
+  above: boolean;
+  /** The tooltip ends at the bar's right end, moved left by its own width. */
+  end: boolean;
+}
+/**
+ * fairband: where the tooltip of a bar whose box in the window is `rect` stands in a window of
+ * `win`'s inner size, so it stays inside: 4px under the box from its left end; above it where
+ * less than 150px is left under the box, and from its right end where less than 200px is left
+ * right of its left end.
+ */
+export declare function qualityTipPlace(
+  rect: { left: number; right: number; top: number; bottom: number },
+  win: { width: number; height: number }
+): QualityTipPlace;
+export interface QualityTipProps {
+  quality: number;
+  parts: NonNullable<ScreenRow['qualityParts']>;
+  at: QualityTipPlace;
+}
+/**
+ * fairband: the tooltip of a bar, `<div class="fb-quality__tip" role="tooltip">`, fixed at `at`:
+ * the word Quality and the whole number, a hairline, then the five parts, each its name and its
+ * whole number.
+ */
+export declare function QualityTip(props: QualityTipProps): unknown;
+export interface QualityBarProps {
+  quality: number;
+  parts: NonNullable<ScreenRow['qualityParts']>;
+}
+/**
+ * fairband: the Quality cell's bar, `<span class="fb-quality" role="img">` named "Quality 73 of
+ * 100. Returns 98, Stability 20, Cash conversion 42, Dilution 85, Safety 65.", five segments, the
+ * first `qualitySegments(quality)` filled; it draws its `QualityTip` while the pointer is on it.
+ */
+export declare function QualityBar(props: QualityBarProps): unknown;
 /** The four cap buckets, each with its word and the range it covers. */
 export declare const CAPS: { id: CapSize; word: string; note: string }[];
 /** The eleven GICS sectors, in GICS order. */

@@ -125,14 +125,14 @@ def _trace(
     steps: list[dict[str, Any]],
     storage: dict[str, str] | str | None = None,
     hidden: bool = False,
-    local: dict[str, str] | None = None,
+    local: dict[str, str] | str | None = None,
     extra: tuple[str, ...] = (),
     frames: bool = False,
 ) -> list[dict[str, Any]]:
     """The trace of ``steps`` on a page loaded with the tab's session storage ``storage``: its
     entries, as a reload finds them, ``"throws"`` where the browser refuses it, or empty; with
     ``hidden``, a page loaded in a hidden tab; with the browser's local storage ``local``, its
-    entries, or empty; with the scripts ``extra`` loaded after controls.js, as index.html
+    entries, ``"throws"`` where the browser refuses it, or empty; with the scripts ``extra`` loaded after controls.js, as index.html
     loads them (prices.js); and with ``frames``, the browser's frames waiting for a frame step,
     where without it each passes at once."""
     assert NODE is not None
@@ -1678,18 +1678,22 @@ def test_the_drawer_shows_the_row_s_live_figures() -> None:
     assert _valuation(before["called"]) == ["24.0x", "12.0x"]
 
 
-# The saved columns (spec 2026-11-27 automatic refresh, 4.6 point 4).
+# The saved columns (spec 2026-11-27 automatic refresh, 4.6 point 4; spec 2026-12-27 quality rank,
+# 10). SAVED has had the Quality column, so its tests of the Day column read the Day column alone.
 COLUMNS_KEY = "fairband.columns"
 DAY_KEY = "fairband.columns.day"
-SAVED = ["ticker", "name", "price", "designation"]
-WITH_DAY = ["ticker", "name", "price", "dayChange", "designation"]
+QUALITY_KEY = "fairband.columns.quality"
+SAVED = ["ticker", "name", "quality", "price", "designation"]
+WITH_DAY = ["ticker", "name", "quality", "price", "dayChange", "designation"]
 
 
 def _defaults() -> list[str]:
-    """The bundle's default columns, as ScreenTable's chooser resets to them."""
+    """The bundle's default columns, ten, as ScreenTable's chooser resets to them."""
     found = re.search(r"var DEFAULT_COLUMNS = \[(.*?)\];", _component_file("bundle.js"), re.DOTALL)
     assert found is not None
-    return re.findall(r"'(\w+)'", found.group(1))
+    keys = re.findall(r"'(\w+)'", found.group(1))
+    assert len(keys) == 10
+    return keys
 
 
 def test_a_saved_list_of_columns_gains_the_day_column_once() -> None:
@@ -1697,17 +1701,63 @@ def test_a_saved_list_of_columns_gains_the_day_column_once() -> None:
     keeps that list and marks it as having had the column, so a later load keeps it as saved."""
     [first] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(SAVED)})
     assert first["columns"] == WITH_DAY
-    assert first["saved"] == {"columns": WITH_DAY, "day": "1"}
+    assert first["saved"] == {"columns": WITH_DAY, "day": "1", "quality": "1"}
     [again] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(SAVED), DAY_KEY: "1"})
     assert again["columns"] == SAVED
-    assert again["saved"] == {"columns": SAVED, "day": "1"}
+    assert again["saved"] == {"columns": SAVED, "day": "1", "quality": "1"}
+
+
+def test_a_saved_list_gains_the_quality_column_once() -> None:
+    """A reader with a list saved before the Quality column gets it once, right after Phase; the
+    page keeps that list and marks it as having had the column, so a later load keeps it as
+    saved."""
+    saved = ["ticker", "name", "phase", "price", "dayChange"]
+    gained = ["ticker", "name", "phase", "quality", "price", "dayChange"]
+    [first] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(saved), DAY_KEY: "1"})
+    assert first["columns"] == gained
+    assert first["saved"] == {"columns": gained, "day": "1", "quality": "1"}
+    stored = {COLUMNS_KEY: json.dumps(gained), DAY_KEY: "1", QUALITY_KEY: "1"}
+    [again] = _trace([_screen(PRICED)], local=stored)
+    assert again["columns"] == gained
+
+
+def test_a_removed_quality_column_stays_removed() -> None:
+    """A reader who removed the Quality column, the list marked as having had it, keeps it
+    removed; a list the page saves carries the mark too, so a removal from the defaults holds."""
+    saved = ["ticker", "name", "phase", "price", "dayChange"]
+    stored = {COLUMNS_KEY: json.dumps(saved), DAY_KEY: "1", QUALITY_KEY: "1"}
+    [landed] = _trace([_screen(PRICED)], local=stored)
+    assert landed["columns"] == saved
+    assert landed["saved"] == {"columns": saved, "day": "1", "quality": "1"}
+    removed = [key for key in _defaults() if key != "quality"]
+    *_, chosen = _trace([_screen(PRICED), {"do": "columns", "columns": removed}], local={})
+    assert chosen["saved"] == {"columns": removed, "day": "1", "quality": "1"}
+
+
+def test_a_list_from_before_both_columns_gains_both() -> None:
+    """A list saved before the Day and the Quality columns, with neither mark, gains both, each
+    once: Quality after Phase, Day after Price, and the page keeps the list with both marks."""
+    saved = ["ticker", "name", "phase", "price"]
+    gained = ["ticker", "name", "phase", "quality", "price", "dayChange"]
+    [first] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(saved)})
+    assert first["columns"] == gained
+    assert first["saved"] == {"columns": gained, "day": "1", "quality": "1"}
+
+
+def test_the_columns_load_with_no_storage() -> None:
+    """A browser that refuses its local storage, a private window or blocked site data, draws the
+    default ten columns."""
+    [landed] = _trace([_screen(PRICED)], local="throws")
+    assert landed["columns"] == _defaults()
+    assert landed["columns"][3] == "quality"
+    assert landed["saved"] == "throws"
 
 
 def test_no_saved_list_loads_the_defaults() -> None:
     [landed] = _trace([_screen(PRICED)], local={})
     assert landed["columns"] == _defaults()
     assert "dayChange" in landed["columns"]
-    assert landed["saved"] == {"columns": None, "day": None}
+    assert landed["saved"] == {"columns": None, "day": None, "quality": None}
 
 
 def test_the_day_column_hidden_later_stays_hidden() -> None:
@@ -1716,8 +1766,9 @@ def test_the_day_column_hidden_later_stays_hidden() -> None:
     hidden = [key for key in _defaults() if key != "dayChange"]
     *_, chosen = _trace([_screen(PRICED), {"do": "columns", "columns": hidden}], local={})
     assert chosen["columns"] == hidden
-    assert chosen["saved"] == {"columns": hidden, "day": "1"}
-    [reloaded] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(hidden), DAY_KEY: "1"})
+    assert chosen["saved"] == {"columns": hidden, "day": "1", "quality": "1"}
+    stored = {COLUMNS_KEY: json.dumps(hidden), DAY_KEY: "1", QUALITY_KEY: "1"}
+    [reloaded] = _trace([_screen(PRICED)], local=stored)
     assert reloaded["columns"] == hidden
 
 
