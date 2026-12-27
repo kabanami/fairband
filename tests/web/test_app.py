@@ -122,6 +122,7 @@ EXTRA_COLUMNS = [
     "capBand",
     "marketCap",
     "moat",
+    "quality",
     "impliedGrowth",
     "expectedReturn",
     "epv",
@@ -249,6 +250,10 @@ def test_screen_rows_and_default_sort(
         "capBand": "mega",
         "marketCap": 150_000_000_000.0,
         "moat": "Wide",
+        # no ranking on file, as right after migration 018: tests/web/test_quality_api.py
+        "quality": None,
+        "qualityParts": None,
+        "qualityNote": None,
         "impliedGrowth": im["implied_growth"],
         "expectedReturn": im["expected_return"]["total"],
         "epv": im["epv"],
@@ -326,8 +331,9 @@ def test_screen_sort_nulls_last(client: TestClient) -> None:
     assert _tickers(client, "?sort=marketCap") == ["AAL", "HGCO", "AAPL"]  # ascending by default
     # every row key sorts but the coverage mark's record, the warning mark's two fields, the
     # held review's early expiry, the classifier's phase and the edges the word was read on,
-    # which no column draws
+    # which no column draws, and the Quality rank's parts and reason, which nothing sorts by
     fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase", "edges"}
+    fields |= {"qualityParts", "qualityNote"}
     assert set(_screen(client)["rows"][0]) == {*ROW_KEYS, *fields}
     for key in ROW_KEYS:
         for direction in ("asc", "desc"):
@@ -709,6 +715,7 @@ def test_screen_placeholder_row_not_yet_valued(
     _universe(db_path, policy, ("NEWC", "New Co", 3_000_000_000, True))
     [row] = _screen(client)["rows"]
     fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase", "edges"}
+    fields |= {"qualityParts", "qualityNote"}  # none: no record before the first valuation
     assert set(row) == {*DESIGN_ROW_KEYS, *EXTRA_COLUMNS, *fields}
     assert {key: value for key, value in row.items() if value is not None} == {
         "ticker": "NEWC",
@@ -1081,8 +1088,12 @@ def test_company_detail(client: TestClient, results: dict[str, ValuationResult])
         # classes, 5.10): tests/web/test_share_classes.py
         "mainTicker",
         "otherTickers",
+        # the company's Quality rank (spec 2026-12-27 quality rank, 11), none before its first
+        # ranking: tests/web/test_quality_api.py
+        "quality",
     }
     assert (body["mainTicker"], body["otherTickers"]) == ("AAPL", [])
+    assert body["quality"] is None
     assert body["phase"] == "Mature Growth"
     assert (body["warnings"], body["marked"]) == (["value sensitive to its inputs"], False)
     assert body["launchReady"] is False

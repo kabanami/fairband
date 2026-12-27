@@ -56,10 +56,13 @@ companies' current reviews, newest secondary valuations and latest published rep
 snapshots those rest on, with the moat table's classes (``store.moat.moat_classes``), which every
 row shows as its moat class and the levels of a record with no class of its own are read on: five
 reads at most for all the rows, whatever their number, the fields computed for the companies that
-have a row. Each row's day's change is its company's newest stored quote's
-(``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point 4), which the app keeps
-with the latest refresh, once that refresh has ended: only a run stores a quote, so a read between
-two refreshes reads no stored answer, and while a refresh runs every read reads them.
+have a row. Each row carries its company's Quality rank, its parts and the reason it has none
+(``rows.screen_row``; spec 2026-12-27 quality rank, 10), from one read of every company's row of
+the rank under each of its tickers (``store.quality.quality_by_ticker``). Each row's day's change
+is its company's newest stored quote's (``day_change.record_quotes``; spec 2026-11-27 automatic
+refresh, 4.6 point 4), which the app keeps with the latest refresh, once that refresh has ended:
+only a run stores a quote, so a read between two refreshes reads no stored answer, and while a
+refresh runs every read reads them.
 
 A read of the Screen, the Statistics view or the groups that carries ``live=1`` answers each row
 the ``LivePrices`` holds a quote for at that quote (``rows.live_row``; 4.2): the price, the day's
@@ -155,6 +158,7 @@ from fairband.schedule.values import read_schedule_file
 from fairband.store.companies import CompanyRow, latest_companies, latest_company, shown_tickers
 from fairband.store.launches import fail_opening
 from fairband.store.moat import moat_classes, moat_row
+from fairband.store.quality import quality_by_ticker, quality_row, ranking_in_force
 from fairband.store.refreshes import (
     RefreshRow,
     RefreshRunning,
@@ -191,6 +195,7 @@ from fairband.web.moat_api import add_moat_routes, moat_json
 from fairband.web.multiples_api import add_multiples_routes
 from fairband.web.policy_rows import deciles_json, policy_json
 from fairband.web.portfolio_api import add_portfolio_routes
+from fairband.web.quality import quality_json
 from fairband.web.reports_api import add_report_routes
 from fairband.web.research_api import add_research_routes, agent_records
 from fairband.web.reviews_api import add_review_routes
@@ -427,6 +432,7 @@ def create_app(
             rest_on = {i for s, found in records.items() for i in rested_on(snapshots[s], *found)}
             cited = snapshot_rows(conn, rest_on)
             classes = moat_classes(conn)
+            qualities = quality_by_ticker(conn)
             holds = held_rows(conn) if reviews else {}
         agents = {
             symbol: agent_fields(
@@ -456,6 +462,7 @@ def create_app(
                 policy=read_under,
                 moat=classes.get(snapshot.symbol),
                 quote=quotes.get(snapshot.symbol),
+                quality=qualities.get(snapshot.symbol),
             )
 
         def row(company: CompanyRow) -> dict[str, Any]:
@@ -575,8 +582,11 @@ def create_app(
         where it stands alone, and ``otherTickers``, its other tickers that have a row on the
         Screen (``store.companies.shown_tickers``), the main ticker first, then in symbol order;
         a hidden ticker with a snapshot of its own is answered for as any other ticker, and is
-        named by no other ticker's read. Every figure and record above is the ticker named's own
-        snapshot's, its price a linked ticker's own; the records are the company's."""
+        named by no other ticker's read. And ``quality`` (spec 2026-12-27 quality rank, 11), the
+        company's row of the Quality rank, read under its main ticker, with the ranking in force
+        (``web.quality.quality_json``), ``None`` where the company has no row. Every figure and
+        record above is the ticker named's own snapshot's, its price a linked ticker's own; the
+        records and the Quality rank are the company's."""
         now = clock()
         today = now.date()
         with closing(conn_factory()) as conn:
@@ -594,6 +604,7 @@ def create_app(
             tickers = tickers_of(conn, snapshot.symbol)
             moat_class = moat_json(held, table, tickers)
             main = main_ticker(conn, snapshot.symbol)
+            quality = quality_json(quality_row(conn, main), ranking_in_force(conn))
             shown = shown_tickers(conn, tickers)
             others = [t for t in tickers if t != snapshot.symbol and t in shown]
         # the edges of the company's own class: the result's, else its row's of the moat table
@@ -621,6 +632,7 @@ def create_app(
             "launchReady": read_launch_file(settings.config_dir).ready,
             "mainTicker": main,
             "otherTickers": others,
+            "quality": quality,
         }
 
     @app.get("/api/policy")

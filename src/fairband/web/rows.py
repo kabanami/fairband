@@ -67,6 +67,12 @@ finds the rows nearest a level, which a sort by the level in dollars does not. T
 record's, read on the closes on file at its valuation, and a price refresh moves the price and not
 them (``docs/method.md`` 10), so a later price can stand past one, and the figure then crosses
 zero: a new high or a new low since those closes.
+
+Every row also has the Quality rank's three fields (spec 2026-12-27 quality rank, 10;
+``web.quality.quality_fields``), its company's under any of its tickers: ``quality``, the rank, a
+row key, so a sort on it puts the rows with no rank last; and ``qualityParts``, the five part
+ranks, and ``qualityNote``, the reason a company with a record has no rank, which nothing sorts
+by, so neither is a row key. A placeholder row has all three ``None``.
 """
 
 import json
@@ -86,11 +92,13 @@ from fairband.refresh.run import UNCLASSIFIED, Progress
 from fairband.reports.refs import same_snapshot_rows
 from fairband.schedule.prices import Quote, day_change
 from fairband.store.companies import CompanyRow
+from fairband.store.quality import QualityRow
 from fairband.store.refreshes import RefreshRow
 from fairband.store.reports import ReportRow
 from fairband.store.reviews import HeldRow, ReviewRow
 from fairband.store.secondary import SecondaryRow
 from fairband.store.snapshots import SnapshotRow
+from fairband.web.quality import quality_fields
 from fairband.web.warning_words import is_marked, warning_words
 
 NOT_YET_VALUED = "not yet valued"
@@ -122,6 +130,7 @@ EXTRA_KEYS = (
     "capBand",
     "marketCap",
     "moat",
+    "quality",
     "impliedGrowth",
     "expectedReturn",
     "epv",
@@ -523,6 +532,7 @@ def screen_row(
     policy: Policy,
     moat: Moat | None,
     quote: Quote | None = None,
+    quality: QualityRow | None = None,
 ) -> dict[str, Any]:
     """The snapshot as a screen row; the name, sector, industry, cap band and market cap come
     from ``company``, ``None`` without one. ``freshness`` is the validity state on ``today``, aging
@@ -550,7 +560,9 @@ def screen_row(
     record's where ``agents`` holds levels, and ``dayChange`` the day's change in percent of
     ``quote``, the company's newest stored quote (``day_change.record_quotes``), where its price
     is the row's, as the company page's head reads it; else ``None`` (spec 2026-11-27 automatic
-    refresh, 4.2 and 4.6 point 4).
+    refresh, 4.2 and 4.6 point 4). ``quality``, ``qualityParts`` and ``qualityNote`` are read from
+    ``quality``, the company's row of the Quality rank, ``None`` without one (``quality_fields``;
+    spec 2026-12-27 quality rank, 10).
 
     Every money column is in US dollars, as the value and the price are (spec 2026-11-10 7.4):
     on a row in another currency the EPV, the cross-check's value a share and the year-10 revenue,
@@ -598,6 +610,7 @@ def screen_row(
         "capBand": None if company is None else company.cap_band,
         "marketCap": None if market_cap is None else float(market_cap),
         "moat": moat,
+        **quality_fields(quality),
         "impliedGrowth": im.get("implied_growth"),
         "expectedReturn": _table(im, "expected_return").get("total"),
         "epv": _in_usd(im.get("epv"), rate),
@@ -707,8 +720,9 @@ def placeholder_row(
     (``screen_row``), the refusal "not yet valued", freshness ``current``, its lists, no flag, no
     warning and no mark, no agent's fields (``NO_AGENT_FIELDS``: a report or a review rests on a
     snapshot; ``levels`` and ``held`` are no row keys, and ``flags`` and ``phase`` stand for the
-    row's flags and phase, not in them), no early expiry, no phase, shown or mechanical, and
-    ``None`` elsewhere."""
+    row's flags and phase, not in them), no early expiry, no phase, shown or mechanical, no
+    Quality rank, its parts or its reason (``quality_fields``: a company's record is written at its
+    valuation), and ``None`` elsewhere."""
     row: dict[str, Any] = dict.fromkeys(ROW_KEYS)
     aside = ("levels", "flags", "held", "phase")
     row |= {key: value for key, value in NO_AGENT_FIELDS.items() if key not in aside}
@@ -722,6 +736,7 @@ def placeholder_row(
         "capBand": company.cap_band,
         "marketCap": None if market_cap is None else float(market_cap),
         "moat": moat,
+        **quality_fields(None),
         "refusal": NOT_YET_VALUED,
         "watchlists": list(watchlists),
         "flagCount": 0,

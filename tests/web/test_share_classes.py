@@ -68,7 +68,17 @@ OVERRIDE = {
     "lifetime": "lasting",
 }
 # The row's own names of what is the company's on a screen row (``rows.screen_row``).
-ONE = ("fairValue", "buyLevel", "fairLow", "fairHigh", "trimLevel", "moat")
+ONE = (
+    "fairValue",
+    "buyLevel",
+    "fairLow",
+    "fairHigh",
+    "trimLevel",
+    "moat",
+    "quality",
+    "qualityParts",
+    "qualityNote",
+)
 SECTIONS = [{"heading": "Summary", "parts": ["Plain words."]}]
 
 

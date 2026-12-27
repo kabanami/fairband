@@ -7,7 +7,10 @@ AAPL is valued on the Mature Growth route; AAL, a Young Growth company with no m
 refused for its target margin; HGCO, the High Growth company, is valued on the revenue growth
 route. ``secondaries`` stores a secondary valuation on each one's snapshot: on AAL's refused one
 the fallback a report needs there (spec 13.3), on AAPL's and HGCO's valued ones a record made before
-plan 3, which stays on file and fills nothing; a test module that submits reports asks for it.
+plan 3, which stays on file and fills nothing; a test module that submits reports asks for it. The
+database holds no row and no ranking of the Quality rank, as a store at migration 018 before its
+first ranking, so every row and detail has none; ``tests/web/test_quality_api.py`` seeds one
+(``support.quality.seed``).
 
 ``moat_file`` is the moat table the database loads and the app reads, in place of the packaged
 file (spec 2026-11-19 8.4, 8.6): each company on the class it is valued on (``MOAT_CLASSES``), AAPL

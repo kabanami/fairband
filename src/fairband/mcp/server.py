@@ -292,8 +292,10 @@ def build_server(client: FairbandClient) -> MCPServer:
 
     @server.tool(
         description="The Screen's rows from the stored valuations, each with its fair value, band,"
-        " buy and trim levels, price to value, designation, phase and flags, sorted by a row key;"
-        " start here to find or rank companies, then read one in full with company.",
+        " buy and trim levels, price to value, designation, phase, flags and Quality rank from 0"
+        " to 100, 100 best (`quality`, its five parts in `qualityParts` and the reason a company"
+        " has none in `qualityNote`), sorted by a row key; start here to find or rank companies,"
+        " then read one in full with company.",
         annotations=_READ,
     )
     def screen(
@@ -301,8 +303,8 @@ def build_server(client: FairbandClient) -> MCPServer:
             str | None,
             Field(
                 description="The row key to sort by, such as ticker (the default), fairValue,"
-                " price, priceToValue, marketCap or designation. Rows with no value for it come"
-                " last; an unknown key is refused."
+                " price, priceToValue, marketCap, quality or designation. Rows with no value for"
+                " it come last; an unknown key is refused."
             ),
         ] = None,
         direction: Annotated[

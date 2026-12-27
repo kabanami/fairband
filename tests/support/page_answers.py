@@ -230,6 +230,7 @@ DETAIL: dict[str, Any] = {
     "launchReady": False,
     "mainTicker": SYMBOL,
     "otherTickers": [],
+    "quality": None,  # no Quality rank yet (spec 2026-12-27 quality rank, 11)
 }
 
 # A review that counts on the latest snapshot: its moat override, applied before the moat table,
