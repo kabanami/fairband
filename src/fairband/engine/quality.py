@@ -46,12 +46,12 @@ Stability:
   currency, (1 + the required return) × (1 + the differential) − 1; a year with capital at or
   below zero counts where its NOPAT is above zero. It ranks as a share of the kept years.
 - **Relative spread:** the standard deviation (``pstdev``) of the yearly returns, each limited to
-  ``LIMIT_LOW`` and ``LIMIT_HIGH``, ÷ their mean. The limits are the 5th and 95th percentiles, by
-  the inclusive method, of the yearly returns of every kept year with capital above zero of the
-  population. A year with capital at or below zero takes the upper limit where its NOPAT is above
-  zero, else the lower. With fewer than two such returns there are no limits, no return is
-  limited, and a year with capital at or below zero is left out; a company with no year left has
-  a spread of 0. A mean at or below zero gives no spread.
+  the population's limits, ÷ their mean. The limits are the 5th and 95th percentiles, by the
+  inclusive method, the first and the last of ``_CUTS`` cuts, of the yearly returns of every kept
+  year with capital above zero of the population. A year with capital at or below zero takes the
+  upper limit where its NOPAT is above zero, else the lower. With fewer than two such returns
+  there are no limits, no return is limited, and a year with capital at or below zero is left
+  out; a company with no year left has a spread of 0. A mean at or below zero gives no spread.
 
 Each measure but the debt cover is ranked across the population, the cash conversion first
 limited to ``CONVERSION_MAX``. The debt cover is ranked inside the company's group: its industry
@@ -83,8 +83,6 @@ COVER_YEARS = 3  # the debt cover's window, in fiscal years
 COVER_MIN = -1.0
 COVER_MAX = 1.0
 CONVERSION_MAX = 1.0  # the ranking's limit of the cash conversion
-LIMIT_LOW = 0.05  # the percentiles of the yearly returns that limit the relative spread
-LIMIT_HIGH = 0.95
 GROUP_MIN = 3  # the ranked companies an industry or a sector needs to be a group
 _CUTS = 20  # the limits' quantiles cut the yearly returns at every 5%
 
@@ -156,7 +154,7 @@ class Record:
 
 @dataclass(frozen=True)
 class Rank:
-    """A ranked company's Quality and five parts, each above 0 and at most 100, exact.
+    """A ranked company's Quality and five parts, each above 0 and at most 100, unrounded.
 
     ``years_above`` counts its kept years above the hurdle. ``relative_spread`` is ``None`` where
     the mean of its limited yearly returns is at or below zero. ``group`` names the group its
@@ -372,7 +370,7 @@ def _limits(records: Iterable[Record]) -> tuple[float | None, float | None]:
     if len(returns) < 2:
         return None, None
     cuts = quantiles(returns, n=_CUTS, method="inclusive")
-    return cuts[round(LIMIT_LOW * _CUTS) - 1], cuts[round(LIMIT_HIGH * _CUTS) - 1]
+    return cuts[0], cuts[-1]  # of twenty cuts, the first is the 5th percentile, the last the 95th
 
 
 def _years_above(record: Record, hurdle: float) -> int:

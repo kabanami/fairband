@@ -307,6 +307,24 @@ def test_a_mean_at_or_below_zero_ranks_last_in_the_spread() -> None:
     assert ranking.ranks["A"].stability < ranking.ranks["B"].stability
 
 
+def test_a_mean_at_or_below_zero_ranks_below_every_spread() -> None:
+    def years(nopats: list[float]) -> tuple[KeptYear, ...]:
+        return tuple(KeptYear(2021 + i, n, 100.0) for i, n in enumerate(nopats))
+
+    ranking = ranked(
+        {
+            "A": record(years=years([-30.0] * 4 + [50.0])),
+            "B": record(years=years([0.0] * 4 + [50.0])),
+            "C": record(),
+        }
+    )
+    a, b = ranking.ranks["A"], ranking.ranks["B"]
+    # one year above the hurdle each, so the spread alone parts them: B's 2.0 against A's none
+    assert (a.years_above, b.years_above) == (1, 1)
+    assert a.relative_spread is None and b.relative_spread == pytest.approx(2.0)
+    assert a.stability < b.stability
+
+
 def test_safety_ranks_inside_the_industry_then_the_sector_then_all() -> None:
     groups = {
         "A": ("Steel", "Materials"),
@@ -331,6 +349,16 @@ def test_safety_ranks_inside_the_industry_then_the_sector_then_all() -> None:
     assert ranks["D"].safety == 75.0
     assert (ranks["E"].group, ranks["E"].group_kind, ranks["E"].group_size) == ("", "all", 5)
     assert ranks["E"].safety == 40.0
+
+
+@pytest.mark.parametrize(
+    ("named", "group"), [(("", "Tech"), ("Tech", "sector", 3)), (("", ""), ("", "all", 3))]
+)
+def test_an_empty_industry_or_sector_name_is_no_group(
+    named: tuple[str, str], group: tuple[str, str, int]
+) -> None:
+    ranks = ranked({s: record() for s in "ABC"}, dict.fromkeys("ABC", named)).ranks
+    assert {(r.group, r.group_kind, r.group_size) for r in ranks.values()} == {group}
 
 
 def test_quality_is_the_rank_of_the_mean_of_the_five_parts() -> None:
