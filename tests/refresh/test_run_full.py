@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from fixture_classes import serve_classes
-from fixture_universe import ADMITTED, SCREENER, serve_universe
+from fixture_universe import ADMITTED, SCREENER
 from refresh_env import MOAT_CLASSES, Env, use_cli
 from synthetic import SIX_LINES
 from vendor_double import FIXTURES, FMP_KEY
@@ -103,12 +103,6 @@ CALIBRATION = {
         },
     },
 }
-
-
-@pytest.fixture
-def env_fixture_universe(env_without_universe: Env) -> Env:
-    serve_universe(env_without_universe.router)
-    return env_without_universe
 
 
 def deciles(env: Env) -> Deciles | None:
@@ -199,6 +193,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
         "backfill",
         "moat",
         "value",
+        "quality",
         "done",
     ]
     assert Progress(refresh_id, "classes", 5, 0, 0, None) in env.progress
@@ -425,6 +420,7 @@ def test_full_refresh_rate_limited_saves_no_deciles(env_fixture_universe: Env) -
         "backfill",
         "moat",
         "value",
+        "quality",
     ]
     assert env.router.calls["fx-history"] == 0
     with closing(env.connect()) as conn:
@@ -643,6 +639,7 @@ def test_a_scoped_refresh_fetches_its_pair_again_and_a_revalue_fetches_none(
         "backfill",
         "moat",
         "value",
+        "quality",
         "done",
     ]
     assert [p for p in env.progress if p.stage == "rates"] == [
@@ -716,6 +713,7 @@ def test_a_429_in_the_rates_stage_ends_the_run(env_fixture_universe: Env) -> Non
         "backfill",
         "moat",
         "value",
+        "quality",
     ]
 
 

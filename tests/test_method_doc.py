@@ -3916,6 +3916,18 @@ def test_section_17_names_the_quality_rank_s_measures() -> None:
     )
 
 
+def test_the_method_states_when_a_quality_ranking_is_made() -> None:
+    section = _section(17)
+    for words in (
+        "`quality_rankings`",
+        "`quality`",
+        "A price refresh makes none",
+        "only where a ranking of the current version is on file",
+    ):
+        assert words in section, words
+    assert "**The Quality ranking**" in _section(10)
+
+
 def test_section_17_names_the_ranking_s_numbers_and_the_five_reasons() -> None:
     section = _section(17)
     for failure in REASONS:

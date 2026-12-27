@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 from fixture_classes import answer
-from fixture_universe import ADMITTED, B, company, listing, serve_universe
+from fixture_universe import ADMITTED, B, company, listing
 from refresh_env import MOAT_CLASSES, Env
 from support.moat import moat_table
 from synthetic import SIX_LINES
@@ -54,19 +54,6 @@ NO_TARGET = "no target margin: 0 mature peers"
 NO_STATEMENTS = "no financial statements"
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
 EVIDENCE = [{"kind": "transcript", "ref": "Q3 call", "note": ""}]
-
-
-@pytest.fixture
-def env_valued(env_without_universe: Env) -> Env:
-    """The fixture universe after its full refresh (refresh 1), an hour later."""
-    env = env_without_universe
-    serve_universe(env.router)
-    assert env.refresh().run("full") == 1
-    env.router.calls.clear()
-    env.router.symbol_calls.clear()
-    env.progress.clear()
-    env.clock.now += timedelta(hours=1)
-    return env
 
 
 def snapshots_of(env: Env) -> dict[str, SnapshotRow]:
@@ -143,7 +130,7 @@ def test_revalue_writes_new_snapshots_without_a_vendor_call(env_valued: Env) -> 
     # No universe, fetch, rates or deciles stage: the backfill, the moat table, then the value
     # stage, its start and each company.
     assert [p.stage for p in env.progress] == (
-        ["backfill", "moat"] + ["value"] * (1 + len(ADMITTED)) + ["done"]
+        ["backfill", "moat"] + ["value"] * (1 + len(ADMITTED)) + ["quality", "done"]
     )
     last = env.progress[-1]
     assert (last.stage, last.done, last.failed, last.remaining) == ("done", 5, 0, 0)
@@ -310,7 +297,7 @@ def test_every_refresh_that_values_loads_the_moat_file_first(env_valued: Env) ->
         refresh_id = env.refresh(moat=table).run(kind, symbols)
         assert env.last().status == "done", kind
         stages = list(dict.fromkeys(p.stage for p in env.progress))
-        assert stages == [*first, "backfill", "moat", "value", "done"], kind
+        assert stages == [*first, "backfill", "moat", "value", "quality", "done"], kind
         moat = [p for p in env.progress if p.stage == "moat"]
         assert moat == [Progress(refresh_id, "moat", 0, 0, 0, None)], kind
         assert moat_rows(env) == file_rows(table), kind
@@ -341,7 +328,9 @@ def test_a_revalue_that_names_companies_values_those_alone(env_valued: Env) -> N
             before[symbol].value,
             before[symbol].phase,
         )
-    assert [p.stage for p in env.progress] == ["backfill", "moat"] + ["value"] * 3 + ["done"]
+    assert [p.stage for p in env.progress] == (
+        ["backfill", "moat"] + ["value"] * 3 + ["quality", "done"]
+    )
     last = env.progress[-1]
     assert (last.stage, last.done, last.failed, last.remaining) == ("done", 2, 0, 0)
 
@@ -376,7 +365,7 @@ def test_revalue_company(env_valued: Env, monkeypatch: pytest.MonkeyPatch) -> No
     )
     assert (row.message, row.calibration, row.policy_version) == (None, None, env.policy.version)
     assert (row.method_version, row.settings_hash) == (METHOD_VERSION, env.policy.settings_hash)
-    assert stages == ["moat", "value", "done"]
+    assert stages == ["moat", "value", "quality", "done"]
     assert env.items(2) == [("ACME", "valued", None)]
     assert moat_rows(env) == file_rows(table)
     after = snapshots_of(env)
@@ -465,6 +454,7 @@ def test_cli_revalue_prints_calibration(
         "value: 3 done, 0 failed, 2 to go",
         "value: 4 done, 0 failed, 1 to go",
         "value: 5 done, 0 failed, 0 to go",
+        "quality: 0 done, 0 failed, 0 to go",
         "done: 5 done, 0 failed, 0 to go",
         "refresh 2: done",
         "5 companies · 4 valued · 1 flagged by a classifier check",
@@ -507,6 +497,7 @@ def test_cli_revalue_with_symbols(
         "moat: 0 done, 0 failed, 0 to go",
         "value: 0 done, 0 failed, 1 to go",
         "value: 1 done, 0 failed, 0 to go",
+        "quality: 0 done, 0 failed, 0 to go",
         "done: 1 done, 0 failed, 0 to go",
         "refresh 2: done",
     ]

@@ -1249,6 +1249,8 @@ A linked ticker's reviewed value is the company's (14.6). Whenever a review is w
 
 **A company counts once** (spec 2026-12-02 share classes, 5.9). The deciles rank it through its main ticker (3.3), and a peer list is read as companies (5a.4). The calibration that a full refresh, or a revalue of every company, saves with its record counts the main tickers and their own snapshots, a copy left out: the companies, those valued, the refusals, the phases, the flags and the universe's admitted companies. The Screen keeps a row a ticker; the statistics of its groups, and the Methodology page's counts by phase and of the universe, count the rows of main tickers. A price refresh's counts stay a ticker's, each ticker repriced at its own quote. The hourly results check reads a filing as the filing of the company of its symbol, where a row of the company table or the universe holds the symbol, else of the company that holds the filing's CIK; it writes the candidate under the company's main ticker, probes and refreshes the company through it, and holds it back while a work item of the company is claimed.
 
+**The Quality ranking** (17.5). Every refresh that values (full, scoped, revalue, and the revalue of a moat class's write) writes the record of each company it values, in the snapshot's transaction, then enters the stage `quality`. A full refresh that ends `done` and a revalue of every company rank every company of the latest universe. A scoped refresh, a revalue that names companies and a full refresh that a 429 stopped rank them all again only over a ranking of the current version on file. A refresh that a cancel stopped makes no ranking, and a price refresh makes none: a rank moves only at a refresh that reads statements.
+
 Snapshots are appended, never changed. The screen reads the latest snapshot of each ticker.
 
 ## 11. Versions
@@ -1939,6 +1941,17 @@ A company with a record and no rank has a reason, the first that holds (`fairban
 5. "no operating cash flow or balance sheet in the last three years"
 
 Such a company is outside the population: it takes no rank, and it moves no other company's rank or the limits of the yearly return.
+
+### 17.5 When a ranking is made, and what is stored
+
+- **The record.** The value step of a main ticker (`run._value_symbol`) reads the company (17.2) from the inputs it built and from the company's annual lines (`fairband.refresh.quality.company_record`), and writes the record in the snapshot's transaction: one row a company under its main ticker, the row before replaced. A refused company gets its row too: it needs statements, not a value. A company whose fetch or valuation fails writes no row, and its row on file stays.
+- **The ranking.** A stage, `quality`, follows the value stage of every refresh that values (`fairband.refresh.quality.rank_universe`). It reads the rows of the latest universe's companies, each once through its main ticker, finishes Stability on the effective policy's hurdle (17.3), ranks, and replaces every company's ranks in one transaction. It deletes the row of a company the latest universe no longer holds. Every refresh that values enters the stage, also where the guard makes no ranking.
+- **The guard.** A full refresh that ends `done` and a revalue of every company always make a ranking. A scoped refresh, a revalue of named companies (`run.revalue_company`, the revalue of a moat class's write, among them) and a full refresh that a 429 stopped make one only where a ranking of the current version is on file, so a ranking never rests on a few companies. The deciles have the same rule (3.3).
+- A ranking reads only rows of the current version. A refresh that a cancel stops makes no ranking. A price refresh makes none. An override or a review moves no rank.
+- **A company of several tickers** has one rank, under its main ticker. A read under any of its tickers answers the company's.
+- **What is stored** (migration 018). `quality_rankings`: one row a ranking, with its refresh, its version, its time, the required return its hurdles read, the two limits of the yearly return and the counts of ranked and unranked companies; the newest row of the current version is the ranking in force. `quality`: one row a company under its main ticker, with its record, the refresh that wrote it and its time, and what the latest ranking gave it: its five parts, its Quality, its years above the hurdle, its relative spread, its group with the group's size and its position, or the reason it has no rank; and the version. The record holds the cash conversion without its limit of 1, which the ranking applies, so the company's detail can show the raw figure. A capital sum at or below zero is stored as the word of its case, never an infinity, so a record reads back as written and ranks the same. The earlier ranks of a company are not kept.
+
+Before the first ranking every row shows no rank. Going live runs a revalue of every company, which makes the first.
 
 ### 17.6 Known limits
 

@@ -6,7 +6,6 @@ reached). The default policy fetches on sixteen workers; a test that pins the or
 one.
 """
 
-import json
 import logging
 import re
 import signal
@@ -24,38 +23,23 @@ from typing import Any
 import pytest
 from refresh_env import Env, use_cli
 from support.system import needs_linux_file_modes
-from synthetic import bodies, estimates_quarter
 from vendor_double import FMP_KEY
 
 from fairband import __main__ as cli
 from fairband.config import MissingKey
 from fairband.engine import METHOD_VERSION
-from fairband.engine.classifier import Deciles
 from fairband.policy.moat import load_moat_table
 from fairband.refresh import fetch as fetch_module
 from fairband.refresh import run as run_module
 from fairband.refresh.run import Progress, Refresh
 from fairband.store.multiples import MultiplesRow, multiples_log_for
-from fairband.store.refreshes import RefreshRunning, current_refresh, save_deciles
+from fairband.store.refreshes import RefreshRunning, current_refresh
 from fairband.store.vendor import record_response
 
-GROWTH_EDGES = (-0.1, -0.05, 0.0, 0.03, 0.06, 0.09, 0.12, 0.18, 0.3)
 BOLT_FAILED = "data fetch failed: income-annual, balance-annual, cashflow-annual, quote"
 QUOTE_DATE = date(2026, 10, 30)  # both fixture quotes'
 RATE_LIMITED = "data fetch incomplete: rate limited"
 GURUFOCUS_TOKEN = "fakegfhalf:fakegfhalf2"  # not a real token: a keys file's line from before
-
-
-@pytest.fixture
-def env_with_deciles(env: Env) -> Env:
-    """Deciles stored under the universe's refresh, and ACME's twelve synthetic years with a full
-    NTM consensus, so ACME is Mature Growth and gets a value."""
-    payloads = {**bodies(), "estimates-quarter": estimates_quarter()}
-    env.router.bodies.update({name: json.dumps(body).encode() for name, body in payloads.items()})
-    deciles = Deciles(GROWTH_EDGES, (0.0,) * 9, 100, 100, None)
-    with closing(env.connect()) as conn:
-        save_deciles(conn, env.universe_id, deciles, env.clock())
-    return env
 
 
 @pytest.fixture
@@ -104,6 +88,7 @@ def test_scoped_refresh_without_deciles_writes_refusal_snapshots(env: Env) -> No
         Progress(refresh_id, "value", 0, 0, 2, None),
         Progress(refresh_id, "value", 1, 0, 1, None),
         Progress(refresh_id, "value", 2, 0, 0, None),
+        Progress(refresh_id, "quality", 0, 0, 0, None),
         Progress(refresh_id, "done", 2, 0, 0, None),
     ]
 
@@ -314,7 +299,7 @@ def test_rate_limit_stops_the_fetch_and_values_what_was_fetched(env: Env) -> Non
     row = env.last()
     assert (row.status, row.stage, row.message) == (
         "failed",
-        "value",
+        "quality",
         "rate limited by FMP: stopped after 2 companies",
     )
     assert env.items(refresh_id) == [
@@ -458,6 +443,7 @@ def test_cli_refresh_prints_rows(
         "value: 0 done, 0 failed, 2 to go",
         "value: 1 done, 0 failed, 1 to go",
         "value: 2 done, 0 failed, 0 to go",
+        "quality: 0 done, 0 failed, 0 to go",
         "done: 2 done, 0 failed, 0 to go",
         f"refresh {env.universe_id + 1}: done",
         "ACME  —  no universe deciles yet",

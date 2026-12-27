@@ -61,24 +61,33 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   deciles (a full refresh's own; assembly classifies the company's peers on them),
   ``insert_snapshot``; the symbol is ``valued``. Without stored deciles the snapshot is the
   refusal "no universe deciles yet" (spec 6.6). In the snapshot's transaction,
-  ``multiples.log_snapshot`` logs its multiples as of its price date when it carries a price
-  (spec 2026-11-06 Tier 2, 13.7), ``copies.copy_snapshot`` writes each linked ticker's copy at its
-  own stored quote, and ``reviews.follow_snapshot`` follows it with a review on the same inputs
-  when the company holds an applied override, after dropping a period-tied one its new inputs no
-  longer bear out (spec 2026-11-06 Tier 2, 10.5), each review copied to the linked tickers; a
-  review the engine cannot compute becomes a refusal review and the snapshot stands. A linked
-  ticker is never valued: it takes its record from its main ticker's valuation, is ``valued``
-  with a copy, or ``failed``, "no price", with no stored quote price, unless its item already
-  reads ``failed``, and counts in the stage's numbers as its main ticker does. A company whose
-  main ticker failed earlier in the refresh is not valued, and its linked tickers listed in the
-  stage count ``failed`` and read the main ticker's reason, or ``MAIN_NOT_FETCHED`` where a 429
-  stopped the fetch before it reached the main ticker. A ticker listed that is hidden by then,
-  one its own fetch placed in another company on file, is ``skipped``, "share class", is not
-  valued, and counts neither as valued nor as failed. A full refresh, and a refresh a 429
-  stopped, value its company where they fetched the company's main ticker; a scoped refresh
-  names the tickers it fetched again (``copies.company_symbols``), so it values the company in
-  the hidden ticker's place, on the facts the store holds where it did not list the main
-  ticker.
+  ``store.quality.save_record`` writes the company's record of the Quality rank under the main
+  ticker, read from the inputs built and the annual lines (``quality.company_record``), a
+  refusal's too (spec 2026-12-27 quality rank, 9), ``multiples.log_snapshot`` logs its multiples
+  as of its price date when it carries a price (spec 2026-11-06 Tier 2, 13.7),
+  ``copies.copy_snapshot`` writes each linked ticker's copy at its own stored quote, and
+  ``reviews.follow_snapshot`` follows it with a review on the same inputs when the company holds
+  an applied override, after dropping a period-tied one its new inputs no longer bear out (spec
+  2026-11-06 Tier 2, 10.5), each review copied to the linked tickers; a review the engine cannot
+  compute becomes a refusal review and the snapshot stands. A linked ticker is never valued: it
+  takes its record from its main ticker's valuation, is ``valued`` with a copy, or ``failed``, "no
+  price", with no stored quote price, unless its item already reads ``failed``, and counts in the
+  stage's numbers as its main ticker does. A company whose main ticker failed earlier in the
+  refresh is not valued, and its linked tickers listed in the stage count ``failed`` and read the
+  main ticker's reason, or ``MAIN_NOT_FETCHED`` where a 429 stopped the fetch before it reached
+  the main ticker. A ticker listed that is hidden by then, one its own fetch placed in another
+  company on file, is ``skipped``, "share class", is not valued, and counts neither as valued nor
+  as failed. A full refresh, and a refresh a 429 stopped, value its company where they fetched the
+  company's main ticker; a scoped refresh names the tickers it fetched again
+  (``copies.company_symbols``), so it values the company in the hidden ticker's place, on the
+  facts the store holds where it did not list the main ticker.
+- ``quality`` (spec 2026-12-27 quality rank, 9): after a value stage that a cancel did not stop,
+  on the run's own connection, ``quality.rank_universe`` ranks the latest universe's companies on
+  their records and the policy's required return, in one transaction, and deletes the row of a
+  company the universe no longer holds. A full refresh and a revalue of every company always rank;
+  a scoped refresh, a revalue that names companies and a refresh a 429 stopped rank only where a
+  ranking of the current version is on file, so a ranking never rests on a few companies. Every
+  refresh that values enters the stage, also where it ranks nothing; it reports its start alone.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7),
   which counts the main tickers and their own snapshots, a linked ticker's copy left out, so each
   company once (spec 2026-12-02 share classes, 5.9).
@@ -92,30 +101,30 @@ scoped refresh names it, and the record names them as given (spec 2026-11-19 8.6
 lists the latest universe's admitted companies (``latest_companies``) in symbol order, or, before
 any universe, every company with a snapshot (``latest_snapshots``), the hidden tickers left out,
 as the price refresh does. It lists them ``pending``, then runs the ``backfill`` and the value stage
-on the facts the store holds, with the latest stored deciles, then ``done``. A company the store
-holds no facts for gets the engine's refusal. A revalue of every company saves its
-``calibration`` like a full refresh, over the main tickers it lists and their own snapshots, with
-no listing left out, since it builds no universe; one that names companies saves none, as a
+on the facts the store holds, with the latest stored deciles, then ``quality`` and ``done``. A
+company the store holds no facts for gets the engine's refusal. A revalue of every company saves
+its ``calibration`` like a full refresh, over the main tickers it lists and their own snapshots,
+with no listing left out, since it builds no universe; one that names companies saves none, as a
 scoped refresh.
 
 ``revalue_company`` values one company again inside its caller's transaction, for the write of a
 moat class (spec 2026-11-19 8.6): the policy recorded, a ``revalue`` record naming the company's
 main ticker, whichever of its tickers it is given (``RefreshRunning`` while a refresh runs), the
-``moat`` stage, the company valued as the value stage values it, and the record finished
-``done``. It makes no vendor call, runs no backfill and
-reports no progress, and what it meets rises, so the caller's transaction rolls back whole, the
-record with it.
+``moat`` stage, the company valued as the value stage values it, the ``quality`` stage, which
+ranks only over a ranking on file, and the record finished ``done``. It makes no vendor call, runs
+no backfill and reports no progress, and what it meets rises, so the caller's transaction rolls
+back whole, the record with it.
 
 A symbol's failure never stops the run: an exception from its fetch, assembly or valuation gives it
 a refusal snapshot ("data fetch failed: <class>: <message>" or "valuation failed: <class>:
-<message>", the keys scrubbed), marks it ``failed`` and is logged as a warning. A company that
-holds a review has it carried onto the refusal snapshot, its state as it was; one with an applied
-override and no held review gets that refusal as its review (``reviews.review_refusal``). A main
-ticker's refusal is copied to each linked ticker that holds a stored quote price, its review with
-it, and each linked ticker is marked ``failed`` with the same reason; a linked ticker's own
-failure writes no snapshot and marks its item alone. A failure logs nothing: its price is a
-stored quote or a quote the run fetched, and a day without a valued snapshot has no multiples to
-log.
+<message>", the keys scrubbed), marks it ``failed`` and is logged as a warning; it writes no
+record of the Quality rank, so the company's row on file stays. A company that holds a review has
+it carried onto the refusal snapshot, its state as it was; one with an applied override and no
+held review gets that refusal as its review (``reviews.review_refusal``). A main ticker's refusal
+is copied to each linked ticker that holds a stored quote price, its review with it, and each
+linked ticker is marked ``failed`` with the same reason; a linked ticker's own failure writes no
+snapshot and marks its item alone. A failure logs nothing: its price is a stored quote or a quote
+the run fetched, and a day without a valued snapshot has no multiples to log.
 
 The run stops early on two events. A cancel is read before each symbol starts, in both stages; the
 symbols in flight finish and the run ends ``cancelled``, with no further stage: a fetched symbol
@@ -130,11 +139,11 @@ then ends ``cancelled`` as after a cancel in the fetch stage. An HTTP 429
 refusal "data fetch incomplete: rate limited" and is
 ``failed`` (spec 6.2: a failed fetch gets a row), the symbols never reached stay ``pending`` with
 no snapshot, the symbols fetched are still valued (on the stored deciles: a full refresh saves
-none), and the run ends ``failed`` with "rate limited by <provider>: stopped after <n> companies",
-n counting the symbols fetched or failed; the backfill runs before that value stage too. A 429 in
-the ``rates`` stage ends the run the same way, naming FMP, every symbol fetched still valued. An
-exception outside a symbol's work ends the run ``failed`` with its class and message, and is
-raised again.
+none), the stage ``quality`` follows unless a cancel stopped that value stage, and the run ends
+``failed`` with "rate limited by <provider>: stopped after <n> companies", n counting the symbols
+fetched or failed; the backfill runs before that value stage too. A 429 in the ``rates`` stage
+ends the run the same way, naming FMP, every symbol fetched still valued. An exception outside a
+symbol's work ends the run ``failed`` with its class and message, and is raised again.
 
 Why daemon threads: an exception in the fetch stage (a second Ctrl-C in the command) must not wait
 for the fetches in flight, which on a stalled vendor run to minutes (29 FMP calls, each up to
@@ -149,8 +158,8 @@ before it starts another run.
 
 A price refresh takes no symbols; ``run_price.PriceRefresh`` runs its stages (``quotes``, ``fx``,
 ``reprice``, ``done``) on the run's connection, and its module docstring says how. It values
-nothing, so it runs no backfill and loads no moat table. Neither it nor a revalue runs a ``rates``
-stage.
+nothing, so it runs no backfill, loads no moat table and makes no ranking. Neither it nor a
+revalue runs a ``rates`` stage.
 
 The record carries the policy's version and its settings hash (spec 2026-11-04, 8.4): the run
 values under the policy it was built with, the effective one its caller read when it started.
@@ -185,6 +194,7 @@ from fairband.refresh.copies import NO_PRICE, company_symbols, copy_snapshot
 from fairband.refresh.deciles import deciles_for_universe
 from fairband.refresh.fetch import CLASS_CALLS, PROFILE, FetchOutcome, fetch_company
 from fairband.refresh.inputs import build_inputs, latest_price
+from fairband.refresh.quality import company_record, rank_universe
 from fairband.refresh.rates import currencies_of, fetch_rates
 from fairband.refresh.reviews import follow_snapshot, review_refusal
 from fairband.refresh.run_price import PriceRefresh, rate_limited
@@ -201,6 +211,7 @@ from fairband.store.db import transaction
 from fairband.store.moat import load_moat_file
 from fairband.store.multiples import log_snapshot
 from fairband.store.policy import record_policy
+from fairband.store.quality import save_record
 from fairband.store.refreshes import (
     Finished,
     create_refresh,
@@ -395,6 +406,7 @@ class Refresh:
         valued = self._value_stage(conn, refresh_id, listed)
         if valued is None:
             return "cancelled", None, None
+        self._quality_stage(conn, refresh_id, always=True)
         self._done(conn, refresh_id, valued, fetched.failed + len(listed) - valued)
         snapshots = refresh_snapshots(conn, refresh_id)
         return "done", None, calibration(mains, universe.excluded, snapshots)
@@ -439,6 +451,7 @@ class Refresh:
         valued = self._value_stage(conn, refresh_id, named)
         if valued is None:
             return "cancelled", None, None
+        self._quality_stage(conn, refresh_id, always=False)
         hidden = hidden_tickers(conn)
         reached = {s for s in (*symbols, *named) if s not in hidden}
         self._done(conn, refresh_id, valued, len(reached) - valued)
@@ -460,6 +473,7 @@ class Refresh:
         valued = self._value_stage(conn, refresh_id, symbols)
         if valued is None:
             return "cancelled", None, None
+        self._quality_stage(conn, refresh_id, always=names is None)
         # The store's facts stand in for a fetch: every company counts as fetched.
         self._done(conn, refresh_id, valued, len(symbols) - valued)
         if names is not None:
@@ -529,12 +543,13 @@ class Refresh:
         self, conn: sqlite3.Connection, refresh_id: int, fetched: _Fetched
     ) -> _Finish | None:
         """How the run ends when the fetch stage stopped early, else ``None``: after a 429 the
-        symbols fetched are valued and the run fails; after a cancel it is cancelled."""
+        symbols fetched are valued, the stage ``quality`` ranks over a ranking on file unless a
+        cancel stopped the value stage, and the run fails; after a cancel it is cancelled."""
         if fetched.limited_by is not None:
             self._backfill(conn, refresh_id)
-            self._value_stage(
-                conn, refresh_id, self._skip_hidden(conn, refresh_id, fetched.symbols)
-            )
+            listed = self._skip_hidden(conn, refresh_id, fetched.symbols)
+            if self._value_stage(conn, refresh_id, listed) is not None:
+                self._quality_stage(conn, refresh_id, always=False)
             reached = len(fetched.symbols) + fetched.failed
             return "failed", rate_limited(fetched.limited_by, reached), None
         if self._cancel.is_set():
@@ -710,6 +725,12 @@ class Refresh:
             self._report(refresh_id, "value", valued, failed, left)
         return valued
 
+    def _quality_stage(self, conn: sqlite3.Connection, refresh_id: int, *, always: bool) -> None:
+        """The ``quality`` stage: the latest universe's companies ranked on their records, with
+        ``always`` whatever is on file, else only over a ranking on file (``rank_universe``)."""
+        self._stage(conn, refresh_id, "quality", 0)
+        rank_universe(conn, self._policy, refresh_id, self._clock(), always=always)
+
     def _failed_with(
         self, conn: sqlite3.Connection, refresh_id: int, main: str, tickers: Sequence[str]
     ) -> None:
@@ -803,6 +824,8 @@ def revalue_company(
         snapshot_id = _value_symbol(
             conn, refresh_id, symbol, policy, tax, deciles, today, clock, made=made
         )
+        set_stage(conn, refresh_id, "quality")
+        rank_universe(conn, policy, refresh_id, clock(), always=False)
         set_stage(conn, refresh_id, "done")
         finish_refresh(conn, refresh_id, "done", clock())
     return snapshot_id
@@ -821,15 +844,19 @@ def _value_symbol(
     made: bool = False,
 ) -> int:
     """Value ``symbol``, a main ticker or a ticker with no row, on the facts the store holds and
-    ``deciles``, then, in one transaction (the caller's when there is one), write its snapshot,
-    log its multiples, write each linked ticker's copy (``copies.copy_snapshot``), follow it (a
-    reading and the held review carried; with ``made`` a made review,
-    ``reviews.follow_snapshot``), each review copied to the linked tickers, and mark the symbol
-    ``valued``, and each linked ticker as ``_mark_copies`` does; the snapshot's id."""
+    ``deciles``, and read its company's record of the Quality rank (``quality.company_record``),
+    then, in one transaction (the caller's when there is one), write its snapshot and the record
+    under ``symbol`` (``store.quality.save_record``), log its multiples, write each linked
+    ticker's copy (``copies.copy_snapshot``), follow it (a reading and the held review carried;
+    with ``made`` a made review, ``reviews.follow_snapshot``), each review copied to the linked
+    tickers, and mark the symbol ``valued``, and each linked ticker as ``_mark_copies`` does; the
+    snapshot's id. A refusal writes the record too; what raises writes nothing."""
     inputs = build_inputs(conn, symbol, policy, tax, today, deciles)
+    record = company_record(conn, symbol, inputs)
     result = value_company(inputs, deciles, policy, today)
     with transaction(conn, immediate=True):
         snapshot_id = insert_snapshot(conn, result, refresh_id, clock=clock)
+        save_record(conn, symbol, record, refresh_id, clock())
         log_snapshot(conn, result, snapshot_id, refresh_id, clock())
         copies = copy_snapshot(conn, result, snapshot_id, refresh_id, policy, today, clock)
         follow_snapshot(
