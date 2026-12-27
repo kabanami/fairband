@@ -80,7 +80,11 @@ def test_the_block_leads_with_the_number_at_full_strength() -> None:
     assert tree["type"] == "section"
     assert _title(tree) == "Quality"
     [note] = classed(tree, "app-quality__note")
-    assert note["props"]["className"].split() == ["caption", "app-quality__note"]
+    assert note["props"]["className"].split() == [
+        "caption",
+        "app-company__note",
+        "app-quality__note",
+    ]
     assert text(note) == "rank among all companies, 100 is best"
     [head] = classed(tree, "app-quality__head")
     [number] = classed(head, "app-quality__rank")
@@ -130,6 +134,8 @@ def test_every_part_has_its_definition() -> None:
     for row, definition, number in zip(rows, DEFINITIONS, numbers, strict=True):
         sentence = definition + " Rank " + number + " of 100."
         assert row["props"]["title"] == row["props"]["aria-label"] == sentence
+        # a named group, so the name is read; an image would hide the name and the number inside
+        assert row["props"]["role"] == "group"
     assert rows[2]["props"]["title"].endswith("counted up to 100%. Rank 52 of 100.")
 
 
@@ -139,6 +145,7 @@ def test_a_short_record_says_its_years() -> None:
         "3rd of 15 in Industrial - Distribution",
         "short record: 7 years",
     ]
+    assert _lines(_block(_quality(years=9)))[2:] == ["short record: 9 years"]
     assert len(_lines(_block(_quality(years=10)))) == 2
 
 

@@ -167,7 +167,7 @@
      the last ranking, which never read it. */
   function quality(d) {
     var q = d.quality;
-    var note = h('span', { className: 'caption app-quality__note' },
+    var note = h('span', { className: 'caption app-company__note app-quality__note' },
       'rank among all companies, 100 is best');
     if (!q || q.rank == null) {
       return C.panel('Quality', note, h('p', { className: 'body app-quality__none' },
@@ -204,13 +204,15 @@
   /* A part's row, `part` its JSON name and its name, `rank` its rank: the name; a thin track
      whose fill is as wide as the rank's whole number; and that number. The fill and the number
      take the strength 0.15 + 0.85 × the number ÷ 100, to two decimals, and the name and the track
-     keep theirs. The row's title and accessible name are the part's definition and its rank. */
+     keep theirs. The row's title and accessible name are the part's definition and its rank: the
+     row is a group, as a generic element takes no name, and not an image, which would hide the
+     name and the number inside it. */
   function qualityRow(part, rank) {
     var n = F.formatRank(rank);
     var strength = (0.15 + 0.85 * n / 100).toFixed(2);
     var words = QUALITY_DEFINITIONS[part[0]] + ' Rank ' + n + ' of 100.';
     return h('div', {
-      key: part[0], className: 'app-quality__row', title: words, 'aria-label': words
+      key: part[0], className: 'app-quality__row', role: 'group', title: words, 'aria-label': words
     },
       h('span', { className: 'body app-quality__name' }, part[1]),
       h('span', { className: 'app-quality__track' },

@@ -1,8 +1,8 @@
 """The company page's Overview tab (the company page's design, 8): at the left the Company block,
 the Fairband value block, the Quality block (``test_quality_block``) and the Key statistics block;
-at the right the price chart
-(``test_company_chart``), Price facts and News; the tab's function that draws them, the rule
-that ends the two columns on one line, and the second read that brings newer news (10.5).
+at the right the price chart (``test_company_chart``), Price facts and News; the tab's function
+that draws them, the rule that ends the two columns on one line, and the second read that brings
+newer news (10.5).
 company.js, company_overview.js and company_chart.js run in node after the bundle and app.js
 (``support.page``), and the tests read the trees their builders return; the second read's
 functions run in node on their own, with a fetch and a state the test gives them.
@@ -806,10 +806,10 @@ def test_the_overview_draws_two_columns_four_blocks_at_the_left_and_three_at_the
     company, Fairband value and Quality on the detail and Key statistics on the answer; at the
     right the price chart on the answer's prices, keyed on the company, so each company's chart
     opens at the past year with no day picked, then Price facts on the answer and News on the
-    answer's stories and the note the page sets on them. Both columns are the page's plain column (8.7): Key
-    statistics, the left one's last block, is a block the rule that grows a column's last block
-    selects, so it grows where the right column is the taller; News, the right one's last block,
-    fills what is left instead."""
+    answer's stories and the note the page sets on them. Both columns are the page's plain column
+    (8.7): Key statistics, the left one's last block, is a block the rule that grows a column's
+    last block selects, so it grows where the right column is the taller; News, the right one's
+    last block, fills what is left instead."""
     tree = _page("draw.overview", answers.OVERVIEW, answers.DETAIL)
     assert tree["props"]["className"] == "app-company__grid"
     left, right = tree["props"]["children"]
