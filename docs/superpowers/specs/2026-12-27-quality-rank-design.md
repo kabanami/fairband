@@ -15,8 +15,10 @@ the build decided beyond or against this text, and sections 8.3, 9, 10 and 11 sa
 The acceptance (section 15) ran on 2026-12-27 on a copy of the live store, and the part
 "Acceptance readout" at the end gives its counts. A review of the whole branch ran on 2026-12-27
 and found no critical and no important issue; its minor findings were corrected in the commit
-after it, or are B-475 to B-479 in the backlog. The push for the Windows CI, the founder's look,
-the merge, the restart, the live revalue and the push wait for his word.
+after it, or are B-475 to B-479 in the backlog. On the founder's word of 2026-12-27 ("Merge and
+push") the branch's CI passed on Ubuntu and on Windows, main took the branch, `fairband.service`
+restarted and applied migration 018, and a revalue of every company made the first ranking of the
+live store; the readout's last part gives its counts.
 
 No valuation moves. The engine's routes, the classifier, the universe rule and the policy are not
 touched, so the method stays `fairband-mechanical/1.11` and the policy v20. The rank has its own
@@ -566,7 +568,7 @@ outside the repository, in the acceptance's own folder. Fastenal's worked number
 **1. The full check passes** on the acceptance's commits: ruff, ruff's format check, mypy, and the
 tests, 8,254 passed and 8 skipped. `grep -rn "read_text()" src tests` gives 5 lines, all in
 `tests/install/`. The same 5 are on main at `6a6be91`, where the Windows CI passes, and the branch
-adds none. The Windows CI waits for the push of the branch, on the founder's word.
+adds none. The CI of the branch's push of 2026-12-27 passed on Ubuntu and on Windows.
 
 **2. Two revalues of one copy: no snapshot value moves.** The base commit's code (`git archive
 6a6be91 src`, method `fairband-mechanical/1.11`, migration 017) ran refresh 363, a revalue: done
@@ -647,6 +649,14 @@ weight 500 against about 600 (B-471).
   column reads Company, Fairband value, Quality and Key statistics, with the real Overview drawn,
   and the two columns end on one pixel in every view.
 
-**What waits for the founder's word,** in this order (section 15, items 1 and 6): the push of the
-branch for the Windows CI, his own look, the merge to main, the restart of `fairband.service`,
-which takes migration 018, a revalue of every company on the live store, and the push.
+**Live, 2026-12-27,** on the founder's word and in the order of section 15, items 1 and 6. The
+CI of the branch's push passed on Ubuntu and on Windows. Main took the branch by a fast-forward,
+and the full check passed there: 8,256 passed and 8 skipped. `fairband.service` restarted and
+applied migration 018. Before the revalue the Screen's column showed a dash on each of its 1,590
+rows and Fastenal's block "No rank yet.", with no page error. The revalue of every company,
+refresh 363, ended `done` in 602 s with 1,590 snapshots and made ranking 1: 1,453 companies
+ranked and 118 with a reason, 117 of them "fewer than five years of return on capital" and 1
+"fewer than five years of cash flow and net income", none with neither, at the copy's limits and
+hurdle. After it the Screen shows a bar on 1,471 of its 1,590 rows, and Fastenal reads as the
+worked example does: Quality 91, 3rd of 15 in Industrial - Distribution, Returns 97, Stability 98,
+Cash conversion 52, Dilution 53 and Safety 100, with no page error in either theme.
