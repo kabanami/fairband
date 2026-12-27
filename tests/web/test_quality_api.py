@@ -118,7 +118,7 @@ def test_the_company_s_detail_carries_the_rank(client: TestClient) -> None:
         "rankedAt",
     }
     assert (quality["rank"], quality["parts"], quality["reason"]) == (73.4, PARTS, None)
-    assert quality["years"] == 10
+    assert quality["years"] == 5
     assert quality["group"] == {
         "name": "Consumer Electronics",
         "kind": "industry",
@@ -126,14 +126,14 @@ def test_the_company_s_detail_carries_the_rank(client: TestClient) -> None:
         "position": 2,
     }
     assert quality["ranked"] == 2
-    assert quality["version"] == QUALITY_VERSION == "fairband-quality/1"
+    assert quality["version"] == QUALITY_VERSION == "fairband-quality/2"
     assert quality["rankedAt"] == NOW.isoformat() == "2026-12-27T09:30:00+00:00"
     # ``a_record``'s measures, and the two of Stability the rank holds
     assert quality["measures"] == {
         "returnOnCapital": 0.2,
         "capitalCase": None,
         "grossProfitability": 0.4,
-        "yearsAbove": 10,
+        "yearsAbove": 5,
         "relativeSpread": 0.1,
         "cashConversion": 0.9,
         "conversionLoss": False,
@@ -156,7 +156,7 @@ def test_the_detail_of_a_company_with_a_reason(client: TestClient) -> None:
         None,
     )
     assert quality["measures"]["cashConversion"] == 0.9
-    assert (quality["years"], quality["ranked"]) == (10, 2)
+    assert (quality["years"], quality["ranked"]) == (5, 2)
 
 
 def test_a_company_recorded_after_the_ranking_has_no_rank_yet(
@@ -177,7 +177,7 @@ def test_a_company_recorded_after_the_ranking_has_no_rank_yet(
         None,
         None,
     ]
-    assert quality["years"] == 10
+    assert quality["years"] == 5
     assert _quality(client, "AAPL")["ranked"] == 1
 
 

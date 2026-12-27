@@ -69,10 +69,11 @@
      record alone, Alphabet's (GOOGL), which is no example, so the figures stand under 1.11.
      They change with the next method version that moves one (CLAUDE.md, "Read first").
      The section on the Quality rank (spec 2026-12-27 quality rank, 12) is written from
-     docs/method.md section 17 and follows the Quality version, fairband-quality/1, not the
-     method's. Its worked example, Fastenal's, is docs/method.md 17.7: ranking 2 of the Quality
-     rank's acceptance, made on 27 Dec 2026 under fairband-quality/1 from a copy of the live data
-     of that day, with 1,453 companies ranked, each rank shown as the page shows every rank, the
+     docs/method.md section 17 and follows the Quality version, fairband-quality/2, not the
+     method's. Its worked example, Fastenal's, is docs/method.md 17.7: ranking 2 of the
+     acceptance of the rank's windows (spec 2026-12-27 quality windows, 8), made on 27 Dec 2026
+     under fairband-quality/2 from a copy of the live data of that day, with 1,453 companies
+     ranked, each rank shown as the page shows every rank, the
      whole number, half up. It changes with the next Quality version that moves one of its
      figures. -->
 <article class="app-prose">
@@ -170,7 +171,7 @@ methods 1.5, 1.6, 1.7 and 1.8. Their prices are the closes of
 <time datetime="2026-11-13">13 Nov 2026</time>, and Roku's is the close of
 <time datetime="2026-11-06">6 Nov 2026</time>, the newest the vendor has. The section on the
 Quality rank ends with an example too, Fastenal. Its ranks are those of
-<time datetime="2026-12-27">27 Dec 2026</time>, from the data of that day, under version 1 of the
+<time datetime="2026-12-27">27 Dec 2026</time>, from the data of that day, under version 2 of the
 Quality rank. Each example links to today's row, whose figures may differ.</p>
 
 <p class="body">One engine values every company, with one route per phase (a route is the method
@@ -1182,8 +1183,8 @@ more.</span></li>
 
 <section id="quality">
 <h2 class="title">The Quality rank</h2>
-<p class="body">The Quality rank says how good a business has been, read from ten years of its
-financial statements. It is one number from 0 to 100 for each company: its place among all ranked
+<p class="body">The Quality rank says how good a business has been, read from the last three to
+ten years of its financial statements. It is one number from 0 to 100 for each company: its place among all ranked
 companies, where 100 is best. The rank is a signpost, as the mechanical value is. It reads the
 record, not the future. It cannot know the source of an advantage, the management or the runway
 ahead. No value, level or word reads the rank. The flags' twelve quality warnings keep their name
@@ -1192,11 +1193,11 @@ but stay out of the rank: they say a value may be wrong.</p>
 <h3 class="heading">The five parts</h3>
 <p class="body">Each part holds one or two measures, read from the company's yearly statements.</p>
 <ul class="body">
-<li>Returns: the return on invested capital over the last ten years
+<li>Returns: the return on invested capital over the last three years
 <a class="app-cite" href="#methodology/src-roic">[McKinsey, Mauboussin and Morningstar]</a>. It
-also reads gross profit ÷ total assets over the last three years
+also reads gross profit ÷ total assets over the same three years
 <a class="app-cite" href="#methodology/src-novy-marx">[Novy-Marx 2013]</a>.</li>
-<li>Stability: the share of the last ten years whose return on invested capital is above the
+<li>Stability: the share of the last five years whose return on invested capital is above the
 hurdle rate
 <a class="app-cite" href="#methodology/src-roic">[McKinsey, Mauboussin and Morningstar]</a>. It
 also reads how little that return varies
@@ -1234,9 +1235,8 @@ companies or more, else within its sector, else among all.</li>
 </ul>
 
 <h3 class="heading">A company with no rank</h3>
-<p class="body">A company needs all seven measures to be ranked. One with only five to nine years
-of return on invested capital is ranked on those years. A company with no rank shows the first
-reason that holds:</p>
+<p class="body">A company needs all seven measures to be ranked. A company with no rank shows the
+first reason that holds:</p>
 <ul class="body">
 <li>fewer than five years of return on capital</li>
 <li>no gross profit or total assets on file</li>
@@ -1257,15 +1257,15 @@ refresh changes no rank, and neither does an override or a review.</p>
 <caption class="caption">Fastenal (FAST), ranked among 1,453 companies, as of 27 Dec 2026</caption>
 <thead><tr><th class="label">Reading</th><th class="label fb-num">Figure</th><th class="label fb-num">Rank</th></tr></thead>
 <tbody>
-<tr><td class="body">Return on invested capital, ten years</td><td class="figure fb-num">27.3%</td><td class="figure fb-num">89</td></tr>
+<tr><td class="body">Return on invested capital, three years</td><td class="figure fb-num">29.0%</td><td class="figure fb-num">88</td></tr>
 <tr><td class="body">Gross profit ÷ total assets, three years</td><td class="figure fb-num">73.5%</td><td class="figure fb-num">98</td></tr>
-<tr><td class="body">Years above the 9.0% hurdle rate</td><td class="figure fb-num">10 of 10</td><td class="figure fb-num">100</td></tr>
-<tr><td class="body">Standard deviation of the yearly return ÷ its average</td><td class="figure fb-num">0.089</td><td class="figure fb-num">97</td></tr>
+<tr><td class="body">Years above the 9.0% hurdle rate</td><td class="figure fb-num">5 of 5</td><td class="figure fb-num">100</td></tr>
+<tr><td class="body">Standard deviation of the yearly return ÷ its average</td><td class="figure fb-num">0.040</td><td class="figure fb-num">96</td></tr>
 <tr><td class="body">Free cash flow after stock-based pay ÷ net income, ten years</td><td class="figure fb-num">81.6%</td><td class="figure fb-num">52</td></tr>
 <tr><td class="body">Change in the diluted share count, five years</td><td class="figure fb-num">−0.09%</td><td class="figure fb-num">53</td></tr>
 <tr><td class="body">Operating cash flow ÷ total debt, three years</td><td class="figure fb-num">100%</td><td class="figure fb-num">100</td></tr>
 <tr><td class="body">Returns</td><td></td><td class="figure fb-num">97</td></tr>
-<tr><td class="body">Stability</td><td></td><td class="figure fb-num">98</td></tr>
+<tr><td class="body">Stability</td><td></td><td class="figure fb-num">97</td></tr>
 <tr><td class="body">Cash conversion</td><td></td><td class="figure fb-num">52</td></tr>
 <tr><td class="body">Dilution</td><td></td><td class="figure fb-num">53</td></tr>
 <tr><td class="body">Safety</td><td></td><td class="figure fb-num">100</td></tr>
@@ -1274,19 +1274,19 @@ refresh changes no rank, and neither does an override or a review.</p>
 </tbody>
 </table>
 </div>
-<p class="body">Fastenal has ten years of return on invested capital, 2016 to 2025: 22.7%, 23.4%,
-29.6%, 26.2%, 25.5%, 26.3%, 28.8%, 29.3%, 28.4% and 29.3%. All ten lie inside the limits of
-−51.5% and 48.7%, so none is held, and all ten clear the 9.0% hurdle rate. Over the ten years,
-after-tax operating profit sums to $8.87 billion and average invested capital to $32.48 billion:
-27.3%. That return is at or above those of 1,290 of the 1,453 ranked companies, so it ranks 89.
-Returns, the rank of the average of its two ranks, 89 and 98, is 97.</p>
-<p class="body">The ten returns vary little: their standard deviation is 0.089 of their average,
-which ranks 97. With 100 for the years above the hurdle rate, Stability is 98. Over ten years, free
+<p class="body">Fastenal's last five years of return on invested capital, 2021 to 2025, are 26.3%,
+28.8%, 29.3%, 28.4% and 29.3%. All five lie inside the limits of −62.4% and 51.4%, so none is
+held, and all five clear the 9.0% hurdle rate. Over the last three years, after-tax operating
+profit sums to $3.49 billion and average invested capital to $12.03 billion: 29.0%. That return is
+at or above those of 1,272 of the 1,453 ranked companies, so it ranks 88. Returns, the rank of the
+average of its two ranks, 88 and 98, is 97.</p>
+<p class="body">The five returns vary little: their standard deviation is 0.040 of their average,
+which ranks 96. With 100 for the years above the hurdle rate, Stability is 97. Over ten years, free
 cash flow after stock-based pay was 81.6% of net income, under the 100% limit; it ranks 52. The
 diluted share count fell 0.09% in five years, which ranks 53. In each of the last three years,
 operating cash flow was more than five times total debt. Each year counts at the 100% limit, which
 ranks 100 among the 15 ranked companies of its industry.</p>
-<p class="body">The five parts, 97, 98, 52, 53 and 100, average 80. That average ranks 91 among the
+<p class="body">The five parts, 97, 97, 52, 53 and 100, average 80. That average ranks 91 among the
 1,453 companies, and two companies of its industry rank higher: 3rd of 15 in Industrial -
 Distribution.</p>
 <p class="body app-prose__row"><a href="#" data-find="FAST">Open today's row</a></p>

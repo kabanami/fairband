@@ -7,7 +7,7 @@ company.js, company_overview.js and company_chart.js run in node after the bundl
 (``support.page``), and the tests read the trees their builders return.
 
 The company is ``page_answers``' LFOX with ``QUALITY``: a rank of 91.4, the parts 96.6, 98.0,
-52.3, 51.0 and 100.0 on ten kept years, 3rd of 15 in Industrial - Distribution.
+52.3, 51.0 and 100.0 on five kept years, 3rd of 15 in Industrial - Distribution.
 
 The fade of a part is the one place a figure reads below 4.5:1, and the brand book and
 ``CLAUDE.md`` say so in one sentence, the founder's of 2026-12-27 (spec 12), which
@@ -29,9 +29,9 @@ SCRIPTS = (STATIC / "company.js", STATIC / "company_overview.js", STATIC / "comp
 
 NAMES = ["Returns", "Stability", "Cash conversion", "Dilution", "Safety"]
 DEFINITIONS = [
-    "Return on invested capital over ten years, and gross profit ÷ total assets over three years.",
+    "Return on invested capital and gross profit ÷ total assets, each over three years.",
     (
-        "The share of the last ten years with a return on invested capital above the hurdle rate,"
+        "The share of the last five years with a return on invested capital above the hurdle rate,"
         " and how little that return varies from year to year."
     ),
     "Free cash flow after stock-based pay ÷ net income over ten years, counted up to 100%.",
@@ -144,14 +144,14 @@ def test_every_part_has_its_definition() -> None:
     assert rows[2]["props"]["title"].endswith("counted up to 100%. Rank 52 of 100.")
 
 
-def test_a_short_record_says_its_years() -> None:
-    assert _lines(_block(_quality(years=7))) == [
+@pytest.mark.parametrize("years", [3, 5, 7, 10])
+def test_the_block_draws_no_short_record_line(years: int) -> None:
+    """Version 2 of the rank reads five kept years of every ranked company, so the count of the
+    record's years says nothing more (spec 2026-12-27 quality windows, 2)."""
+    assert _lines(_block(_quality(years=years))) == [
         "at or above 91% of companies",
         "3rd of 15 in Industrial - Distribution",
-        "short record: 7 years",
     ]
-    assert _lines(_block(_quality(years=9)))[2:] == ["short record: 9 years"]
-    assert len(_lines(_block(_quality(years=10)))) == 2
 
 
 def test_the_position_among_all_companies() -> None:

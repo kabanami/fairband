@@ -307,7 +307,7 @@ QUALITY: dict[str, Any] = {
         "returnOnCapital": 0.31,
         "capitalCase": None,
         "grossProfitability": 0.42,
-        "yearsAbove": 10,
+        "yearsAbove": 5,
         "relativeSpread": 0.12,
         "cashConversion": 0.81,
         "conversionLoss": False,
@@ -316,10 +316,10 @@ QUALITY: dict[str, Any] = {
         "shareSpan": 5,
         "debtCover": 1.0,
     },
-    "years": 10,
+    "years": 5,
     "group": {"name": "Industrial - Distribution", "kind": "industry", "size": 15, "position": 3},
     "ranked": 1453,
-    "version": "fairband-quality/1",
+    "version": "fairband-quality/2",
     "rankedAt": "2026-12-27T09:30:00+00:00",
 }
 

@@ -147,9 +147,9 @@
   /* Each part's definition by its JSON name (spec 2026-12-27 quality rank, 11), which its row's
      title and accessible name give before the part's rank. */
   var QUALITY_DEFINITIONS = {
-    returns: 'Return on invested capital over ten years, and gross profit ÷ total assets over' +
-      ' three years.',
-    stability: 'The share of the last ten years with a return on invested capital above the' +
+    returns: 'Return on invested capital and gross profit ÷ total assets, each over three' +
+      ' years.',
+    stability: 'The share of the last five years with a return on invested capital above the' +
       ' hurdle rate, and how little that return varies from year to year.',
     cashConversion: 'Free cash flow after stock-based pay ÷ net income over ten years, counted' +
       ' up to 100%.',
@@ -160,8 +160,9 @@
   /* The Quality block (spec 2026-12-27 quality rank, 11) of the company's detail `d`: in its head
      the note that the rank is among all companies and 100 is best. With a rank, its whole number
      (Fairband.formatRank) in the block's largest figure, at full strength, and beside it its
-     lines: the share of companies it is at or above; its position in its group (position); and
-     where the record has fewer than ten kept years, their count. Then a row a part, in
+     lines: the share of companies it is at or above, and its position in its group (position).
+     The count of the record's kept years is not shown: version 2 of the rank reads five of every
+     ranked company (spec 2026-12-27 quality windows, 2). Then a row a part, in
      Fairband.QUALITY_PARTS' order (qualityRow). With no rank, one line: the reason where the
      company has one, else "No rank yet.", for a company with no row and for one recorded after
      the last ranking, which never read it. */
@@ -179,8 +180,7 @@
         h('span', { className: 'figure-lg app-quality__rank' }, rank),
         h('div', { className: 'caption app-quality__lines' },
           h('div', null, 'at or above ' + rank + '% of companies'),
-          q.group ? h('div', null, position(q.group)) : null,
-          q.years < 10 ? h('div', null, 'short record: ' + q.years + ' years') : null)),
+          q.group ? h('div', null, position(q.group)) : null)),
       q.parts ? F.QUALITY_PARTS.map(function (part) {
         return qualityRow(part, q.parts[part[0]]);
       }) : null

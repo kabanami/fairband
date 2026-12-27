@@ -11,8 +11,9 @@ record's write in the snapshot's transaction does not fail the company's valuati
 infinity; ``balance`` says whether the year has an annual balance sheet.
 
 ``company_record`` reads the company (``engine.quality.read_company``) from the inputs the value
-step built, its kept years those of the ten-year ROIC (``method.md`` 4.5: the last ten, also where
-they are fewer than five) and its inflation differential, and from its annual lines.
+step built, its kept years those of the ten-year ROIC (``method.md`` 4.5, also where they are
+fewer than five), of which the record keeps the last five, and its inflation differential, and
+from its annual lines.
 
 ``rank_universe`` ranks the records of the latest universe's companies, each once, through its
 main ticker (``latest_companies``), on the policy's required return, each company's group its

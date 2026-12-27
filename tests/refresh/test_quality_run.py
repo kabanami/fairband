@@ -53,8 +53,8 @@ def forget_rankings(env: Env) -> None:
     """The store as a new version of the rank finds it: every row and every ranking of another
     version, so no ranking of the current version is on file."""
     with closing(env.connect()) as conn, transaction(conn):
-        conn.execute("UPDATE quality SET version = 'fairband-quality/0'")
-        conn.execute("UPDATE quality_rankings SET version = 'fairband-quality/0'")
+        conn.execute("UPDATE quality SET version = 'fairband-quality/1'")
+        conn.execute("UPDATE quality_rankings SET version = 'fairband-quality/1'")
 
 
 def test_quality_years_reads_the_lines_by_their_names() -> None:

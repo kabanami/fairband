@@ -53,13 +53,25 @@ def full(year: int, **changes: Any) -> QualityYear:
 TEN = [full(y) for y in range(2016, 2026)]
 
 
-def test_the_return_on_capital_is_the_ratio_of_the_sums() -> None:
-    record = read_company(kept([10, 20, 30, 40, 50]), TEN, 0.0)
-    assert record.return_on_capital == pytest.approx(0.30)
+def test_the_return_on_capital_reads_the_last_three_kept_years() -> None:
+    record = read_company(kept([10, 10, 20, 30, 40]), TEN, 0.0)
+    assert record.return_on_capital == pytest.approx(0.30)  # (20 + 30 + 40) / 300, not 110 / 500
     assert record.years == tuple(
-        KeptYear(2016 + i, n, 100.0) for i, n in enumerate([10.0, 20, 30, 40, 50])
+        KeptYear(2016 + i, n, 100.0) for i, n in enumerate([10.0, 10, 20, 30, 40])
     )
     assert reason(record) is None
+
+
+def test_the_return_on_capital_is_the_ratio_of_the_sums() -> None:
+    years = [
+        RoicYear(2021, 10.0, 100.0, 0.10),
+        RoicYear(2022, 10.0, 100.0, 0.10),
+        RoicYear(2023, 10.0, 100.0, 0.10),
+        RoicYear(2024, 20.0, 100.0, 0.20),
+        RoicYear(2025, 90.0, 200.0, 0.45),
+    ]
+    # 120 / 400: the sums' ratio, not the mean of 10%, 20% and 45%
+    assert read_company(years, TEN, 0.0).return_on_capital == pytest.approx(0.30)
 
 
 def test_fewer_than_five_kept_years_give_the_first_reason() -> None:
@@ -71,6 +83,17 @@ def test_fewer_than_five_kept_years_give_the_first_reason() -> None:
 @pytest.mark.parametrize(("nopat", "case"), [(5.0, "above"), (-5.0, "below"), (0.0, "below")])
 def test_a_capital_sum_at_or_below_zero_is_a_case(nopat: float, case: str) -> None:
     record = read_company(kept([nopat] * 5, capital=-10.0), TEN, 0.0)
+    assert (record.return_on_capital, record.capital_case) == (None, case)
+    assert reason(record) is None
+
+
+@pytest.mark.parametrize(("nopat", "case"), [(5.0, "above"), (-5.0, "below"), (0.0, "below")])
+def test_three_years_of_capital_at_or_below_zero_give_the_case_word(
+    nopat: float, case: str
+) -> None:
+    capitals = [100.0, 100.0, -10.0, -10.0, -10.0]  # the five sum above zero, the last three below
+    years = [RoicYear(2021 + i, nopat, c, None) for i, c in enumerate(capitals)]
+    record = read_company(years, TEN, 0.0)
     assert (record.return_on_capital, record.capital_case) == (None, case)
     assert reason(record) is None
 
@@ -198,9 +221,9 @@ def test_no_balance_sheet_in_three_years_gives_the_fifth_reason() -> None:
     assert reason(record) == "no operating cash flow or balance sheet in the last three years"
 
 
-def test_the_record_keeps_the_last_ten_kept_years_and_the_differential() -> None:
+def test_a_record_holds_the_last_five_kept_years_and_the_differential() -> None:
     record = read_company(kept([20] * 12, first=2014), TEN, 0.02)
-    assert [y.year for y in record.years] == list(range(2016, 2026))
+    assert [y.year for y in record.years] == list(range(2021, 2026))
     assert record.differential == 0.02
 
 
@@ -258,6 +281,14 @@ def test_the_hurdle_follows_the_currency() -> None:
         {"USD": record(years=at_ten), "BRL": record(years=at_ten, differential=0.02)}
     ).ranks
     assert (ranks["USD"].years_above, ranks["BRL"].years_above) == (5, 0)  # 9% and 11.18%
+
+
+def test_the_years_above_the_hurdle_count_out_of_five() -> None:
+    fell_before = read_company(kept([5.0] * 5 + [20.0] * 5), TEN, 0.0)  # below the hurdle to 2020
+    ranks = ranked({"A": fell_before, "B": record()}).ranks
+    assert len(fell_before.years) == 5
+    assert (ranks["A"].years_above, ranks["B"].years_above) == (5, 5)
+    assert ranks["A"].stability == ranks["B"].stability == 100.0
 
 
 def test_a_year_with_no_capital_counts_by_its_profit() -> None:
@@ -464,6 +495,6 @@ def test_the_stored_fields_change_only_with_a_new_version() -> None:
     ``/api/screen`` would answer 500. Every read answers the rows of ``QUALITY_VERSION`` alone, so
     under a new version a row of the old one is no row until the company's next record replaces
     it (the whole-branch review, 2026-12-27)."""
-    assert QUALITY_VERSION == "fairband-quality/1"
+    assert QUALITY_VERSION == "fairband-quality/2"
     for kind, names in STORED_FIELDS.items():
         assert {field.name for field in fields(kind)} == names, kind.__name__

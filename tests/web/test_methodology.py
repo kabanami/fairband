@@ -189,8 +189,9 @@ def test_the_examples_are_dated_to_methods_1_4_1_7_and_1_8() -> None:
     revalue, whose data and price are of 18 Nov 2026: its terminal return falls to the hurdle
     rate, 9.0%, its firm value to $21.5 billion and its value to $25 at a price of $231.26.
     The Quality rank's example, Fastenal's, follows the Quality version and not the method's: its
-    ranks are those of ranking 2 of the acceptance's copy of the live data, made on 27 Dec 2026
-    from the data of that day under version 1 of the rank (plan Task 9, step 5)."""
+    ranks are those of ranking 2 of the windows' acceptance copy of the live data, made on 27 Dec
+    2026 from the data of that day under version 2 of the rank (spec 2026-12-27 quality windows,
+    8)."""
     html = re.sub(r"\s+", " ", _static_file("methodology.html"))  # lines wrap in the file
     asof = html[html.index('<p class="caption app-prose__asof">') :]
     asof = asof[: asof.index("</p>")]
@@ -198,7 +199,7 @@ def test_the_examples_are_dated_to_methods_1_4_1_7_and_1_8() -> None:
     assert (
         "The section on the Quality rank ends with an example too, Fastenal. Its ranks are those"
         ' of <time datetime="2026-12-27">27 Dec 2026</time>, from the data of that day, under'
-        " version 1 of the Quality rank. Each example links to today's row"
+        " version 2 of the Quality rank. Each example links to today's row"
     ) in asof
     for day in ("2026-11-11", "2026-11-14", "2026-11-13", "2026-11-06"):
         assert f'datetime="{day}"' in asof, day
@@ -1194,3 +1195,20 @@ def test_the_quality_section_names_the_five_parts() -> None:
     for heading in ("How a rank is formed", "A company with no rank", "When it changes"):
         assert f'<h3 class="heading">{heading}</h3>' in section, heading
     assert "<code" not in section and "P/E" not in section
+
+
+def test_the_quality_section_states_version_2_s_periods() -> None:
+    """Spec 2026-12-27 quality windows, 2: the return on invested capital over three years,
+    Stability over five and the cash conversion over ten, and no word of a record of five to
+    nine years, which version 1 ranked on the years it had."""
+    section = " ".join(_section(_static_file("methodology.html"), "quality").split())
+    parts = section[: section.index(">How a rank is formed</h3>")]
+    for words in (
+        "read from the last three to ten years of its financial statements",
+        "Returns: the return on invested capital over the last three years",
+        "gross profit ÷ total assets over the same three years",
+        "Stability: the share of the last five years whose return on invested capital",
+        "÷ net income over the last ten years",
+    ):
+        assert words in parts, words
+    assert "five to nine years" not in section

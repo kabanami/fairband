@@ -136,8 +136,8 @@ def test_a_row_of_another_version_is_not_read(conn: sqlite3.Connection, refresh_
     the current version and holds no rank, reason or ranking."""
     seed(conn, refresh_id, {"ACME": a_rank()})
     with transaction(conn):
-        conn.execute("UPDATE quality SET version = 'fairband-quality/0'")
-        conn.execute("UPDATE quality_rankings SET version = 'fairband-quality/0'")
+        conn.execute("UPDATE quality SET version = 'fairband-quality/1'")
+        conn.execute("UPDATE quality_rankings SET version = 'fairband-quality/1'")
     assert records(conn, ["ACME"]) == {}
     assert quality_row(conn, "ACME") is None
     assert row_quality_by_ticker(conn) == {}
@@ -167,7 +167,7 @@ def test_a_ranking_leaves_a_row_of_another_version_as_it_was(
     reason: the row keeps the ranking, the rank and the reason it held."""
     seed(conn, refresh_id, {"ACME": a_rank()}, {"BOLT": REASONS[0]})
     with transaction(conn):
-        conn.execute("UPDATE quality SET version = 'fairband-quality/0'")
+        conn.execute("UPDATE quality SET version = 'fairband-quality/1'")
     held = "SELECT symbol, ranking_id, rank, reason FROM quality ORDER BY symbol"
     before = [tuple(row) for row in conn.execute(held)]
     ranking = Ranking(
@@ -187,7 +187,7 @@ def test_a_newer_ranking_of_another_version_is_not_in_force(
     newer = save_ranking(conn, ranking, ["ACME"], refresh_id, LATER)
     with transaction(conn):
         conn.execute(
-            "UPDATE quality_rankings SET version = 'fairband-quality/2' WHERE id = ?", (newer,)
+            "UPDATE quality_rankings SET version = 'fairband-quality/3' WHERE id = ?", (newer,)
         )
     in_force = ranking_in_force(conn)
     assert in_force is not None

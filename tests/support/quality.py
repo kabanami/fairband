@@ -14,11 +14,11 @@ NOW = datetime(2026, 12, 27, 9, 30, tzinfo=UTC)
 
 
 def a_record(**changes: Any) -> Record:
-    """Ten kept years of NOPAT 20 on capital 100, no inflation differential, a return of 0.2,
+    """Five kept years of NOPAT 20 on capital 100, no inflation differential, a return of 0.2,
     gross profitability 0.4, a cash conversion of 0.9 on ten years, no share change over five
     years and a cover of 0.5; with ``changes``."""
     record = Record(
-        years=tuple(KeptYear(2016 + i, 20.0, 100.0) for i in range(10)),
+        years=tuple(KeptYear(2021 + i, 20.0, 100.0) for i in range(5)),
         differential=0.0,
         return_on_capital=0.2,
         capital_case=None,
@@ -34,7 +34,7 @@ def a_record(**changes: Any) -> Record:
 
 
 def a_rank(quality: float = 73.4, **changes: Any) -> Rank:
-    """A rank of ``quality`` with the parts 98.2, 20.0, 42.0, 85.0 and 65.0, ten years above the
+    """A rank of ``quality`` with the parts 98.2, 20.0, 42.0, 85.0 and 65.0, five years above the
     hurdle and a spread of 0.1, 2nd of 4 in Consumer Electronics; with ``changes``."""
     rank = Rank(
         quality=quality,
@@ -43,7 +43,7 @@ def a_rank(quality: float = 73.4, **changes: Any) -> Rank:
         cash_conversion=42.0,
         dilution=85.0,
         safety=65.0,
-        years_above=10,
+        years_above=5,
         relative_spread=0.1,
         group="Consumer Electronics",
         group_kind="industry",

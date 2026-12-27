@@ -2,17 +2,18 @@
 years and its annual lines, with no other company and no store; and the ranking of a population
 of records.
 
-The record holds the kept years, the ROIC years of ``method.md`` 4.5 (``RoicYear``): the last ten
-fiscal years with a NOPAT and both capitals, oldest first, each year's NOPAT and average capital.
-It holds the company's inflation differential (``method.md`` 7.5), zero for a USD company and for
+The record holds the kept years: the last five of the ROIC years of ``method.md`` 4.5
+(``RoicYear``), the fiscal years with a NOPAT and both capitals, oldest first, each year's NOPAT
+and average capital. Version 1 of the rank held ten (spec 2026-12-27 quality windows). It holds
+the company's inflation differential (``method.md`` 7.5), zero for a USD company and for
 one with none on file, and the five measures that need no other company. The two measures of
 Stability, the years above the hurdle and the relative spread, need the population's limits of
 the yearly return and the hurdle in force, so the record keeps the kept years and the differential
 they read. A fiscal year's lines are its annual statements' (``QualityYear``), oldest first.
 
-- **Return on capital:** the sum of NOPAT ÷ the sum of average capital over the kept years. None
-  with fewer than ``MIN_YEARS`` kept years. A capital sum at or below zero gives no figure and a
-  case: ``"above"`` where the NOPAT sum is above zero, else ``"below"``, the moat rule's reading
+- **Return on capital:** the sum of NOPAT ÷ the sum of average capital over the last
+  ``RETURN_YEARS`` kept years. None with fewer than ``MIN_YEARS`` kept years. A capital sum at or
+  below zero over those ``RETURN_YEARS`` years gives no figure and a case: ``"above"`` where the NOPAT sum is above zero, else ``"below"``, the moat rule's reading
   (``method.md`` 4.9a). The record stores the word, never an infinity.
 - **Gross profitability:** gross profit ÷ total assets, the mean over the last ``PROFIT_YEARS``
   fiscal years. A year needs both lines and total assets above zero; the measure needs
@@ -72,10 +73,11 @@ from typing import Literal
 
 from fairband.engine.roic import RoicYear
 
-QUALITY_VERSION = "fairband-quality/1"
+QUALITY_VERSION = "fairband-quality/2"
 PARTS = ("returns", "stability", "cash_conversion", "dilution", "safety")
 
-MIN_YEARS = 5  # the kept years of the return on capital, and the years of the cash conversion
+MIN_YEARS = 5  # the kept years a rank needs, and the years of the cash conversion
+RETURN_YEARS = 3  # the kept years the return on capital reads
 CONVERSION_YEARS = 10  # the cash conversion's window, in fiscal years
 PROFIT_YEARS = 3  # the gross profitability's window, in fiscal years
 PROFIT_MIN = 2  # the years of that window the gross profitability needs
@@ -96,7 +98,7 @@ REASONS = (
     "no operating cash flow or balance sheet in the last three years",
 )
 
-_RECORD_YEARS = 10  # the kept years a record holds, at most
+_RECORD_YEARS = 5  # the kept years a record holds, at most: Stability reads them all
 
 type GroupKind = Literal["industry", "sector", "all"]
 
@@ -132,9 +134,10 @@ class KeptYear:
 class Record:
     """A company's record and its five measures that need no other company.
 
-    ``years`` are the kept years, at most ten, oldest first. ``return_on_capital`` is ``None``
-    with fewer than five of them, and also with a capital sum at or below zero, where
-    ``capital_case`` says whether the NOPAT sum is above zero. ``cash_conversion`` is not
+    ``years`` are the kept years, at most five, oldest first. ``return_on_capital`` reads the last
+    three of them. It is ``None`` with fewer than five kept years, and also with a capital sum at
+    or below zero over those three, where ``capital_case`` says whether their NOPAT sum is above
+    zero. ``cash_conversion`` is not
     limited; it is ``None`` with fewer than five years, and with a net income sum at or below
     zero, where ``conversion_loss`` is true. ``conversion_years`` counts the years it read.
     ``share_span`` is the years back the share change read.
@@ -293,11 +296,14 @@ def rank_population(
 def _return_on_capital(
     years: Sequence[KeptYear],
 ) -> tuple[float | None, Literal["above", "below"] | None]:
-    """The sum of NOPAT ÷ the sum of capital, or the case of a capital sum at or below zero."""
+    """The sum of NOPAT ÷ the sum of capital over the last ``RETURN_YEARS`` of the record's kept
+    years, or the case of a capital sum at or below zero; neither with fewer than ``MIN_YEARS``
+    kept years."""
     if len(years) < MIN_YEARS:
         return None, None
-    nopat = sum(y.nopat for y in years)
-    capital = sum(y.capital for y in years)
+    read = years[-RETURN_YEARS:]
+    nopat = sum(y.nopat for y in read)
+    capital = sum(y.capital for y in read)
     if capital <= 0:
         return None, "above" if nopat > 0 else "below"
     return nopat / capital, None

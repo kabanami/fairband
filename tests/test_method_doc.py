@@ -3904,16 +3904,36 @@ def test_section_17_names_the_quality_rank_s_measures() -> None:
     for word in ("Returns", "Stability", "Cash conversion", "Dilution", "Safety"):
         assert word in section, word
     for number in (
+        "The kept years are the last five",
+        "over the last three kept years",
         "last ten fiscal years",
         "last three fiscal years",
         "five years before",
-        "at least five",
+        "a rank needs all five",
     ):
         assert number in section, number
     assert f"`{QUALITY_VERSION}`" in _section(11)
     assert not any(
         line.startswith("| 1.") and QUALITY_VERSION in line for line in _section(11).splitlines()
     )
+
+
+def test_the_method_states_version_2_s_windows_and_their_limits() -> None:
+    """Spec 2026-12-27 quality windows, 2 and 5: section 11 has a row for the version that reads
+    three and five kept years where version 1 read ten, and 17.6 names what the shorter windows
+    leave: a fall in profit lifts the cash conversion, and more companies tie on the years above
+    the hurdle."""
+    [row] = [x for x in _section(11).splitlines() if x.startswith("| `fairband-quality/2`")]
+    for words in ("the last three kept years", "the last five", "where version 1 read ten"):
+        assert words in row, words
+    assert "A row of version 1 is no row" in row
+    limits = _section(17).split("### 17.6 Known limits")[1].split("### 17.7")[0]
+    for words in (
+        "A fall in profit lifts the Cash conversion",
+        "each of their five years above the hurdle",
+        "the top of its cycle",
+    ):
+        assert words in limits, words
 
 
 def test_the_method_states_when_a_quality_ranking_is_made() -> None:
@@ -3954,12 +3974,12 @@ def test_section_17_names_the_ranking_s_numbers_and_the_five_reasons() -> None:
 # its rank, 17.7's measure, its figure and its rank with its count (plan Task 9, step 5).
 FASTENAL_MEASURES = (
     (
-        "Return on invested capital, ten years",
-        "27.3%",
-        "89",
+        "Return on invested capital, three years",
+        "29.0%",
+        "88",
         "Return on capital",
-        "27.3%",
-        "88.78, 1,290 of 1,453",
+        "29.0%",
+        "87.54, 1,272 of 1,453",
     ),
     (
         "Gross profit ÷ total assets, three years",
@@ -3971,19 +3991,19 @@ FASTENAL_MEASURES = (
     ),
     (
         "Years above the 9.0% hurdle rate",
-        "10 of 10",
+        "5 of 5",
         "100",
         "Years above the hurdle",
-        "10 of 10",
+        "5 of 5",
         "100.00, 1,453 of 1,453",
     ),
     (
         "Standard deviation of the yearly return ÷ its average",
-        "0.089",
-        "97",
+        "0.040",
+        "96",
         "Relative spread",
-        "0.089",
-        "96.90, 1,408 of 1,453",
+        "0.040",
+        "96.49, 1,402 of 1,453",
     ),
     (
         "Free cash flow after stock-based pay ÷ net income, ten years",
@@ -4012,8 +4032,8 @@ FASTENAL_MEASURES = (
 )
 # The five parts: the name, 17.7's rank and the page's.
 FASTENAL_PARTS = (
-    ("Returns", "97.38", "97"),
-    ("Stability", "97.87", "98"),
+    ("Returns", "96.70", "97"),
+    ("Stability", "96.83", "97"),
     ("Cash conversion", "51.89", "52"),
     ("Dilution", "53.13", "53"),
     ("Safety", "100.00", "100"),
@@ -4026,13 +4046,13 @@ def _whole(rank: str) -> str:
 
 
 def test_17_7_s_worked_numbers_are_the_methodology_page_s() -> None:
-    """Plan Task 9, step 5 (spec 2026-12-27 quality rank, 12): 17.7 works Fastenal's rank from
-    ranking 2 of the acceptance's copy of the live store, made on 2026-12-27 from the store's facts
-    of that day under ``fairband-quality/1`` with 1,453 companies ranked, and the Methodology
-    page's example shows the same figures. 17.7 gives a rank to two decimals with its count, and
-    the page a rank as it shows every rank, the whole number half up, so each of the page's ranks
-    is 17.7's rounded. The mean of the five parts is 80.1 from 17.7's parts and 80 from the
-    page's, and the Quality 91.47 is shown as 91."""
+    """Spec 2026-12-27 quality rank, 12, and spec 2026-12-27 quality windows, 8: 17.7 works
+    Fastenal's rank from ranking 2 of the windows' acceptance copy of the live store, made on
+    2026-12-27 from the store's facts of that day under ``fairband-quality/2`` with 1,453
+    companies ranked, and the Methodology page's example shows the same figures. 17.7 gives a rank
+    to two decimals with its count, and the page a rank as it shows every rank, the whole number
+    half up, so each of the page's ranks is 17.7's rounded. The mean of the five parts is 79.7
+    from 17.7's parts and 80 from the page's, and the Quality 91.12 is shown as 91."""
     section = _section(17)
     worked = section[section.index("### 17.7 Worked numbers") :]
     html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
@@ -4043,10 +4063,10 @@ def test_17_7_s_worked_numbers_are_the_methodology_page_s() -> None:
     assert "ranking 2 of a copy of the live store" in worked
     assert "27 Dec 2026" in example
     for words in (
-        "22.7%, 23.4%, 29.6%, 26.2%, 25.5%, 26.3%, 28.8%, 29.3%, 28.4% and 29.3%",
-        "−51.5% and 48.7%",
-        "$8.87 billion",
-        "$32.48 billion",
+        "26.3%, 28.8%, 29.3%, 28.4% and 29.3%",
+        "−62.4% and 51.4%",
+        "$3.49 billion",
+        "$12.03 billion",
         "1,453",
         "3rd of 15 in Industrial - Distribution",
     ):
@@ -4062,26 +4082,26 @@ def test_17_7_s_worked_numbers_are_the_methodology_page_s() -> None:
         assert row.endswith(f"| {own_rank} |"), measure
         assert _whole(own_rank.split(",")[0]) == rank, measure
     parts = " + ".join(own for _, own, _ in FASTENAL_PARTS)
-    assert f"({parts}) ÷ 5 = 80.1, ranks at 91.47, 1,329 of 1,453" in worked
-    assert "The page shows the five parts as 97, 98, 52, 53 and 100" in worked
+    assert f"({parts}) ÷ 5 = 79.7, ranks at 91.12, 1,324 of 1,453" in worked
+    assert "The page shows the five parts as 97, 97, 52, 53 and 100" in worked
     for name, own, rank in FASTENAL_PARTS:
         assert _whole(own) == rank, name
         assert (
             f'<td class="body">{name}</td><td></td><td class="figure fb-num">{rank}</td>'
         ) in example, name
-    assert "(88.78 + 97.80) ÷ 2 = 93.29: 97.38" in worked
-    assert "(100.00 + 96.90) ÷ 2 = 98.45: 97.87" in worked
+    assert "(87.54 + 97.80) ÷ 2 = 92.67: 96.70" in worked
+    assert "(100.00 + 96.49) ÷ 2 = 98.25: 96.83" in worked
     assert '<td class="body">Average of the five parts</td><td class="figure fb-num">80</td>' in (
         example
     )
     assert '<td class="body">Quality</td><td></td><td class="figure fb-num">91</td>' in example
-    assert "The five parts, 97, 98, 52, 53 and 100, average 80." in example
-    # the page gives 17.7's count behind the return's rank, so a reader works the 89: 1,290 ÷
-    # 1,453 = 88.78%
+    assert "The five parts, 97, 97, 52, 53 and 100, average 80." in example
+    # the page gives 17.7's count behind the return's rank, so a reader works the 88: 1,272 ÷
+    # 1,453 = 87.54%
     count = FASTENAL_MEASURES[0][5].split(", ")[1].removesuffix(" of 1,453")
     assert (
         f"That return is at or above those of {count} of the 1,453 ranked companies, so it ranks"
-        " 89."
+        " 88."
     ) in example
 
 
