@@ -452,7 +452,7 @@ def test_no_company_gives_an_empty_ranking() -> None:
     )
 
 
-# The fields stored under ``fairband-quality/1``: a record with its kept years, and a rank, each as
+# The fields stored under ``fairband-quality/2``: a record with its kept years, and a rank, each as
 # JSON of its fields (``store.quality``). The record's stored years are ``KeptYear``s;
 # ``QualityYear``, the annual lines it is read from, is not stored.
 STORED_FIELDS: dict[type, set[str]] = {

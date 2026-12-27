@@ -292,7 +292,7 @@ REPORT: dict[str, Any] = {
 
 # A detail's ``quality`` in the shape of ``web/quality.py``'s ``quality_json`` (spec 2026-12-27
 # quality rank, 11): a rank of 91.4 among 1,453 ranked companies, the parts 96.6, 98.0, 52.3,
-# 51.0 and 100.0 on ten kept years, 3rd of 15 in its industry.
+# 51.0 and 100.0 on five kept years, 3rd of 15 in its industry.
 QUALITY: dict[str, Any] = {
     "rank": 91.4,
     "parts": {

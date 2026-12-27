@@ -1362,7 +1362,7 @@ The labels are those of the research notes in the openalice workspace (H), the s
 | Cash conversion: free cash flow after stock-based pay ÷ net income (17.2) | Buffett's letters to Berkshire Hathaway shareholders of 1986 and 1992: cash earnings after stock pay |
 | The share change in the diluted count (17.2) | Pontiff and Woodgate (2008), "Share issuance and cross-sectional returns"; Daniel and Titman (2006), "Market reactions to tangible and intangible information" |
 | The debt cover: operating cash flow ÷ total debt, limited to 1, against the industry (section 17) | FTSE Russell's ground rules: operating cash flow ÷ debt, against the industry, limited to one |
-| The spread against the company's own mean, the limit of 100% on the cash conversion, and the windows of ten, five and three fiscal years (section 17) | ours, with no source: the founder's decisions of 2026-12-27 (spec 2026-12-27 quality rank, 3 and 4.1) |
+| The spread against the company's own mean, the limit of 100% on the cash conversion, and the windows of ten, five and three years (section 17) | ours, with no source: the founder's decisions of 2026-12-27 (spec 2026-12-27 quality rank, 3 and 4.1; the windows of version 2, spec 2026-12-27 quality windows, 2) |
 
 ## 13. Glossary
 
@@ -1977,7 +1977,7 @@ Fastenal (FAST), from ranking 2 of a copy of the live store, made on 2026-12-27 
 | Returns | Return on capital | 29.0%: Σ NOPAT $3.49 billion ÷ Σ average capital $12.03 billion over 2023 to 2025 | 87.54, 1,272 of 1,453 |
 | Returns | Gross profitability | 73.5%, the mean of 2023 to 2025 | 97.80, 1,421 of 1,453 |
 | Stability | Years above the hurdle | 5 of 5 | 100.00, 1,453 of 1,453 |
-| Stability | Relative spread | 0.040: the standard deviation of the five yearly returns, 1.1 points, ÷ their mean, 28.42% | 96.49, 1,402 of 1,453 |
+| Stability | Relative spread | 0.040: the standard deviation of the five yearly returns, 1.13 points, ÷ their mean, 28.42% | 96.49, 1,402 of 1,453 |
 | Cash conversion | Cash conversion | 81.6%: free cash flow after stock-based pay of $7.39 billion ÷ net income of $9.06 billion over 2016 to 2025, under the limit of 1 | 51.89, 754 of 1,453 |
 | Dilution | Share change | −0.0009: ln(1,150.3 million diluted shares in 2025 ÷ 1,151.3 million in 2020) | 53.13, 772 of 1,453 |
 | Safety | Debt cover | 1.00: the covers of 2023 to 2025, 5.51, 5.87 and 10.37, each limited to 1 | 100.00, 15 of the 15 of Industrial - Distribution |

@@ -1206,7 +1206,7 @@ def test_the_quality_section_states_version_2_s_periods() -> None:
     for words in (
         "read from the last three to ten years of its financial statements",
         "Returns: the return on invested capital over the last three years",
-        "gross profit ÷ total assets over the same three years",
+        "It also reads gross profit ÷ total assets over the last three years",
         "Stability: the share of the last five years whose return on invested capital",
         "÷ net income over the last ten years",
     ):

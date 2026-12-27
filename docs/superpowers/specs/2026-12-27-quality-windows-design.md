@@ -191,3 +191,13 @@ The build, 2026-12-27, on the branch `quality-windows`. The numbers follow secti
    answered 503, the news of two companies, which needs the key the copy does not have. The
    pictures are outside the repository.
 5. **The merge, the restart, the live revalue and the push** wait for the founder's word.
+
+**The review of the whole branch** (one Opus 5.5 reviewer, 2026-12-27) found no critical fault and
+one important gap, a missing test: a refresh of a few companies over rows and a ranking of
+version 1 makes no ranking. The test is added; it fails on a guard that does not read the
+version. Six small points are corrected: two comments and three long lines, the spread's 1.13
+points in `docs/method.md` 17.7, the windows' design in section 12's row, "over the last three
+years" for the gross profit on the Methodology page, and the backlog's order. The reviewer
+counted the ranked companies whose capital of the last three kept years sums at or below zero:
+30 with a profit, which take the return's top rank, and 43 without, which take its lowest; 21
+and 46 over ten years on the live store. It is the moat rule's reading, which stays.

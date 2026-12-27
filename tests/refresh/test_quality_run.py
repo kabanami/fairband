@@ -203,6 +203,27 @@ def test_a_scoped_refresh_with_no_ranking_on_file_makes_none(env_with_deciles: E
     assert stages(env, refresh_id)[-3:] == ["value", "quality", "done"]
 
 
+def test_a_scoped_refresh_over_another_version_s_ranking_makes_none(env_valued: Env) -> None:
+    """The store as a restart on a new version of the rank finds it (spec 2026-12-27 quality
+    windows, 2): every row and every ranking of the version before. A scoped refresh of ACME
+    writes its record under the current version and makes no ranking, so ACME has no rank and
+    the other companies still read as no row; a revalue of ACME alone makes none either."""
+    env = env_valued
+    forget_rankings(env)
+    refresh_id = env.run(["ACME"])
+    assert env.last().status == "done" and in_force(env) is None
+    rows = rows_of(env)
+    acme = rows["ACME"]
+    assert acme is not None and acme.refresh_id == refresh_id
+    assert (acme.ranking_id, acme.rank, acme.reason) == (None, None, None)
+    assert [symbol for symbol, row in rows.items() if row is not None] == ["ACME"]
+    again = env.refresh().run("revalue", ["ACME"])
+    assert env.last().status == "done" and in_force(env) is None
+    acme = rows_of(env, ("ACME",))["ACME"]
+    assert acme is not None
+    assert (acme.refresh_id, acme.ranking_id, acme.rank, acme.reason) == (again, None, None, None)
+
+
 def test_a_scoped_refresh_ranks_again_over_a_ranking_on_file(env_valued: Env) -> None:
     """After the full refresh, a scoped refresh of ACME ranks every company of the universe
     again: ACME on its new record, the others on the full refresh's."""

@@ -13,8 +13,9 @@ they read. A fiscal year's lines are its annual statements' (``QualityYear``), o
 
 - **Return on capital:** the sum of NOPAT ÷ the sum of average capital over the last
   ``RETURN_YEARS`` kept years. None with fewer than ``MIN_YEARS`` kept years. A capital sum at or
-  below zero over those ``RETURN_YEARS`` years gives no figure and a case: ``"above"`` where the NOPAT sum is above zero, else ``"below"``, the moat rule's reading
-  (``method.md`` 4.9a). The record stores the word, never an infinity.
+  below zero over those ``RETURN_YEARS`` years gives no figure and a case: ``"above"`` where the
+  NOPAT sum is above zero, else ``"below"``, the moat rule's reading (``method.md`` 4.9a). The
+  record stores the word, never an infinity.
 - **Gross profitability:** gross profit ÷ total assets, the mean over the last ``PROFIT_YEARS``
   fiscal years. A year needs both lines and total assets above zero; the measure needs
   ``PROFIT_MIN`` years.
@@ -137,9 +138,9 @@ class Record:
     ``years`` are the kept years, at most five, oldest first. ``return_on_capital`` reads the last
     three of them. It is ``None`` with fewer than five kept years, and also with a capital sum at
     or below zero over those three, where ``capital_case`` says whether their NOPAT sum is above
-    zero. ``cash_conversion`` is not
-    limited; it is ``None`` with fewer than five years, and with a net income sum at or below
-    zero, where ``conversion_loss`` is true. ``conversion_years`` counts the years it read.
+    zero. ``cash_conversion`` is not limited; it is ``None`` with fewer than five years, and with
+    a net income sum at or below zero, where ``conversion_loss`` is true. ``conversion_years``
+    counts the years it read.
     ``share_span`` is the years back the share change read.
     """
 
