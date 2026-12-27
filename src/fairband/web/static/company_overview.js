@@ -2,14 +2,16 @@
    columns, at the left Company (8.1), the brief clamped to three lines with Show more and Show
    less over the company's eight facts; Fairband value (8.2), the one block of Fairband's own
    figures, with the basis chip in its head, the meter as the drawer draws it, the four levels
-   under it and, where the company has a published report, the report's line; and Key statistics
-   (8.3), eight groups in three columns; at the right Price (8.4), the chart company_chart.js
-   draws; Price facts (8.5), three groups of the trading rows and the price changes; and News
-   (8.6), the stories with their count, which fills what the column leaves so the two columns end
-   on one line (8.7). The blocks are built from company.js's parts and formatters
-   (FairbandPage.companyPage) and hang on it with the tab's function, draw.overview, which the
-   page draws under the tabs once the tab's answer and the company's detail are in. A vendor's
-   address is a link only where it is a web address (safeHref, 10.6). */
+   under it and, where the company has a published report, the report's line; Quality (spec
+   2026-12-27 quality rank, 11), the company's Quality rank over its five parts, each a thin bar
+   whose fill and figure fade with the part's rank; and Key statistics (8.3), eight groups in
+   three columns; at the right Price (8.4), the chart company_chart.js draws; Price facts (8.5),
+   three groups of the trading rows and the price changes; and News (8.6), the stories with their
+   count, which fills what the column leaves so the two columns end on one line (8.7). The blocks
+   are built from company.js's parts and formatters (FairbandPage.companyPage) and hang on it with
+   the tab's function, draw.overview, which the page draws under the tabs once the tab's answer
+   and the company's detail are in. A vendor's address is a link only where it is a web address
+   (safeHref, 10.6). */
 (function () {
   'use strict';
 
@@ -20,10 +22,9 @@
 
   /* The Overview (8): the grid's two columns, which end on one line (8.7). At the left Company on
      the answer's company, keyed on the company so each company's brief opens closed, Fairband
-     value on the company's detail and Key statistics on the answer, with Fairband's forward P/E,
-     the company's row's or the detail's (statistics), which grows to the row where the right
-     column is the taller. At the right first Price,
-     company_chart.js's chart
+     value and Quality on the company's detail, and Key statistics on the answer, with Fairband's
+     forward P/E, the company's row's or the detail's (statistics), which grows to the row where
+     the right column is the taller. At the right first Price, company_chart.js's chart
      (FairbandPage.companyChart, loaded after this script and read as the tab draws) on the
      answer's prices, keyed on the company so each company's chart opens at 1Y with no day picked;
      then Price facts on the answer; then News, which fills what is left, on the answer's stories
@@ -33,6 +34,7 @@
       h('div', { className: 'app-company__col' },
         h(Company, { key: 'company ' + answer.symbol, company: answer.company }),
         value(detail),
+        quality(detail),
         statistics(answer, detail)),
       h('div', { className: 'app-company__col' },
         h(P.companyChart.Chart, { key: 'price ' + answer.symbol, prices: answer.prices }),
@@ -138,6 +140,82 @@
       h('p', { className: 'caption' }, report.mode + ', ' + C.day(P.localIso(report.createdAt))),
       h(F.PrincipalChip, { principal: report.principal, actor: report.actor }),
       h('a', { className: 'app-link', href: P.researchHref(symbol) }, 'Open the report'));
+  }
+
+  /* ------------------------------------------------------------------ Quality */
+
+  /* Each part's definition by its JSON name (spec 2026-12-27 quality rank, 11), which its row's
+     title and accessible name give before the part's rank. */
+  var QUALITY_DEFINITIONS = {
+    returns: 'Return on invested capital over ten years, and gross profit ÷ total assets over' +
+      ' three years.',
+    stability: 'The share of the last ten years with a return on invested capital above the' +
+      ' hurdle rate, and how little that return varies from year to year.',
+    cashConversion: 'Free cash flow after stock-based pay ÷ net income over ten years, counted' +
+      ' up to 100%.',
+    dilution: 'Change in the diluted share count over five years. A falling count ranks higher.',
+    safety: 'Operating cash flow ÷ total debt over three years, ranked within the industry.'
+  };
+
+  /* The Quality block (spec 2026-12-27 quality rank, 11) of the company's detail `d`: in its head
+     the note that the rank is among all companies and 100 is best. With a rank, its whole number
+     (Fairband.formatRank) in the block's largest figure, at full strength, and beside it its
+     lines: the share of companies it is at or above; its position in its group (position); and
+     where the record has fewer than ten kept years, their count. Then a row a part, in
+     Fairband.QUALITY_PARTS' order (qualityRow). With no rank, one line: the reason where the
+     company has one, else "No rank yet.", for a company with no row and for one recorded after
+     the last ranking, which never read it. */
+  function quality(d) {
+    var q = d.quality;
+    var note = h('span', { className: 'caption app-quality__note' },
+      'rank among all companies, 100 is best');
+    if (!q || q.rank == null) {
+      return C.panel('Quality', note, h('p', { className: 'body app-quality__none' },
+        q && q.reason ? 'No rank: ' + q.reason + '.' : 'No rank yet.'));
+    }
+    var rank = F.formatRank(q.rank);
+    return C.panel('Quality', note, [
+      h('div', { key: 'head', className: 'app-quality__head' },
+        h('span', { className: 'figure-lg app-quality__rank' }, rank),
+        h('div', { className: 'caption app-quality__lines' },
+          h('div', null, 'at or above ' + rank + '% of companies'),
+          q.group ? h('div', null, position(q.group)) : null,
+          q.years < 10 ? h('div', null, 'short record: ' + q.years + ' years') : null)),
+      q.parts ? F.QUALITY_PARTS.map(function (part) {
+        return qualityRow(part, q.parts[part[0]]);
+      }) : null
+    ]);
+  }
+
+  /* The company's position in `group`, the group its Safety is ranked in: 3rd of 15 in
+     Industrial - Distribution; among the whole population, 3rd of 1,453 companies. */
+  function position(group) {
+    var of = ordinal(group.position) + ' of ' + C.count(group.size);
+    return group.kind === 'all' ? of + ' companies' : of + ' in ' + group.name;
+  }
+
+  /* A count as an ordinal: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, 101st. */
+  function ordinal(n) {
+    var tens = n % 100;
+    var suffix = tens >= 11 && tens <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+    return C.count(n) + suffix;
+  }
+
+  /* A part's row, `part` its JSON name and its name, `rank` its rank: the name; a thin track
+     whose fill is as wide as the rank's whole number; and that number. The fill and the number
+     take the strength 0.15 + 0.85 × the number ÷ 100, to two decimals, and the name and the track
+     keep theirs. The row's title and accessible name are the part's definition and its rank. */
+  function qualityRow(part, rank) {
+    var n = F.formatRank(rank);
+    var strength = (0.15 + 0.85 * n / 100).toFixed(2);
+    var words = QUALITY_DEFINITIONS[part[0]] + ' Rank ' + n + ' of 100.';
+    return h('div', {
+      key: part[0], className: 'app-quality__row', title: words, 'aria-label': words
+    },
+      h('span', { className: 'body app-quality__name' }, part[1]),
+      h('span', { className: 'app-quality__track' },
+        h('i', { className: 'app-quality__fill', style: { width: n + '%', opacity: strength } })),
+      h('span', { className: 'figure app-quality__num', style: { opacity: strength } }, n));
   }
 
   /* ----------------------------------------------------------- Key statistics */
@@ -398,6 +476,7 @@
   C.Company = Company;
   C.companyBlock = companyBlock;
   C.value = value;
+  C.quality = quality;
   C.statistics = statistics;
   C.priceFacts = priceFacts;
   C.tradingRows = tradingRows;

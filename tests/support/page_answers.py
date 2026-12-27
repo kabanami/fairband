@@ -290,6 +290,40 @@ REPORT: dict[str, Any] = {
 }
 
 
+# A detail's ``quality`` in the shape of ``web/quality.py``'s ``quality_json`` (spec 2026-12-27
+# quality rank, 11): a rank of 91.4 among 1,453 ranked companies, the parts 96.6, 98.0, 52.3,
+# 51.0 and 100.0 on ten kept years, 3rd of 15 in its industry.
+QUALITY: dict[str, Any] = {
+    "rank": 91.4,
+    "parts": {
+        "returns": 96.6,
+        "stability": 98.0,
+        "cashConversion": 52.3,
+        "dilution": 51.0,
+        "safety": 100.0,
+    },
+    "reason": None,
+    "measures": {
+        "returnOnCapital": 0.31,
+        "capitalCase": None,
+        "grossProfitability": 0.42,
+        "yearsAbove": 10,
+        "relativeSpread": 0.12,
+        "cashConversion": 0.81,
+        "conversionLoss": False,
+        "conversionYears": 10,
+        "shareChange": -0.004,
+        "shareSpan": 5,
+        "debtCover": 1.0,
+    },
+    "years": 10,
+    "group": {"name": "Industrial - Distribution", "kind": "industry", "size": 15, "position": 3},
+    "ranked": 1453,
+    "version": "fairband-quality/1",
+    "rankedAt": "2026-12-27T09:30:00+00:00",
+}
+
+
 def detail(**changes: Any) -> dict[str, Any]:
     """A copy of ``DETAIL`` with its top-level fields in ``changes`` replaced."""
     return copy.deepcopy(DETAIL) | copy.deepcopy(changes)

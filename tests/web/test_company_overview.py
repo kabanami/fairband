@@ -1,5 +1,6 @@
 """The company page's Overview tab (the company page's design, 8): at the left the Company block,
-the Fairband value block and the Key statistics block; at the right the price chart
+the Fairband value block, the Quality block (``test_quality_block``) and the Key statistics block;
+at the right the price chart
 (``test_company_chart``), Price facts and News; the tab's function that draws them, the rule
 that ends the two columns on one line, and the second read that brings newer news (10.5).
 company.js, company_overview.js and company_chart.js run in node after the bundle and app.js
@@ -800,12 +801,12 @@ def test_interest_cover_at_zero_is_the_dash() -> None:
 # --------------------------------------------------------------------------------- the tab
 
 
-def test_the_overview_draws_two_columns_with_three_blocks_in_each() -> None:
+def test_the_overview_draws_two_columns_four_blocks_at_the_left_and_three_at_the_right() -> None:
     """``draw.overview``: the grid of two columns; at the left, in order, Company on the answer's
-    company, Fairband value on the detail and Key statistics on the answer; at the right the price
-    chart on the answer's prices, keyed on the company, so each company's chart opens at the past
-    year with no day picked, then Price facts on the answer and News on the answer's stories and
-    the note the page sets on them. Both columns are the page's plain column (8.7): Key
+    company, Fairband value and Quality on the detail and Key statistics on the answer; at the
+    right the price chart on the answer's prices, keyed on the company, so each company's chart
+    opens at the past year with no day picked, then Price facts on the answer and News on the
+    answer's stories and the note the page sets on them. Both columns are the page's plain column (8.7): Key
     statistics, the left one's last block, is a block the rule that grows a column's last block
     selects, so it grows where the right column is the taller; News, the right one's last block,
     fills what is left instead."""
@@ -814,9 +815,10 @@ def test_the_overview_draws_two_columns_with_three_blocks_in_each() -> None:
     left, right = tree["props"]["children"]
     assert left["props"]["className"] == "app-company__col"
     assert right["props"]["className"] == "app-company__col"
-    company, value, statistics = left["props"]["children"]
+    company, value, quality, statistics = left["props"]["children"]
     assert company["props"]["company"] == answers.OVERVIEW["company"]
     assert value == _page("value", answers.DETAIL)
+    assert quality == _page("quality", answers.DETAIL)
     assert statistics == _page("statistics", answers.OVERVIEW, answers.DETAIL)
     assert statistics["type"] == "section"
     assert statistics["props"]["className"].split() == ["app-company__panel"]
