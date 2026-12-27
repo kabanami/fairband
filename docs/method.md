@@ -1961,3 +1961,22 @@ Before the first ranking every row shows no rank. Going live runs a revalue of e
 - A company with a financing arm has an operating cash flow far above its profit, so its Cash conversion is at the limit: Ford.
 - A company with no debt has the top debt cover, whatever its cash flow.
 - A zero that FMP gives for stock-based pay is read as zero.
+
+### 17.7 Worked numbers
+
+Fastenal (FAST), from ranking 2 of a copy of the live store, made on 2026-12-27 from the store's facts of that day under `fairband-quality/1` (the Quality rank's acceptance): 1,453 companies ranked and 118 with a reason, on r 9%. Each figure is the stored one, rounded for display. A rank is given to two decimals with its count, the members whose figure is no better than Fastenal's (17.3). The Methodology page's example shows the same figures, and each rank as the page shows every rank, the whole number, half up; `tests/test_method_doc.py` pins the two against each other.
+
+- **The kept years.** Ten, 2016 to 2025. Fastenal reports in USD, so its differential is 0 and its hurdle 9%. Its yearly returns, NOPAT ÷ average capital: 22.7%, 23.4%, 29.6%, 26.2%, 25.5%, 26.3%, 28.8%, 29.3%, 28.4% and 29.3%. The ranking's limits of a yearly return are −51.5% and 48.7% (stored −0.5154121682406057 and 0.4865725732661085): every year is inside them, so none is limited, and every year is above the hurdle.
+
+| Part | Measure | Figure | Rank |
+|---|---|---|---|
+| Returns | Return on capital | 27.3%: Σ NOPAT $8.87 billion ÷ Σ average capital $32.48 billion | 88.78, 1,290 of 1,453 |
+| Returns | Gross profitability | 73.5%, the mean of 2023 to 2025 | 97.80, 1,421 of 1,453 |
+| Stability | Years above the hurdle | 10 of 10 | 100.00, 1,453 of 1,453 |
+| Stability | Relative spread | 0.089: the standard deviation of the ten yearly returns, 2.4 points, ÷ their mean, 26.95% | 96.90, 1,408 of 1,453 |
+| Cash conversion | Cash conversion | 81.6%: free cash flow after stock-based pay of $7.39 billion ÷ net income of $9.06 billion over 2016 to 2025, under the limit of 1 | 51.89, 754 of 1,453 |
+| Dilution | Share change | −0.0009: ln(1,150.3 million diluted shares in 2025 ÷ 1,151.3 million in 2020) | 53.13, 772 of 1,453 |
+| Safety | Debt cover | 1.00: the covers of 2023 to 2025, 5.51, 5.87 and 10.37, each limited to 1 | 100.00, 15 of the 15 of Industrial - Distribution |
+
+- **The parts.** Returns is the rank of the mean of its two measures' ranks, (88.78 + 97.80) ÷ 2 = 93.29: 97.38. Stability is the rank of (100.00 + 96.90) ÷ 2 = 98.45: 97.87. Cash conversion, Dilution and Safety are their measures' ranks: 51.89, 53.13 and 100.00. Every company whose kept years are all above the hurdle ties with Fastenal at 100.00, and Industrial - Distribution, which holds 15 ranked companies, is the group of its Safety.
+- **The Quality.** The mean of the five parts, (97.38 + 97.87 + 51.89 + 53.13 + 100.00) ÷ 5 = 80.1, ranks at 91.47, 1,329 of 1,453 (stored 91.46593255333792). The page shows the five parts as 97, 98, 52, 53 and 100, their mean as 80 and the Quality as 91. Two companies of the group have a higher Quality, so its position is "3rd of 15 in Industrial - Distribution".

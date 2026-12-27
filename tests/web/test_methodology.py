@@ -54,7 +54,7 @@ IDIOMS = [
     "asks for",
 ]
 PHASES = ["Start-up", "Young Growth", "High Growth", "Mature Growth", "Mature Stable", "Decline"]
-EXAMPLES = ("MSFT", "KO", "CRWD", "ROKU", "MMM", "RVMD")
+EXAMPLES = ("MSFT", "KO", "CRWD", "ROKU", "MMM", "RVMD", "FAST")
 # The twelve quality warnings, which count (spec 9.5; spec 2026-11-13 8) and mark a mechanical value
 # from the policy's count (spec 2026-11-19 7.5), the warning one-time-items where large-nri stood,
 # first (spec 2026-11-19 7.2).
@@ -187,11 +187,19 @@ def test_the_examples_are_dated_to_methods_1_4_1_7_and_1_8() -> None:
     with Narrow, the class the rule drafts for a Young Growth company, so it stands too.
     CrowdStrike goes from Wide to Narrow, so it was re-read under 1.8 from its snapshot of that
     revalue, whose data and price are of 18 Nov 2026: its terminal return falls to the hurdle
-    rate, 9.0%, its firm value to $21.5 billion and its value to $25 at a price of $231.26."""
+    rate, 9.0%, its firm value to $21.5 billion and its value to $25 at a price of $231.26.
+    The Quality rank's example, Fastenal's, follows the Quality version and not the method's: its
+    ranks are those of ranking 2 of the acceptance's copy of the live data, made on 27 Dec 2026
+    from the data of that day under version 1 of the rank (plan Task 9, step 5)."""
     html = re.sub(r"\s+", " ", _static_file("methodology.html"))  # lines wrap in the file
     asof = html[html.index('<p class="caption app-prose__asof">') :]
     asof = asof[: asof.index("</p>")]
     assert "method 1.4" in asof
+    assert (
+        "The section on the Quality rank ends with an example too, Fastenal. Its ranks are those"
+        ' of <time datetime="2026-12-27">27 Dec 2026</time>, from the data of that day, under'
+        " version 1 of the Quality rank. Each example links to today's row"
+    ) in asof
     for day in ("2026-11-11", "2026-11-14", "2026-11-13", "2026-11-06"):
         assert f'datetime="{day}"' in asof, day
     assert "Roku's is the close of" in asof
@@ -1147,6 +1155,27 @@ def test_the_methodology_panel_never_fades() -> None:
     """Its example tables are figures as of a named date, not the running refresh's."""
     js = _static_file("controls.js")
     assert "if (id !== 'methodology') panels[id].classList.toggle(RECOMPUTING, faded);" in js
+
+
+def test_the_quality_section_ends_with_fastenal_s_example() -> None:
+    """Plan Task 9, step 5: the section on the Quality rank ends with a worked example, Fastenal,
+    after "When it changes", its table dated to the ranking of 27 Dec 2026 and its link to
+    today's row; its figures are pinned against ``docs/method.md`` 17.7 in
+    ``tests/test_method_doc.py``. It holds no code chip, no P/E and no name of the code's."""
+    section = " ".join(_section(_static_file("methodology.html"), "quality").split())
+    example = section[section.index('<h3 class="heading">Worked example: Fastenal</h3>') :]
+    assert section.index(">When it changes</h3>") < section.index(">Worked example: Fastenal</h3>")
+    assert (
+        '<caption class="caption">Fastenal (FAST), ranked among 1,453 companies, as of 27 Dec'
+        " 2026</caption>"
+    ) in example
+    assert example.endswith(
+        '<p class="body app-prose__row"><a href="#" data-find="FAST">Open today\'s row</a></p>'
+    )
+    for word in ("<code", "P/E", "fairband-quality"):
+        assert word not in example, word
+    plain = unescape(re.sub(r"<[^>]+>", " ", example))
+    assert "_" not in plain and "NOPAT" not in plain
 
 
 def test_the_quality_section_names_the_five_parts() -> None:

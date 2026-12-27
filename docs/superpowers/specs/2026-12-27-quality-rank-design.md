@@ -12,7 +12,9 @@ approved the design on 2026-12-27 ("Approved, proceed"). The build plan is
 `docs/superpowers/plans/2026-12-27-quality-rank.md`. The design was built on 2026-12-27 in Tasks 1
 to 8 of that plan, on the branch `quality-rank`: the decision log's part "The build" states what
 the build decided beyond or against this text, and sections 8.3, 9, 10 and 11 say what was built.
-The acceptance (section 15) is still to run.
+The acceptance (section 15) ran on 2026-12-27 on a copy of the live store, and the part
+"Acceptance readout" at the end gives its counts. The push for the Windows CI, the founder's look,
+the merge, the restart, the live revalue and the push wait for his word.
 
 No valuation moves. The engine's routes, the classifier, the universe rule and the policy are not
 touched, so the method stays `fairband-mechanical/1.11` and the policy v20. The rank has its own
@@ -485,7 +487,8 @@ The founder's words, 2026-12-27 unless dated.
 - **The build**, 27 December 2026, in Tasks 1 to 8 of the plan, on the branch `quality-rank`. The
   build decided these points beyond or against the design's text, each read again in the code
   before it was written here; sections 8.3, 9, 10 and 11 now say what was built where their text
-  said otherwise. The acceptance (section 15) is still to run.
+  said otherwise. The acceptance (section 15) ran after it, on 2026-12-27: see the part
+  "Acceptance readout".
   - *The method (8).* (1) A fiscal year whose total debt is at or below zero counts as a year with
     no debt: its cover is 1 (`engine/quality.py`, `_debt_cover`). (2) A figure of the annual lines
     that `quality_years` reads (`refresh/quality.py`) reads as no line where it is not finite, an
@@ -543,3 +546,85 @@ The founder's words, 2026-12-27 unless dated.
     Altman Z″ and the Piotroski F, on the Research tab and in the export (`reports/charts.py`);
     section 12 now says so. The leftovers are B-460 to B-474 in the backlog, B-474 split from
     B-467 at Task 8's review; B-221 and B-40 name the archive's and the bundle's new patches.
+
+## Acceptance readout
+
+Run on 27 Dec 2026 on the build's code at `3c740b8`; no Python file under `src/fairband/` changed
+after `e4507c7`. The store was a copy of the live one: 17.1 GB, copied in 237 s with SQLite's backup
+API, the source opened `mode=ro`. The copy stood at migration 17 with 119,266 snapshots. The
+copy, the scripts, the logs and the pictures show real companies and their figures, so they stay
+outside the repository, in the acceptance's own folder. Fastenal's worked numbers in
+`docs/method.md` 17.7 and on the Methodology page are the one exception (section 12).
+
+**1. The full check passes** on the acceptance's commits: ruff, ruff's format check, mypy, and the
+tests, 8,254 passed and 8 skipped. The Windows CI waits for the push of the branch, on the
+founder's word.
+
+**2. Two revalues of one copy: no snapshot value moves.** The base commit's code (`git archive
+6a6be91 src`, method `fairband-mechanical/1.11`, migration 017) ran refresh 363, a revalue: done
+in 447 s, 1,590 tickers valued. The branch's code, after `migrate` applied `018_quality.sql`, ran
+refresh 364, a revalue: done in 395 s, 1,590 tickers valued. The two refreshes' snapshots were
+compared ticker by ticker: 1,590 in each, none in one alone. Of a snapshot's 27 columns, 24 were
+compared, all but `id`, `refresh_id` and `created_at`. 23 are equal on every ticker.
+`source_snapshot_id` differs on the 19 linked tickers alone: it is the id of the main ticker's
+snapshot of the same refresh, and all 19 point inside their own refresh in both.
+
+**3. The ranking** (ranking 1, made by refresh 364):
+
+- 1,571 companies with a record: 1,453 ranked, 118 with a reason, none with neither. The reasons:
+  "fewer than five years of return on capital" 117 and "fewer than five years of cash flow and
+  net income" 1; the other three, 0.
+- The hurdle 0.09. The limits of a yearly return −0.5154 and 0.4866 (stored −0.5154121682406057
+  and 0.4865725732661085).
+- The companies by the bar's segments, one to five: 297, 291, 291, 290 and 284, each between 250
+  and 330.
+- The Safety group: an industry for 1,437 companies, a sector for 16, all companies for none.
+- Seven companies show the whole number 0, their ranks below 0.5, and the top whole number is
+  100.
+- The 19 linked tickers read their main ticker's rank on the Screen's read
+  (`row_quality_by_ticker`): 18 a rank, and one, LLYVA, whose main ticker is LLYVK, its main
+  ticker's reason.
+- The ten companies of 4.2: eight equal its table, and two figures differ, each within the plan's 3
+  points. Fastenal's Quality is 91 against the table's 92: 91.47 in ranking 2 (4 below), 91.53 in
+  the probe. Coca-Cola's Stability is 88 against 87: 87.68 in ranking 2, 87.47 in the probe. The
+  cause is in the copy. The probe read every company against a hurdle of 9% (4.2), and the build
+  reads each against the hurdle in its own currency (8.2): 127 ranked companies have a differential
+  other than zero. Their years above the hurdle change, and with them other companies' ranks on that
+  measure, their Stability and the means the Quality ranks: Coca-Cola's Stability and Fastenal's
+  Quality among them. Ranked with every differential set to zero, the copy's records, ranking 2's,
+  give the probe's table on all ten companies, 91.53 and 87.47 included. The probe ranked the same
+  1,453 companies, each on the same measures as its record holds.
+
+**4. A scoped refresh and a price refresh.** They ran with the live configuration's key, through
+a link removed after; the run's log holds the code's placeholder `apikey=<key>` and no key.
+
+- The scoped refresh of FAST, refresh 365: done in 42 s. It rewrote FAST's record (refresh 365)
+  and made ranking 2. All 1,571 rows carry ranking 2: 1,453 ranked and 118 unranked, as before.
+- The price refresh, refresh 366: done in 35 s, 1,590 quotes. It made no ranking, so the copy
+  still holds 2, the newest by refresh 365, and FAST's record is unchanged: refresh 365, the same
+  `recorded_at`.
+
+**5. The worked numbers** of Fastenal, from ranking 2: `docs/method.md` 17.7 and the Methodology
+page's example, Quality 91.47, shown as 91, and 3rd of 15 in Industrial - Distribution. The store
+holds the parts and the Quality, not each measure's rank. A read-only script ranked the copy's
+records with the engine's own functions: it gave the stored rank of every one of the 1,453
+companies, field for field, and the limits, before it gave each measure's rank.
+
+**6. The look,** in the cached Chromium 1255, on the copy, served with `--no-schedule` on port 8499
+and stopped after. Both themes at 1366 and 1920 px wide, 900 px high.
+
+- No page error, and no answer of 400 or more from the server, in the four views.
+- The Screen's columns: ticker, name, phase, quality, band, mechanical, reviewed, price,
+  dayChange and designation.
+- The sort: ascending starts at 0 (ACHR, ASTS, RIVN), descending at 100 (LOGI, QLYS, ADBE). The
+  rows with no rank are last both ways, each a dash titled with its reason.
+- The tooltip at the lowest bar, 26 px above the window's bottom, stands above the bar, inside the
+  window.
+- The company page: FAST, 91 and "3rd of 15 in Industrial - Distribution"; ABNB, 85 and "short
+  record: 7 years"; ACI, "No rank: fewer than five years of cash flow and net income." The left
+  column reads Company, Fairband value, Quality and Key statistics, with the real Overview drawn,
+  and the two columns end on one pixel in every view.
+
+**What waits for the founder's word,** in this order (section 15, items 1 and 6): the push of the
+branch for the Windows CI, his own look, the merge to main, the restart of `fairband.service`,
+which takes migration 018, a revalue of every company on the live store, and the push.
