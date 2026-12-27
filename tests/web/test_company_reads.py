@@ -617,6 +617,7 @@ def test_the_methodology_sections_are_listed(client: TestClient) -> None:
         "decline",
         "start-up",
         "flags",
+        "quality",
         "agents",
         "sources",
         "your-settings",

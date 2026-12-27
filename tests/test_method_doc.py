@@ -19,6 +19,7 @@ from fairband.engine.overrides import (
     OverrideTag,
     anchor_misfit,
 )
+from fairband.engine.quality import QUALITY_VERSION
 from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import REVIEW_METHOD
 from fairband.engine.route_mature_growth import RevenueSource
@@ -3892,3 +3893,24 @@ def test_16_10_states_the_quarter_by_segment_as_built() -> None:
         ),
     ):
         assert words in slides, words
+
+
+def test_section_17_names_the_quality_rank_s_measures() -> None:
+    """Spec 2026-12-27 quality rank, 8.1, 8.2 and 12: section 17 names the rank's version, its
+    five parts and the windows of its measures; section 11's row of the rank leads with its
+    version, since eight tests read the last row that starts with "| 1." as the review method's."""
+    section = _section(17)
+    assert f"`{QUALITY_VERSION}`" in section
+    for word in ("Returns", "Stability", "Cash conversion", "Dilution", "Safety"):
+        assert word in section, word
+    for number in (
+        "last ten fiscal years",
+        "last three fiscal years",
+        "five years before",
+        "at least five",
+    ):
+        assert number in section, number
+    assert f"`{QUALITY_VERSION}`" in _section(11)
+    assert not any(
+        line.startswith("| 1.") and QUALITY_VERSION in line for line in _section(11).splitlines()
+    )

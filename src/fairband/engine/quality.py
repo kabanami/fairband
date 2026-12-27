@@ -1,0 +1,235 @@
+"""The Quality rank (spec 2026-12-27 quality rank, 8): a company's record, read from its kept
+years and its annual lines, with no other company and no store.
+
+The record holds the kept years, the ROIC years of ``method.md`` 4.5 (``RoicYear``): the last ten
+fiscal years with a NOPAT and both capitals, oldest first, each year's NOPAT and average capital.
+It holds the company's inflation differential (``method.md`` 7.5), zero for a USD company and for
+one with none on file, and the five measures that need no other company. The two measures of
+Stability, the years above the hurdle and the relative spread, need the population's limits of
+the yearly return and the hurdle in force, so the record keeps the kept years and the differential
+they read. A fiscal year's lines are its annual statements' (``QualityYear``), oldest first.
+
+- **Return on capital:** the sum of NOPAT ÷ the sum of average capital over the kept years. None
+  with fewer than ``MIN_YEARS`` kept years. A capital sum at or below zero gives no figure and a
+  case: ``"above"`` where the NOPAT sum is above zero, else ``"below"``, the moat rule's reading
+  (``method.md`` 4.9a). The record stores the word, never an infinity.
+- **Gross profitability:** gross profit ÷ total assets, the mean over the last ``PROFIT_YEARS``
+  fiscal years. A year needs both lines and total assets above zero; the measure needs
+  ``PROFIT_MIN`` years.
+- **Cash conversion:** the sum of (operating cash flow + capital spending − stock-based pay) ÷ the
+  sum of net income over the last ``CONVERSION_YEARS`` fiscal years. Capital spending carries
+  FMP's sign, so the operating cash flow plus it is the year's free cash flow. A year needs its
+  operating cash flow, its capital spending and its net income; stock-based pay not presented
+  counts as nil. The measure needs ``MIN_YEARS`` years. A net income sum at or below zero gives
+  no figure and a loss. The record holds the figure without the limit of 1, which the ranking
+  applies.
+- **Share change:** ln(the diluted count of the newest fiscal year with a count above zero ÷ the
+  count five fiscal years before it). Where that count is missing or not above zero it reads four
+  years back, else three, and scales the logarithm by 5 ÷ the years (``SHARE_SPANS``).
+- **Debt cover:** operating cash flow ÷ total debt, limited to ``COVER_MIN`` and ``COVER_MAX``,
+  the mean over the last ``COVER_YEARS`` fiscal years. Total debt is short-term plus long-term
+  debt of the year's balance sheet, a line not presented counting as nil; a year with total debt
+  at or below zero has a cover of 1. A year needs its operating cash flow and a balance sheet;
+  the measure needs one year.
+
+A missing line gives no measure, never an exception, and ``reason`` names the first measure a
+company lacks (spec 8.4). The numbers live in the code, as the moat rule's do, and none is a
+setting.
+"""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from statistics import fmean
+from typing import Literal
+
+from fairband.engine.roic import RoicYear
+
+QUALITY_VERSION = "fairband-quality/1"
+PARTS = ("returns", "stability", "cash_conversion", "dilution", "safety")
+
+MIN_YEARS = 5  # the kept years of the return on capital, and the years of the cash conversion
+CONVERSION_YEARS = 10  # the cash conversion's window, in fiscal years
+PROFIT_YEARS = 3  # the gross profitability's window, in fiscal years
+PROFIT_MIN = 2  # the years of that window the gross profitability needs
+SHARE_SPANS = (5, 4, 3)  # the years back the share change reads, in order
+COVER_YEARS = 3  # the debt cover's window, in fiscal years
+COVER_MIN = -1.0
+COVER_MAX = 1.0
+
+# Why a company has no rank, in the order they are read (spec 8.4).
+REASONS = (
+    "fewer than five years of return on capital",
+    "no gross profit or total assets on file",
+    "fewer than five years of cash flow and net income",
+    "no share count three years back",
+    "no operating cash flow or balance sheet in the last three years",
+)
+
+_RECORD_YEARS = 10  # the kept years a record holds, at most
+
+
+@dataclass(frozen=True)
+class QualityYear:
+    """One fiscal year's annual lines, each ``None`` where not presented. ``capex`` carries FMP's
+    sign, spending below zero. ``balance`` says whether the year has an annual balance sheet."""
+
+    year: int
+    gross_profit: float | None = None
+    total_assets: float | None = None
+    cfo: float | None = None
+    capex: float | None = None
+    stock_pay: float | None = None
+    net_income: float | None = None
+    shares_diluted: float | None = None
+    short_term_debt: float | None = None
+    long_term_debt: float | None = None
+    balance: bool = False
+
+
+@dataclass(frozen=True)
+class KeptYear:
+    """A kept year of the record: its NOPAT and its average invested capital."""
+
+    year: int
+    nopat: float
+    capital: float
+
+
+@dataclass(frozen=True)
+class Record:
+    """A company's record and its five measures that need no other company.
+
+    ``years`` are the kept years, at most ten, oldest first. ``return_on_capital`` is ``None``
+    with fewer than five of them, and also with a capital sum at or below zero, where
+    ``capital_case`` says whether the NOPAT sum is above zero. ``cash_conversion`` is not
+    limited; it is ``None`` with fewer than five years, and with a net income sum at or below
+    zero, where ``conversion_loss`` is true. ``conversion_years`` counts the years it read.
+    ``share_span`` is the years back the share change read.
+    """
+
+    years: tuple[KeptYear, ...]
+    differential: float
+    return_on_capital: float | None
+    capital_case: Literal["above", "below"] | None
+    gross_profitability: float | None
+    cash_conversion: float | None
+    conversion_loss: bool
+    conversion_years: int
+    share_change: float | None
+    share_span: int | None
+    debt_cover: float | None
+
+
+def read_company(
+    kept: Sequence[RoicYear], years: Sequence[QualityYear], differential: float
+) -> Record:
+    """The record of a company from its kept years, its fiscal years' lines (oldest first) and
+    its inflation differential."""
+    record_years = tuple(KeptYear(y.year, y.nopat, y.average_capital) for y in kept)
+    record_years = record_years[-_RECORD_YEARS:]
+    return_on_capital, capital_case = _return_on_capital(record_years)
+    conversion, loss, conversion_years = _cash_conversion(years[-CONVERSION_YEARS:])
+    share_change, share_span = _share_change(years)
+    return Record(
+        years=record_years,
+        differential=differential,
+        return_on_capital=return_on_capital,
+        capital_case=capital_case,
+        gross_profitability=_gross_profitability(years[-PROFIT_YEARS:]),
+        cash_conversion=conversion,
+        conversion_loss=loss,
+        conversion_years=conversion_years,
+        share_change=share_change,
+        share_span=share_span,
+        debt_cover=_debt_cover(years[-COVER_YEARS:]),
+    )
+
+
+def reason(record: Record) -> str | None:
+    """The first sentence of ``REASONS`` that holds; ``None`` for a company with every measure."""
+    if len(record.years) < MIN_YEARS:
+        return REASONS[0]
+    if record.gross_profitability is None:
+        return REASONS[1]
+    if record.cash_conversion is None and not record.conversion_loss:
+        return REASONS[2]
+    if record.share_change is None:
+        return REASONS[3]
+    if record.debt_cover is None:
+        return REASONS[4]
+    return None
+
+
+def _return_on_capital(
+    years: Sequence[KeptYear],
+) -> tuple[float | None, Literal["above", "below"] | None]:
+    """The sum of NOPAT ÷ the sum of capital, or the case of a capital sum at or below zero."""
+    if len(years) < MIN_YEARS:
+        return None, None
+    nopat = sum(y.nopat for y in years)
+    capital = sum(y.capital for y in years)
+    if capital <= 0:
+        return None, "above" if nopat > 0 else "below"
+    return nopat / capital, None
+
+
+def _gross_profitability(years: Sequence[QualityYear]) -> float | None:
+    """The mean of gross profit ÷ total assets over the years that hold both, total assets above
+    zero; ``None`` with fewer than ``PROFIT_MIN`` such years."""
+    ratios = [
+        y.gross_profit / y.total_assets
+        for y in years
+        if y.gross_profit is not None and y.total_assets is not None and y.total_assets > 0
+    ]
+    return fmean(ratios) if len(ratios) >= PROFIT_MIN else None
+
+
+def _cash_conversion(years: Sequence[QualityYear]) -> tuple[float | None, bool, int]:
+    """The free cash flow after stock-based pay ÷ net income, summed over the years that hold the
+    three lines, whether the net income sum is at or below zero, and the count of those years."""
+    free = 0.0
+    income = 0.0
+    used = 0
+    for y in years:
+        if y.cfo is None or y.capex is None or y.net_income is None:
+            continue
+        free += y.cfo + y.capex - (y.stock_pay or 0.0)
+        income += y.net_income
+        used += 1
+    if used < MIN_YEARS:
+        return None, False, used
+    if income <= 0:
+        return None, True, used
+    return free / income, False, used
+
+
+def _share_change(years: Sequence[QualityYear]) -> tuple[float | None, int | None]:
+    """ln(the newest count above zero ÷ the count five years before it), else four or three
+    years back scaled by 5 ÷ the years; the years back it read."""
+    counts = {
+        y.year: y.shares_diluted
+        for y in years
+        if y.shares_diluted is not None and y.shares_diluted > 0
+    }
+    if not counts:
+        return None, None
+    newest = next(reversed(counts))  # the years run oldest first
+    for span in SHARE_SPANS:
+        earlier = counts.get(newest - span)
+        if earlier is not None:
+            return math.log(counts[newest] / earlier) * SHARE_SPANS[0] / span, span
+    return None, None
+
+
+def _debt_cover(years: Sequence[QualityYear]) -> float | None:
+    """The mean of operating cash flow ÷ total debt, each year limited, over the years with an
+    operating cash flow and a balance sheet; ``None`` with none."""
+    covers = []
+    for y in years:
+        if y.cfo is None or not y.balance:
+            continue
+        debt = (y.short_term_debt or 0.0) + (y.long_term_debt or 0.0)
+        cover = COVER_MAX if debt <= 0 else y.cfo / debt
+        covers.append(min(COVER_MAX, max(COVER_MIN, cover)))
+    return fmean(covers) if covers else None

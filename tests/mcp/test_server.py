@@ -289,6 +289,7 @@ SECTIONS = [
     "decline",
     "start-up",
     "flags",
+    "quality",
     "agents",
     "sources",
     "your-settings",

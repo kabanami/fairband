@@ -1,4 +1,4 @@
-"""The Methodology view (spec 2026-11-04 7): the fragment's fourteen sections, its diagram, its live
+"""The Methodology view (spec 2026-11-04 7): the fragment's fifteen sections, its diagram, its live
 spans and its examples; the script that fills the spans and wires the contents and the section
 hash; and the prose rule of 7.1, every sentence of the fragment's prose at 25 words or fewer.
 The repository runs no JavaScript tests, so the script is pinned by its content; the spans'
@@ -26,6 +26,7 @@ SECTIONS = [
     "decline",
     "start-up",
     "flags",
+    "quality",
     "agents",
     "sources",
     "your-settings",
@@ -1146,3 +1147,13 @@ def test_the_methodology_panel_never_fades() -> None:
     """Its example tables are figures as of a named date, not the running refresh's."""
     js = _static_file("controls.js")
     assert "if (id !== 'methodology') panels[id].classList.toggle(RECOMPUTING, faded);" in js
+
+
+def test_the_quality_section_names_the_five_parts() -> None:
+    """Spec 2026-12-27 quality rank, 12: a section on the Quality rank after the flags, with its
+    five parts by their names; no code chip and no P/E, which the page's other tests count."""
+    section = _section(_static_file("methodology.html"), "quality")
+    assert '<h2 class="title">The Quality rank</h2>' in section
+    for word in ("Returns", "Stability", "Cash conversion", "Dilution", "Safety"):
+        assert word in section, word
+    assert "<code" not in section and "P/E" not in section
