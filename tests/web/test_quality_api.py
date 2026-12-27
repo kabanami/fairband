@@ -8,6 +8,7 @@ detail carries ``quality``, its company's under any of its tickers; and the MCP 
 names the rank."""
 
 from contextlib import closing
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ import anyio
 import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
-from support.quality import NOW, a_rank, seed
+from support.quality import NOW, a_rank, a_record, seed
 from support.share_classes import add_linked_ticker
 
 from fairband.engine.quality import QUALITY_VERSION, REASONS
@@ -24,6 +25,7 @@ from fairband.mcp.client import FairbandClient
 from fairband.mcp.server import build_server
 from fairband.policy import Policy
 from fairband.store.db import connect
+from fairband.store.quality import save_record
 from fairband.store.refreshes import latest_refresh
 
 PARTS = {
@@ -155,6 +157,28 @@ def test_the_detail_of_a_company_with_a_reason(client: TestClient) -> None:
     )
     assert quality["measures"]["cashConversion"] == 0.9
     assert (quality["years"], quality["ranked"]) == (10, 2)
+
+
+def test_a_company_recorded_after_the_ranking_has_no_rank_yet(
+    db_path: Path, client: TestClient
+) -> None:
+    """HGCO's record is written after a ranking of AAPL and AAL, which never read it: its detail
+    has no rank, no reason and no group, and neither the size nor the time of that ranking."""
+    with closing(connect(db_path)) as conn:
+        refresh = latest_refresh(conn)
+        assert refresh is not None
+        seed(conn, refresh.id, {"AAPL": a_rank(73.4)}, {"AAL": REASONS[0]})
+        save_record(conn, "HGCO", a_record(), refresh.id, NOW + timedelta(hours=1))
+    quality = _quality(client, "HGCO")
+    assert [quality[key] for key in ("rank", "reason", "group", "ranked", "rankedAt")] == [
+        None,
+        None,
+        None,
+        None,
+        None,
+    ]
+    assert quality["years"] == 10
+    assert _quality(client, "AAPL")["ranked"] == 1
 
 
 def test_a_linked_ticker_s_row_and_detail_carry_the_company_s_rank(

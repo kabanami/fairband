@@ -17,8 +17,9 @@ Every read answers the rows of ``QUALITY_VERSION`` alone: a row of another versi
 rank and reason until the next ranking, and a row of another version loses them. ``save_ranking``
 writes the ranking's row, each ranked company's rank with no reason and each other company's
 reason with no rank, and deletes the row of every company outside the universe.
-``quality_by_ticker`` answers a company's row under each of its tickers (spec 2026-12-02 share
-classes, 5.9).
+``row_quality_by_ticker`` answers a company's rank and reason, and no record, under each of its
+tickers (spec 2026-12-02 share classes, 5.9): the Screen's rows read them on every load, so the
+read parses no record.
 
 Each write is one transaction; it joins the caller's when there is one, so the value step's record
 commits with its snapshot. A write begins its own immediate, so the write lock is held before a
@@ -77,6 +78,15 @@ class QualityRow:
     record: Record
     recorded_at: datetime
     ranking_id: int | None
+    rank: Rank | None
+    reason: str | None
+
+
+@dataclass(frozen=True)
+class RowQuality:
+    """What a Screen row reads of a company's row: the rank the latest ranking gave it, or the
+    reason it gave none; both ``None`` before the company's first ranking."""
+
     rank: Rank | None
     reason: str | None
 
@@ -167,11 +177,14 @@ def quality_row(conn: sqlite3.Connection, symbol: str) -> QualityRow | None:
     return None if row is None else _quality_row(row)
 
 
-def quality_by_ticker(conn: sqlite3.Connection) -> dict[str, QualityRow]:
-    """Every row of ``QUALITY_VERSION``, in one read, under its own symbol and under each ticker
-    whose company's main ticker that symbol is (``store.tickers.main_tickers``)."""
-    rows = conn.execute("SELECT * FROM quality WHERE version = ?", (QUALITY_VERSION,))
-    found = {str(row["symbol"]): _quality_row(row) for row in rows}
+def row_quality_by_ticker(conn: sqlite3.Connection) -> dict[str, RowQuality]:
+    """The rank and the reason of every row of ``QUALITY_VERSION``, in one read of its symbol, rank
+    and reason alone, under the row's own symbol and under each ticker whose company's main ticker
+    that symbol is (``store.tickers.main_tickers``)."""
+    rows = conn.execute(
+        "SELECT symbol, rank, reason FROM quality WHERE version = ?", (QUALITY_VERSION,)
+    )
+    found = {str(row["symbol"]): RowQuality(_rank(row["rank"]), row["reason"]) for row in rows}
     by_ticker = dict(found)
     for ticker, main in main_tickers(conn).items():
         if main in found:
@@ -204,14 +217,17 @@ def _ranking_row(row: sqlite3.Row) -> RankingRow:
     )
 
 
+def _rank(text: str | None) -> Rank | None:
+    return None if text is None else Rank(**json.loads(text))
+
+
 def _quality_row(row: sqlite3.Row) -> QualityRow:
-    rank = row["rank"]
     return QualityRow(
         symbol=row["symbol"],
         refresh_id=row["refresh_id"],
         record=_record(row["record"]),
         recorded_at=load_stamp(row["recorded_at"]),
         ranking_id=row["ranking_id"],
-        rank=None if rank is None else Rank(**json.loads(rank)),
+        rank=_rank(row["rank"]),
         reason=row["reason"],
     )

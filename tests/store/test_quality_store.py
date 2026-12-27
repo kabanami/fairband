@@ -16,10 +16,11 @@ from fairband.store.db import transaction
 from fairband.store.quality import (
     QualityRow,
     RankingRow,
-    quality_by_ticker,
+    RowQuality,
     quality_row,
     ranking_in_force,
     records,
+    row_quality_by_ticker,
     save_ranking,
     save_record,
 )
@@ -139,7 +140,7 @@ def test_a_row_of_another_version_is_not_read(conn: sqlite3.Connection, refresh_
         conn.execute("UPDATE quality_rankings SET version = 'fairband-quality/0'")
     assert records(conn, ["ACME"]) == {}
     assert quality_row(conn, "ACME") is None
-    assert quality_by_ticker(conn) == {}
+    assert row_quality_by_ticker(conn) == {}
     assert ranking_in_force(conn) is None
 
     save_record(conn, "ACME", a_record(), refresh_id, LATER)
@@ -193,15 +194,21 @@ def test_a_newer_ranking_of_another_version_is_not_in_force(
     assert (in_force.id, in_force.hurdle, in_force.made_at) == (first, 0.09, NOW)
 
 
-def test_a_linked_ticker_reads_its_company_s_row(conn: sqlite3.Connection, refresh_id: int) -> None:
+def test_a_linked_ticker_reads_its_company_s_rank_and_reason(
+    conn: sqlite3.Connection, refresh_id: int
+) -> None:
     """Under the company's main ticker and under each of its other tickers; a ticker with no row
-    in the ticker table reads its own row."""
+    in the ticker table reads its own row, and a company recorded after the ranking reads no rank
+    and no reason."""
     link(conn, "ACME", ["ACME.B"], "1001", refresh_id)
-    seed(conn, refresh_id, {"ACME": a_rank(), "BOLT": a_rank(12.0)})
-    found = quality_by_ticker(conn)
-    assert set(found) == {"ACME", "ACME.B", "BOLT"}
-    assert found["ACME.B"] == found["ACME"] == quality_row(conn, "ACME")
-    assert found["BOLT"] == quality_row(conn, "BOLT")
+    seed(conn, refresh_id, {"ACME": a_rank(), "BOLT": a_rank(12.0)}, {"CORE": REASONS[0]})
+    save_record(conn, "DUNE", a_record(), refresh_id, LATER)
+    found = row_quality_by_ticker(conn)
+    assert set(found) == {"ACME", "ACME.B", "BOLT", "CORE", "DUNE"}
+    assert found["ACME.B"] == found["ACME"] == RowQuality(a_rank(), None)
+    assert found["BOLT"] == RowQuality(a_rank(12.0), None)
+    assert found["CORE"] == RowQuality(None, REASONS[0])
+    assert found["DUNE"] == RowQuality(None, None)
 
 
 def test_the_writes_join_the_caller_s_transaction(

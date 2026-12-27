@@ -92,7 +92,7 @@ from fairband.refresh.run import UNCLASSIFIED, Progress
 from fairband.reports.refs import same_snapshot_rows
 from fairband.schedule.prices import Quote, day_change
 from fairband.store.companies import CompanyRow
-from fairband.store.quality import QualityRow
+from fairband.store.quality import RowQuality
 from fairband.store.refreshes import RefreshRow
 from fairband.store.reports import ReportRow
 from fairband.store.reviews import HeldRow, ReviewRow
@@ -532,7 +532,7 @@ def screen_row(
     policy: Policy,
     moat: Moat | None,
     quote: Quote | None = None,
-    quality: QualityRow | None = None,
+    quality: RowQuality | None = None,
 ) -> dict[str, Any]:
     """The snapshot as a screen row; the name, sector, industry, cap band and market cap come
     from ``company``, ``None`` without one. ``freshness`` is the validity state on ``today``, aging
@@ -561,8 +561,8 @@ def screen_row(
     ``quote``, the company's newest stored quote (``day_change.record_quotes``), where its price
     is the row's, as the company page's head reads it; else ``None`` (spec 2026-11-27 automatic
     refresh, 4.2 and 4.6 point 4). ``quality``, ``qualityParts`` and ``qualityNote`` are read from
-    ``quality``, the company's row of the Quality rank, ``None`` without one (``quality_fields``;
-    spec 2026-12-27 quality rank, 10).
+    ``quality``, the rank and the reason of the company's row of the Quality rank, ``None``
+    without one (``quality_fields``; spec 2026-12-27 quality rank, 10).
 
     Every money column is in US dollars, as the value and the price are (spec 2026-11-10 7.4):
     on a row in another currency the EPV, the cross-check's value a share and the year-10 revenue,

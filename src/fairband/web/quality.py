@@ -3,7 +3,8 @@ three fields and the company detail's ``quality``, read from a company's row of 
 (``store.quality``) and the ranking in force. Nothing is ranked or computed here: every figure is
 the stored record's or rank's, unrounded, so the page rounds a rank to its whole number.
 
-A row's fields (``quality_fields``) are ``quality``, the rank, a row key the Screen sorts by;
+A row's fields (``quality_fields``), read from the company's rank and reason alone
+(``store.quality.RowQuality``), are ``quality``, the rank, a row key the Screen sorts by;
 ``qualityParts``, the five part ranks by their JSON names (``returns``, ``stability``,
 ``cashConversion``, ``dilution``, ``safety``); and ``qualityNote``, the reason a company with a
 record has no rank (``engine.quality.REASONS``). The first two are ``None`` without a rank, and
@@ -12,7 +13,9 @@ all three without a row: before the company's first record or before its first r
 The detail's ``quality`` (``quality_json``) is ``None`` without a row; else the rank, the parts and
 the reason as the row has them, the record's measures, the count of its kept years, the group
 its Safety is ranked in with the group's size and the company's position there, the ranking's
-count of ranked companies and its time, and the rank's version. The two measures of Stability,
+count of ranked companies and its time, and the rank's version. The count and the time are the
+ranking in force's only where that ranking gave the row its rank or reason, else ``None``: a
+company recorded after the last ranking was not read by it. The two measures of Stability,
 the years above the hurdle and the relative spread, are the rank's and ``None`` without one; the
 cash conversion is the record's, without the ranking's limit of 1 (spec 9).
 """
@@ -20,12 +23,12 @@ cash conversion is the record's, without the ranking's limit of 1 (spec 9).
 from typing import Any
 
 from fairband.engine.quality import QUALITY_VERSION, Rank
-from fairband.store.quality import QualityRow, RankingRow
+from fairband.store.quality import QualityRow, RankingRow, RowQuality
 
 
-def quality_fields(row: QualityRow | None) -> dict[str, Any]:
-    """A Screen row's three fields from the company's row ``row``, ``None`` without one (module
-    docstring)."""
+def quality_fields(row: RowQuality | None) -> dict[str, Any]:
+    """A Screen row's three fields from the rank and the reason of the company's row ``row``,
+    ``None`` without one (module docstring)."""
     rank = None if row is None else row.rank
     return {
         "quality": None if rank is None else rank.quality,
@@ -40,6 +43,7 @@ def quality_json(row: QualityRow | None, ranking: RankingRow | None) -> dict[str
     if row is None:
         return None
     rank, record = row.rank, row.record
+    read = ranking if ranking is not None and row.ranking_id == ranking.id else None
     return {
         "rank": None if rank is None else rank.quality,
         "parts": _parts(rank),
@@ -59,9 +63,9 @@ def quality_json(row: QualityRow | None, ranking: RankingRow | None) -> dict[str
         },
         "years": len(record.years),
         "group": _group(rank),
-        "ranked": None if ranking is None else ranking.ranked,
+        "ranked": None if read is None else read.ranked,
         "version": QUALITY_VERSION,
-        "rankedAt": None if ranking is None else ranking.made_at.isoformat(),
+        "rankedAt": None if read is None else read.made_at.isoformat(),
     }
 
 

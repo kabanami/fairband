@@ -1020,9 +1020,10 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
    passes through it. The look of the charts' tooltip (.fb-c__tip). It opens and closes at once,
    with no transition. Near the window's bottom it stands above the bar, moved up by its own
    height; near its right edge it ends at the bar's right end, moved left by its own width. Its
-   rows stand 2px apart, as the mockup spaces them. Its height, which this rule and the two after
-   it set, is bundle.js's QUALITY_TIP_HEIGHT, which qualityTipPlace's room below a bar is held
-   to. */
+   rows stand 2px apart, as the mockup spaces them. Its height, which this rule, the rule of its
+   hr and the line heights of the four type classes it sets (heading and figure-lg in its head,
+   label and figure-sm in a row) give, is bundle.js's QUALITY_TIP_HEIGHT, which qualityTipPlace's
+   room below a bar is held to. */
 .fb-quality__tip {
   position: fixed;
   z-index: 6;

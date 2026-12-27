@@ -57,8 +57,8 @@ snapshots those rest on, with the moat table's classes (``store.moat.moat_classe
 row shows as its moat class and the levels of a record with no class of its own are read on: five
 reads at most for all the rows, whatever their number, the fields computed for the companies that
 have a row. Each row carries its company's Quality rank, its parts and the reason it has none
-(``rows.screen_row``; spec 2026-12-27 quality rank, 10), from one read of every company's row of
-the rank under each of its tickers (``store.quality.quality_by_ticker``). Each row's day's change
+(``rows.screen_row``; spec 2026-12-27 quality rank, 10), from one read of every company's rank and
+reason under each of its tickers (``store.quality.row_quality_by_ticker``). Each row's day's change
 is its company's newest stored quote's (``day_change.record_quotes``; spec 2026-11-27 automatic
 refresh, 4.6 point 4), which the app keeps with the latest refresh, once that refresh has ended:
 only a run stores a quote, so a read between two refreshes reads no stored answer, and while a
@@ -158,7 +158,7 @@ from fairband.schedule.values import read_schedule_file
 from fairband.store.companies import CompanyRow, latest_companies, latest_company, shown_tickers
 from fairband.store.launches import fail_opening
 from fairband.store.moat import moat_classes, moat_row
-from fairband.store.quality import quality_by_ticker, quality_row, ranking_in_force
+from fairband.store.quality import quality_row, ranking_in_force, row_quality_by_ticker
 from fairband.store.refreshes import (
     RefreshRow,
     RefreshRunning,
@@ -432,7 +432,7 @@ def create_app(
             rest_on = {i for s, found in records.items() for i in rested_on(snapshots[s], *found)}
             cited = snapshot_rows(conn, rest_on)
             classes = moat_classes(conn)
-            qualities = quality_by_ticker(conn)
+            qualities = row_quality_by_ticker(conn)
             holds = held_rows(conn) if reviews else {}
         agents = {
             symbol: agent_fields(
