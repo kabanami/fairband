@@ -398,7 +398,8 @@ not committed.
   company's own mean, the limit of 100% on the conversion, and the windows.
 - **The backlog** gains the non-goals of section 5 that are worth a later look: the signals, a
   filter, the rank's history, a reference kind for reports, and a new name for the "quality
-  warnings" and for the Financials tab's "Quality scores".
+  warnings" and for the reports' "Quality scores", the group of the Altman Z″ and the Piotroski F
+  on the Research tab and in the export.
 
 ## 13. Tests the builder must write
 
@@ -486,18 +487,19 @@ The founder's words, 2026-12-27 unless dated.
   before it was written here; sections 8.3, 9, 10 and 11 now say what was built where their text
   said otherwise. The acceptance (section 15) is still to run.
   - *The method (8).* (1) A fiscal year whose total debt is at or below zero counts as a year with
-    no debt: its cover is 1 (`engine/quality.py`, `_debt_cover`). (2) A figure that is not finite,
-    an infinity or a NaN, reads as no line (`refresh/quality.py`, `quality_years`), so no stored
-    figure can fail a company's valuation in the snapshot's transaction. (3) The ranks are worked
-    out as exact fractions, so equal means tie exactly; the stored ranks are floats, unrounded
-    (`rank_population`). (4) With fewer than two yearly returns in the population there are no
-    limits: no return is limited, a year with capital at or below zero is left out of the
-    spread, and a company with no year left has a spread of 0. (5) An empty industry or sector
-    name is no group. (6) The newest year of the share change is the newest fiscal year with a
-    count above zero, the largest year whatever the order of the years read. (7) The limits are
-    the first and the last of the nineteen cuts that `statistics.quantiles(n=20,
-    method="inclusive")` gives, the 5th and the 95th percentile; the plan's constants
-    `LIMIT_LOW` and `LIMIT_HIGH` do not exist.
+    no debt: its cover is 1 (`engine/quality.py`, `_debt_cover`). (2) A figure of the annual lines
+    that `quality_years` reads (`refresh/quality.py`) reads as no line where it is not finite, an
+    infinity or a NaN, so none of those lines can fail a company's valuation in the snapshot's
+    transaction. The kept years' NOPAT and capital, which come from the ten-year ROIC, have no such
+    check. (3) The ranks are worked out as exact fractions, so equal means tie exactly; the stored
+    ranks are floats, unrounded (`rank_population`). (4) With fewer than two yearly returns in the
+    population there are no limits: no return is limited, a year with capital at or below zero is
+    left out of the spread, and a company with no year left has a spread of 0. (5) An empty industry
+    or sector name is no group. (6) The newest year of the share change is the newest fiscal year
+    with a count above zero, the largest year whatever the order of the years read. (7) The limits
+    are the first and the last of the nineteen cuts that `statistics.quantiles(n=20,
+    method="inclusive")` gives, the 5th and the 95th percentile; the plan's constants `LIMIT_LOW`
+    and `LIMIT_HIGH` do not exist.
   - *The run and the store (9).* (8) A refresh that a cancel stops in its value stage ends there
     and enters no stage `quality`; every other refresh that values enters it. (9) The ranking's
     universe is the main tickers of the latest universe: a company valued outside it loses its
@@ -537,7 +539,7 @@ The founder's words, 2026-12-27 unless dated.
     point. The code gives no limits below two returns either way.
   - *The documents (12).* The brand book, `CLAUDE.md`, `ScreenTable.md` and the archive's README
     took their words in Task 8, and `docs/method.md` 11's row names the stage `quality`. The
-    "Quality scores" that section 12 places on the Financials tab are the reports' group of the
-    Altman Z″ and the Piotroski F, on the Research tab and in the export (`reports/charts.py`).
-    The leftovers are B-460 to B-473 in the backlog; B-221 and B-40 name the archive's and the
-    bundle's new patches.
+    "Quality scores" that section 12 placed on the Financials tab are the reports' group of the
+    Altman Z″ and the Piotroski F, on the Research tab and in the export (`reports/charts.py`);
+    section 12 now says so. The leftovers are B-460 to B-474 in the backlog, B-474 split from
+    B-467 at Task 8's review; B-221 and B-40 name the archive's and the bundle's new patches.

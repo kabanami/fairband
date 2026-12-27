@@ -3917,15 +3917,29 @@ def test_section_17_names_the_quality_rank_s_measures() -> None:
 
 
 def test_the_method_states_when_a_quality_ranking_is_made() -> None:
+    """17.5 names the tables and the guard, and says that a revalue of every company makes no
+    ranking before any universe, where ``rank_universe`` has no company to rank; section 11's row
+    of the rank's version says the stage ranks the universe's companies under that rule (Task 8's
+    review)."""
     section = _section(17)
     for words in (
         "`quality_rankings`",
         "`quality`",
         "A price refresh makes none",
         "only where a ranking of the current version is on file",
+        (
+            "A full refresh that ends `done` and a revalue of every company always make a ranking"
+            " where the latest universe holds a company. Before any universe there is no company"
+            " to rank, so a revalue of every company makes none there."
+        ),
     ):
         assert words in section, words
     assert "**The Quality ranking**" in _section(10)
+    [row] = [x for x in _section(11).splitlines() if x.startswith("| `fairband-quality/1`")]
+    assert (
+        "`quality`, ranks all companies of the universe after the value stage, under the rule of"
+        " 17.5."
+    ) in row
 
 
 def test_section_17_names_the_ranking_s_numbers_and_the_five_reasons() -> None:

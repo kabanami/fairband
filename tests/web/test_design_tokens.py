@@ -20,8 +20,9 @@ column's scope is; and the archive's README notes the patch.
 
 The Quality rank (spec 2026-12-27 quality rank, 12): ``ScreenTable.md`` makes the default ten
 columns and names the Quality column, its bar, its dash and its tooltip; and the archive's README
-notes the patch. The brand book's sentence on the fade of a part, the patch's third document, is
-read by ``tests/web/test_quality_block.py``."""
+notes the patch. The brand book and ``CLAUDE.md`` name the fade of a part in the Quality block in
+one sentence, the founder's: the patch's third document, read here and not with the block's
+tests, whose module needs node, so the short check of documents runs it."""
 
 import json
 import re
@@ -31,12 +32,8 @@ from pathlib import Path
 import pytest
 from support.page import STATIC
 
-ARCHIVE = (
-    Path(__file__).parent.parent.parent
-    / "docs"
-    / "design-system"
-    / "fairband-design-system_4.tar.gz"
-)
+REPOSITORY = Path(__file__).parent.parent.parent
+ARCHIVE = REPOSITORY / "docs" / "design-system" / "fairband-design-system_4.tar.gz"
 ROOT = "fairband-design-system"
 VENDORED = STATIC / "design-system" / "tokens"
 
@@ -435,13 +432,20 @@ def test_the_archive_s_readme_notes_the_portfolio_s_patch() -> None:
 def test_screen_table_names_the_quality_column() -> None:
     """``ScreenTable.md`` names the Quality column in its rules: its cell, a bar of five segments
     from ``quality``, its em dash with ``qualityNote`` for a row with no rank, and the tooltip the
-    bar draws, which leads with the number (spec 2026-12-27 quality rank, 10 and 12)."""
+    bar draws, which leads with the number (spec 2026-12-27 quality rank, 10 and 12). The rule of
+    the segments reads one way, as the bundle draws them, max(1, ⌈q ÷ 20⌉) of the whole number q:
+    65 fills four, where a rounding of 65 ÷ 20 would give three (Task 8's review)."""
     table = _member("docs/components/ScreenTable.md").decode("utf-8")
     start = table.index("\n**Quality is a bar of five segments")
     paragraph = table[start + 1 : table.index("\n\n", start + 1)]
     assert table.index("\n## Rules\n") < start < table.index("\n**The chooser starts")
     for words in (
         "a bar of five segments",
+        (
+            "Its whole number is the rank rounded half up. The cell fills one segment for every 20"
+            " points of the whole number, or part of 20, and never fewer than one — 91 fills five,"
+            " 80 four, 65 four, 7 one."
+        ),
         "the tooltip leads with the number",
         "`quality`",
         "`qualityParts`",
@@ -454,6 +458,7 @@ def test_screen_table_names_the_quality_column() -> None:
         "`ink-muted`",
     ):
         assert words in paragraph, words
+    assert "one segment for every 20 points of its whole number, rounded half up" not in paragraph
 
 
 def test_the_archive_s_readme_notes_the_quality_rank_s_patch() -> None:
@@ -472,3 +477,26 @@ def test_the_archive_s_readme_notes_the_quality_rank_s_patch() -> None:
         "B-221",
     ):
         assert named in paragraph, named
+
+
+# The founder's sentence of 2026-12-27 (spec 2026-12-27 quality rank, 12), in the brand book and in
+# CLAUDE.md: the one place a figure reads below 4.5:1.
+FADE = (
+    "In the company page's Quality block a part's bar and its number fade with the part's rank, "
+    "from 15% of their strength at a rank of 0 to full strength at 100: the one place a figure "
+    "reads below 4.5:1, so the row's title and its name carry the number, and the overall number "
+    "does not fade (the founder, 2026-12-27)."
+)
+
+
+def test_the_brand_book_allows_the_fade_of_a_part() -> None:
+    """The sentence follows the brand book's rule of 4.5:1 under Visual foundations, in its
+    paragraph (spec 12)."""
+    book = _member("docs/brand-book.md").decode("utf-8")
+    assert FADE in book
+    [rule] = [line for line in book.splitlines() if line.startswith("Every text colour's usage")]
+    assert rule.endswith(" in dark. " + FADE)
+
+
+def test_the_project_s_instructions_name_the_fade_of_a_part() -> None:
+    assert FADE in " ".join((REPOSITORY / "CLAUDE.md").read_text(encoding="utf-8").split())
