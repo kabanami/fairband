@@ -557,8 +557,9 @@ outside the repository, in the acceptance's own folder. Fastenal's worked number
 `docs/method.md` 17.7 and on the Methodology page are the one exception (section 12).
 
 **1. The full check passes** on the acceptance's commits: ruff, ruff's format check, mypy, and the
-tests, 8,254 passed and 8 skipped. The Windows CI waits for the push of the branch, on the
-founder's word.
+tests, 8,254 passed and 8 skipped. `grep -rn "read_text()" src tests` gives 5 lines, all in
+`tests/install/`. The same 5 are on main at `6a6be91`, where the Windows CI passes, and the branch
+adds none. The Windows CI waits for the push of the branch, on the founder's word.
 
 **2. Two revalues of one copy: no snapshot value moves.** The base commit's code (`git archive
 6a6be91 src`, method `fairband-mechanical/1.11`, migration 017) ran refresh 363, a revalue: done
@@ -585,15 +586,22 @@ snapshot of the same refresh, and all 19 point inside their own refresh in both.
   (`row_quality_by_ticker`): 18 a rank, and one, LLYVA, whose main ticker is LLYVK, its main
   ticker's reason.
 - The ten companies of 4.2: eight equal its table, and two figures differ, each within the plan's 3
-  points. Fastenal's Quality is 91 against the table's 92: 91.47 in ranking 2 (4 below), 91.53 in
-  the probe. Coca-Cola's Stability is 88 against 87: 87.68 in ranking 2, 87.47 in the probe. The
-  cause is in the copy. The probe read every company against a hurdle of 9% (4.2), and the build
-  reads each against the hurdle in its own currency (8.2): 127 ranked companies have a differential
-  other than zero. Their years above the hurdle change, and with them other companies' ranks on that
-  measure, their Stability and the means the Quality ranks: Coca-Cola's Stability and Fastenal's
-  Quality among them. Ranked with every differential set to zero, the copy's records, ranking 2's,
-  give the probe's table on all ten companies, 91.53 and 87.47 included. The probe ranked the same
-  1,453 companies, each on the same measures as its record holds.
+  points. Fastenal's Quality is 91 against the table's 92: 91.47 in ranking 2, which the scoped
+  refresh of part 4 made, and 91.53 in the probe. Coca-Cola's Stability is 88 against 87: 87.68 in
+  ranking 2 and 87.47 in the probe. The cause is in the copy. The probe read every company against a
+  flat hurdle of 9% (4.2), and the build reads each against the hurdle in its own currency (8.2).
+  127 ranked companies have a differential other than zero, and 15 of them count a different number
+  of years above the hurdle. Neither Fastenal's nor Coca-Cola's own figures move: both report in US
+  dollars. Coca-Cola's rank on years above the hurdle is 100 under both hurdles. Its Stability moves
+  because other companies' Stability averages cross its unchanged average: its average is at or
+  above those of 1,271 of the 1,453 under the flat hurdle, and of 1,274 under the build's.
+  Fastenal's five parts and their mean, 80.055, are the same under both. Under the flat hurdle that
+  mean tied exactly with one other company's, also in US dollars. Under the build's hurdles that
+  company's Stability is higher, its mean passes Fastenal's, and the tie ends: Fastenal's mean is at
+  or above those of 1,330 of the 1,453 under the flat hurdle, and of 1,329 under the build's. Ranked
+  with every differential set to zero, the copy's records, ranking 2's, give the probe's table on
+  all ten companies, 91.53 and 87.47 included. The probe ranked the same 1,453 companies, each on
+  the same measures as its record holds.
 
 **4. A scoped refresh and a price refresh.** They ran with the live configuration's key, through
 a link removed after; the run's log holds the code's placeholder `apikey=<key>` and no key.
@@ -611,7 +619,14 @@ records with the engine's own functions: it gave the stored rank of every one of
 companies, field for field, and the limits, before it gave each measure's rank.
 
 **6. The look,** in the cached Chromium 1255, on the copy, served with `--no-schedule` on port 8499
-and stopped after. Both themes at 1366 and 1920 px wide, 900 px high.
+and stopped after. Both themes at 1366 and 1920 px wide, 900 px high. The controller had compared
+the Screen's column and its tooltip with frame G during Task 6, after `8be37a7`, and the company
+page's block with frame H during Task 7, at `4c58965`, on a scratch store with an invented ranking.
+Four of the acceptance's pictures show the same drawing on the real data: the Screen in the light
+theme at 1920, the tooltip near the window's bottom in the dark theme, Fastenal's page in the dark
+theme at 1366 and Airbnb's block in the light theme. Two differences from the frames are known: a
+part's row is 31 px high against the frame's 35 ("The build", 24), and the tooltip's number is
+weight 500 against about 600 (B-471).
 
 - No page error, and no answer of 400 or more from the server, in the four views.
 - The Screen's columns: ticker, name, phase, quality, band, mechanical, reviewed, price,

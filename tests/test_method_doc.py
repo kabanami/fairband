@@ -4076,4 +4076,10 @@ def test_17_7_s_worked_numbers_are_the_methodology_page_s() -> None:
     )
     assert '<td class="body">Quality</td><td></td><td class="figure fb-num">91</td>' in example
     assert "The five parts, 97, 98, 52, 53 and 100, average 80." in example
-    assert _whole("91.47") == "91" and _whole("80.1") == "80"
+    # the page gives 17.7's count behind the return's rank, so a reader works the 89: 1,290 ÷
+    # 1,453 = 88.78%
+    count = FASTENAL_MEASURES[0][5].split(", ")[1].removesuffix(" of 1,453")
+    assert (
+        f"That return is at or above those of {count} of the 1,453 ranked companies, so it ranks"
+        " 89."
+    ) in example
