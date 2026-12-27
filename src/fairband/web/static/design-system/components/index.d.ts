@@ -1098,8 +1098,9 @@ export interface QualityTipPlace {
 /**
  * fairband: where the tooltip of a bar whose box in the window is `rect` stands in a window of
  * `win`'s inner size, so it stays inside: 4px under the box from its left end; above it where
- * less than 150px is left under the box, and from its right end where less than 200px is left
- * right of its left end.
+ * less than 160px is left under the box, and from its right end where less than 200px is left
+ * right of its left end. A box cut at the window's left or right edge sets the tooltip's edge 4px
+ * inside the window.
  */
 export declare function qualityTipPlace(
   rect: { left: number; right: number; top: number; bottom: number },
@@ -1107,23 +1108,24 @@ export declare function qualityTipPlace(
 ): QualityTipPlace;
 export interface QualityTipProps {
   quality: number;
-  parts: NonNullable<ScreenRow['qualityParts']>;
+  parts: ScreenRow['qualityParts'];
   at: QualityTipPlace;
 }
 /**
  * fairband: the tooltip of a bar, `<div class="fb-quality__tip" role="tooltip">`, fixed at `at`:
  * the word Quality and the whole number, a hairline, then the five parts, each its name and its
- * whole number.
+ * whole number; the head alone where `parts` is missing.
  */
 export declare function QualityTip(props: QualityTipProps): unknown;
 export interface QualityBarProps {
   quality: number;
-  parts: NonNullable<ScreenRow['qualityParts']>;
+  parts: ScreenRow['qualityParts'];
 }
 /**
  * fairband: the Quality cell's bar, `<span class="fb-quality" role="img">` named "Quality 73 of
- * 100. Returns 98, Stability 20, Cash conversion 42, Dilution 85, Safety 65.", five segments, the
- * first `qualitySegments(quality)` filled; it draws its `QualityTip` while the pointer is on it.
+ * 100. Returns 98, Stability 20, Cash conversion 42, Dilution 85, Safety 65.", or "Quality 73 of
+ * 100." alone where `parts` is missing, five segments, the first `qualitySegments(quality)`
+ * filled; it draws its `QualityTip` while the pointer is on it, and a scroll closes it.
  */
 export declare function QualityBar(props: QualityBarProps): unknown;
 /** The four cap buckets, each with its word and the range it covers. */

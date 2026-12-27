@@ -988,36 +988,41 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
 .fb-screen__when { color: var(--ink-faint); }
 /* fairband: the Quality column's bar (spec 2026-12-27 quality rank, 10): five segments 14 by 8px,
    3px apart, as the mockup draws them, with the small radius, empty in chart-mid and filled in
-   chart-1. The bar's box is padded to the row's height, so the pointer finds it anywhere up and
-   down the row, and the padding is given back by a margin of the same size, so the row keeps its
-   height. */
+   chart-1. The bar is the cell's one block, as wide as its segments, so the cell centres it on
+   the row's middle. Its box is padded to the row's height less the row's 1px hairline, so the
+   pointer finds it anywhere up and down its own row and never in the next, in the table and the
+   dense table; the padding is given back by a margin of the same size, so the cell holds the
+   segments' 8px and the row keeps its height. */
 .fb-quality {
-  display: inline-flex;
+  display: flex;
+  width: max-content;
   align-items: center;
   gap: 3px;
-  vertical-align: middle;
-  padding: calc((var(--row-height) - 8px) / 2) 0;
-  margin: calc((8px - var(--row-height)) / 2) 0;
+  padding: calc((var(--row-height) - 9px) / 2) 0;
+  margin: calc((9px - var(--row-height)) / 2) 0;
 }
 .fb-screen--dense .fb-quality {
-  padding: calc((var(--row-height-dense) - 8px) / 2) 0;
-  margin: calc((8px - var(--row-height-dense)) / 2) 0;
+  padding: calc((var(--row-height-dense) - 9px) / 2) 0;
+  margin: calc((9px - var(--row-height-dense)) / 2) 0;
 }
 .fb-quality__seg { display: block; width: 14px; height: 8px; border-radius: var(--radius-sm); background: var(--chart-mid); }
 .fb-quality__seg.is-on { background: var(--chart-1); }
-/* fairband: a row on the hover's ground, surface-hover, the row under the pointer or the pointed
-   one, draws its empty segments in hairline, since chart-mid is that ground and they would vanish
-   into it; an open row keeps its own ground, surface-selected, hovered or pointed, so its empty
-   segments stay in chart-mid, as on every other row (the controller, 2026-12-27). */
-.fb-table tbody tr:hover:not(.is-selected) .fb-quality__seg:not(.is-on),
-.fb-table tbody tr.is-pointed:not(.is-selected) .fb-quality__seg:not(.is-on) { background: var(--hairline); }
+/* fairband: a row on a ground of its own draws its empty segments in hairline: the row under the
+   pointer and the pointed one, on surface-hover, which chart-mid is, and the open row, on
+   surface-selected, against which chart-mid reads at 1.00:1 in the dark theme and 1.01:1 in the
+   light; on either they would vanish. Every other row keeps chart-mid (the controller,
+   2026-12-27). */
+.fb-table tbody tr:hover .fb-quality__seg:not(.is-on),
+.fb-table tbody tr.is-pointed .fb-quality__seg:not(.is-on),
+.fb-table tbody tr.is-selected .fb-quality__seg:not(.is-on) { background: var(--hairline); }
 /* fairband: the bar's tooltip, which the page draws: fixed in the window at the place the bar
    gives it, above the table's sticky head and its bar, under the screen's menus; the pointer
    passes through it. The look of the charts' tooltip (.fb-c__tip). It opens and closes at once,
    with no transition. Near the window's bottom it stands above the bar, moved up by its own
    height; near its right edge it ends at the bar's right end, moved left by its own width. Its
-   rows stand 2px apart, as the mockup spaces them, which keeps it under the 146px that
-   qualityTipPlace leaves below a bar. */
+   rows stand 2px apart, as the mockup spaces them. Its height, which this rule and the two after
+   it set, is bundle.js's QUALITY_TIP_HEIGHT, which qualityTipPlace's room below a bar is held
+   to. */
 .fb-quality__tip {
   position: fixed;
   z-index: 6;

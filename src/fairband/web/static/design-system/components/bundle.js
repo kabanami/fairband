@@ -1399,32 +1399,46 @@
                        ['cashConversion', 'Cash conversion'], ['dilution', 'Dilution'],
                        ['safety', 'Safety']];
   // fairband: the bar's name, "Quality 73 of 100. Returns 98, Stability 20, Cash conversion 42,
-  // Dilution 85, Safety 65.", each figure its whole number.
+  // Dilution 85, Safety 65.", each figure its whole number; "Quality 73 of 100." alone for a rank
+  // whose parts are missing.
   function qualityName(q, parts) {
-    return 'Quality ' + formatRank(q) + ' of 100. ' + QUALITY_PARTS.map(function (part) {
+    var head = 'Quality ' + formatRank(q) + ' of 100.';
+    if (!parts) return head;
+    return head + ' ' + QUALITY_PARTS.map(function (part) {
       return part[1] + ' ' + formatRank(parts[part[0]]);
     }).join(', ') + '.';
   }
+  // fairband: the tooltip's height, 145px, stated once: its two borders of 1px, its padding of
+  // space-2 above and below, the head's line in the large figure type (26px), the hairline and its
+  // margins of space-1 (9px), five rows of 16px and the six gaps of 2px between its seven children
+  // (bundle.css, .fb-quality__tip). tests/web/test_quality_column.py sums it from those rules and
+  // holds it to this figure. A tooltip with no parts is its head alone, shorter.
+  var QUALITY_TIP_HEIGHT = 145;
+  // fairband: the room under a bar that its tooltip needs to stand below it: the 4px between them
+  // and QUALITY_TIP_HEIGHT, with more than 10px to spare. With less, it stands above the bar.
+  var QUALITY_TIP_ROOM = 160;
   // fairband: where the tooltip of a bar stands, so it stays inside the window: 4px under the
-  // bar's box, its left edge at the bar's left; above the bar where less than 150px is left under
-  // it (`above`, the tooltip moved up by its own height), and with its right edge at the bar's
-  // right where less than 200px is left right of the bar's left (`end`, moved left by its own
-  // width). `rect` is the bar's box in the window, `win` the window's inner size.
+  // bar's box, its left edge at the bar's left; above the bar where less than QUALITY_TIP_ROOM is
+  // left under it (`above`, the tooltip moved up by its own height), and with its right edge at
+  // the bar's right where less than 200px is left right of the bar's left (`end`, moved left by
+  // its own width). A bar the table's scroller cuts at the window's left or right edge sets the
+  // tooltip's edge 4px inside the window. `rect` is the bar's box in the window, `win` the
+  // window's inner size.
   function qualityTipPlace(rect, win) {
-    var above = win.height - rect.bottom < 150;
+    var above = win.height - rect.bottom < QUALITY_TIP_ROOM;
     var end = win.width - rect.left < 200;
-    return { left: end ? rect.right : rect.left, top: above ? rect.top - 4 : rect.bottom + 4,
-             above: above, end: end };
+    return { left: end ? Math.min(rect.right, win.width - 4) : Math.max(rect.left, 4),
+             top: above ? rect.top - 4 : rect.bottom + 4, above: above, end: end };
   }
   // fairband: the tooltip of a bar, which the page draws, since the browser's own has one style
   // of text: the word Quality and the whole number lead, in ink, the number in the tooltip's
   // largest type, larger and stronger than the word; under a hairline, the five parts, each its
   // name in the label type, in sentence case, and its whole number, both 12px, in ink-muted. `at`
   // is its place (qualityTipPlace). It has the look of the charts' tooltip and opens and closes
-  // at once.
+  // at once. A rank whose parts are missing draws the head alone.
   function QualityTip(props) {
     var at = props.at;
-    var parts = props.parts || {};
+    var parts = props.parts;
     return h('div', {
       className: cx('fb-quality__tip', at.above && 'is-above', at.end && 'is-end'),
       role: 'tooltip', style: { left: at.left, top: at.top }
@@ -1432,34 +1446,44 @@
       h('div', { className: 'fb-quality__tiphead' },
         h('span', { className: 'heading' }, 'Quality'),
         h('span', { className: 'figure-lg' }, formatRank(props.quality))),
-      h('hr'),
-      QUALITY_PARTS.map(function (part) {
+      parts ? h('hr') : null,
+      parts ? QUALITY_PARTS.map(function (part) {
         return h('div', { key: part[0], className: 'fb-quality__part' },
           h('span', { className: 'label' }, part[1]),
           h('span', { className: 'figure-sm' }, formatRank(parts[part[0]])));
-      }));
+      }) : null);
   }
   // fairband: the Quality cell's bar of five segments, the first qualitySegments(quality) filled,
   // an image named by the rank and its parts (qualityName). While the pointer is on it, its box
-  // padded to the row's height, it draws its tooltip at the place qualityTipPlace gives for the
-  // box, and the tooltip goes as the pointer leaves. No handler of a click: a click on the cell
-  // opens the row, as on every cell.
+  // padded to its row's height, it draws its tooltip at the place qualityTipPlace gives for the
+  // box, and the tooltip goes as the pointer leaves. A scroll anywhere while it is open, the
+  // table's or the window's, closes it too: its place is the bar's as the pointer entered, fixed
+  // in the window, so a scroll would leave it over another row. The listener on the window, in
+  // its capturing phase, lives only while the tooltip is open. No handler of a click: a click on
+  // the cell opens the row, as on every cell.
   function QualityBar(props) {
     var place = React.useState(null);
+    var open = place[0] !== null;
+    React.useEffect(function () {
+      if (!open) return undefined;
+      function close() { place[1](null); }
+      global.addEventListener('scroll', close, { capture: true, passive: true });
+      return function () { global.removeEventListener('scroll', close, { capture: true }); };
+    }, [open]);
     var on = qualitySegments(props.quality);
     var segments = [0, 1, 2, 3, 4].map(function (i) {
       return h('i', { key: i, className: cx('fb-quality__seg', i < on && 'is-on') });
     });
     return h('span', {
       className: 'fb-quality', role: 'img',
-      'aria-label': qualityName(props.quality, props.parts || {}),
+      'aria-label': qualityName(props.quality, props.parts),
       onMouseEnter: function (e) {
         place[1](qualityTipPlace(e.currentTarget.getBoundingClientRect(),
           { width: global.innerWidth, height: global.innerHeight }));
       },
       onMouseLeave: function () { place[1](null); }
     }, segments,
-      place[0] ? h(QualityTip, { quality: props.quality, parts: props.parts, at: place[0] }) : null);
+      open ? h(QualityTip, { quality: props.quality, parts: props.parts, at: place[0] }) : null);
   }
 
   var COLUMNS = [

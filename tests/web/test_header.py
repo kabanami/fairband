@@ -132,9 +132,9 @@ def _trace(
     """The trace of ``steps`` on a page loaded with the tab's session storage ``storage``: its
     entries, as a reload finds them, ``"throws"`` where the browser refuses it, or empty; with
     ``hidden``, a page loaded in a hidden tab; with the browser's local storage ``local``, its
-    entries, ``"throws"`` where the browser refuses it, or empty; with the scripts ``extra`` loaded after controls.js, as index.html
-    loads them (prices.js); and with ``frames``, the browser's frames waiting for a frame step,
-    where without it each passes at once."""
+    entries, ``"throws"`` where the browser refuses it, or empty; with the scripts ``extra``
+    loaded after controls.js, as index.html loads them (prices.js); and with ``frames``, the
+    browser's frames waiting for a frame step, where without it each passes at once."""
     assert NODE is not None
     given = {
         "steps": steps,
@@ -1719,6 +1719,25 @@ def test_a_saved_list_gains_the_quality_column_once() -> None:
     stored = {COLUMNS_KEY: json.dumps(gained), DAY_KEY: "1", QUALITY_KEY: "1"}
     [again] = _trace([_screen(PRICED)], local=stored)
     assert again["columns"] == gained
+
+
+def test_a_saved_list_with_no_phase_gains_the_quality_column_after_the_company() -> None:
+    """A list saved before the Quality column that has no Phase gains it after Company."""
+    saved = ["ticker", "name", "price", "designation"]
+    gained = ["ticker", "name", "quality", "price", "designation"]
+    [first] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(saved), DAY_KEY: "1"})
+    assert first["columns"] == gained
+    assert first["saved"] == {"columns": gained, "day": "1", "quality": "1"}
+
+
+def test_a_saved_list_with_no_phase_and_no_company_gains_it_after_the_ticker() -> None:
+    """A list saved before the Quality column with neither Phase nor Company gains it after
+    Ticker, which every list holds."""
+    saved = ["price", "designation"]
+    gained = ["ticker", "quality", "price", "designation"]
+    [first] = _trace([_screen(PRICED)], local={COLUMNS_KEY: json.dumps(saved), DAY_KEY: "1"})
+    assert first["columns"] == gained
+    assert first["saved"] == {"columns": gained, "day": "1", "quality": "1"}
 
 
 def test_a_removed_quality_column_stays_removed() -> None:
