@@ -5,8 +5,8 @@ Status: written 2026-12-27, the day the Quality rank went live
 founder decided the three windows of section 2 from a trial on the live store. Every other choice
 is Claude's, marked *my call*, and can be overturned as any other. This is a short design: a
 change of three numbers of the rank and what follows from them. The founder approved it on
-2026-12-27 ("approved, proceed"), and it is built on the branch `quality-windows`: the
-"Acceptance readout" at the end gives the counts.
+2026-12-27 ("approved, proceed"). It is built, merged and live since that day: the "Acceptance
+readout" at the end gives the counts.
 
 No valuation moves. The method stays `fairband-mechanical/1.11` and the policy v20. The rank's
 version becomes `fairband-quality/2`.
@@ -167,7 +167,7 @@ The build's calls, Claude's, 2026-12-27.
 The build, 2026-12-27, on the branch `quality-windows`. The numbers follow section 8's.
 
 1. **The full check.** ruff, the format check and mypy clean; 8,266 tests passed and 8 skipped.
-   The CI of the branch on Ubuntu and on Windows waits for the founder's word for the push.
+   The CI of the branch passed on Ubuntu and on Windows at `5974c73`, with 8,267 tests.
 2. **The copy.** A copy of the live store of 2026-12-27 (17.1 GB, migration 018, refreshes to
    363, ranking 1 of version 1). A revalue of every company with the branch's code is refresh
    364: `done` in 453 seconds, 1,590 snapshots. Its ranking, ranking 2, is of
@@ -190,7 +190,8 @@ The build, 2026-12-27, on the branch `quality-windows`. The numbers follow secti
    "No rank: fewer than five years of cash flow and net income." No page error. Two reads
    answered 503, the news of two companies, which needs the key the copy does not have. The
    pictures are outside the repository.
-5. **The merge, the restart, the live revalue and the push** wait for the founder's word.
+5. **The merge, the restart, the live revalue and the push**, on the founder's word ("proceed
+   with full sequence"): see "Live" below.
 
 **The review of the whole branch** (one Opus 5.5 reviewer, 2026-12-27) found no critical fault and
 one important gap, a missing test: a refresh of a few companies over rows and a ranking of
@@ -201,3 +202,14 @@ years" for the gross profit on the Methodology page, and the backlog's order. Th
 counted the ranked companies whose capital of the last three kept years sums at or below zero:
 30 with a profit, which take the return's top rank, and 43 without, which take its lowest; 21
 and 46 over ten years on the live store. It is the moat rule's reading, which stays.
+
+**Live, 2026-12-27.** Main took the branch by fast-forward at `5974c73`. The live server
+restarted at 22:53 on the founder's clock, with no refresh and no agent launch under way, and
+needed no migration. Until the revalue ended the Screen showed a dash in the Quality column and
+the company page "No rank yet.", with no page error. The revalue of every company is refresh
+364: `done` in 616 seconds, 1,590 snapshots, and no value differs from refresh 363's. Its
+ranking, ranking 2 of the live store, is of `fairband-quality/2`: 1,453 companies ranked and 118
+with a reason, limits −62.4% and 51.4%. Every Quality and every part equals the copy's, with a
+largest difference of 0. All 1,571 rows are of version 2. The look at the live page in both
+themes: 1,471 bars on 1,590 rows, Fastenal 91 and Estée Lauder 47 with the parts of the copy, no
+page error and no read that answered 400 or more.
