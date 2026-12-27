@@ -4,8 +4,9 @@ Status: written 2026-12-27, the day the Quality rank went live
 (`docs/superpowers/specs/2026-12-27-quality-rank-design.md`, "the first design" below). The
 founder decided the three windows of section 2 from a trial on the live store. Every other choice
 is Claude's, marked *my call*, and can be overturned as any other. This is a short design: a
-change of three numbers of the rank and what follows from them. It waits for the founder's
-approval.
+change of three numbers of the rank and what follows from them. The founder approved it on
+2026-12-27 ("approved, proceed"), and it is built on the branch `quality-windows`: the
+"Acceptance readout" at the end gives the counts.
 
 No valuation moves. The method stays `fairband-mechanical/1.11` and the policy v20. The rank's
 version becomes `fairband-quality/2`.
@@ -150,3 +151,43 @@ The founder's words, 2026-12-27.
 - The concern: quoted in section 1.
 - After the trial's table and the advice of "3, 5, 10": "show me how the mag7 moves given the
   3,5,10 windows", then "yes let's make the change".
+- On this design: "approved, proceed".
+
+The build's calls, Claude's, 2026-12-27.
+
+- `docs/method.md` section 11 has a row for `fairband-quality/2`, beside section 17: the table is
+  the history of the versions.
+- The Methodology page opens with "read from the last three to ten years of its financial
+  statements", the exact span of the seven measures.
+- The company's detail keeps its field `years` in the page's read and in the agent's company
+  tool. No page reads it since the "short record" line left; B-483 asks whether it stays.
+
+## Acceptance readout
+
+The build, 2026-12-27, on the branch `quality-windows`. The numbers follow section 8's.
+
+1. **The full check.** ruff, the format check and mypy clean; 8,266 tests passed and 8 skipped.
+   The CI of the branch on Ubuntu and on Windows waits for the founder's word for the push.
+2. **The copy.** A copy of the live store of 2026-12-27 (17.1 GB, migration 018, refreshes to
+   363, ranking 1 of version 1). A revalue of every company with the branch's code is refresh
+   364: `done` in 453 seconds, 1,590 snapshots. Its ranking, ranking 2, is of
+   `fairband-quality/2`: 1,453 companies ranked and 118 with a reason, 117 "fewer than five years
+   of return on capital" and 1 "fewer than five years of cash flow and net income", the same
+   counts as ranking 1. The limits of a yearly return are −62.4% and 51.4% (−51.5% and 48.7%
+   over ten years). All 1,571 rows are of version 2, and none of version 1 is left. Against the
+   trial's ranking under "3, 5, 10": the same 1,453 companies ranked, and the largest difference
+   of a Quality or a part is 0.
+3. **Fastenal.** Its return on capital over 2023 to 2025 is 29.0% and ranks 87.54 (27.3% and
+   88.78 over ten years); 5 of 5 years above the hurdle; a relative spread of 0.040, ranked
+   96.49; Returns 96.70, Stability 96.83; Quality 91.12 (91.47 under version 1), 3rd of 15 in
+   its industry. The engine's ranking of the copy's records equals the stored rank in every
+   field. `docs/method.md` 17.7 and the Methodology page state these figures.
+4. **The look.** The cached Chromium on a server on the copy, port 8499, `--no-schedule`, no key,
+   in both themes at 1920 px. The Screen: 1,590 rows, 1,471 bars. Fastenal's block: 91, Returns
+   97, Stability 97, Cash conversion 52, Dilution 53, Safety 100, with the two new hover texts.
+   Estée Lauder's: 47, Returns 60, Stability 21, Cash conversion 100, Dilution 56, Safety 25
+   (61, 84 and 47 for its Quality, Returns and Stability under version 1). Albertsons (ACI):
+   "No rank: fewer than five years of cash flow and net income." No page error. Two reads
+   answered 503, the news of two companies, which needs the key the copy does not have. The
+   pictures are outside the repository.
+5. **The merge, the restart, the live revalue and the push** wait for the founder's word.

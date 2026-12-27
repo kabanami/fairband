@@ -1,5 +1,10 @@
 # The Quality rank: design
 
+Its windows changed the same day: version 2 of the rank reads the return on capital over three
+years and Stability over five, where this design reads ten
+(`docs/superpowers/specs/2026-12-27-quality-windows-design.md`). `docs/method.md` 17 states
+what runs.
+
 Status: written 2026-12-27 from the founder's brainstorm of 2026-12-19 to 2026-12-27, quoted in
 the decision log. The founder decided that each company gets a mechanical quality rank rooted in
 the literature; that the rank has five parts named Returns, Stability, Cash conversion, Dilution
