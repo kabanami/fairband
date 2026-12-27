@@ -1886,7 +1886,7 @@ The Quality rank is one number from 0 to 100 for each company, its place among t
 
 ### 17.2 The measures
 
-Seven measures in five parts. The kept years are the ROIC years of 4.5: the last ten fiscal years that have a NOPAT and both capitals, oldest first, at least five. A fiscal year's lines are its annual statements' as `annual_lines` reads them: the income statement, the cash flow that ends on its period end and the balance sheet of its fiscal year.
+Seven measures in five parts. The kept years are the ROIC years of 4.5: the last ten fiscal years that have a NOPAT and both capitals, oldest first, at least five. A fiscal year's lines are its annual statements' as `annual_lines` reads them: the income statement, the cash flow that ends on its period end and the balance sheet of its fiscal year. A figure that is not finite, an infinity or a NaN, reads as no line (`fairband.refresh.quality.quality_years`).
 
 | Part | Measure | Formula | Better |
 |---|---|---|---|
@@ -1945,7 +1945,7 @@ Such a company is outside the population: it takes no rank, and it moves no othe
 ### 17.5 When a ranking is made, and what is stored
 
 - **The record.** The value step of a main ticker (`run._value_symbol`) reads the company (17.2) from the inputs it built and from the company's annual lines (`fairband.refresh.quality.company_record`), and writes the record in the snapshot's transaction: one row a company under its main ticker, the row before replaced. A refused company gets its row too: it needs statements, not a value. A company whose fetch or valuation fails writes no row, and its row on file stays.
-- **The ranking.** A stage, `quality`, follows the value stage of every refresh that values (`fairband.refresh.quality.rank_universe`). It reads the rows of the latest universe's companies, each once through its main ticker, finishes Stability on the effective policy's hurdle (17.3), ranks, and replaces every company's ranks in one transaction. It deletes the row of a company the latest universe no longer holds. Every refresh that values enters the stage, also where the guard makes no ranking.
+- **The ranking.** A stage, `quality`, follows the value stage of every refresh that values (`fairband.refresh.quality.rank_universe`). It reads the rows of the latest universe's companies, each once through its main ticker, finishes Stability on the effective policy's hurdle (17.3), ranks, and replaces every company's ranks in one transaction. It deletes the row of a company the latest universe no longer holds. Every refresh that values enters the stage, also where the guard makes no ranking; a refresh that a cancel stops in its value stage ends there, with no stage `quality` and no ranking.
 - **The guard.** A full refresh that ends `done` and a revalue of every company always make a ranking. A scoped refresh, a revalue of named companies (`run.revalue_company`, the revalue of a moat class's write, among them) and a full refresh that a 429 stopped make one only where a ranking of the current version is on file, so a ranking never rests on a few companies. The deciles have the same rule (3.3).
 - A ranking reads only rows of the current version. A refresh that a cancel stops makes no ranking. A price refresh makes none. An override or a review moves no rank.
 - **A company of several tickers** has one rank, under its main ticker. A read under any of its tickers answers the company's.

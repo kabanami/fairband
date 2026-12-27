@@ -5,8 +5,10 @@ makes.
 ``quality_years`` gives one ``QualityYear`` a fiscal year of ``annual_lines``' answer, oldest
 first, a year with no statement too: the record's windows read the last three and the last ten
 entries as the last three and ten fiscal years (``engine.quality``). Each line is read by its FMP
-name, ``None`` where the year's statement lacks it or the year lacks the statement; ``balance``
-says whether the year has an annual balance sheet.
+name, ``None`` where the year's statement lacks it or the year lacks the statement, and also where
+its figure is not finite, an infinity or a NaN: no measure of the record reads one, so the
+record's write in the snapshot's transaction does not fail the company's valuation on a stored
+infinity; ``balance`` says whether the year has an annual balance sheet.
 
 ``company_record`` reads the company (``engine.quality.read_company``) from the inputs the value
 step built, its kept years those of the ten-year ROIC (``method.md`` 4.5: the last ten, also where
@@ -23,6 +25,7 @@ universe it ranks nothing. The reads and the write are one transaction, the call
 one.
 """
 
+import math
 import sqlite3
 from collections.abc import Mapping
 from datetime import datetime
@@ -56,19 +59,26 @@ def quality_years(lines: Mapping[int, Mapping[str, Lines]]) -> tuple[QualityYear
         years.append(
             QualityYear(
                 year=year,
-                gross_profit=income.get("grossProfit"),
-                total_assets=sheet.get("totalAssets"),
-                cfo=cash.get("netCashProvidedByOperatingActivities"),
-                capex=cash.get("capitalExpenditure"),
-                stock_pay=cash.get("stockBasedCompensation"),
-                net_income=income.get("netIncome"),
-                shares_diluted=income.get("weightedAverageShsOutDil"),
-                short_term_debt=sheet.get("shortTermDebt"),
-                long_term_debt=sheet.get("longTermDebt"),
+                gross_profit=_line(income, "grossProfit"),
+                total_assets=_line(sheet, "totalAssets"),
+                cfo=_line(cash, "netCashProvidedByOperatingActivities"),
+                capex=_line(cash, "capitalExpenditure"),
+                stock_pay=_line(cash, "stockBasedCompensation"),
+                net_income=_line(income, "netIncome"),
+                shares_diluted=_line(income, "weightedAverageShsOutDil"),
+                short_term_debt=_line(sheet, "shortTermDebt"),
+                long_term_debt=_line(sheet, "longTermDebt"),
                 balance=_BALANCE in statements,
             )
         )
     return tuple(years)
+
+
+def _line(statement: Lines, name: str) -> float | None:
+    """The figure of the line ``name`` of ``statement``; ``None`` where the statement does not
+    present it or its figure is not finite."""
+    figure = statement.get(name)
+    return figure if figure is not None and math.isfinite(figure) else None
 
 
 def company_record(conn: sqlite3.Connection, symbol: str, inputs: CompanyInputs) -> Record:

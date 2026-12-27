@@ -115,6 +115,31 @@ def test_quality_years_reads_the_lines_by_their_names() -> None:
     )
 
 
+def test_quality_years_reads_a_figure_that_is_not_finite_as_no_line() -> None:
+    """An infinity or a NaN reads as a line not presented, so a record never holds one and its
+    write never fails the company's valuation; the year keeps its other lines and its balance
+    sheet."""
+    nan, inf = float("nan"), float("inf")
+    lines: dict[int, dict[str, dict[str, float | None]]] = {
+        2025: {
+            "income-annual": {
+                "grossProfit": inf,
+                "netIncome": nan,
+                "weightedAverageShsOutDil": 98.0,
+            },
+            "cashflow-annual": {
+                "netCashProvidedByOperatingActivities": 275.0,
+                "capitalExpenditure": -inf,
+                "stockBasedCompensation": nan,
+            },
+            "balance-annual": {"totalAssets": nan, "shortTermDebt": inf, "longTermDebt": 300.0},
+        },
+    }
+    assert quality_years(lines) == (
+        QualityYear(2025, cfo=275.0, shares_diluted=98.0, long_term_debt=300.0, balance=True),
+    )
+
+
 def test_a_full_refresh_writes_each_company_s_record_and_ranks(env_fixture_universe: Env) -> None:
     """Each company's row is the full refresh's record, and the ranking the refresh made, in the
     stage ``quality`` between the value stage and ``done``, gives it a rank or a reason."""
@@ -314,20 +339,29 @@ def test_a_cancelled_refresh_makes_no_ranking(env: Env, limited: bool) -> None:
     assert "quality" not in stages(env, refresh_id)
 
 
-def test_a_failed_company_keeps_its_row(env_valued: Env, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AXLE's valuation raises in a revalue of every company: it writes no record, its row on file
-    stays, and the revalue's ranking ranks it on that row."""
+# Where AXLE's valuation raises: before the snapshot's transaction opens, or inside it, after its
+# snapshot and its record are written; by the place of the inputs among the call's arguments.
+FAILS_AT = {"value_company": 0, "follow_snapshot": 1}
+
+
+@pytest.mark.parametrize("where", list(FAILS_AT))
+def test_a_failed_company_keeps_its_row(
+    env_valued: Env, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    """AXLE's valuation raises in a revalue of every company, before the snapshot's transaction
+    or inside it, where its record rolls back with its snapshot: it writes no record, its row on
+    file stays, and the revalue's ranking ranks it on that row."""
     env = env_valued
     kept = rows_of(env, ("AXLE",))["AXLE"]
     assert kept is not None
-    real = run_module.value_company
+    real = getattr(run_module, where)
 
-    def boom(inputs: Any, *args: Any) -> Any:
-        if inputs.symbol == "AXLE":
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        if args[FAILS_AT[where]].symbol == "AXLE":
             raise ValueError("no answer")
-        return real(inputs, *args)
+        return real(*args, **kwargs)
 
-    monkeypatch.setattr(run_module, "value_company", boom)
+    monkeypatch.setattr(run_module, where, boom)
     refresh_id = env.refresh().run("revalue")
     assert ("AXLE", "failed", "valuation failed: ValueError: no answer") in env.items(refresh_id)
     ranking = in_force(env)
