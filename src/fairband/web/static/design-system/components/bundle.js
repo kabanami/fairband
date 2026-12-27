@@ -1417,10 +1417,11 @@
              above: above, end: end };
   }
   // fairband: the tooltip of a bar, which the page draws, since the browser's own has one style
-  // of text: the word Quality and the whole number lead in the tooltip's largest type, in ink;
-  // under a hairline, the five parts, each its name and its whole number in a smaller type, in
-  // ink-muted. `at` is its place (qualityTipPlace). It has the look of the charts' tooltip and
-  // opens and closes at once.
+  // of text: the word Quality and the whole number lead, in ink, the number in the tooltip's
+  // largest type, larger and stronger than the word; under a hairline, the five parts, each its
+  // name in the label type, in sentence case, and its whole number, both 12px, in ink-muted. `at`
+  // is its place (qualityTipPlace). It has the look of the charts' tooltip and opens and closes
+  // at once.
   function QualityTip(props) {
     var at = props.at;
     var parts = props.parts || {};
@@ -1430,11 +1431,11 @@
     },
       h('div', { className: 'fb-quality__tiphead' },
         h('span', { className: 'heading' }, 'Quality'),
-        h('span', { className: 'figure' }, formatRank(props.quality))),
+        h('span', { className: 'figure-lg' }, formatRank(props.quality))),
       h('hr'),
       QUALITY_PARTS.map(function (part) {
         return h('div', { key: part[0], className: 'fb-quality__part' },
-          h('span', { className: 'caption' }, part[1]),
+          h('span', { className: 'label' }, part[1]),
           h('span', { className: 'figure-sm' }, formatRank(parts[part[0]])));
       }));
   }

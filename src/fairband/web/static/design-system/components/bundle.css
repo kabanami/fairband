@@ -987,7 +987,7 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
 .fb-screen__none { color: var(--ink-faint); }
 .fb-screen__when { color: var(--ink-faint); }
 /* fairband: the Quality column's bar (spec 2026-12-27 quality rank, 10): five segments 14 by 8px,
-   3px apart, with a radius of 2px, as the mockup draws them, empty in chart-mid and filled in
+   3px apart, as the mockup draws them, with the small radius, empty in chart-mid and filled in
    chart-1. The bar's box is padded to the row's height, so the pointer finds it anywhere up and
    down the row, and the padding is given back by a margin of the same size, so the row keeps its
    height. */
@@ -1003,8 +1003,14 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
   padding: calc((var(--row-height-dense) - 8px) / 2) 0;
   margin: calc((8px - var(--row-height-dense)) / 2) 0;
 }
-.fb-quality__seg { display: block; width: 14px; height: 8px; border-radius: 2px; background: var(--chart-mid); }
+.fb-quality__seg { display: block; width: 14px; height: 8px; border-radius: var(--radius-sm); background: var(--chart-mid); }
 .fb-quality__seg.is-on { background: var(--chart-1); }
+/* fairband: a row on the hover's ground, surface-hover, the row under the pointer or the pointed
+   one, draws its empty segments in hairline, since chart-mid is that ground and they would vanish
+   into it; an open row keeps its own ground, surface-selected, hovered or pointed, so its empty
+   segments stay in chart-mid, as on every other row (the controller, 2026-12-27). */
+.fb-table tbody tr:hover:not(.is-selected) .fb-quality__seg:not(.is-on),
+.fb-table tbody tr.is-pointed:not(.is-selected) .fb-quality__seg:not(.is-on) { background: var(--hairline); }
 /* fairband: the bar's tooltip, which the page draws: fixed in the window at the place the bar
    gives it, above the table's sticky head and its bar, under the screen's menus; the pointer
    passes through it. The look of the charts' tooltip (.fb-c__tip). It opens and closes at once,
@@ -1030,8 +1036,9 @@ button.fb-run__failed .fb-run__n { color: var(--critical); }
 .fb-quality__tip.is-above { transform: translateY(-100%); }
 .fb-quality__tip.is-end { transform: translateX(-100%); }
 .fb-quality__tip.is-above.is-end { transform: translate(-100%, -100%); }
-/* fairband: the head, the word Quality and the whole number in ink, then a hairline, then a row a
-   part, its name and its whole number in ink-muted, fainter than the head; each row's two ends
+/* fairband: the head, the word Quality and the whole number in ink, the number in the large
+   figure type, then a hairline, then a row a part, its name in the label type, in sentence case,
+   and its whole number, both 12px, in ink-muted, fainter than the head; each row's two ends
    apart. */
 .fb-quality__tiphead,
 .fb-quality__part { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }

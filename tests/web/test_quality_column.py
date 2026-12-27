@@ -96,9 +96,9 @@ def test_a_row_with_no_rank_draws_a_dash_with_its_reason() -> None:
 
 
 def test_the_tooltip_leads_with_the_number() -> None:
-    """The head is the word Quality and the whole number, in the tooltip's largest type; under a
-    hairline, the five parts in QUALITY_PARTS' order, each its name and its whole number in a
-    smaller type."""
+    """The head is the word Quality in the heading type and the whole number in the large figure
+    type, the tooltip's largest; under a hairline, the five parts in QUALITY_PARTS' order, each
+    its name in the label type and its whole number in the small figure type, both 12px."""
     at = {"left": 100, "top": 312, "above": False, "end": False}
     tip = node("Fairband.QualityTip", [{"quality": 73.4, "parts": PARTS, "at": at}])
     assert tip["type"] == "div"
@@ -107,11 +107,12 @@ def test_the_tooltip_leads_with_the_number() -> None:
     assert tip["props"]["style"] == {"left": 100, "top": 312}
     [head] = classed(tip, "fb-quality__tiphead")
     [word] = classed(head, "heading")
-    [number] = classed(head, "figure")
+    [number] = classed(head, "figure-lg")
     assert (text(word), text(number)) == ("Quality", "73")
     assert [e["type"] for e in tip["props"]["children"][:2]] == ["div", "hr"]
     rows = classed(tip, "fb-quality__part")
-    named = [(text(classed(r, "caption")[0]), text(classed(r, "figure-sm")[0])) for r in rows]
+    named = [(text(classed(r, "label")[0]), text(classed(r, "figure-sm")[0])) for r in rows]
+    assert classed(tip, "caption") == [] and classed(tip, "figure") == []
     names = [name for _, name in node("Fairband.QUALITY_PARTS", [])]
     assert names == ["Returns", "Stability", "Cash conversion", "Dilution", "Safety"]
     assert named == list(zip(names, ["98", "20", "42", "85", "65"], strict=True))
@@ -156,14 +157,16 @@ def _rule(css: str, selector: str) -> str:
 
 
 def test_the_tooltip_s_rules_use_the_tokens() -> None:
-    """The segments take chart-mid and, filled, chart-1; the tooltip the surface, border, radius
-    and shadow of the charts' tooltip. No colour is written out, and the tooltip has no
-    transition and no animation."""
+    """The segments take chart-mid and, filled, chart-1, with the small radius; the tooltip the
+    surface, border, radius and shadow of the charts' tooltip. No colour or radius is written
+    out, and nothing of the column has a transition or an animation; a part's row, its name in
+    the label type, keeps the name's case."""
     css = (BUNDLE.parent / "bundle.css").read_text(encoding="utf-8")
     segment = _rule(css, ".fb-quality__seg")
     filled = _rule(css, ".fb-quality__seg.is-on")
     tip = _rule(css, ".fb-quality__tip")
     assert "var(--chart-mid)" in segment
+    assert "border-radius: var(--radius-sm);" in segment
     assert "var(--chart-1)" in filled
     for token in (
         "var(--surface-raised)",
@@ -179,3 +182,25 @@ def test_the_tooltip_s_rules_use_the_tokens() -> None:
     assert len(rules) >= 8
     for selector, rule in rules:
         assert "transition" not in rule and "animation" not in rule, selector
+        assert "text-transform" not in rule, selector
+        assert not re.search(r"border-radius: *\d", rule), selector
+
+
+def test_a_hovered_row_s_empty_segments_take_the_hairline() -> None:
+    """chart-mid is surface-hover, the ground of the row under the pointer and of the pointed
+    row, so on those rows an empty segment takes hairline and stays seen; a filled one keeps
+    chart-1. An open row keeps its own ground, surface-selected, hovered or pointed, so its empty
+    segments keep chart-mid, as every other row's do."""
+    css = (BUNDLE.parent / "bundle.css").read_text(encoding="utf-8")
+    hovered = (
+        ".fb-table tbody tr:hover:not(.is-selected) .fb-quality__seg:not(.is-on),\n"
+        ".fb-table tbody tr.is-pointed:not(.is-selected) .fb-quality__seg:not(.is-on)"
+    )
+    assert _rule(css, hovered).strip() == "background: var(--hairline);"
+    assert _rule(css, ".fb-table tbody tr:hover").strip() == "background: var(--surface-hover);"
+    assert (
+        _rule(css, ".fb-table tbody tr.is-pointed").strip() == "background: var(--surface-hover);"
+    )
+    selected = _rule(css, ".fb-table tbody tr.is-selected")
+    assert "background: var(--surface-selected);" in selected
+    assert css.index(".fb-table tbody tr.is-selected {") > css.index(".fb-table tbody tr:hover {")
