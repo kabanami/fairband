@@ -1,14 +1,26 @@
 """A company's record for the Quality rank (spec 2026-12-27 quality rank, 8.1, 8.2 and 8.4): each
 measure on synthetic years, its formula, its window and each rule, and the reason a company with
-a measure missing has no rank."""
+a measure missing has no rank. Then the ranking of a population (8.2 and 8.3): a rank's formula,
+the limits of the yearly return, the hurdle in the company's currency, Safety inside the group,
+the mean of the parts and the position."""
 
 import math
+import statistics
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from fairband.engine.quality import KeptYear, QualityYear, read_company, reason
+from fairband.engine.quality import (
+    KeptYear,
+    QualityYear,
+    Ranking,
+    Record,
+    rank_population,
+    read_company,
+    reason,
+)
 from fairband.engine.roic import RoicYear
 
 
@@ -122,9 +134,30 @@ def test_the_share_change_falls_back_to_four_years_and_scales() -> None:
     assert (record.share_change, record.share_span) == (pytest.approx(math.log(1.1) * 5 / 4), 4)
 
 
+def test_the_share_change_falls_back_to_three_years_and_scales() -> None:
+    years = (
+        TEN[:4]
+        + [full(2020, shares_diluted=None), full(2021, shares_diluted=None)]
+        + TEN[6:9]
+        + [full(2025, shares_diluted=110.0)]
+    )
+    record = read_company(kept([20] * 5), years, 0.0)
+    assert (record.share_change, record.share_span) == (pytest.approx(math.log(1.1) * 5 / 3), 3)
+
+
+def test_a_count_of_zero_five_years_back_is_read_as_missing() -> None:
+    years = (
+        TEN[:4] + [full(2020, shares_diluted=0.0)] + TEN[5:9] + [full(2025, shares_diluted=110.0)]
+    )
+    record = read_company(kept([20] * 5), years, 0.0)
+    assert (record.share_change, record.share_span) == (pytest.approx(math.log(1.1) * 5 / 4), 4)
+
+
 def test_the_newest_year_of_the_share_change_is_the_newest_with_a_count() -> None:
     years = TEN[:8] + [full(2024, shares_diluted=110.0), full(2025, shares_diluted=None)]
-    assert read_company(kept([20] * 5), years, 0.0).share_span == 5  # 2024 against 2019
+    record = read_company(kept([20] * 5), years, 0.0)
+    assert record.share_span == 5  # 2024 against 2019
+    assert record.share_change == pytest.approx(math.log(1.1))
 
 
 def test_no_count_three_years_back_gives_the_fourth_reason() -> None:
@@ -147,6 +180,14 @@ def test_a_year_with_no_debt_has_a_cover_of_one() -> None:
     assert read_company(kept([20] * 5), years, 0.0).debt_cover == 1.0
 
 
+def test_a_year_whose_total_debt_is_below_zero_has_a_cover_of_one() -> None:
+    years = TEN[:7] + [
+        full(y, short_term_debt=-20.0, long_term_debt=10.0) for y in (2023, 2024, 2025)
+    ]
+    # 30 / -10 would be limited to -1; a total below zero is no debt
+    assert read_company(kept([20] * 5), years, 0.0).debt_cover == 1.0
+
+
 def test_no_balance_sheet_in_three_years_gives_the_fifth_reason() -> None:
     years = TEN[:7] + [full(y, balance=False) for y in (2023, 2024, 2025)]
     record = read_company(kept([20] * 5), years, 0.0)
@@ -158,3 +199,192 @@ def test_the_record_keeps_the_last_ten_kept_years_and_the_differential() -> None
     record = read_company(kept([20] * 12, first=2014), TEN, 0.02)
     assert [y.year for y in record.years] == list(range(2016, 2026))
     assert record.differential == 0.02
+
+
+def record(**changes: Any) -> Record:
+    base = read_company(kept([20] * 5), TEN, 0.0)  # 20% in each of five years
+    return replace(base, **changes)
+
+
+def ranked(records: dict[str, Record], groups: dict[str, tuple[str, str]] | None = None) -> Ranking:
+    return rank_population(records, groups or {}, 0.09)
+
+
+def test_a_rank_is_the_share_of_companies_no_better() -> None:
+    changes = {"A": 0.3, "B": 0.1, "C": 0.1, "D": -0.2}  # a fall is better
+    ranks = ranked({s: record(share_change=x) for s, x in changes.items()}).ranks
+    assert [ranks[s].dilution for s in "ABCD"] == [25.0, 75.0, 75.0, 100.0]
+
+
+def test_a_conversion_above_the_limit_ties_at_100() -> None:
+    ranks = ranked(
+        {
+            "A": record(cash_conversion=1.2),
+            "B": record(cash_conversion=2.8),
+            "C": record(cash_conversion=0.5),
+        }
+    ).ranks
+    assert [ranks[s].cash_conversion for s in "ABC"] == [100.0, 100.0, pytest.approx(100 / 3)]
+
+
+def test_a_loss_ranks_below_every_profit() -> None:
+    ranks = ranked(
+        {
+            "A": record(cash_conversion=None, conversion_loss=True),
+            "B": record(cash_conversion=-3.0),
+            "C": record(),
+        }
+    ).ranks
+    assert ranks["A"].cash_conversion < ranks["B"].cash_conversion < ranks["C"].cash_conversion
+
+
+def test_the_capital_cases_rank_above_and_below_all() -> None:
+    ranks = ranked(
+        {
+            "A": record(return_on_capital=None, capital_case="above"),
+            "B": record(return_on_capital=9.0),
+            "C": record(return_on_capital=None, capital_case="below"),
+        }
+    ).ranks
+    assert ranks["A"].returns > ranks["B"].returns > ranks["C"].returns
+
+
+def test_the_hurdle_follows_the_currency() -> None:
+    at_ten = tuple(KeptYear(2021 + i, 10.0, 100.0) for i in range(5))
+    ranks = ranked(
+        {"USD": record(years=at_ten), "BRL": record(years=at_ten, differential=0.02)}
+    ).ranks
+    assert (ranks["USD"].years_above, ranks["BRL"].years_above) == (5, 0)  # 9% and 11.18%
+
+
+def test_a_year_with_no_capital_counts_by_its_profit() -> None:
+    years = tuple(KeptYear(2021 + i, n, 0.0) for i, n in enumerate([5.0, 5.0, -5.0, 0.0, 5.0]))
+    assert ranked({"A": record(years=years), "B": record()}).ranks["A"].years_above == 3
+
+
+def test_the_limits_are_the_5th_and_95th_percentile_of_the_yearly_returns() -> None:
+    wild = tuple(
+        KeptYear(2021 + i, n, 100.0) for i, n in enumerate([20.0, 20.0, 20.0, 20.0, 900.0])
+    )
+    ranking = ranked({"A": record(years=wild), "B": record()})
+    returns = [0.2] * 9 + [9.0]
+    low, high = (statistics.quantiles(returns, n=20, method="inclusive")[i] for i in (0, -1))
+    assert (ranking.low, ranking.high) == (pytest.approx(0.2), pytest.approx(5.04))
+    assert (low, high) == (pytest.approx(ranking.low), pytest.approx(ranking.high))
+    limited = [0.2, 0.2, 0.2, 0.2, high]  # 9.0 takes the upper limit
+    assert ranking.ranks["A"].relative_spread == pytest.approx(
+        statistics.pstdev(limited) / statistics.mean(limited)
+    )
+    assert ranking.ranks["B"].relative_spread == 0.0
+
+
+def test_a_year_with_no_capital_takes_a_limit_in_the_spread() -> None:
+    odd = tuple(
+        KeptYear(2021 + i, n, c) for i, (n, c) in enumerate([(20.0, 100.0)] * 4 + [(5.0, 0.0)])
+    )
+    wild = tuple(
+        KeptYear(2021 + i, n, 100.0) for i, n in enumerate([20.0, 20.0, 20.0, 20.0, 900.0])
+    )
+    ranking = ranked({"A": record(years=odd), "B": record(years=wild)})
+    assert ranking.high is not None
+    limited = [0.2, 0.2, 0.2, 0.2, ranking.high]  # a profit on no capital: the upper limit
+    assert ranking.ranks["A"].relative_spread == pytest.approx(
+        statistics.pstdev(limited) / statistics.mean(limited)
+    )
+
+
+def test_a_population_with_no_yearly_return_has_no_limits() -> None:
+    years = tuple(KeptYear(2021 + i, 5.0, 0.0) for i in range(5))
+    ranking = ranked({"A": record(years=years)})
+    assert (ranking.low, ranking.high) == (None, None)
+    assert (ranking.ranks["A"].relative_spread, ranking.ranks["A"].stability) == (0.0, 100.0)
+
+
+def test_a_mean_at_or_below_zero_ranks_last_in_the_spread() -> None:
+    losses = tuple(KeptYear(2021 + i, -10.0, 100.0) for i in range(5))
+    ranking = ranked({"A": record(years=losses), "B": record(), "C": record()})
+    assert ranking.ranks["A"].relative_spread is None
+    assert ranking.ranks["A"].stability < ranking.ranks["B"].stability
+
+
+def test_safety_ranks_inside_the_industry_then_the_sector_then_all() -> None:
+    groups = {
+        "A": ("Steel", "Materials"),
+        "B": ("Steel", "Materials"),
+        "C": ("Steel", "Materials"),
+        "D": ("Gold", "Materials"),
+        "E": ("Airlines", "Industrials"),
+    }
+    covers = {"A": 0.1, "B": 0.5, "C": 0.9, "D": 0.5, "E": 0.1}
+    ranks = ranked({s: record(debt_cover=x) for s, x in covers.items()}, groups).ranks
+    assert (ranks["B"].group, ranks["B"].group_kind, ranks["B"].group_size) == (
+        "Steel",
+        "industry",
+        3,
+    )
+    assert ranks["B"].safety == pytest.approx(200 / 3)
+    assert (ranks["D"].group, ranks["D"].group_kind, ranks["D"].group_size) == (
+        "Materials",
+        "sector",
+        4,
+    )
+    assert ranks["D"].safety == 75.0
+    assert (ranks["E"].group, ranks["E"].group_kind, ranks["E"].group_size) == ("", "all", 5)
+    assert ranks["E"].safety == 40.0
+
+
+def test_quality_is_the_rank_of_the_mean_of_the_five_parts() -> None:
+    ranks = ranked(
+        {
+            "A": record(share_change=-0.2, debt_cover=1.0),
+            "B": record(share_change=0.1, debt_cover=1.0),
+            "C": record(share_change=0.3, debt_cover=0.1),
+        }
+    ).ranks
+    assert [ranks[s].quality for s in "ABC"] == [
+        100.0,
+        pytest.approx(200 / 3),
+        pytest.approx(100 / 3),
+    ]
+
+
+def test_the_position_counts_the_group_s_higher_ranks() -> None:
+    groups = {s: ("Steel", "Materials") for s in "ABC"}
+    ranks = ranked(
+        {
+            "A": record(share_change=-0.2),
+            "B": record(share_change=0.1),
+            "C": record(share_change=0.1),
+        },
+        groups,
+    ).ranks
+    assert [ranks[s].position for s in "ABC"] == [1, 2, 2]
+
+
+def test_a_company_with_a_reason_is_outside_the_population() -> None:
+    ranking = ranked({"A": record(), "B": record(gross_profitability=None)})
+    assert set(ranking.ranks) == {"A"} and ranking.ranks["A"].quality == 100.0
+    assert ranking.reasons == {"B": "no gross profit or total assets on file"}
+
+
+def test_one_company_ranks_alone() -> None:
+    ranking = ranked({"A": record()})
+    rank = ranking.ranks["A"]
+    assert (rank.quality, rank.returns, rank.stability, rank.safety, rank.position) == (
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        1,
+    )
+
+
+def test_no_company_gives_an_empty_ranking() -> None:
+    ranking = ranked({})
+    assert (ranking.ranks, ranking.reasons, ranking.low, ranking.high, ranking.hurdle) == (
+        {},
+        {},
+        None,
+        None,
+        0.09,
+    )

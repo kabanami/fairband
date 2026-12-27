@@ -19,7 +19,7 @@ from fairband.engine.overrides import (
     OverrideTag,
     anchor_misfit,
 )
-from fairband.engine.quality import QUALITY_VERSION
+from fairband.engine.quality import QUALITY_VERSION, REASONS
 from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import REVIEW_METHOD
 from fairband.engine.route_mature_growth import RevenueSource
@@ -3914,3 +3914,11 @@ def test_section_17_names_the_quality_rank_s_measures() -> None:
     assert not any(
         line.startswith("| 1.") and QUALITY_VERSION in line for line in _section(11).splitlines()
     )
+
+
+def test_section_17_names_the_ranking_s_numbers_and_the_five_reasons() -> None:
+    section = _section(17)
+    for failure in REASONS:
+        assert failure in section, failure
+    for number in ("5th", "95th", "three ranked companies or more", "100 ×"):
+        assert number in section, number

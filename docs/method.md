@@ -1904,6 +1904,42 @@ A company's record (`fairband.engine.quality.read_company`) holds its kept years
 - **Share change.** The counts are the annual income statements' weighted-average diluted shares, as stored. The newest year is the newest fiscal year with a count above zero. Where the count five years before it is missing or not above zero, the measure reads four years back, else three, and scales the logarithm by 5 ÷ the years. With no count above zero three years back there is no measure.
 - **Debt cover.** Total debt is short-term debt plus long-term debt of the fiscal year's balance sheet, a line not presented counting as nil. A year with no debt, its total at or below zero, has a cover of 1. Each year's cover is limited to −1 and 1 before the mean. A year needs its operating cash flow and a balance sheet. The measure needs one year.
 
+### 17.3 The ranking
+
+A company is ranked when it has all seven measures: its record gives no reason (17.4). The ranked companies are the population, and every rank is taken among them (`fairband.engine.quality.rank_population`):
+
+    rank(x) = 100 × (members whose figure is no better than x's) ÷ (members)
+
+So the best member has 100, members with equal figures share the higher rank, and every rank is above 0. A company with five to nine kept years is ranked on the years it has. The ranking first forms the two measures of Stability from each company's kept years, since they need the population and the hurdle in force:
+
+- **Years above the hurdle.** A year's return is its NOPAT ÷ its average capital. The hurdle is the required return in the company's reporting currency, (1 + r) × (1 + d) − 1, with r the effective policy's `required_return` and d the company's inflation differential (7.5), zero for a USD company and for a company with none on file. At r 9% the hurdle is 9% for a USD company and 11.18% at a differential of 2%, as in 7.5's worked numbers. A year with average capital at or below zero is above the hurdle where its NOPAT is above zero, and below it otherwise. The measure counts the kept years above the hurdle, and ranks as their share of the kept years.
+- **Relative spread.** The limits are the 5th and the 95th percentile, by the inclusive method the deciles use (3.3), of the yearly returns of every kept year with capital above zero of every ranked company. A yearly return outside the limits takes the nearer limit. A year with capital at or below zero takes the upper limit where its NOPAT is above zero, else the lower. The spread is the standard deviation of the company's limited yearly returns, the population's and not the sample's, ÷ their mean: the spread against the company's own mean. A mean at or below zero gives no spread, and the company ranks below every company with a mean above zero. With fewer than two yearly returns in the population there are no limits: no return is limited, a year with capital at or below zero is left out, and a company with no year left has a spread of 0.
+
+Then the ranks:
+
+1. Each measure is ranked across the population, except the debt cover. A higher figure is better, but for the relative spread and the share change, where a lower one is. The cash conversion is limited to 1 first, so every company at or above 1 shares the rank of 100.
+2. The debt cover is ranked inside the company's **group**: its industry where the industry holds three ranked companies or more, else its sector on the same test, else the population. An industry or a sector not on file is no group.
+3. Returns is the rank, across the population, of the mean of its two measures' ranks. Stability is formed the same way. Cash conversion, Dilution and Safety are their one measure's rank.
+4. Quality is the rank, across the population, of the mean of the five parts, each of equal weight.
+
+A case ranks beyond every figure and ties with its kind: a capital sum at or below zero above every return on capital where the NOPAT sum is above zero, and below every one otherwise (17.2); a net income sum at or below zero below every cash conversion; a mean at or below zero below every relative spread. The ranking keeps every rank as an exact fraction until it gives the ranks, so equal means tie; the page rounds a rank to a whole number, half up.
+
+A company's **position** is one plus the number of its group's ranked companies with a higher Quality, out of the group's size: "3rd of 15 in Industrial - Distribution". The group is the one its Safety is ranked in.
+
+A population of one company gives it 100 in every part, and a population of none gives no rank.
+
+### 17.4 A company with no rank
+
+A company with a record and no rank has a reason, the first that holds (`fairband.engine.quality.reason`):
+
+1. "fewer than five years of return on capital"
+2. "no gross profit or total assets on file"
+3. "fewer than five years of cash flow and net income"
+4. "no share count three years back"
+5. "no operating cash flow or balance sheet in the last three years"
+
+Such a company is outside the population: it takes no rank, and it moves no other company's rank or the limits of the yearly return.
+
 ### 17.6 Known limits
 
 - A split that FMP did not yet restate in the older fiscal years reads as dilution until it does.

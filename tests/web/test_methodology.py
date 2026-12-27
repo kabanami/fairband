@@ -1151,9 +1151,12 @@ def test_the_methodology_panel_never_fades() -> None:
 
 def test_the_quality_section_names_the_five_parts() -> None:
     """Spec 2026-12-27 quality rank, 12: a section on the Quality rank after the flags, with its
-    five parts by their names; no code chip and no P/E, which the page's other tests count."""
+    five parts by their names, how a rank is formed and who has no rank; no code chip and no P/E,
+    which the page's other tests count."""
     section = _section(_static_file("methodology.html"), "quality")
     assert '<h2 class="title">The Quality rank</h2>' in section
     for word in ("Returns", "Stability", "Cash conversion", "Dilution", "Safety"):
         assert word in section, word
+    for heading in ("How a rank is formed", "A company with no rank"):
+        assert f'<h3 class="heading">{heading}</h3>' in section, heading
     assert "<code" not in section and "P/E" not in section

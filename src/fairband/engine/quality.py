@@ -1,5 +1,6 @@
 """The Quality rank (spec 2026-12-27 quality rank, 8): a company's record, read from its kept
-years and its annual lines, with no other company and no store.
+years and its annual lines, with no other company and no store; and the ranking of a population
+of records.
 
 The record holds the kept years, the ROIC years of ``method.md`` 4.5 (``RoicYear``): the last ten
 fiscal years with a NOPAT and both capitals, oldest first, each year's NOPAT and average capital.
@@ -35,12 +36,37 @@ they read. A fiscal year's lines are its annual statements' (``QualityYear``), o
 A missing line gives no measure, never an exception, and ``reason`` names the first measure a
 company lacks (spec 8.4). The numbers live in the code, as the moat rule's do, and none is a
 setting.
+
+``rank_population`` ranks the records with no reason (spec 8.2 and 8.3), the population; the
+others keep their reason. A rank is 100 × (members whose figure is no better) ÷ (members), so the
+best member has 100 and equal figures share the higher rank. It first forms the two measures of
+Stability:
+
+- **Years above the hurdle:** the kept years whose return is above the hurdle in the company's
+  currency, (1 + the required return) × (1 + the differential) − 1; a year with capital at or
+  below zero counts where its NOPAT is above zero. It ranks as a share of the kept years.
+- **Relative spread:** the standard deviation (``pstdev``) of the yearly returns, each limited to
+  ``LIMIT_LOW`` and ``LIMIT_HIGH``, ÷ their mean. The limits are the 5th and 95th percentiles, by
+  the inclusive method, of the yearly returns of every kept year with capital above zero of the
+  population. A year with capital at or below zero takes the upper limit where its NOPAT is above
+  zero, else the lower. With fewer than two such returns there are no limits, no return is
+  limited, and a year with capital at or below zero is left out; a company with no year left has
+  a spread of 0. A mean at or below zero gives no spread.
+
+Each measure but the debt cover is ranked across the population, the cash conversion first
+limited to ``CONVERSION_MAX``. The debt cover is ranked inside the company's group: its industry
+where the industry holds ``GROUP_MIN`` members or more, else its sector on the same test, else
+the population. A part is the rank of the mean of its measures' ranks, a part of one measure that
+measure's rank, and Quality is the rank of the mean of the five parts. A capital case, a loss and
+a spread with no mean above zero rank above, or below, every figure, and tie among themselves.
 """
 
 import math
-from collections.abc import Sequence
+from bisect import bisect_right
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from statistics import fmean
+from fractions import Fraction
+from statistics import fmean, pstdev, quantiles
 from typing import Literal
 
 from fairband.engine.roic import RoicYear
@@ -56,6 +82,11 @@ SHARE_SPANS = (5, 4, 3)  # the years back the share change reads, in order
 COVER_YEARS = 3  # the debt cover's window, in fiscal years
 COVER_MIN = -1.0
 COVER_MAX = 1.0
+CONVERSION_MAX = 1.0  # the ranking's limit of the cash conversion
+LIMIT_LOW = 0.05  # the percentiles of the yearly returns that limit the relative spread
+LIMIT_HIGH = 0.95
+GROUP_MIN = 3  # the ranked companies an industry or a sector needs to be a group
+_CUTS = 20  # the limits' quantiles cut the yearly returns at every 5%
 
 # Why a company has no rank, in the order they are read (spec 8.4).
 REASONS = (
@@ -67,6 +98,8 @@ REASONS = (
 )
 
 _RECORD_YEARS = 10  # the kept years a record holds, at most
+
+type GroupKind = Literal["industry", "sector", "all"]
 
 
 @dataclass(frozen=True)
@@ -121,6 +154,43 @@ class Record:
     debt_cover: float | None
 
 
+@dataclass(frozen=True)
+class Rank:
+    """A ranked company's Quality and five parts, each above 0 and at most 100, exact.
+
+    ``years_above`` counts its kept years above the hurdle. ``relative_spread`` is ``None`` where
+    the mean of its limited yearly returns is at or below zero. ``group`` names the group its
+    Safety is ranked in, ``""`` for the population, and ``group_size`` counts its members.
+    ``position`` is one plus the members of the group with a higher Quality.
+    """
+
+    quality: float
+    returns: float
+    stability: float
+    cash_conversion: float
+    dilution: float
+    safety: float
+    years_above: int
+    relative_spread: float | None
+    group: str
+    group_kind: GroupKind
+    group_size: int
+    position: int
+
+
+@dataclass(frozen=True)
+class Ranking:
+    """The ranks of the population by symbol, the reason of each other company, the required
+    return the hurdles read, and the limits of the yearly return, ``None`` with fewer than two
+    yearly returns."""
+
+    ranks: dict[str, Rank]
+    reasons: dict[str, str]
+    hurdle: float
+    low: float | None
+    high: float | None
+
+
 def read_company(
     kept: Sequence[RoicYear], years: Sequence[QualityYear], differential: float
 ) -> Record:
@@ -159,6 +229,66 @@ def reason(record: Record) -> str | None:
     if record.debt_cover is None:
         return REASONS[4]
     return None
+
+
+def rank_population(
+    records: Mapping[str, Record], groups: Mapping[str, tuple[str, str]], hurdle: float
+) -> Ranking:
+    """Rank the records with no reason, by symbol. ``groups`` gives a symbol's (industry,
+    sector), ``("", "")`` where it lacks one; ``hurdle`` is the policy's required return.
+
+    The ranks are fractions until the end, so equal means tie exactly: a sum of floats depends
+    on the order of its terms."""
+    reasons: dict[str, str] = {}
+    population: dict[str, Record] = {}
+    for symbol, record in records.items():
+        failure = reason(record)
+        if failure is None:
+            population[symbol] = record
+        else:
+            reasons[symbol] = failure
+    low, high = _limits(population.values())
+    above = {s: _years_above(r, hurdle) for s, r in population.items()}
+    spreads = {s: _relative_spread(r, low, high) for s, r in population.items()}
+
+    returns = _part(
+        _ranks({s: _capital_score(r) for s, r in population.items()}),
+        _ranks({s: _higher(r.gross_profitability) for s, r in population.items()}),
+    )
+    stability = _part(
+        _ranks({s: above[s] / len(r.years) for s, r in population.items()}),
+        _ranks({s: _lower(x) for s, x in spreads.items()}),
+    )
+    conversion = _ranks({s: _conversion_score(r) for s, r in population.items()})
+    dilution = _ranks({s: _lower(r.share_change) for s, r in population.items()})
+    group, members = _groups({s: groups.get(s, ("", "")) for s in population})
+    used = dict.fromkeys(group.values())  # the groups some company is ranked in, in order
+    safety: dict[str, Fraction] = {}
+    for key in used:
+        covers = _ranks({m: _higher(population[m].debt_cover) for m in members[key]})
+        safety |= {m: covers[m] for m in members[key] if group[m] == key}
+    quality = _part(returns, stability, conversion, dilution, safety)
+    qualities = {key: sorted(quality[m] for m in members[key]) for key in used}
+
+    ranks: dict[str, Rank] = {}
+    for symbol in population:
+        kind, name = group[symbol]
+        ordered = qualities[group[symbol]]
+        ranks[symbol] = Rank(
+            quality=float(quality[symbol]),
+            returns=float(returns[symbol]),
+            stability=float(stability[symbol]),
+            cash_conversion=float(conversion[symbol]),
+            dilution=float(dilution[symbol]),
+            safety=float(safety[symbol]),
+            years_above=above[symbol],
+            relative_spread=spreads[symbol],
+            group=name,
+            group_kind=kind,
+            group_size=len(ordered),
+            position=1 + len(ordered) - bisect_right(ordered, quality[symbol]),
+        )
+    return Ranking(ranks=ranks, reasons=reasons, hurdle=hurdle, low=low, high=high)
 
 
 def _return_on_capital(
@@ -214,7 +344,7 @@ def _share_change(years: Sequence[QualityYear]) -> tuple[float | None, int | Non
     }
     if not counts:
         return None, None
-    newest = next(reversed(counts))  # the years run oldest first
+    newest = max(counts)
     for span in SHARE_SPANS:
         earlier = counts.get(newest - span)
         if earlier is not None:
@@ -233,3 +363,101 @@ def _debt_cover(years: Sequence[QualityYear]) -> float | None:
         cover = COVER_MAX if debt <= 0 else y.cfo / debt
         covers.append(min(COVER_MAX, max(COVER_MIN, cover)))
     return fmean(covers) if covers else None
+
+
+def _limits(records: Iterable[Record]) -> tuple[float | None, float | None]:
+    """The 5th and 95th percentiles, by the inclusive method, of the yearly returns of the kept
+    years with capital above zero; ``None`` with fewer than two such returns."""
+    returns = [y.nopat / y.capital for r in records for y in r.years if y.capital > 0]
+    if len(returns) < 2:
+        return None, None
+    cuts = quantiles(returns, n=_CUTS, method="inclusive")
+    return cuts[round(LIMIT_LOW * _CUTS) - 1], cuts[round(LIMIT_HIGH * _CUTS) - 1]
+
+
+def _years_above(record: Record, hurdle: float) -> int:
+    """The kept years whose return is above the hurdle in the company's currency; a year with
+    capital at or below zero is above where its NOPAT is above zero."""
+    own = (1 + hurdle) * (1 + record.differential) - 1
+    return sum(y.nopat > 0 if y.capital <= 0 else y.nopat / y.capital > own for y in record.years)
+
+
+def _relative_spread(record: Record, low: float | None, high: float | None) -> float | None:
+    """The standard deviation (``pstdev``) of the limited yearly returns ÷ their mean; ``None``
+    where the mean is at or below zero. With no limits a year with capital at or below zero is
+    left out, and a company with no year left has a spread of 0."""
+    if low is None or high is None:
+        returns = [y.nopat / y.capital for y in record.years if y.capital > 0]
+    else:
+        returns = [_limited(y, low, high) for y in record.years]
+    if not returns:
+        return 0.0
+    mean = fmean(returns)
+    return pstdev(returns) / mean if mean > 0 else None
+
+
+def _limited(year: KeptYear, low: float, high: float) -> float:
+    """A year's return inside the limits; with capital at or below zero, the upper limit where
+    its NOPAT is above zero, else the lower."""
+    if year.capital <= 0:
+        return high if year.nopat > 0 else low
+    return min(high, max(low, year.nopat / year.capital))
+
+
+def _higher(figure: float | None) -> float:
+    """The score of a figure where higher is better; none scores below all."""
+    return -math.inf if figure is None else figure
+
+
+def _lower(figure: float | None) -> float:
+    """The score of a figure where lower is better; none scores below all."""
+    return -math.inf if figure is None else -figure
+
+
+def _capital_score(record: Record) -> float:
+    """The return on capital, or a capital case above or below every figure."""
+    if record.capital_case is not None:
+        return math.inf if record.capital_case == "above" else -math.inf
+    return _higher(record.return_on_capital)
+
+
+def _conversion_score(record: Record) -> float:
+    """The cash conversion at most ``CONVERSION_MAX``, a loss below every figure."""
+    if record.conversion_loss or record.cash_conversion is None:
+        return -math.inf
+    return min(CONVERSION_MAX, record.cash_conversion)
+
+
+def _ranks[S: (float, Fraction)](scores: Mapping[str, S]) -> dict[str, Fraction]:
+    """rank(x) = 100 × (members whose score is no higher than x's) ÷ (members), a higher score
+    better."""
+    ordered = sorted(scores.values())
+    return {s: Fraction(100 * bisect_right(ordered, x), len(ordered)) for s, x in scores.items()}
+
+
+def _part(*ranks: Mapping[str, Fraction]) -> dict[str, Fraction]:
+    """The rank, across the members, of the mean of each member's ranks."""
+    return _ranks({s: sum((r[s] for r in ranks), Fraction(0)) / len(ranks) for s in ranks[0]})
+
+
+def _groups(
+    named: Mapping[str, tuple[str, str]],
+) -> tuple[dict[str, tuple[GroupKind, str]], dict[tuple[GroupKind, str], list[str]]]:
+    """Each symbol's group, its kind and its name, and each group's members: the industry where
+    it holds ``GROUP_MIN`` symbols or more, else the sector on the same test, else all. An empty
+    name is no group."""
+    members: dict[tuple[GroupKind, str], list[str]] = {("all", ""): list(named)}
+    for symbol, (industry, sector) in named.items():
+        if industry:
+            members.setdefault(("industry", industry), []).append(symbol)
+        if sector:
+            members.setdefault(("sector", sector), []).append(symbol)
+    group: dict[str, tuple[GroupKind, str]] = {}
+    for symbol, (industry, sector) in named.items():
+        if len(members.get(("industry", industry), ())) >= GROUP_MIN:
+            group[symbol] = ("industry", industry)
+        elif len(members.get(("sector", sector), ())) >= GROUP_MIN:
+            group[symbol] = ("sector", sector)
+        else:
+            group[symbol] = ("all", "")
+    return group, members
