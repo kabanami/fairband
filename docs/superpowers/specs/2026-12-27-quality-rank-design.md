@@ -272,6 +272,10 @@ A company with a measures row and no rank has a reason, the first that holds:
   (`docs/method.md` 3.3).
 - A ranking reads only rows of the current version. A refresh that a cancel stops makes no
   ranking. A price refresh makes none. An override or a review moves no rank.
+- Every refresh that values enters the stage `quality`, also where the guard makes no ranking.
+  The run bar shows the stage's own name: no word is added for it (decided at the plan).
+- The record holds the cash conversion without its limit of 1. The ranking applies the limit, so
+  the company's detail can show the raw figure (decided at the plan).
 - **A company of several tickers** has one rank. A read under any of its tickers answers the
   company's.
 - **Migration 018** adds two tables. `quality_rankings`: one row a ranking, with its refresh, its
@@ -308,12 +312,11 @@ Before the first ranking every row shows no rank. Going live runs a revalue of e
   number, in a smaller type, in `ink-muted`, fainter than the head. It stays inside the window.
   It is the Screen's first drawn tooltip; the page draws two others, the charts' and the
   Research tab's box of a cited number.
-- **The column's help** (`COLUMN_HELP.quality`): "Quality rank from 0 to 100 against all ranked
-  companies; 100 is best. Each segment is 20 points. The equal-weighted average of five parts:
-  Returns (return on invested capital and gross profitability), Stability (how steady that
-  return is), Cash conversion (free cash flow after stock-based pay ÷ net income), Dilution
-  (change in the share count over five years) and Safety (operating cash flow ÷ debt, against
-  the industry)."
+- **The column's help** (`COLUMN_HELP.quality`): "Quality rank among all ranked companies: 100
+  is best, and each segment is 20 points. Equal parts: Returns, Stability, Cash conversion,
+  Dilution and Safety." Every column's help has at most two sentences and 160 characters
+  (`tests/web/test_column_help.py`), so the parts' definitions stand on the company page's rows
+  and on the Methodology page (changed at the plan; the first text had 440 characters).
 
 ## 11. The company page
 
@@ -356,8 +359,10 @@ not committed.
 - **`docs/method.md`**: the head's table names the Quality version; a new section 17, "The
   Quality rank", states sections 8 and 9 of this design with worked numbers of one company read
   from the store; section 10 says which refresh makes a ranking; section 11 gains the row
-  "1.11, `fairband-quality/1`, policy v20"; section 12 gains the sources; section 13 gains the
-  terms.
+  "`fairband-quality/1`, method 1.11, policy v20", which leads with the Quality version because
+  eight tests read the last row that starts with "| 1." as the review method's; section 12
+  gains the sources. Section 13 gains no term: the reports' glossary must equal it
+  (`reports/render.py`), and no report cites the rank, so section 17 defines its own terms.
 - **The Methodology page**: a section "The Quality rank" after "The flags": what the rank is and
   is not, the five parts and their measures, how a rank is formed, who has no rank, when it is
   made, and a worked example with a link to today's row. The example's figures are read again at
@@ -371,7 +376,8 @@ not committed.
   block a part's bar and its number fade with the part's rank, the one place a figure reads
   below 4.5:1, and the row's title and name carry the number. `ScreenTable.md` names the column,
   its cell and its tooltip. The archive is repacked with its README's note, as for the loading
-  bar.
+  bar. The archive holds no copy of the app's bundle, so only these three documents change in
+  it.
 - **The sources** (the literature report of 2026-12-19 records how each was checked): Asness,
   Frazzini and Pedersen 2019 for a ranked composite of equal parts; Novy-Marx 2013 for gross
   profitability; McKinsey, Mauboussin and Morningstar for the return on capital against its
