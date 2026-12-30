@@ -2,12 +2,12 @@
 
 Status: written 2026-12-30 and approved by the founder that day ("yes proceed"), after a builder
 check whose corrections are in (section 8). Not built yet. The founder decided the scope ("just
-have the listing and the company overview data"), that REITs enter the same way, that these rows carry
-no Request research, that the pages show the vendor's figures as they come, and that no filter
-or button hides the rows (2026-12-30: "We already can filter by industry"). He also said that a
-later step will give these companies phases and valuations, "so the design should take that into
-account" (section 5.9). Every other choice is Claude's, marked *my call*, and can be overturned
-as any other.
+have the listing and the company overview data"), that REITs enter the same way, that these rows
+carry no Request research, that the pages show the vendor's figures as they come, and that no
+filter or button hides the rows (2026-12-30: "We already can filter by industry"). He also said
+that a later step will give these companies phases and valuations, "so the design should take
+that into account" (section 5.9). Every other choice is Claude's, marked *my call*, and can be
+overturned as any other.
 
 No valuation of a present row moves. The method stays `fairband-mechanical/1.11` and the Quality
 version `fairband-quality/2`. The policy becomes v21. The store gains migration 019.
@@ -93,13 +93,13 @@ keeps two meanings of "the universe" in the code.
 **C. Refused by the engine.** The company passes through assembly, the step that reads a
 company's stored data into the engine's inputs, and the engine refuses it before the classifier.
 One place decides for every path to a value. Assembly also gives the row its plain figures: the
-reporting currency, the two P/E, the 52-week high and low and the price changes. The cost:
+reporting currency, the 52-week high and low and the price changes. The cost:
 assembly can raise on a bank's statements, and the row would then read "valuation failed".
 
 The founder left the how to Claude. A and C are chosen together: A for the universe and the
 rankings, C for the refusal. The first draft took A alone and wrote a bare refusal in the
-refresh. The builder check of 2026-12-30 showed what that loses. The Screen reads the P/E, the
-52-week figures and the price changes from the snapshot the engine writes, and the Estimates tab
+refresh. The builder check of 2026-12-30 showed what that loses. The Screen reads the 52-week
+figures and the price changes from the snapshot the engine writes, and the Estimates tab
 reads the reporting currency there, so MUFG's yen estimates would read as dollars. A fallback
 meets C's cost (section 5.5).
 
@@ -144,8 +144,9 @@ The field is the company's, read from its main ticker's row of the latest univer
 written before it. It is a name and not a yes or no, so a later method adds its own name beside
 `mechanical` (section 5.9). A ticker with no row of the universe is mechanical, as today.
 
-`UniverseResult` gives the mechanical main tickers apart from all main tickers, and its counts
-name the listed-only companies apart from the excluded listings.
+`UniverseResult` gives the mechanical main tickers apart from all main tickers, so the
+listed-only companies are the difference. Its count of the listings excluded by industry no
+longer holds them.
 
 Two things act at different times after the merge:
 
@@ -193,15 +194,19 @@ listed-only company as any admitted company.
 ### 5.5 The value stage
 
 A listed-only company passes the value stage as any company does: assembly builds its inputs and
-the engine refuses it first of all (section 5.6). So its snapshot carries what every refused row
-carries, where its data gives them: the price, the reporting currency, the price facts (the
-52-week high and low, the 1-, 3- and 5-year changes, the drawdown) and the multiples (the P/E
-and the forward P/E). Its linked tickers get their copies, the multiples log gets its row, and
-its item reads `valued`.
+the engine refuses it first of all (section 5.6). So its snapshot carries what a row refused
+before the classifier carries, where its data gives them: the price, the reporting currency and
+the price facts (the 52-week high and low, the 1-, 3- and 5-year changes, the drawdown). Its
+linked tickers get their copies and its item reads `valued`.
 
-Two things differ from a mechanical company:
+It carries no P/E and no forward P/E. Only a route computes them, on the EPS record it builds,
+and no route runs here (section 6, backlog).
+
+Three things differ from a mechanical company:
 
 - No Quality record is written (section 5.3).
+- No review follows the snapshot. A company that held a review or an override when it turned
+  listed only keeps them on file, and its row shows no reviewed value (section 5.7).
 - Where assembly raises on its data, the stage writes the bare refusal (`refusal_result`) with
   the same reason and the stored price, and logs the fault as a warning. The row reads "no
   method for this industry" and never "valuation failed". The trial of section 7 names each such
@@ -209,9 +214,9 @@ Two things differ from a mechanical company:
 
 A scoped refresh and a revalue treat the company the same way.
 
-The calibration counts these companies apart: not among the valued, not among the unclassified
-phases, and not in a way that reads as a fault. The run's summary on the page and in the CLI
-follows it.
+The calibration counts these companies apart, under a key of their own: not in its total, not
+among the valued, the refusals or the phases. The run's summary on the page and in the CLI gives
+the count in one line.
 
 ### 5.6 One refusal, in the engine
 
@@ -220,18 +225,20 @@ The row's industry stands beside it on every page, so the reason does not repeat
 
 `value_company` refuses with it first of all, before it asks for the deciles and before the
 classifier, when the company's inputs name no method. Assembly reads the name from the company's
-row of the latest universe. No override changes the refusal, a `phase` override included.
+row of the universe: a row that is admitted and names no method. A ticker with no row, and one
+whose row is excluded, is mechanical, as today. No override changes the refusal, a `phase`
+override included.
 
-So every path that reaches the engine answers it with no check of its own:
+So every path that reaches the engine answers it: the refresh's value stage, a scoped refresh, a
+revalue, a review, a reading, the sensitivity grid and the Valuation tab's read and trial.
 
-- the refresh's value stage, a scoped refresh and a revalue;
-- a review, a reading and Review again;
-- the sensitivity grid;
-- the Valuation tab's read and its trial (`GET /page/valuation`, `POST /valuation/trial`),
-  which answer whatever the page shows.
+Three of the web's routes ask rule checks of their own before the engine, and one of those
+answers "set its phase first" for a row with no phase. So the sensitivity grid's write and the
+Valuation tab's read and trial (`GET /page/valuation`, `POST /valuation/trial`) take the check of
+section 5.7 first, with its sentence. The engine's refusal stands under them.
 
-It is a check of the method named and not of the industry: when a method takes a company, the
-check lets it through with no change.
+It is a check of the method named and not of the industry: when a method takes a company, both
+checks let it through with no change.
 
 Two agents' reads do not run the engine, and they stay open: `dcf`, FMP's own two DCF figures,
 and `derive`, arithmetic on stored figures.
@@ -239,19 +246,24 @@ and `derive`, arithmetic on stored figures.
 ### 5.7 Research is closed
 
 For a listed-only company every write of the research records is refused, from the page and over
-MCP alike, with one sentence, `<SYMBOL> is listed only: Fairband has no method for its industry`:
+MCP alike, with HTTP 409 and one sentence,
+`<SYMBOL> is listed only: Fairband has no method for its industry`. The check stands after the
+company is known and before any write or vendor call:
 
 - a work item for the company (Request research, `inbox_post`);
-- an override, a moat class, and Review again as a made act;
+- an override's write and its drop, a moat class's write and the owner's return of it, Review
+  again, and the Valuation tab's Save;
 - a secondary valuation. Today the missing moat row refuses it first, with "set the moat class
   first: moat_set"; the new check comes before that one, so the sentence is the right one;
-- a report, and so its slides;
-- a finding, a guidance record, a kill criterion and a news item. Their one place on the page is
-  the Research tab, which does not show (section 5.8), so one written would never be read.
+- a report, and its slides;
+- a finding, a guidance record, a kill criterion's write and its change of state, and a news
+  item. Their one place on the page is the Research tab, which does not show (section 5.8), so
+  one written would never be read.
 
 *My call*: this is the founder's "no Request research" held on the server too, so an agent asked
-by hand cannot value a bank by a form made for other companies. Three writes stay open: the
-owner's notes, the watchlists and the portfolio's transactions.
+by hand cannot value a bank by a form made for other companies. 409 is the status the server
+gives a write that the record's state refuses. Three writes stay open: the owner's notes, the
+watchlists and the portfolio's transactions.
 
 The reads stay open: an agent reads a listed-only company's listing, statements, estimates,
 filings, transcripts, prices and news as any company's.
@@ -266,10 +278,10 @@ Nothing is added to a page. For a listed-only company three things are left out:
 research, the moat class, and two tabs.
 
 **The Screen's row.** Every column whose figure is no part of a valuation shows as on any row:
-the ticker, the name, the sector and industry, the cap, the price and the day's change, the P/E
-and the forward P/E, the distances from the 52-week high and low, and the watchlists. The value,
-the price to value, the designation, the phase, the Quality bar, the Reviewed column and the
-stance are empty.
+the ticker, the name, the sector and industry, the cap, the price and the day's change, the
+distances from the 52-week high and low, the price changes and the watchlists. The value, the
+price to value, the designation, the phase, the Quality bar, the Reviewed column, the stance and
+the two P/E columns are empty (section 5.5).
 
 **The filters** need no change, by the founder's decision. A row that lacks a field matches no
 filter of that field, so a tick on any phase, designation or Quality band hides these rows. The
@@ -286,7 +298,7 @@ no method for this industry
 
 [ the price chart, 1Y ]
 
-P/E  xx.x     Forward P/E  xx.x     (the Trading rows)
+P/E  —        Forward P/E  —        (the Trading rows)
 
 [ Company page ]
 ```
@@ -308,8 +320,9 @@ phase (`group_rows`, `statistics_rows`, `/api/groups`). A listed-only company is
 counts. It is not "unclassified": that word's sentence on the Methodology page says "Their
 figures cannot support one", which is false here. The groups by sector, by industry and by cap
 band count it as a row with no value. The Methodology page's count of the companies of the
-latest run is the mechanical companies', and its changed sentence (section 5.10) gives the
-number listed without a value. *My call.*
+latest run is the mechanical companies', and its changed sentence (section 5.10) says that the
+counts leave these companies out. The page gives no count of them: that would add a figure and
+its plumbing to a page that needs neither. *My call.*
 
 **The vendor's figures** show as they come, with no cite and no mark, as the brand book has it
 for vendor reference data. Two things will read oddly, and this step accepts both: FMP's
@@ -374,6 +387,9 @@ new
 
 To the backlog, not built here:
 
+- The Screen's and the drawer's P/E and forward P/E for a listed-only row. They need the EPS
+  record a route builds, with its share basis and its currency, so a plain division would
+  misread an ADR.
 - BRK.A: a class that does not link has no row, so a holder of it cannot enter it.
 - The Key statistics that mean little for a bank or an insurer, and FMP's statement form for
   them.
@@ -392,14 +408,14 @@ Tests first, each failing before its code:
 4. The Quality ranking leaves it out and deletes a row it held. The moat table's script does not
    read it.
 5. The engine refuses a company whose inputs name no method, before the deciles and the
-   classifier and under any override, and the refusal carries the currency, the price facts and
-   the multiples.
-6. The value stage writes no Quality record, copies to a linked ticker, and writes the bare
-   refusal with a warning where assembly raises.
-7. The sensitivity grid and the Valuation tab's read and trial answer the refusal. `dcf` and
-   `derive` answer as for any company.
-8. Each write of section 5.7 is refused with its sentence. A note, a watchlist entry and a
-   portfolio buy are taken.
+   classifier and under any override, and the refusal carries the currency and the price facts.
+6. The value stage writes no Quality record and no review, copies to a linked ticker, and writes
+   the bare refusal with a warning where assembly raises.
+7. The sensitivity grid's write and the Valuation tab's read and trial answer the sentence of
+   section 5.7. `derive` answers as for any company.
+8. Each write of section 5.7 is refused with 409 and its sentence, and writes nothing. A note, a
+   watchlist entry and a portfolio buy are taken. A company whose row is excluded is not
+   refused.
 9. The counts by phase leave the company out.
 10. The Screen's row, the drawer, the head and the tabs of a listed-only company, in node and in
     a headless browser, and a foreign filer's estimates in its own currency.
@@ -438,4 +454,5 @@ after the restart:
 | 2026-12-30 | founder | No button or filter that hides them: "We already can filter by industry so the user can filter them out anytime." |
 | 2026-12-30 | founder | A later step will add phases and valuations for these companies, and the design takes that into account (5.9). |
 | 2026-12-30 | Claude | Approaches A and C together, the method's name on the row in place of a yes or no, the two policy lists, the full fetch, the refusal's words, research closed (5.7), the two hidden tabs, the counts by phase, no method version change. Each marked *my call* above. |
-| 2026-12-30 | Claude | The builder check's corrections: the engine refuses, so the row keeps its P/E, its price facts and its currency; the moat table's draft is a fourth reader of the population; `dcf` and `derive` stay open; every research record's write is refused; a revalue follows the restart. |
+| 2026-12-30 | Claude | The plan's corrections, from two readings of the code: a refusal carries no P/E, so the two P/E columns are empty on these rows (backlog); the sensitivity grid's write and the Valuation tab's read and trial take the check of 5.7, since their own rule checks answer before the engine; the refusal's status is 409; no review follows a listed-only snapshot; the Methodology page gives no count of these companies. |
+| 2026-12-30 | Claude | The builder check's corrections: the engine refuses, so the row keeps its price facts and its currency; the moat table's draft is a fourth reader of the population; `dcf` and `derive` stay open; every research record's write is refused; a revalue follows the restart. |
