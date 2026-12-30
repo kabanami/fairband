@@ -456,3 +456,118 @@ after the restart:
 | 2026-12-30 | Claude | Approaches A and C together, the method's name on the row in place of a yes or no, the two policy lists, the full fetch, the refusal's words, research closed (5.7), the two hidden tabs, the counts by phase, no method version change. Each marked *my call* above. |
 | 2026-12-30 | Claude | The plan's corrections, from two readings of the code: a refusal carries no P/E, so the two P/E columns are empty on these rows (backlog); the sensitivity grid's write and the Valuation tab's read and trial take the check of 5.7, since their own rule checks answer before the engine; the refusal's status is 409; no review follows a listed-only snapshot; the Methodology page gives no count of these companies. |
 | 2026-12-30 | Claude | The builder check's corrections: the engine refuses, so the row keeps its price facts and its currency; the moat table's draft is a fourth reader of the population; `dcf` and `derive` stay open; every research record's write is refused; a revalue follows the restart. |
+| 2026-12-30 | Claude | The build's rulings: a price refresh and a failed fetch rest no held review on a listed-only snapshot; a listed-only row and detail show no figure of a review and no moat class, and the records stay on file; the moat file's count of the universe reads the mechanical companies alone; the Methodology page's list of refusals gains one line. |
+| 2026-12-30 | Claude | The trial's corrections (section 9): migration 019 forgets each main ticker that migration 014 chose and no full refresh under the share classes ruled; the calibration tells a listed-only company by its universe row, so one whose fetch failed is in no other count; "Listed only" is a section of its own in the run's details menu. |
+
+## 9. Acceptance readout
+
+Run on 30 Dec 2026, on copies of the live store, by scripts kept outside the repository. The live
+store was read only: one copy by SQLite's backup, 17,244,577,792 bytes in 217 seconds,
+`quick_check` ok. Each refresh ran from a `git archive` of its commit, on a copy, and reached the
+FMP key by a link its script removed at the end. The logs mask the key.
+
+**The three runs.**
+
+| Run | Code | Start to end, UTC | Time | FMP calls | Rate-limit answers |
+|---|---|---|---|---|---|
+| 1, the old code | `main` at `4f04d7b`, policy v20 | 08:55:56 to 09:24:33 | 28 min 37 s | 46,156 | 0 |
+| 2, the new code | `1a7e047`, policy v21 | 09:49:38 to 10:08:53 | 19 min 15 s | 11,122 | 0 |
+| 3, the final code | `0b8cc8b`, policy v21 | 11:03:04 to 11:18:58 | 15 min 54 s | 11,038 | 0 |
+
+Run 2 ran on run 1's store. Run 3 ran on a second copy of run 1's store, so it went through
+migration 019 and the first full refresh after it, as the live store will. The three runs made
+68,316 calls. No assembly of a listed-only company raised in run 2 or run 3. The commits after
+`0b8cc8b` change `docs/backlog.md` and this section alone.
+
+In run 3 the vendor calls (the universe, the share classes, the fetch and the rates) ended 4 min
+12 s after the refresh's start. The value stage wrote its snapshots from 7 min 5 s to 15 min 27 s.
+
+**What run 2 found, and the corrections.** Run 2 compared equal to run 1 (below), and its pages
+showed two faults.
+
+1. Four listed-only companies stood under a note's ticker, and their common share was left out as
+   `share class`: Apollo (APOS for APO), Brookfield (BNH for BN), KKR (KKRS for KKR) and
+   Affiliated Managers Group (MGRE, with three more notes linked to it, for AMG). The cause is in
+   the store's history. Migration 014 gave every company on file a main ticker. For a company no
+   universe admitted then, its rule was a guess: the ticker with the newest snapshot. The universe
+   keeps a main ticker on file, so the guess won over the common share. Migration 019 now forgets
+   each main ticker whose newest full refresh started before migration 014 was applied. On the
+   second copy it forgot 166 of 1,771; the oldest full refresh a main ticker still names is 234,
+   the first under the share classes. The next full refresh then rules each such company's main
+   ticker by the default answer and the volume.
+2. One listed-only company's fetch failed (BNH, a note with no statements), and the calibration
+   counted it as a company of the run: the Screen read 1,570 companies beside the Methodology
+   page's 1,569. The calibration now tells a listed-only company by its universe row (5.5).
+
+Run 3 is the proof of both. Its listed-only set differs from run 2's in these rows alone: AMG,
+APO, BN and KKR are main tickers; APOS, BNH, KKRS, MGRE, MGR, MGRB and MGRD are left out as
+`share class`.
+
+**1. No present company moves: passes.** Run 3 against run 1, zero differences:
+
+- The deciles are equal: 1,503 companies ranked on growth and 1,303 on margin in both.
+- The 1,588 tickers run 1 admitted are run 3's mechanical tickers, and their snapshots are equal
+  on 18 fields: the phase, the route, the value, the four levels, the flags, the refusal, the
+  price and its date, the data date, the designation, the price to value, both stances, the
+  method version and whether the row is a copy.
+- The 1,569 Quality rows are equal: the rank with its parts, the reason and the record. Both
+  rankings hold 1,451 ranked and 118 unranked companies, with equal limits.
+- The calibration is equal: 1,569 companies, 1,326 valued, 633 flagged, 20 unclassified, 243
+  refused.
+
+**2. The listed-only companies.** Run 3 lists 372 companies, each under one ticker, none linked.
+All 372 read "no method for this industry". None has a value, a phase or a Quality row, and no
+fetch failed among them. Financial Services holds 283 and Real Estate 89.
+
+| Industry | Companies | Industry | Companies |
+|---|---|---|---|
+| Banks - Regional | 97 | REIT - Residential | 11 |
+| Asset Management | 41 | Insurance - Brokers | 10 |
+| Financial - Capital Markets | 27 | Insurance - Diversified | 10 |
+| Insurance - Property & Casualty | 26 | Insurance - Specialty | 8 |
+| Banks - Diversified | 19 | REIT - Office | 8 |
+| Financial - Credit Services | 19 | REIT - Hotel & Motel | 7 |
+| REIT - Retail | 18 | REIT - Diversified | 6 |
+| Insurance - Life | 13 | Insurance - Reinsurance | 5 |
+| REIT - Industrial | 12 | Investment - Banking & Investment Services | 5 |
+| REIT - Specialty | 12 | REIT - Mortgage | 4 |
+| REIT - Healthcare Facilities | 11 | Financial - Mortgages | 2 |
+| | | Financial - Conglomerates | 1 |
+
+The universe went from 1,569 admitted companies to 1,941, and from 1,588 admitted tickers to
+1,960. Of the 376 tickers run 1 left out for their industry, run 3 admits 372 and leaves out 3 as
+`share class` and 1 for its name. It records 55 more tickers of these companies, preferred shares
+and notes of the wider answer, as `share class`. No shell company stood in either universe.
+
+The companies the plan named read as designed. JPM, BRK.B, WELL, MUFG, PGR, AXP and PYPL read the
+refusal. V and MA keep their values, by the admissions list. GPN and SPGI stay mechanical.
+
+**3. The counts agree.** The Screen's line reads "1,326 of 1,569 valued · 5 failed" and its
+details read "Listed only 372" in a section of its own, Unclassified 20. The Methodology page
+reads 1,569 companies and Unclassified 20. The command line prints `listed only: 372` after the
+phases.
+
+**4. The pages: pass.** In the cached Chromium at 1440 × 900, light theme, with the scrollbars
+shown and reduced motion, on the worktree's server at `2747e07` with `--no-schedule` and no keys
+file, on run 3's store:
+
+- The company pages of JPM, BRK.B, WELL, PGR and MUFG draw four tabs, no moat class and no
+  Request research. JPM's Financials, Estimates and Investor relations draw; the earnings calls
+  answer 503, since the server holds no key. MUFG's consensus reads in yen.
+- A link to `#company/JPM/valuation` or `#company/JPM/research` lands on the Overview, and the
+  address becomes `#company/JPM`.
+- A listed-only row reads dashes for the phase, the Quality rank, the band and both values, with
+  its price and the day's move. Its drawer reads the refusal and one button, Company page.
+- KKR, APO, BN and AMG stand under their common share. KKRS has no row.
+- AAPL is unchanged: six tabs, its class, its reviewed value and Request research. GPN, a
+  mechanical company the engine refuses, is unchanged too.
+- The browser's console holds no error but that 503.
+
+**5. The checks.** The full check of `CLAUDE.md` passes on `2747e07`: 8,367 tests pass and 8 are
+skipped.
+
+**Open after the readout.** The Overview of a listed-only company draws the "Mechanical" chip
+above "no method for this industry", and its Quality block reads "No rank yet.", as for any
+refused company (B-492, for the founder's look). The drawer's P/E reads a dash while the Key
+statistics show the vendor's (B-485). The status line's count of failed companies leaves out a
+listed-only company's failed fetch; the run bar's count of failed items holds it.
