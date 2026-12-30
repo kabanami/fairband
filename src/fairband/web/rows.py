@@ -73,6 +73,14 @@ Every row also has the Quality rank's three fields (spec 2026-12-27 quality rank
 row key, so a sort on it puts the rows with no rank last; and ``qualityParts``, the five part
 ranks, and ``qualityNote``, the reason a company with a record has no rank, which nothing sorts
 by, so neither is a row key. A placeholder row has all three ``None``.
+
+Every row, a placeholder too, has ``listedOnly`` (spec 2026-12-30 listed-only companies, 5.8),
+whether its company is listed only, read from its main ticker's row of the universe, false for a
+ticker with no row; no column draws it and nothing sorts by it, so it is no row key. A listed-only
+row reads no agent's record (``NO_AGENT_FIELDS``), so it shows no reviewed value and no stance:
+its reviews, secondary valuations and reports stay on file, unread (5.7). The groups by phase,
+the Methodology page's and the Statistics view's, leave it out; the groups by sector, industry
+and cap band count it as a row with no value.
 """
 
 import json
@@ -533,6 +541,7 @@ def screen_row(
     moat: Moat | None,
     quote: Quote | None = None,
     quality: RowQuality | None = None,
+    listed_only: bool = False,
 ) -> dict[str, Any]:
     """The snapshot as a screen row; the name, sector, industry, cap band and market cap come
     from ``company``, ``None`` without one. ``freshness`` is the validity state on ``today``, aging
@@ -562,7 +571,12 @@ def screen_row(
     is the row's, as the company page's head reads it; else ``None`` (spec 2026-11-27 automatic
     refresh, 4.2 and 4.6 point 4). ``quality``, ``qualityParts`` and ``qualityNote`` are read from
     ``quality``, the rank and the reason of the company's row of the Quality rank, ``None``
-    without one (``quality_fields``; spec 2026-12-27 quality rank, 10).
+    without one (``quality_fields``; spec 2026-12-27 quality rank, 10). ``listedOnly`` is
+    ``listed_only``, whether the company is listed only, which the caller reads from its main
+    ticker's row of the universe, false for a ticker with no row; where it holds, the row reads
+    ``NO_AGENT_FIELDS`` whatever ``agents`` holds, so it shows no reviewed value, no stance and no
+    figure a review or a secondary valuation sets: the records stay on file, unread while the
+    company is listed only (spec 2026-12-30 listed-only companies, 5.7 and 5.8).
 
     Every money column is in US dollars, as the value and the price are (spec 2026-11-10 7.4):
     on a row in another currency the EPV, the cross-check's value a share and the year-10 revenue,
@@ -576,6 +590,8 @@ def screen_row(
     the ``impliedDeclineRate``. A Decline row refused for a value at or below zero keeps them but
     the last, and has no route: each is read from the intermediates, which no other route
     writes."""
+    if listed_only:
+        agents = NO_AGENT_FIELDS
     result = snapshot.result
     flags = result.flags if agents["flags"] is None else agents["flags"]
     warnings = warning_words(result.flags)
@@ -651,6 +667,7 @@ def screen_row(
         "warnings": warnings,
         "marked": is_marked(snapshot.value, agents["reviewed"], warnings, mark_min),
         "mechanicalPhase": None if phase is None else PHASE_NUMBER[phase],
+        "listedOnly": listed_only,
     }
     if agents["levels"] is not None:
         row |= agents["levels"]
@@ -713,7 +730,7 @@ def _piotroski_f(im: dict[str, Any]) -> str | None:
 
 
 def placeholder_row(
-    company: CompanyRow, watchlists: Sequence[int], moat: Moat | None
+    company: CompanyRow, watchlists: Sequence[int], moat: Moat | None, listed_only: bool = False
 ) -> dict[str, Any]:
     """The row of an admitted company with no snapshot yet: its name, sector, industry, cap band
     and market cap, ``moat``, its class in the moat table as a row with a snapshot shows it
@@ -722,7 +739,8 @@ def placeholder_row(
     snapshot; ``levels`` and ``held`` are no row keys, and ``flags`` and ``phase`` stand for the
     row's flags and phase, not in them), no early expiry, no phase, shown or mechanical, no
     Quality rank, its parts or its reason (``quality_fields``: a company's record is written at its
-    valuation), and ``None`` elsewhere."""
+    valuation), ``listedOnly`` as ``screen_row`` has it (spec 2026-12-30 listed-only companies,
+    5.8), and ``None`` elsewhere."""
     row: dict[str, Any] = dict.fromkeys(ROW_KEYS)
     aside = ("levels", "flags", "held", "phase")
     row |= {key: value for key, value in NO_AGENT_FIELDS.items() if key not in aside}
@@ -745,6 +763,7 @@ def placeholder_row(
         "expiredEarly": False,
         "mechanicalPhase": None,
         "edges": None,
+        "listedOnly": listed_only,
     }
     return row
 
@@ -819,7 +838,8 @@ def group_rows(rows: Sequence[dict[str, Any]], by: str, below_value: float) -> l
     end, every class's second designation edge (the ``below`` and ``well-below`` bands); ``None``
     for the last two when they cover no row. Every figure reads the engine's (mechanical) value
     (``_group``). The app hands it the rows of main tickers, a company once (spec 2026-12-02 share
-    classes, 5.9)."""
+    classes, 5.9). By phase, a listed-only company's row is in no group (``_named``; spec
+    2026-12-30 listed-only companies, 5.8)."""
     named = _named(rows, by, "mechanicalPhase")
     return [_group(name, members, below_value) for name, members in sorted(named.items())]
 
@@ -837,7 +857,8 @@ def statistics_rows(
     ``medianPriceToValue`` is the median of their ``priceToValue`` that are not ``None``, and
     ``shareBelowValue`` the share of them whose ``priceToValue`` is under ``below_value``, the fair
     band's low end, so in its Below or Well below band; ``None`` for the last two when they cover
-    no row. ``filter`` is the Screen's filter that leaves the group (``_screen_filter``)."""
+    no row. ``filter`` is the Screen's filter that leaves the group (``_screen_filter``). By
+    phase, a listed-only company's row is in no group, as ``group_rows`` has it."""
     named = _named(rows, by, "phase")
     return [_statistic(name, members, by, below_value) for name, members in sorted(named.items())]
 
@@ -846,9 +867,13 @@ def _named(
     rows: Sequence[dict[str, Any]], by: str, phase_key: str
 ) -> dict[str, list[dict[str, Any]]]:
     """The rows by their group's name (``_group_name``), a row's phase read from its key
-    ``phase_key``, in the rows' order within each group."""
+    ``phase_key``, in the rows' order within each group. By phase, a listed-only company's row
+    is in no group (``listedOnly``; spec 2026-12-30 listed-only companies, 5.8): it has no phase,
+    and it is not ``unclassified``, whose figures cannot support one."""
     named: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
+        if by == "phase" and row["listedOnly"]:
+            continue
         named.setdefault(_group_name(row, by, phase_key), []).append(row)
     return named
 
@@ -915,7 +940,10 @@ def _group(name: str, rows: list[dict[str, Any]], below_value: float) -> dict[st
     }
 
 
-def company_json(company: CompanyRow) -> dict[str, Any]:
+def company_json(company: CompanyRow, listed_only: bool) -> dict[str, Any]:
+    """The ticker's universe row as the company detail serves it, with ``listedOnly``,
+    ``listed_only``: whether its company is listed only, its main ticker's row deciding (spec
+    2026-12-30 listed-only companies, 5.8; ``store.companies.is_listed_only``)."""
     return {
         "symbol": company.symbol,
         "refreshId": company.refresh_id,
@@ -931,6 +959,7 @@ def company_json(company: CompanyRow) -> dict[str, Any]:
         "eligible": company.eligible,
         "exclusionReason": company.exclusion_reason,
         "observedAt": company.observed_at.isoformat(),
+        "listedOnly": listed_only,
     }
 
 

@@ -1153,6 +1153,20 @@ def test_the_page_says_financial_companies_are_listed_without_a_value() -> None:
     assert "financial companies are left out" not in what
 
 
+def test_the_page_says_its_counts_leave_them_out() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8 and 5.10: every count the page fills, the
+    universe's and each phase's with the unclassified, is read from ``GET /api/groups?by=phase``,
+    which leaves a listed-only company out, and the sentence after the one on these companies
+    says so. The sentence on the securities left out stands by itself, with no "too" that would
+    count the financial companies among them."""
+    what = _section(re.sub(r"\s+", " ", _static_file("methodology.html")), "what")
+    assert (
+        "because they need methods of their own. The counts on this page leave them out."
+        " Preferred shares, notes and warrants are left out. A company can list"
+    ) in what
+    assert "left out too" not in what
+
+
 def test_methodology_js_fills_the_spans() -> None:
     js = _static_file("methodology.js")
     assert "P.onShow.methodology = " in js

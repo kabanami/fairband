@@ -36,11 +36,12 @@ from support.engine_companies import (
     young_growth_inputs,
 )
 from support.tickers import link
+from support.web_app import list_only
 
 from fairband.config import DEFAULT_PORT, Settings
 from fairband.engine import METHOD_VERSION
 from fairband.engine.review import Review
-from fairband.engine.route import reprice, value_company
+from fairband.engine.route import NO_METHOD, reprice, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy, load_policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
@@ -251,6 +252,61 @@ def test_a_company_with_a_linked_ticker_counts_once(
         "medianPriceToValue": pytest.approx(statistics.median(growth)),
         "shareBelowValue": 0.5,  # BBB at 0.63 × the value
     }
+
+
+def list_a_bank(tmp_path: Path, policy: Policy) -> None:
+    """BANK, a regional bank of Financial Services and a mid cap, admitted under the full refresh
+    and listed only, its row naming no method, with the engine's refusal "no method for this
+    industry" as its snapshot, as the first full refresh under policy v21 leaves one (spec
+    2026-12-30 listed-only companies, 5.2 and 5.5)."""
+    bank = replace(company("BANK", 1, "Financial Services", "mid"), industry="Banks - Regional")
+    inputs = replace(mature_growth_inputs(), symbol="BANK", valued_by=None)
+    refused = value_company(inputs, None, policy, TODAY)
+    assert refused.refusal == NO_METHOD and refused.phase.phase is None
+    with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
+        insert_companies(conn, [replace(bank, valued_by=None)])
+        insert_snapshot(conn, refused, 1, clock=lambda: NOW)
+
+
+def test_the_phase_groups_leave_out_a_listed_only_company(
+    tmp_path: Path, policy: Policy, client: TestClient
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: BANK has no phase and is in no group by phase,
+    and not in ``unclassified``, whose sentence on the Methodology page says the figures cannot
+    support one. A placeholder row of a listed-only company is in none either: NEWC turned listed
+    only takes the group ``unclassified`` away."""
+    before = groups(client, "phase")
+    assert before[-1] == {"name": "unclassified", "count": 1, **EMPTY}  # NEWC
+    list_a_bank(tmp_path, policy)
+    rows = {row["ticker"]: row for row in client.get("/api/screen").json()["rows"]}
+    assert (rows["BANK"]["listedOnly"], rows["BANK"]["mechanicalPhase"]) == (True, None)
+    assert groups(client, "phase") == before
+    list_only(tmp_path / "data" / "fairband.db", "NEWC")
+    rows = {row["ticker"]: row for row in client.get("/api/screen").json()["rows"]}
+    assert (rows["NEWC"]["refusal"], rows["NEWC"]["listedOnly"]) == ("not yet valued", True)
+    assert groups(client, "phase") == before[:-1]
+
+
+def test_the_sector_groups_count_it_with_no_value(
+    tmp_path: Path, policy: Policy, client: TestClient
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: the groups by sector, industry and cap band
+    count BANK as a row with no value. Each group's count rises by one, and its valued companies,
+    its median and its share below value do not move."""
+    named = ("sector", "industry", "cap")
+    before = {by: {g["name"]: g for g in groups(client, by)} for by in named}
+    list_a_bank(tmp_path, policy)
+    after = {by: {g["name"]: g for g in groups(client, by)} for by in named}
+    assert "Financial Services" not in before["sector"]
+    assert after["sector"] == before["sector"] | {
+        "Financial Services": {"name": "Financial Services", "count": 1, **EMPTY}
+    }
+    assert after["industry"] == before["industry"] | {
+        "Banks - Regional": {"name": "Banks - Regional", "count": 1, **EMPTY}
+    }
+    mid = before["cap"]["mid"]
+    assert mid["valued"] == 3
+    assert after["cap"] == before["cap"] | {"mid": mid | {"count": mid["count"] + 1}}
 
 
 def test_groups_by_sector_and_cap(client: TestClient, results: dict[str, ValuationResult]) -> None:

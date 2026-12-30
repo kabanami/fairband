@@ -58,9 +58,13 @@ row shows as its moat class and the levels of a record with no class of its own 
 reads at most for all the rows, whatever their number, the fields computed for the companies that
 have a row. Each row carries its company's Quality rank, its parts and the reason it has none
 (``rows.screen_row``; spec 2026-12-27 quality rank, 10), from one read of every company's rank and
-reason under each of its tickers (``store.quality.row_quality_by_ticker``). Each row's day's change
-is its company's newest stored quote's (``day_change.record_quotes``; spec 2026-11-27 automatic
-refresh, 4.6 point 4), which the app keeps with the latest refresh, once that refresh has ended:
+reason under each of its tickers (``store.quality.row_quality_by_ticker``). Each row says whether
+its company is listed only (``listedOnly``; spec 2026-12-30 listed-only companies, 5.8), by its
+main ticker's row of the universe, from one read of every ticker's main ticker
+(``store.tickers.main_tickers``); a listed-only row reads none of its agents' records, and the
+groups by phase leave it out. Each row's day's change is its company's newest stored quote's
+(``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point 4), which the app
+keeps with the latest refresh, once that refresh has ended:
 only a run stores a quote, so a read between two refreshes reads no stored answer, and while a
 refresh runs every read reads them.
 
@@ -155,7 +159,13 @@ from fairband.refresh.worker import RefreshWorker
 from fairband.schedule.prices import NOTHING, Held, LivePrices, Quote
 from fairband.schedule.scheduler import Scheduler
 from fairband.schedule.values import read_schedule_file
-from fairband.store.companies import CompanyRow, latest_companies, latest_company, shown_tickers
+from fairband.store.companies import (
+    CompanyRow,
+    is_listed_only,
+    latest_companies,
+    latest_company,
+    shown_tickers,
+)
 from fairband.store.launches import fail_opening
 from fairband.store.moat import moat_classes, moat_row
 from fairband.store.quality import quality_row, ranking_in_force, row_quality_by_ticker
@@ -179,7 +189,7 @@ from fairband.store.snapshots import (
     latest_snapshots,
     snapshot_rows,
 )
-from fairband.store.tickers import hidden_tickers, main_ticker, tickers_of
+from fairband.store.tickers import hidden_tickers, main_ticker, main_tickers, tickers_of
 from fairband.store.watchlists import memberships
 from fairband.vendors.logos import LogoError, Logos
 from fairband.web.agents_api import add_agent_routes
@@ -422,6 +432,7 @@ def create_app(
             # Before any universe no ticker is linked: a full refresh links one in the
             # transaction that records its universe.
             mains = {c.symbol for c in latest_companies(conn, mains_only=True)} if listed else None
+            main_of = main_tickers(conn) if listed else {}
             quotes = stored_quotes(conn, refresh, [s for s in shown if s in snapshots])
             records = {
                 symbol: (reviews.get(symbol), secondaries.get(symbol), reports.get(symbol))
@@ -447,6 +458,15 @@ def create_app(
             for symbol, found in records.items()
         }
         aging, mark_min = read_under.aging_fraction, read_under.warning_mark_min
+        # The tickers of the listed-only companies, a linked ticker's by its main ticker's row
+        # (spec 2026-12-30 listed-only companies, 5.8); a ticker with no row of the universe is
+        # not one.
+        rows_of = {c.symbol: c for c in admitted}
+        listed_only = {
+            c.symbol
+            for c in admitted
+            if rows_of.get(main_of.get(c.symbol, c.symbol), c).listed_only
+        }
 
         def valued(snapshot: SnapshotRow, company: CompanyRow | None) -> dict[str, Any]:
             watchlists = lists.get(snapshot.symbol, [])
@@ -463,13 +483,15 @@ def create_app(
                 moat=classes.get(snapshot.symbol),
                 quote=quotes.get(snapshot.symbol),
                 quality=qualities.get(snapshot.symbol),
+                listed_only=snapshot.symbol in listed_only,
             )
 
         def row(company: CompanyRow) -> dict[str, Any]:
             snapshot = snapshots.get(company.symbol)
             if snapshot is None:
                 watchlists = lists.get(company.symbol, [])
-                return placeholder_row(company, watchlists, classes.get(company.symbol))
+                moat = classes.get(company.symbol)
+                return placeholder_row(company, watchlists, moat, company.symbol in listed_only)
             return valued(snapshot, company)
 
         if listed:
@@ -538,13 +560,16 @@ def create_app(
     def company(symbol: str) -> dict[str, Any]:
         """The company's latest snapshot in full, its levels, price ÷ value and word read on the
         effective policy (``rows.result_json``; spec 2026-11-23 thresholds, 5.3), with its latest
-        universe row, two of the effective
+        universe row, whose ``listedOnly`` says whether the company is listed only, its main
+        ticker's row deciding (``rows.company_json``, ``store.companies.is_listed_only``; spec
+        2026-12-30 listed-only companies, 5.8), two of the effective
         policy's values: the designation edges of the company's own moat class (the result's, else
         its row's of the moat table; none without a class), by which the drawer keeps its price ÷
         value figure inside the word's band, and ``aging_fraction``, from which a validity window reads aging
         where the screen's Freshness column does (no page draws the window since it left the drawer,
         the company page's design 11); and the agents' records that the drawer and the company page
-        read (``research_api.agent_records``: ``review``, ``secondary``, ``report``, ``item``), with
+        read (``research_api.agent_records``: ``review``, ``secondary``, ``report``, ``item``; the
+        first three none for a listed-only company, whose records stay on file, unread, 5.7), with
         ``phase``, the phase the screen's row shows, which the two heads' badge draws: the
         review's where it has a value, else the snapshot's (spec 2026-11-23 refresh experience,
         4.4); with ``moat``, the moat class in force, which the drawer's head and the company
@@ -592,10 +617,11 @@ def create_app(
         with closing(conn_factory()) as conn:
             snapshot = latest_snapshot(conn, symbol)
             listed = latest_company(conn, symbol)
+            listed_only = is_listed_only(conn, symbol)
             read_under = current(conn)
             if snapshot is None:
                 raise HTTPException(404, f"no snapshot for {symbol}")
-            records = agent_records(conn, snapshot, today, read_under, taxed, now)
+            records = agent_records(conn, snapshot, today, read_under, taxed, now, listed_only)
             brief = brief_for(conn, symbol)
             logo = logo_route(conn, snapshot.symbol)
             adr = adr_flag(conn, symbol, listed)
@@ -615,7 +641,7 @@ def create_app(
         reviewed = None if review is None else review["value"]
         mark_min = read_under.warning_mark_min
         return {
-            "company": None if listed is None else company_json(listed),
+            "company": None if listed is None else company_json(listed, listed_only),
             "brief": brief,
             "logo": logo,
             **_money_json(snapshot.result, adr),

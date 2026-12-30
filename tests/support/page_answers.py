@@ -157,6 +157,7 @@ DETAIL: dict[str, Any] = {
         "eligible": True,
         "exclusionReason": None,
         "observedAt": "2026-11-14T05:40:00+00:00",
+        "listedOnly": False,
     },
     "brief": pages.PROFILE[0]["description"],
     "logo": f"/api/companies/{SYMBOL}/logo",

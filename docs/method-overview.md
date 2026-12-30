@@ -15,7 +15,7 @@ versions and settings give the same result, bit for bit. This page describes met
 1. **Universe.** A listing enters when it trades on NYSE, NASDAQ or AMEX, is not a fund, and has
    a market value of at least $2 billion. Banks, insurers, real estate investment trusts and six
    other financial industries are listed without a value. Preferred shares, notes and warrants
-   stay out too. A company that lists several share classes is one company. Fairband reads it
+   stay out. A company that lists several share classes is one company. Fairband reads it
    through one ticker, its main ticker, and lists another class too when its yearly results and
    its dividend match the main ticker's and its price is close to it. The company is valued once,
    and each class listed shows that value at its own price. A company counts once in the rankings

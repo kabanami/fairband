@@ -49,12 +49,13 @@ from support.web import (
     _settings,
     _static_file,
 )
+from support.web_app import list_only
 
 from fairband import __main__ as cli
 from fairband.config import DEFAULT_PORT
 from fairband.engine import METHOD_VERSION
 from fairband.engine.review import Review
-from fairband.engine.route import value_company
+from fairband.engine.route import NO_METHOD, value_company
 from fairband.engine.types import Designation, Flag, ValuationResult, result_to_json
 from fairband.policy import Policy
 from fairband.policy.moat import MoatTable
@@ -301,6 +302,9 @@ def test_screen_rows_and_default_sort(
         # the classifier's phase, which ``phase`` shows where no review fills the row (spec
         # 2026-11-23 refresh experience, 4.4): tests/web/test_rows.py
         "mechanicalPhase": 4,
+        # a company the mechanical method values (spec 2026-12-30 listed-only companies, 5.8):
+        # test_a_listed_only_row_says_so
+        "listedOnly": False,
     }
 
     refused = results["AAL"]
@@ -330,10 +334,11 @@ def test_screen_sort_nulls_last(client: TestClient) -> None:
     assert _tickers(client, "?sort=ticker&dir=desc") == ["HGCO", "AAPL", "AAL"]
     assert _tickers(client, "?sort=marketCap") == ["AAL", "HGCO", "AAPL"]  # ascending by default
     # every row key sorts but the coverage mark's record, the warning mark's two fields, the
-    # held review's early expiry, the classifier's phase and the edges the word was read on,
-    # which no column draws, and the Quality rank's parts and reason, which nothing sorts by
+    # held review's early expiry, the classifier's phase, the edges the word was read on and
+    # whether the company is listed only, which no column draws, and the Quality rank's parts
+    # and reason, which nothing sorts by
     fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase", "edges"}
-    fields |= {"qualityParts", "qualityNote"}
+    fields |= {"qualityParts", "qualityNote", "listedOnly"}
     assert set(_screen(client)["rows"][0]) == {*ROW_KEYS, *fields}
     for key in ROW_KEYS:
         for direction in ("asc", "desc"):
@@ -716,6 +721,7 @@ def test_screen_placeholder_row_not_yet_valued(
     [row] = _screen(client)["rows"]
     fields = {"covered", "warnings", "marked", "expiredEarly", "mechanicalPhase", "edges"}
     fields |= {"qualityParts", "qualityNote"}  # none: no record before the first valuation
+    fields |= {"listedOnly"}
     assert set(row) == {*DESIGN_ROW_KEYS, *EXTRA_COLUMNS, *fields}
     assert {key: value for key, value in row.items() if value is not None} == {
         "ticker": "NEWC",
@@ -732,6 +738,7 @@ def test_screen_placeholder_row_not_yet_valued(
         "warnings": [],
         "marked": False,
         "expiredEarly": False,
+        "listedOnly": False,
     }
 
 
@@ -998,7 +1005,8 @@ def test_screen_keeps_the_universe_when_a_refresh_admits_none(
 def test_screen_without_a_universe_shows_every_snapshot(
     tmp_path: Path, policy: Policy, results: dict[str, ValuationResult]
 ) -> None:
-    """Before any full refresh, the companies a scoped refresh valued are the rows."""
+    """Before any full refresh, the companies a scoped refresh valued are the rows. A ticker with
+    no row of the universe is not listed only (spec 2026-12-30 listed-only companies, 5.2)."""
     path = tmp_path / "bare.db"
     with closing(connect(path)) as conn:
         migrate(conn)
@@ -1012,10 +1020,10 @@ def test_screen_without_a_universe_shows_every_snapshot(
     app = create_app(_settings(tmp_path, path), policy, lambda: connect(path), clock=lambda: NOW)
     with TestClient(app, base_url=HOST) as c:
         rows = _screen(c)["rows"]
-    assert [(row["ticker"], row["name"], row["refusal"]) for row in rows] == [
-        ("AAL", None, "no target margin: 0 mature peers"),
-        ("AAPL", None, None),
-        ("HGCO", None, None),
+    assert [(row["ticker"], row["name"], row["refusal"], row["listedOnly"]) for row in rows] == [
+        ("AAL", None, "no target margin: 0 mature peers", False),
+        ("AAPL", None, None, False),
+        ("HGCO", None, None, False),
     ]
 
 
@@ -1135,6 +1143,9 @@ def test_company_detail(client: TestClient, results: dict[str, ValuationResult])
         "eligible": True,
         "exclusionReason": None,
         "observedAt": "2026-10-31T22:00:00+00:00",
+        # its main ticker's row names the mechanical method (spec 2026-12-30 listed-only
+        # companies, 5.8): test_a_listed_only_row_says_so
+        "listedOnly": False,
     }
     assert body["snapshot"] == {
         "id": 1,
@@ -1143,6 +1154,34 @@ def test_company_detail(client: TestClient, results: dict[str, ValuationResult])
         "createdAt": "2026-10-31T22:15:00+00:00",
     }
     assert body["today"] == "2026-11-01"
+
+
+def test_a_listed_only_row_says_so(db_path: Path, policy: Policy, client: TestClient) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.8: AAPL turned listed only, as a full
+    refresh leaves it, its universe row naming no method and its newest snapshot the engine's
+    refusal. Its row and its detail's ``company`` read ``listedOnly``. The row has no phase, no
+    value and no Quality rank, and carries the price facts the refusal holds. The other rows
+    read false."""
+    inputs = replace(mature_growth_inputs(), symbol="AAPL", valued_by=None)
+    refused = value_company(inputs, None, policy, TODAY)
+    assert refused.refusal == NO_METHOD
+    with closing(connect(db_path)) as conn:
+        insert_snapshot(conn, refused, 1, clock=lambda: NOW)
+    list_only(db_path, "AAPL")
+    rows = {row["ticker"]: row for row in _screen(client)["rows"]}
+    aapl = rows["AAPL"]
+    assert (aapl["listedOnly"], aapl["refusal"]) == (True, NO_METHOD)
+    assert (aapl["phase"], aapl["mechanicalPhase"]) == (None, None)
+    for key in ("fairValue", "mechanical", "reviewed", "priceToValue", "designation", "quality"):
+        assert aapl[key] is None, key
+    assert (aapl["peReported"], aapl["peForward"]) == (None, None)
+    facts = refused.intermediates["price_facts"]
+    assert (aapl["high52w"], aapl["low52w"]) == (facts["high_52w"], facts["low_52w"])
+    assert aapl["fromHigh52w"] == 150.0 / facts["high_52w"] - 1
+    assert (aapl["price"], aapl["change1y"]) == (150.0, facts["change_1y"])
+    assert (rows["AAL"]["listedOnly"], rows["HGCO"]["listedOnly"]) == (False, False)
+    assert client.get("/api/companies/AAPL").json()["company"]["listedOnly"] is True
+    assert client.get("/api/companies/AAL").json()["company"]["listedOnly"] is False
 
 
 def test_unknown_company_404(client: TestClient) -> None:

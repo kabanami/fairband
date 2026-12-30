@@ -40,11 +40,12 @@ from support.engine_companies import (
 )
 from support.tickers import link
 from support.web import _static_file
+from support.web_app import list_only
 
 from fairband.config import DEFAULT_PORT, Settings
 from fairband.engine import METHOD_VERSION
 from fairband.engine.review import Review
-from fairband.engine.route import reprice, value_company
+from fairband.engine.route import NO_METHOD, reprice, value_company
 from fairband.engine.types import ValuationResult
 from fairband.policy import Policy, load_policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
@@ -335,6 +336,66 @@ def test_a_group_s_count_is_the_rows_its_filter_leaves(client: TestClient) -> No
             assert len(left) == group["count"], (by, group["name"])
             checked += 1
     assert checked == 9
+
+
+def list_a_bank(tmp_path: Path, policy: Policy) -> None:
+    """BANK, a regional bank of Financial Services and a Mid cap, admitted under the full refresh
+    and listed only, its row naming no method, with the engine's refusal "no method for this
+    industry" as its snapshot, as the first full refresh under policy v21 leaves one (spec
+    2026-12-30 listed-only companies, 5.2 and 5.5)."""
+    bank = company("BANK", "Financial Services", "Banks - Regional", "Mid")
+    inputs = replace(mature_growth_inputs(), symbol="BANK", valued_by=None)
+    refused = value_company(inputs, None, policy, TODAY)
+    assert refused.refusal == NO_METHOD and refused.phase.phase is None
+    with closing(connect(tmp_path / "data" / "fairband.db")) as conn:
+        insert_companies(conn, [replace(bank, valued_by=None)])
+        insert_snapshot(conn, refused, 1, clock=lambda: NOW)
+
+
+def test_the_phase_groups_leave_out_a_listed_only_company(
+    tmp_path: Path, policy: Policy, client: TestClient
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: BANK has no phase and is in no group by phase,
+    and not in ``unclassified``. A placeholder row of a listed-only company is in none either:
+    NEWC turned listed only takes the group ``unclassified`` away."""
+    before = read(client, "statistics", "phase")
+    assert before[-1] == {"name": "unclassified", "count": 1, **EMPTY, "filter": None}  # NEWC
+    list_a_bank(tmp_path, policy)
+    rows = {row["ticker"]: row for row in client.get("/api/screen").json()["rows"]}
+    assert (rows["BANK"]["listedOnly"], rows["BANK"]["phase"]) == (True, None)
+    assert read(client, "statistics", "phase") == before
+    list_only(tmp_path / "data" / "fairband.db", "NEWC")
+    assert read(client, "statistics", "phase") == before[:-1]
+
+
+def test_the_sector_groups_count_it_with_no_value(
+    tmp_path: Path, policy: Policy, client: TestClient
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: the groups by sector, industry and cap band
+    count BANK as a row with no value. Each group's count rises by one, and its valued companies,
+    its median and its share below value do not move; each group's count is still the rows its
+    filter leaves on the Screen."""
+    named = ("sector", "industry", "cap")
+    before = {by: {g["name"]: g for g in read(client, "statistics", by)} for by in named}
+    list_a_bank(tmp_path, policy)
+    after = {by: {g["name"]: g for g in read(client, "statistics", by)} for by in named}
+    assert "Financial Services" not in before["sector"]
+    sector = {"sector": ["Financial Services"]}
+    assert after["sector"] == before["sector"] | {
+        "Financial Services": {"name": "Financial Services", "count": 1, **EMPTY, "filter": sector}
+    }
+    banks = {"name": "Banks - Regional", "count": 1, **EMPTY}
+    assert after["industry"] == before["industry"] | {
+        "Banks - Regional": banks | {"filter": sector | {"industry": ["Banks - Regional"]}}
+    }
+    mid = before["cap"]["Mid"]
+    assert mid["valued"] == 3
+    assert after["cap"] == before["cap"] | {"Mid": mid | {"count": mid["count"] + 1}}
+    rows = client.get("/api/screen").json()["rows"]
+    for by in named:
+        for group in after[by].values():
+            if group["filter"] is not None:
+                assert len(narrow(rows, group["filter"])) == group["count"], (by, group["name"])
 
 
 def test_an_unknown_grouping_is_400(client: TestClient) -> None:

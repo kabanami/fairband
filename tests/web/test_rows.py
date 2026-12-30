@@ -31,20 +31,22 @@ from support.engine_companies import (
     universe_deciles,
     young_growth_inputs,
 )
+from support.tickers import link
 from support.web import HEADER, HOST, NOW, TODAY, _settings, universe_row
+from support.web_app import list_only
 
 from fairband.engine.designation import designation_for
 from fairband.engine.flags import flag_count
 from fairband.engine.levels import moat_of, standing_for, validity_state
 from fairband.engine.overrides import Override
 from fairband.engine.review import Review, review_company
-from fairband.engine.route import reprice, value_company
+from fairband.engine.route import NO_METHOD, CompanyInputs, reprice, value_company
 from fairband.engine.secondary import Part, secondary_value
 from fairband.engine.types import PHASE_NUMBER, Flag, Phase, ValuationResult
 from fairband.policy import Moat, Policy
 from fairband.policy.settings import apply_overlay
 from fairband.schedule.prices import Quote
-from fairband.store.db import connect
+from fairband.store.db import connect, transaction
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import moat_row
 from fairband.store.multiples import log_snapshot, multiples_log_for
@@ -825,6 +827,163 @@ def test_a_secondary_valuation_changes_no_phase(
     fields = agent_fields(_newest(db_path, "AAL"), None, secondary, None, {}, TODAY, policy, None)
     assert fields["reviewed"] == secondary.value_per_share and fields["phase"] is None
     assert NO_AGENT_FIELDS["phase"] is None
+
+
+# The row's fields that a review, a secondary valuation or a report fills or sets: the agents'
+# fields, and the band, levels, word, edges, flags, phase and window the filling record sets.
+FILLED = (
+    *LEVELS,
+    "reviewed",
+    "overrides",
+    "agentStance",
+    "covered",
+    "edges",
+    "flags",
+    "flagCount",
+    "phase",
+    "freshness",
+    "validUntil",
+    "expiredEarly",
+    "marked",
+)
+
+
+def _turned_listed_only(db_path: Path, policy: Policy, inputs: CompanyInputs) -> SnapshotRow:
+    """The company of ``inputs`` turned listed only, as a full refresh leaves it (spec 2026-12-30
+    listed-only companies, 5.2 and 5.5): its universe rows name no method and its newest
+    snapshot is the engine's refusal "no method for this industry". That snapshot."""
+    refused = value_company(replace(inputs, valued_by=None), None, policy, TODAY)
+    assert refused.refusal == NO_METHOD
+    _snapshot(db_path, refused)
+    list_only(db_path, inputs.symbol)
+    return _newest(db_path, inputs.symbol)
+
+
+def _mechanical_again(db_path: Path, *symbols: str) -> None:
+    """Every universe row of ``symbols`` names the mechanical method again, as a full refresh
+    writes them once the vendor moves the company back to an industry the method values (spec
+    2026-12-30 listed-only companies, 5.7)."""
+    marks = ", ".join("?" for _ in symbols)
+    with closing(connect(db_path)) as conn, transaction(conn):
+        conn.execute(
+            f"UPDATE companies SET valued_by = 'mechanical' WHERE symbol IN ({marks})", symbols
+        )
+
+
+def _records(db_path: Path, policy: Policy, results: dict[str, ValuationResult]) -> float:
+    """AAPL's review with an override inside (``_review``) and its published report, a hold;
+    AAPL's reviewed value. AAL, which the route refused, holds the fixture's secondary
+    valuation on its snapshot (``secondaries``)."""
+    _, value = _review(db_path, policy, results)
+    _report(db_path, "AAPL", "hold")
+    return value
+
+
+def _both_listed_only(db_path: Path, policy: Policy) -> dict[str, SnapshotRow]:
+    """AAPL and AAL turned listed only (``_turned_listed_only``); their refusals, by symbol."""
+    aapl = replace(mature_growth_inputs(), symbol="AAPL")
+    aal = replace(young_growth_inputs(), symbol="AAL", peers=())
+    return {
+        "AAPL": _turned_listed_only(db_path, policy, aapl),
+        "AAL": _turned_listed_only(db_path, policy, aal),
+    }
+
+
+def test_a_listed_only_row_reads_no_figure_of_a_review_and_its_records_stay(
+    client: TestClient,
+    db_path: Path,
+    policy: Policy,
+    results: dict[str, ValuationResult],
+    secondaries: dict[str, int],
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.7 and 5.8: a company keeps what it holds when it
+    turns listed only, unread. AAPL's row shows its held review and its report's stance, and
+    AAL's the secondary valuation standing in; once both are listed only, each row reads none of
+    them, in the form of a row with no agent's record: no reviewed value, no override, no stance,
+    no coverage mark, and the band, word, flags, phase and window of its own snapshot, the
+    refusal. The records are not touched: made mechanical again, the rows read them again."""
+    with closing(connect(db_path)) as conn:
+        secondary = secondary_row(conn, secondaries["AAL"])
+    assert secondary is not None
+    value = _records(db_path, policy, results)
+    before = _rows(client)
+    assert _agents(before["AAPL"])[:3] == (value, 1, "hold")
+    assert before["AAL"]["reviewed"] == secondary.value_per_share
+    refusals = _both_listed_only(db_path, policy)
+    rows = _rows(client)
+    for symbol, snapshot in refusals.items():
+        row = rows[symbol]
+        assert (row["listedOnly"], row["refusal"]) == (True, NO_METHOD), symbol
+        assert _agents(row) == NO_AGENT, symbol
+        plain = screen_row(
+            snapshot,
+            None,
+            NOW.date(),
+            policy.aging_fraction,
+            [],
+            NO_AGENT_FIELDS,
+            mark_min=policy.warning_mark_min,
+            policy=policy,
+            moat=row["moat"],
+        )
+        assert {key: row[key] for key in FILLED} == {key: plain[key] for key in FILLED}, symbol
+        assert row["validUntil"] == snapshot.valid_until.isoformat()
+    _mechanical_again(db_path, "AAPL", "AAL")
+    again = _rows(client)
+    assert _agents(again["AAPL"])[:3] == (value, 1, "hold")
+    assert again["AAL"]["reviewed"] == secondary.value_per_share
+    assert (again["AAPL"]["listedOnly"], again["AAL"]["listedOnly"]) == (False, False)
+
+
+def test_a_listed_only_detail_reads_no_review_no_secondary_and_no_report(
+    client: TestClient,
+    db_path: Path,
+    policy: Policy,
+    results: dict[str, ValuationResult],
+    secondaries: dict[str, int],
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.7 and 5.8: the detail of a company turned listed
+    only says so in its ``company``, and reads none of the review it holds, its secondary
+    valuation or its report: no review, no held state, no secondary, no report, no sentence on
+    what the price needs, the refusal's phase, and no mark. Made mechanical again, the detail
+    reads them again."""
+    with closing(connect(db_path)) as conn:
+        secondary = secondary_row(conn, secondaries["AAL"])
+    assert secondary is not None
+    value = _records(db_path, policy, results)
+    _both_listed_only(db_path, policy)
+    for symbol in ("AAPL", "AAL"):
+        detail = client.get(f"/api/companies/{symbol}").json()
+        assert detail["company"]["listedOnly"] is True, symbol
+        assert detail["result"]["refusal"] == NO_METHOD, symbol
+        found = (detail["review"], detail["secondary"], detail["report"], detail["priceNeeds"])
+        assert found == (None, None, None, None), symbol
+        assert (detail["phase"], detail["marked"]) == (None, False), symbol
+    _mechanical_again(db_path, "AAPL", "AAL")
+    aapl = client.get("/api/companies/AAPL").json()
+    assert (aapl["company"]["listedOnly"], aapl["review"]["value"]) == (False, value)
+    assert aapl["report"]["stance"] == "hold" and aapl["review"]["held"] is not None
+    aal = client.get("/api/companies/AAL").json()
+    assert aal["secondary"]["valuePerShare"] == secondary.value_per_share
+
+
+def test_a_linked_ticker_reads_its_main_ticker_s_listed_only(
+    client: TestClient, db_path: Path
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2 and 5.8: a linked ticker's row and detail read
+    whether the company is listed only from its main ticker's row. HGCO linked to AAPL shows the
+    company's report; with AAPL's row naming no method, HGCO's own still naming the mechanical
+    method, HGCO reads listed only and shows no stance and no report."""
+    with closing(connect(db_path)) as conn:
+        link(conn, "AAPL", ["HGCO"], "1001", 1)
+    _report(db_path, "AAPL", "hold")
+    assert _rows(client)["HGCO"]["agentStance"] == "hold"  # the company's, under each ticker
+    list_only(db_path, "AAPL")
+    hgco = _rows(client)["HGCO"]
+    assert (hgco["listedOnly"], hgco["agentStance"], hgco["covered"]) == (True, None, None)
+    detail = client.get("/api/companies/HGCO").json()
+    assert (detail["company"]["listedOnly"], detail["report"]) == (True, None)
+    assert detail["company"]["symbol"] == "HGCO"  # the ticker's own row, the company's answer
 
 
 def _in_force(value: float, moat: Moat, price: float | None, policy: Policy) -> dict[str, Any]:

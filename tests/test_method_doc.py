@@ -3024,12 +3024,16 @@ def test_method_1_11_adds_the_warrant_pattern_and_the_four_link_values() -> None
         assert words in row, words
     overview = " ".join((METHOD.parent / "method-overview.md").read_text("utf-8").split())
     assert "method `fairband-mechanical/1.11` and policy `fairband-policy-v21`" in overview
-    assert "Preferred shares, notes and warrants stay out too." in overview
+    # the securities left out, a sentence of its own after the one on the financial companies
+    # listed without a value, so no "too" counts those among them
+    assert "Preferred shares, notes and warrants stay out." in overview
+    assert "stay out too" not in overview
     html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
     page = " ".join(html.split())
     assert "Method 1.11 and policy v20 (2 Dec 2026, share classes)" in page
     article = page[page.index("<article") :]
-    assert "Preferred shares, notes and warrants are left out too." in article
+    assert "Preferred shares, notes and warrants are left out." in article
+    assert "left out too" not in article[: article.index("</section>")]
 
 
 def test_method_1_11_reads_a_company_s_records_under_each_of_its_tickers() -> None:
@@ -4369,6 +4373,19 @@ def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:
         " company's, whose refresh writes no review and leaves the override on file, unread"
         " (section 10)."
     ) in held
+
+
+def test_the_method_leaves_a_listed_only_company_out_of_the_counts_by_phase() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: in section 10, after the paragraph "A company
+    counts once", which stays as it was, a paragraph says that the counts by phase leave a
+    listed-only company out and that the groups by sector, industry and cap band count it as a
+    row with no value."""
+    assert (
+        " holds it back while a work item of the company is claimed.\n\n"
+        "The counts by phase, the Methodology page's and the Statistics view's, leave a"
+        " listed-only company out (section 1; spec 2026-12-30 listed-only companies, 5.8), and the"
+        " groups by sector, industry and cap band count it as a row with no value.\n"
+    ) in _section(10)
 
 
 def test_the_method_closes_research_for_a_listed_only_company() -> None:
