@@ -32,11 +32,17 @@ skipped whatever the wider answer, reused apart from it, says:
    say;
 5. the symbol is one of ``manual_admissions``: it passes whatever its industry, name or symbol,
    so the rules below are not checked;
-6. the industry is excluded (below): ``"industry: <industry>"``;
+6. the industry is one of ``excluded_industries`` (below): ``"industry: <industry>"``;
 7. the name matches one of ``name_exclude_patterns`` (``re.search``, ignoring case), a note, a
    debenture, a preferred share or a warrant whose symbol carries no suffix: ``"name pattern"``;
 8. the symbol matches one of ``symbol_exclude_patterns`` (``re.search``): ``"symbol pattern"``;
 9. else it passes.
+
+The method (spec 2026-12-30 listed-only companies, 5.2). A listing that passes is valued by
+``MECHANICAL`` when its symbol is one of ``manual_admissions`` or its industry is not one of
+``listed_only_industries`` (below), and else by no method: listed only. A company's admitted
+tickers, main and linked, each carry the method of its main ticker's listing, and an excluded
+row names none.
 
 A skipped row stores nothing (spec 6.1 records only the listings that fail the industry or symbol
 rule, and the growth routes spec 5.17 adds the name rule); ``UniverseResult.excluded`` counts the
@@ -76,24 +82,27 @@ takes the write lock before it reads, it groups the named tickers by company, an
 It writes the ``companies`` rows and rules each company's main and linked tickers
 (``store.tickers.rule_classes``); a ticker with no row in ``tickers`` is its own main ticker and is
 not ruled. An admitted ticker, main or linked, is eligible, in the cap band of its own screener
-row: the band of the largest floor at or below its market cap. The admissions rule 5 makes are
-logged in one INFO line in the order of the admitted tickers, ``manual admission: V, MA``, when
-there are any. A recorded row carries the screener's name, exchange, sector, industry, country and
-market cap; ``is_adr`` is false and ``currency`` ``None`` because the screener does not carry them
-(the profile and the statements give them, ``refresh.inputs``); only an admitted row has a cap
-band. The rows carry ``observed_at``, the default answer's.
+row: the band of the largest floor at or below its market cap, and names its main ticker's
+method. ``UniverseResult.mechanical_mains`` holds the main tickers of the companies the
+mechanical method values; the main tickers it leaves out are the listed-only companies'. The
+admissions rule 5 makes are logged in one INFO line in the order of the admitted tickers,
+``manual admission: V, MA``, when there are any. A recorded row carries the screener's name,
+exchange, sector, industry, country and market cap; ``is_adr`` is false and ``currency`` ``None``
+because the screener does not carry them (the profile and the statements give them,
+``refresh.inputs``); only an admitted row has a cap band. The rows carry ``observed_at``, the
+default answer's.
 
-The industry match: the policy lists FMP's industry strings for banks, insurers, REITs and shell
-companies (SPACs), and six financial industries FMP files lenders, insurers and investment banks
-under, taken from FMP's published vocabulary; without a live key, the live screener's strings are
-unconfirmed.
-So the industry and each entry are normalized (lower-cased, each hyphen, en dash and em dash made
-a space, whitespace collapsed), and an industry is excluded when it equals an entry or starts with
-an entry and a space. The bare ``Banks``, ``Insurance`` and ``REIT`` entries then also cover a
-string the list does not name, in any dash style: ``Banks—Regional``, ``Insurance Brokers``,
-``REIT - Data Center``; ``Banking Software`` is not excluded (``banking`` is not ``banks``). The
-first full refresh confirms the live vocabulary: its calibration counts the exclusions by reason,
-so a leak shows.
+The industry match: the policy excludes shell companies (SPACs) and lists as listed only FMP's
+industry strings for banks, insurers and REITs, and six financial industries FMP files lenders,
+insurers and investment banks under, taken from FMP's published vocabulary; without a live key,
+the live screener's strings are unconfirmed.
+So the industry and each entry of either list are normalized (lower-cased, each hyphen, en dash
+and em dash made a space, whitespace collapsed), and an industry is on a list when it equals an
+entry or starts with an entry and a space. The bare ``Banks``, ``Insurance`` and ``REIT`` entries
+then also cover a string the list does not name, in any dash style: ``Banks—Regional``,
+``Insurance Brokers``, ``REIT - Data Center``; ``Banking Software`` is not listed only
+(``banking`` is not ``banks``). The first full refresh confirms the live vocabulary: its
+calibration counts the exclusions by reason, so a leak shows.
 """
 
 import json
@@ -106,6 +115,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from fairband.engine.types import MECHANICAL
 from fairband.policy import Policy, UniversePolicy
 from fairband.refresh.classes import ClassFacts, links, main_of
 from fairband.refresh.fetch import CLASS_CALLS, PROFILE, STATEMENT_YEARS, fetch_company
@@ -168,14 +178,18 @@ class Listing:
 class UniverseResult:
     """``admitted`` holds the admitted tickers, main and linked, company by company in the order
     of each company's first ticker in the answers, a company's main ticker before its linked ones
-    in symbol order; ``mains`` the main tickers in that order. ``excluded`` counts the rows not
-    admitted by reason, every reason present: ``industry``, ``name pattern``, ``symbol pattern``,
-    ``manual exclusion`` and ``share class`` (recorded with that reason) and ``skipped`` (the
-    default answer's, not recorded)."""
+    in symbol order; ``mains`` the main tickers in that order; ``mechanical_mains`` those of
+    ``mains`` whose company the mechanical method values, in that order, so the main tickers it
+    leaves out are the listed-only companies' (spec 2026-12-30 listed-only companies, 5.2).
+    ``excluded`` counts the rows not admitted by reason, every reason present: ``industry``,
+    ``name pattern``, ``symbol pattern``, ``manual exclusion`` and ``share class`` (recorded with
+    that reason) and ``skipped`` (the default answer's, not recorded); a listed-only row is
+    admitted, so in no count."""
 
     refresh_id: int
     admitted: tuple[str, ...]
     mains: tuple[str, ...]
+    mechanical_mains: tuple[str, ...]
     excluded: dict[str, int]
 
 
@@ -260,6 +274,7 @@ def record_universe(
     universe = policy.universe
     admitted: list[str] = []
     mains: list[str] = []
+    methods: dict[str, str | None] = {}  # each admitted ticker's: its main ticker's method
     share_class: set[str] = set()
     rulings: dict[int, tuple[str, list[str]]] = {}
     with transaction(conn, immediate=True):
@@ -273,15 +288,15 @@ def record_universe(
             main, linked = _ruling(conn, company_id, rowed, listing, policy)
             admitted += [main, *linked]
             mains.append(main)
+            methods.update(dict.fromkeys([main, *linked], _valued_by(listing.rows[main], universe)))
             share_class.update(s for s in rowed if s != main and s not in linked)
             if company_id is not None:
                 rulings[company_id] = (main, linked)
         excluded = dict.fromkeys(_REASONS, 0)
         excluded[SKIPPED] = listing.skipped
         recorded: list[CompanyRow] = []
-        rowed_in = set(admitted)
         for symbol, row in listing.rows.items():
-            if symbol in rowed_in:
+            if symbol in methods:
                 reason = None
             elif symbol in share_class:
                 reason = SHARE_CLASS
@@ -291,13 +306,22 @@ def record_universe(
                 continue  # the wider answer's alone, with a reason: rule 5
             if reason is not None:
                 excluded[reason.partition(":")[0]] += 1
-            recorded.append(_company(row, refresh_id, listing.observed_at, reason, universe))
+            method = methods.get(symbol)  # none on an excluded row
+            recorded.append(
+                _company(row, refresh_id, listing.observed_at, reason, method, universe)
+            )
         insert_companies(conn, recorded)
         rule_classes(conn, rulings, refresh_id)
     by_list = [symbol for symbol in admitted if symbol in universe.manual_admissions]
     if by_list:
         logger.info("manual admission: %s", ", ".join(by_list))
-    return UniverseResult(refresh_id, tuple(admitted), tuple(mains), excluded)
+    return UniverseResult(
+        refresh_id=refresh_id,
+        admitted=tuple(admitted),
+        mains=tuple(mains),
+        mechanical_mains=tuple(main for main in mains if methods[main] == MECHANICAL),
+        excluded=excluded,
+    )
 
 
 def build_universe(
@@ -493,7 +517,7 @@ def _exclusion(
         return "manual exclusion"
     if row.symbol in universe.manual_admissions:
         return None
-    if row.industry is not None and _excluded_industry(row.industry, universe.excluded_industries):
+    if row.industry is not None and _on_list(row.industry, universe.excluded_industries):
         return f"industry: {row.industry}"
     if row.name is not None and any(pattern.search(row.name) for pattern in names):
         return "name pattern"
@@ -502,11 +526,23 @@ def _exclusion(
     return None
 
 
-def _excluded_industry(industry: str, excluded: Sequence[str]) -> bool:
-    """Whether ``industry``, normalized, equals a normalized entry or starts with one and a space."""
+def _valued_by(row: ScreenerRow, universe: UniversePolicy) -> str | None:
+    """The method that values an admitted listing (spec 2026-12-30 listed-only companies, 5.2):
+    ``MECHANICAL`` for a symbol of the manual admissions, whatever its industry, or an industry
+    that is not listed only; else none, and the listing is listed only."""
+    if row.symbol in universe.manual_admissions:
+        return MECHANICAL
+    if row.industry is not None and _on_list(row.industry, universe.listed_only_industries):
+        return None
+    return MECHANICAL
+
+
+def _on_list(industry: str, entries: Sequence[str]) -> bool:
+    """Whether ``industry``, normalized, equals a normalized entry of the list or starts with one
+    and a space."""
     name = _normalized(industry)
-    entries = (_normalized(entry) for entry in excluded)
-    return any(name == entry or name.startswith(f"{entry} ") for entry in entries)
+    normalized = (_normalized(entry) for entry in entries)
+    return any(name == entry or name.startswith(f"{entry} ") for entry in normalized)
 
 
 def _normalized(industry: str) -> str:
@@ -519,8 +555,11 @@ def _company(
     refresh_id: int,
     observed_at: datetime,
     reason: str | None,
+    valued_by: str | None,
     universe: UniversePolicy,
 ) -> CompanyRow:
+    """The listing's row: admitted where ``reason`` is ``None``, in its cap band, and naming
+    ``valued_by``, the method of its company's main ticker, none on an excluded row."""
     band = None
     if reason is None and row.market_cap is not None:
         band = _cap_band(row.market_cap, universe.cap_bands)
@@ -539,6 +578,7 @@ def _company(
         eligible=reason is None,
         exclusion_reason=reason,
         observed_at=observed_at,
+        valued_by=valued_by,
     )
 
 

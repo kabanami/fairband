@@ -1,10 +1,10 @@
 """The policy: every valuation constant, in one versioned TOML file with a source line per value.
 
-``load_policy`` reads ``fairband-policy-v20.toml`` from the package unless given a path. Each
+``load_policy`` reads ``fairband-policy-v21.toml`` from the package unless given a path. Each
 ``[values.<name>]`` table holds ``value`` and ``source``; a missing or malformed one raises
 ``ValueError`` naming the section. ``Policy.hash`` is the sha256 of the file bytes, so a result can
 cite the exact policy it was computed under. Code elsewhere holds no valuation constant. The v1
-to v19 files stay in the package byte for byte, because the snapshots valued under them cite their
+to v20 files stay in the package byte for byte, because the snapshots valued under them cite their
 hashes.
 
 The designation edges and the Wide moat's terminal return cap are derived, not read (spec
@@ -56,12 +56,15 @@ and 5.3) adds a last name pattern, the word warrant or warrants, and the four va
 rule of a share class to the universe table, none a setting: ``link_statement_tolerance``,
 ``link_dividend_tolerance``, ``link_dividend_floor`` and ``link_price_ratio``. The load checks
 them last (``settings.check``): the two tolerances and the floor 0 or more, the ratio 1 or more,
-each finite.
+each finite. v21 (spec 2026-12-30 listed-only companies, 5.1) splits the universe's
+``excluded_industries`` in two, neither a setting: Shell Companies alone stays in it, and the
+other 26 entries, in v20's order, are ``listed_only_industries``, the industries admitted with
+no method named (``refresh.universe``).
 
 ``REQUIRED_RETURN_RANGE`` and ``TERMINAL_GROWTH_RANGE`` are the ranges of the two settings r
 and g_T, which ``settings.check`` reads, and which bound a company's own hurdle rate and terminal
 growth too, the owner's overrides (spec 2026-12-05 valuation tab, 5.5): no policy value, so the
-policy stays v20.
+policy stayed v20 for them.
 
 ``in_currency`` restates the policy for a company in another currency (spec 2026-11-10 7.3): the
 five nominal USD rates, the required return, the terminal growth, the inflation addition, the cap
@@ -83,7 +86,7 @@ from typing import Any, Literal
 
 Moat = Literal["Wide", "Narrow", "None"]
 
-_POLICY_FILE = "fairband-policy-v20.toml"
+_POLICY_FILE = "fairband-policy-v21.toml"
 _MOATS: tuple[Moat, ...] = ("None", "Narrow", "Wide")
 # The ranges of the settings r and g_T, the ends included: the settings' check reads them, and so
 # does the rule of a company's own rate (``engine.overrides.RATE_RANGES``), so the two never differ.
@@ -118,6 +121,7 @@ class UniversePolicy:
     cap_floor_usd: float
     cap_bands: tuple[tuple[float, str], ...]
     excluded_industries: tuple[str, ...]
+    listed_only_industries: tuple[str, ...]
     symbol_exclude_patterns: tuple[str, ...]
     name_exclude_patterns: tuple[str, ...]
     manual_exclusions: tuple[str, ...]
@@ -250,7 +254,7 @@ def in_currency(policy: Policy, differential: float) -> Policy:
 
 
 def load_policy(path: Path | None = None) -> Policy:
-    """Parse the policy file (default: the packaged v20 file) into a ``Policy`` with the empty
+    """Parse the policy file (default: the packaged v21 file) into a ``Policy`` with the empty
     overlay's settings hash, and check every setting's range."""
     from fairband.policy.settings import EMPTY_SETTINGS_HASH, check
 
@@ -478,6 +482,7 @@ def _universe(t: Any) -> UniversePolicy:
         cap_floor_usd=_num(t["cap_floor_usd"]),
         cap_bands=_cap_bands(t["cap_bands"]),
         excluded_industries=_texts(t["excluded_industries"]),
+        listed_only_industries=_texts(t["listed_only_industries"]),
         symbol_exclude_patterns=_texts(t["symbol_exclude_patterns"]),
         name_exclude_patterns=_texts(t["name_exclude_patterns"]),
         manual_exclusions=_texts(t["manual_exclusions"]),

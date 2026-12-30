@@ -96,11 +96,12 @@ V20_LINK_VALUES = {
     "link_dividend_floor": 0.005,
     "link_price_ratio": 1.5,
 }
+V20_SHA256 = "0d3bb9ec2784a547bb04500a483a0515d2c0465f4ff8a94118354300f914a9e7"
 BAND_RULE = "the low must be below 1 and the high above 1"
 
 
 def _packaged_bytes() -> bytes:
-    return resources.files("fairband.policy").joinpath("fairband-policy-v20.toml").read_bytes()
+    return resources.files("fairband.policy").joinpath("fairband-policy-v21.toml").read_bytes()
 
 
 def _file_values(name: str) -> dict[str, Any]:
@@ -124,7 +125,7 @@ def _packaged_with(tmp_path: Path, name: str, value: str) -> Path:
 
 def test_values_match_design() -> None:
     p = load_policy()
-    assert p.version == "fairband-policy-v20" and len(p.hash) == 64
+    assert p.version == "fairband-policy-v21" and len(p.hash) == 64
     assert p.required_return == 0.09 and p.terminal_growth == 0.03
     assert p.runway_years == {"None": 5, "Narrow": 10, "Wide": 20}
     assert p.margin_of_safety == {"None": 0.40, "Narrow": 0.30, "Wide": 0.20}
@@ -159,12 +160,12 @@ def test_bounds_the_industry_fallback() -> None:
 
 
 def test_v20_adds_the_warrant_pattern_and_the_four_link_values() -> None:
-    """Spec 2026-12-02 share classes, 5.2 and 5.3: the packaged policy is v20, its last name
-    pattern catches a warrant whose symbol carries no suffix, and the universe holds the four
-    values of the link rule."""
+    """Spec 2026-12-02 share classes, 5.2 and 5.3: the packaged policy, v21, keeps v20's last name
+    pattern, which catches a warrant whose symbol carries no suffix, and the universe holds the
+    four values of the link rule."""
     policy = load_policy()
     universe = policy.universe
-    assert policy.version == "fairband-policy-v20"
+    assert policy.version == "fairband-policy-v21"
     assert universe.name_exclude_patterns[-1] == r"\bwarrants?\b"
     assert (
         universe.link_statement_tolerance,
@@ -191,12 +192,59 @@ def test_v20_is_v19_with_the_warrant_pattern_and_the_four_link_values() -> None:
     )
     settings = {s.name for s in SETTINGS}
     assert not settings & {f"universe.{name}" for name in V20_LINK_VALUES}
-    text = _packaged_bytes().decode()
+    text = (
+        resources.files("fairband.policy")
+        .joinpath("fairband-policy-v20.toml")
+        .read_text(encoding="utf-8")
+    )
     assert tomllib.loads(text)["meta"] == {"version": "fairband-policy-v20"}
     assert text.startswith("# Fairband policy v20: every valuation constant the engine reads,")
     assert (
         "# v20: v19 with the warrant name pattern and the four values of the share-class link rule "
         "(spec 2026-12-02 share classes 5.2 and 5.3)\n"
+    ) in text
+
+
+def test_v21_splits_the_industries() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.1: the packaged policy is v21, whose universe
+    excludes Shell Companies alone and lists the other 26 industries of v20's list as listed
+    only."""
+    policy = load_policy()
+    universe = policy.universe
+    assert policy.version == "fairband-policy-v21"
+    assert universe.excluded_industries == ("Shell Companies",)
+    assert len(universe.listed_only_industries) == 26
+    for name in ("Banks", "Insurance - Life", "REIT - Mortgage", "Asset Management"):
+        assert name in universe.listed_only_industries
+    assert "Shell Companies" not in universe.listed_only_industries
+
+
+def test_v21_is_v20_with_the_industries_split() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.1: v21 is v20 with v20's list of excluded
+    industries split in two, Shell Companies alone left in it and the other 26 entries, in v20's
+    order, in ``listed_only_industries``; neither list is a setting, and no other value changes.
+    The universe's source names the new list, and the file's version and header say v21."""
+    v20, v21 = _file_values("fairband-policy-v20.toml"), _file_values("fairband-policy-v21.toml")
+    assert v20.keys() == v21.keys()
+    kept = v21.keys() - {"universe"}
+    assert {k: v21[k] for k in kept} == {k: v20[k] for k in kept}
+    universe20, universe21 = v20["universe"]["value"], v21["universe"]["value"]
+    listed = [name for name in universe20["excluded_industries"] if name != "Shell Companies"]
+    assert len(listed) == 26
+    split = {"excluded_industries": ["Shell Companies"], "listed_only_industries": listed}
+    assert universe21 == universe20 | split
+    assert v21["universe"]["source"] == (
+        v20["universe"]["source"]
+        + "; the listed-only industries: spec 2026-12-30 listed-only companies 5.1"
+    )
+    settings = {s.name for s in SETTINGS}
+    assert not settings & {f"universe.{name}" for name in split}
+    text = _packaged_bytes().decode()
+    assert tomllib.loads(text)["meta"] == {"version": "fairband-policy-v21"}
+    assert text.startswith("# Fairband policy v21: every valuation constant the engine reads,")
+    assert (
+        "# v21: v20 with the excluded industries split, Shell Companies alone excluded and the "
+        "other 26 listed with no value (spec 2026-12-30 listed-only companies 5.1)\n"
     ) in text
 
 
@@ -223,12 +271,12 @@ def test_v18_holds_the_earlier_thresholds() -> None:
     assert (v18["fair_band"]["value"], v18["trim_multiple"]["value"]) == ([0.85, 1.15], 1.5)
 
 
-def test_v20_is_the_packaged_policy() -> None:
+def test_v21_is_the_packaged_policy() -> None:
     """Spec 2026-11-19 8.9: the Moat Score's two thresholds and GuruFocus's reuse window are gone
     from the policy; v17's warning threshold, 20%, and the mark's count, 3, stay (7.4), and the
     non-recurring flag's share stays gone."""
     p = load_policy()
-    assert p.version == "fairband-policy-v20"
+    assert p.version == "fairband-policy-v21"
     for gone in sorted(V18_DROPPED):
         assert not hasattr(p, gone), gone
     assert not hasattr(p.refresh, V18_DROPPED_REFRESH)
@@ -342,7 +390,8 @@ def test_the_packaged_policy_keeps_the_earlier_versions_values() -> None:
     for name in ("own_sales_to_capital_min_share", "loss_ramp_margin_bound"):
         assert policy.raw["values"][name]["source"].strip(), name
     assert policy.universe.manual_admissions == ("V", "MA", "GPN")
-    assert set(policy.universe.excluded_industries) >= {
+    # v5's six financial industries, listed only since v21 (spec 2026-12-30 listed-only companies)
+    assert set(policy.universe.listed_only_industries) >= {
         "Asset Management",
         "Financial - Capital Markets",
         "Financial - Credit Services",
@@ -1060,6 +1109,12 @@ def test_base_rates_carry_the_ninetieth_percentile_sales_growth() -> None:
         0.15,
         0.15,
     ]
+
+
+def test_v20_is_byte_identical_under_its_hash() -> None:
+    """The hash the snapshots valued under ``fairband-policy-v20`` cite."""
+    data = resources.files("fairband.policy").joinpath("fairband-policy-v20.toml").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == V20_SHA256
 
 
 def test_v19_is_byte_identical_under_its_hash() -> None:

@@ -801,16 +801,16 @@ def test_policy_v18_drops_three_values() -> None:
     under v17, saying no value moves."""
     text = METHOD.read_text(encoding="utf-8")
     assert (
-        "| Policy version | `fairband-policy-v20` (`src/fairband/policy/fairband-policy-v20.toml`) |"
+        "| Policy version | `fairband-policy-v21` (`src/fairband/policy/fairband-policy-v21.toml`) |"
     ) in text
     assert (
         "| Method version | `fairband-mechanical/1.11` (`fairband.engine.METHOD_VERSION`) |" in text
     )
     four = _section(4)
-    assert "Every value comes from `fairband-policy-v20.toml`" in four
+    assert "Every value comes from `fairband-policy-v21.toml`" in four
     assert (
-        "Policies v1 to v19 stay in the package unchanged, because the snapshots valued under them "
-        "cite their hashes. The engine loads v20 only."
+        "Policies v1 to v20 stay in the package unchanged, because the snapshots valued under them "
+        "cite their hashes. The engine loads v21 only."
     ) in four
     outside_history = text.replace(_section(11), "")
     for gone in ("`moat_wide_min`", "`moat_narrow_min`", "`refresh.gf_reuse_days`"):
@@ -3021,7 +3021,7 @@ def test_method_1_11_adds_the_warrant_pattern_and_the_four_link_values() -> None
     ):
         assert words in row, words
     overview = " ".join((METHOD.parent / "method-overview.md").read_text("utf-8").split())
-    assert "method `fairband-mechanical/1.11` and policy `fairband-policy-v20`" in overview
+    assert "method `fairband-mechanical/1.11` and policy `fairband-policy-v21`" in overview
     assert "Preferred shares, notes and warrants stay out too." in overview
     html = resources.files("fairband.web").joinpath("static", "methodology.html").read_text("utf-8")
     page = " ".join(html.split())
@@ -4189,3 +4189,41 @@ def test_the_methodology_page_cites_section_12_s_sources_of_the_quality_rank() -
         " three years, the 100% limit on cash conversion, and dividing the variation by the"
         " average return."
     ) in section
+
+
+def test_the_method_states_the_listed_only_rule() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.1 and 5.2, policy v21 under method 1.11: rule 4 of
+    section 1 names the policy's two lists, says a listing of a listed-only industry is admitted
+    with no method named, listed only, names the field ``valued_by`` and its value
+    ``mechanical``, says what the manual lists mean and that a company's tickers carry its main
+    ticker's method; 4.1 holds a row for each list; 11 ends with the row of policy v21 under
+    method 1.11, saying no value moves."""
+    assert METHOD_VERSION == "fairband-mechanical/1.11"
+    one = " ".join(_section(1).split())
+    for words in (
+        "`excluded_industries`",
+        "`listed_only_industries`",
+        "listed only",
+        "`valued_by`",
+        "`mechanical`",
+        "a symbol on both manual lists is excluded",
+        "A company's tickers carry its main ticker's method",
+        "Migration 019",
+    ):
+        assert words in one, words
+    rule = next(x for x in _section(1).splitlines() if x.startswith("4. "))
+    assert "Shell Companies (SPACs) alone" in rule
+    assert "`Banks—Regional` is listed only while `Banking Software` is not" in rule
+    four = _section(4)
+    assert "| `universe.excluded_industries` | no |" in four
+    assert "| `universe.listed_only_industries` | no |" in four
+    rows = [x for x in _section(11).splitlines() if x.startswith("| ") and " | " in x]
+    row = rows[-1]
+    assert row.startswith("| policy v21, method 1.11 | 2026-12-30 | Listed-only companies (spec")
+    for words in (
+        "`excluded_industries` keeps Shell Companies alone",
+        "`listed_only_industries`",
+        "Migration 019 adds `companies.valued_by`",
+        "The method is unchanged at 1.11: no value moves.",
+    ):
+        assert words in row, words

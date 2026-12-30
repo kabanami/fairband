@@ -52,6 +52,9 @@ from fairband.vendors.fmp import to_fmp_symbol
 
 NO_TARGET = "no target margin: 0 mature peers"
 NO_STATEMENTS = "no financial statements"
+# FIRB, a bank, is listed only, but until the run reads the method it is assessed as any company
+# and refused for the moat class the table does not name (``fixture_universe``).
+NO_MOAT = "no moat class"
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
 EVIDENCE = [{"kind": "transcript", "ref": "Q3 call", "note": ""}]
 
@@ -125,7 +128,7 @@ def test_revalue_writes_new_snapshots_without_a_vendor_call(env_valued: Env) -> 
         )
     assert row.calibration is not None and row.calibration["total"] == len(ADMITTED)
     assert row.calibration["valued"] == 4
-    assert row.calibration["refused"] == {NO_TARGET: 1}
+    assert row.calibration["refused"] == {NO_TARGET: 1, NO_MOAT: 1}
     assert row.calibration["universe"] == {"admitted": len(ADMITTED), "excluded": {}}
     # No universe, fetch, rates or deciles stage: the backfill, the moat table, then the value
     # stage, its start and each company.
@@ -133,7 +136,7 @@ def test_revalue_writes_new_snapshots_without_a_vendor_call(env_valued: Env) -> 
         ["backfill", "moat"] + ["value"] * (1 + len(ADMITTED)) + ["quality", "done"]
     )
     last = env.progress[-1]
-    assert (last.stage, last.done, last.failed, last.remaining) == ("done", 5, 0, 0)
+    assert (last.stage, last.done, last.failed, last.remaining) == ("done", len(ADMITTED), 0, 0)
 
 
 def test_revalue_backfills_the_six_lines_before_valuing(env_valued: Env) -> None:
@@ -187,7 +190,7 @@ def test_revalue_refuses_a_company_without_facts(env_valued: Env) -> None:
     assert env.snapshot("NOFACTS").value is None and env.snapshot("NOFACTS").refusal
     assert env.snapshot("ACME").refresh_id == refresh_id and env.snapshot("ACME").value is not None
     assert row.calibration is not None and row.calibration["total"] == len(ADMITTED) + 1
-    assert row.calibration["refused"] == {NO_TARGET: 1, NO_STATEMENTS: 1}
+    assert row.calibration["refused"] == {NO_TARGET: 1, NO_MOAT: 1, NO_STATEMENTS: 1}
     assert env.router.calls == Counter()
 
 
@@ -448,23 +451,25 @@ def test_cli_revalue_prints_calibration(
     assert capsys.readouterr().out.splitlines() == [
         "backfill: 0 done, 0 failed, 0 to go",
         "moat: 0 done, 0 failed, 0 to go",
-        "value: 0 done, 0 failed, 5 to go",
-        "value: 1 done, 0 failed, 4 to go",
-        "value: 2 done, 0 failed, 3 to go",
-        "value: 3 done, 0 failed, 2 to go",
-        "value: 4 done, 0 failed, 1 to go",
-        "value: 5 done, 0 failed, 0 to go",
+        "value: 0 done, 0 failed, 6 to go",
+        "value: 1 done, 0 failed, 5 to go",
+        "value: 2 done, 0 failed, 4 to go",
+        "value: 3 done, 0 failed, 3 to go",
+        "value: 4 done, 0 failed, 2 to go",
+        "value: 5 done, 0 failed, 1 to go",
+        "value: 6 done, 0 failed, 0 to go",
         "quality: 0 done, 0 failed, 0 to go",
-        "done: 5 done, 0 failed, 0 to go",
+        "done: 6 done, 0 failed, 0 to go",
         "refresh 2: done",
-        "5 companies · 4 valued · 1 flagged by a classifier check",
+        "6 companies · 4 valued · 1 flagged by a classifier check",
         "Start-up: 0",
         "Young Growth: 1",
         "High Growth: 0",
-        "Mature Growth: 3",
+        "Mature Growth: 4",
         "Mature Stable: 1",
         "Decline: 0",
         "unclassified: 0",
+        f"1 refused: {NO_MOAT}",
         f"1 refused: {NO_TARGET}",
     ]
     assert env.last().kind == "revalue"
@@ -688,6 +693,7 @@ def test_the_migration_keeps_the_records_of_a_company_whose_ticker_changed(
             "016_slides.sql",
             "017_slides_segments.sql",
             "018_quality.sql",
+            "019_valued_by.sql",
         ]
     old = replace(env, db_path=path, progress=[])
     revalue_id = old.refresh().run("revalue")

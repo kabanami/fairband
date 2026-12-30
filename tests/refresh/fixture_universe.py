@@ -1,7 +1,9 @@
 """The universe of the full-refresh tests: seven screener listings and, for each admitted company,
 every answer its fetch asks for, served by symbol (``Router.symbol_bodies``).
 
-Admitted, with the revenue growth over the last three fiscal years that the deciles rank:
+Admitted (``ADMITTED``, in symbol order): FIRB, listed only (below), and five companies valued by
+the mechanical method, with the revenue growth over the last three fiscal years that the deciles
+rank:
 
 - ACME and AXLE: the synthetic company of ``synthetic`` under two symbols, revenue up $100 m a
   year at a 20% operating margin (5.3%). The two highest, so decile 10, "Very High": Mature Growth,
@@ -14,9 +16,13 @@ Admitted, with the revenue growth over the last three fiscal years that the deci
   ``historical-price-eod-light.USDSEK.json``), and the engine values it in SEK at the close of
   its quote's date, 10.52 SEK per USD: Mature Growth, its value a share in USD.
 
-Not admitted: FIRB, a regional bank (recorded, excluded by industry), and TINY, below the $2 bn
-floor (skipped). The quote, profile, closes, annual consensus, peers and splits are ACME's
-fixtures with the symbol changed.
+Listed only, admitted with no method named (``LISTED_ONLY``): FIRB, a regional bank, under policy
+v21 (spec 2026-12-30 listed-only companies, 5.2). It is served ACME's synthetic company, as AXLE
+is. Until the refresh reads the method, it is ranked and valued as any company: Mature Growth,
+refused "no moat class", since the moat table names no class for it.
+
+Not admitted: TINY, below the $2 bn floor (skipped). The quote, profile, closes, annual consensus,
+peers and splits are ACME's fixtures with the symbol changed.
 """
 
 import json
@@ -26,7 +32,8 @@ from synthetic import M, Payload, bodies, estimates_quarter
 from vendor_double import FIXTURES, Router
 
 B = 1_000_000_000
-ADMITTED = ("ACME", "AXLE", "KRON", "MILD", "NEWT")
+ADMITTED = ("ACME", "AXLE", "FIRB", "KRON", "MILD", "NEWT")
+LISTED_ONLY = ("FIRB",)
 
 # ACME's fixture for each endpoint the synthetic company does not cover.
 _FIXTURES = {

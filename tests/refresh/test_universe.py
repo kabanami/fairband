@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from fixture_classes import SHARE_CLASS, WIDER, answer, serve_classes, serve_ticker
-from fixture_universe import ADMITTED, SCREENER
+from fixture_universe import ADMITTED, LISTED_ONLY, SCREENER
 from refresh_env import Env
 from vendor_double import FMP_KEY, Clients, Clock, Router
 
@@ -82,14 +82,17 @@ def test_admits_and_excludes_each_fixture_case(
     conn: sqlite3.Connection, clients: Clients, policy: Policy, clock: Clock
 ) -> None:
     result = build(conn, clients, policy, clock)
-    # One common stock on each exchange, the BRK-B share class in the exchange form, the ADR.
-    assert result.admitted == ("ACME", "BOLT", "BRK.B", "CAPE", "ADRX")
+    # One common stock on each exchange, the BRK-B share class in the exchange form, the ADR, and
+    # under policy v21 the bank (FIRB) and the REIT (OFFR), listed only.
+    assert result.admitted == ("ACME", "BOLT", "BRK.B", "CAPE", "FIRB", "OFFR", "ADRX")
+    assert result.mains == result.admitted
+    assert result.mechanical_mains == ("ACME", "BOLT", "BRK.B", "CAPE", "ADRX")
     # The OTC listing, the listing below the floor, the ETF and the second ACME are skipped. The
     # SPAC's units (NEWC.U) meet the industry rule before the symbol rule, and the preferred's name
     # ("Acme Corp 5% Preferred Series A") and, under policy v20, the warrants' ("Bolt Industries
     # Warrants") meet the name rule before it.
     assert result.excluded == {
-        "industry": 3,
+        "industry": 1,
         "name pattern": 2,
         "symbol pattern": 0,
         "manual exclusion": 0,
@@ -97,18 +100,21 @@ def test_admits_and_excludes_each_fixture_case(
         "skipped": 4,
     }
     rows = stored(conn)
-    assert {symbol: (row.eligible, row.exclusion_reason) for symbol, row in rows.items()} == {
-        "ACME": (True, None),
-        "ACME-PA": (False, "name pattern"),
-        "ADRX": (True, None),
-        "BOLT": (True, None),
-        "BOLT-WS": (False, "name pattern"),
-        "BRK.B": (True, None),
-        "CAPE": (True, None),
-        "FIRB": (False, "industry: Banks - Regional"),
-        "NEWC.U": (False, "industry: Shell Companies"),
-        "OFFR": (False, "industry: REIT - Office"),
+    assert {
+        symbol: (row.eligible, row.exclusion_reason, row.valued_by) for symbol, row in rows.items()
+    } == {
+        "ACME": (True, None, "mechanical"),
+        "ACME-PA": (False, "name pattern", None),
+        "ADRX": (True, None, "mechanical"),
+        "BOLT": (True, None, "mechanical"),
+        "BOLT-WS": (False, "name pattern", None),
+        "BRK.B": (True, None, "mechanical"),
+        "CAPE": (True, None, "mechanical"),
+        "FIRB": (True, None, None),
+        "NEWC.U": (False, "industry: Shell Companies", None),
+        "OFFR": (True, None, None),
     }
+    assert {symbol for symbol, row in rows.items() if row.listed_only} == {"FIRB", "OFFR"}
     assert rows["ACME"] == CompanyRow(
         symbol="ACME",
         refresh_id=result.refresh_id,
@@ -129,7 +135,9 @@ def test_admits_and_excludes_each_fixture_case(
     # the currency.
     adr = rows["ADRX"]
     assert (adr.is_adr, adr.currency, adr.country) == (False, None, "GB")
-    assert rows["FIRB"].cap_band is None and rows["FIRB"].market_cap == Decimal(4 * B)
+    # A listed-only row has a cap band, as every admitted row does; an excluded row has none.
+    assert rows["FIRB"].cap_band == "Mid" and rows["FIRB"].market_cap == Decimal(4 * B)
+    assert rows["NEWC.U"].cap_band is None and rows["NEWC.U"].market_cap == Decimal(2_100_000_000)
 
 
 def test_cap_bands(
@@ -223,10 +231,9 @@ def test_stored_screener_response_is_scrubbed(
         "Insurance Brokers",  # no dash
         "Reit office",
         "REIT  -  Office",
-        "Shell Companies",  # SPACs (design.md 2)
     ],
 )
-def test_industry_excluded_whatever_its_case_and_dashes(
+def test_industry_listed_only_whatever_its_case_and_dashes(
     conn: sqlite3.Connection,
     clients: Clients,
     router: Router,
@@ -234,10 +241,16 @@ def test_industry_excluded_whatever_its_case_and_dashes(
     clock: Clock,
     industry: str,
 ) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.1: the listed-only industries match as the
+    excluded ones do, case and dash style ignored, and an industry that starts with an entry and a
+    space matches too."""
     serve(router, listing("ACME", industry=industry))
     result = build(conn, clients, policy, clock)
-    assert result.admitted == () and result.excluded["industry"] == 1
-    assert stored(conn)["ACME"].exclusion_reason == f"industry: {industry}"
+    assert result.admitted == result.mains == ("ACME",) and result.mechanical_mains == ()
+    assert result.excluded["industry"] == 0
+    acme = stored(conn)["ACME"]
+    assert (acme.eligible, acme.exclusion_reason, acme.valued_by) == (True, None, None)
+    assert acme.listed_only
 
 
 @pytest.mark.parametrize(
@@ -252,8 +265,49 @@ def test_industry_outside_the_list_is_admitted(
     clock: Clock,
     industry: str | None,
 ) -> None:
+    """Off both lists, a listing is valued by the mechanical method: ``Banking Software`` does not
+    match ``Banks``, and a listing with no industry matches nothing."""
     serve(router, listing("ACME", industry=industry))
-    assert build(conn, clients, policy, clock).admitted == ("ACME",)
+    result = build(conn, clients, policy, clock)
+    assert result.admitted == result.mechanical_mains == ("ACME",)
+    acme = stored(conn)["ACME"]
+    assert acme.valued_by == "mechanical" and not acme.listed_only
+
+
+def test_a_listed_only_industry_is_admitted_with_no_method(
+    conn: sqlite3.Connection, clients: Clients, router: Router, policy: Policy, clock: Clock
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2: a listing of a listed-only industry is admitted
+    with no method named, listed only, in its cap band; it is a main ticker and no mechanical one,
+    and the count of the listings excluded by industry does not hold it."""
+    serve(router, listing("JPM", industry="Banks - Diversified"))
+    result = build(conn, clients, policy, clock)
+    assert "JPM" in result.admitted and "JPM" in result.mains
+    assert "JPM" not in result.mechanical_mains
+    assert result.excluded["industry"] == 0
+    jpm = stored(conn)["JPM"]
+    assert (jpm.eligible, jpm.exclusion_reason, jpm.valued_by) == (True, None, None)
+    assert jpm.listed_only and jpm.cap_band == "Mid"
+
+
+def test_a_shell_company_is_excluded(
+    conn: sqlite3.Connection, clients: Clients, router: Router, policy: Policy, clock: Clock
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.1: Shell Companies, a SPAC's industry, stays on
+    the list of excluded industries (design.md 2): the listing is recorded with its reason, names
+    no method and is not listed only."""
+    serve(router, listing("NEWC", industry="Shell Companies"))
+    result = build(conn, clients, policy, clock)
+    assert result.admitted == result.mains == result.mechanical_mains == ()
+    assert result.excluded["industry"] == 1
+    newc = stored(conn)["NEWC"]
+    assert (newc.eligible, newc.exclusion_reason, newc.valued_by, newc.cap_band) == (
+        False,
+        "industry: Shell Companies",
+        None,
+        None,
+    )
+    assert not newc.listed_only
 
 
 def test_name_pattern_excludes_notes_and_preferreds(
@@ -374,7 +428,7 @@ def test_manual_exclusion(
         "Investment - Banking & Investment Services",
     ],
 )
-def test_the_six_financial_industries_are_excluded(
+def test_the_six_financial_industries_are_listed_only(
     conn: sqlite3.Connection,
     clients: Clients,
     router: Router,
@@ -382,10 +436,14 @@ def test_the_six_financial_industries_are_excluded(
     clock: Clock,
     industry: str,
 ) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.1: the six financial industries v5 excluded are
+    listed only under v21."""
     serve(router, listing("ACME", industry=industry))
     result = build(conn, clients, policy, clock)
-    assert result.admitted == () and result.excluded["industry"] == 1
-    assert stored(conn)["ACME"].exclusion_reason == f"industry: {industry}"
+    assert result.admitted == ("ACME",) and result.mechanical_mains == ()
+    assert result.excluded["industry"] == 0
+    acme = stored(conn)["ACME"]
+    assert acme.exclusion_reason is None and acme.listed_only
 
 
 def test_data_and_stock_exchanges_stay_admitted(
@@ -393,8 +451,10 @@ def test_data_and_stock_exchanges_stay_admitted(
 ) -> None:
     serve(router, listing("SPGI", industry="Financial - Data & Stock Exchanges"))
     result = build(conn, clients, policy, clock)
-    assert result.admitted == ("SPGI",) and result.excluded["industry"] == 0
-    assert stored(conn)["SPGI"].eligible
+    assert result.admitted == result.mechanical_mains == ("SPGI",)
+    assert result.excluded["industry"] == 0
+    spgi = stored(conn)["SPGI"]
+    assert spgi.eligible and spgi.valued_by == "mechanical"
 
 
 def test_the_admission_list_admits_a_symbol_from_an_excluded_industry(
@@ -405,6 +465,9 @@ def test_the_admission_list_admits_a_symbol_from_an_excluded_industry(
     clock: Clock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2: a symbol on the admission list is valued by the
+    mechanical method whatever its industry. V is; COF, of the same listed-only industry and off
+    the list, is listed only."""
     assert "V" in policy.universe.manual_admissions
     serve(
         router,
@@ -413,10 +476,16 @@ def test_the_admission_list_admits_a_symbol_from_an_excluded_industry(
     )
     caplog.set_level(logging.INFO, logger="fairband.refresh")
     result = build(conn, clients, policy, clock)
-    assert result.admitted == ("V",) and result.excluded["industry"] == 1
-    v = stored(conn)["V"]
-    assert (v.eligible, v.exclusion_reason, v.cap_band) == (True, None, "Mid")
-    assert stored(conn)["COF"].exclusion_reason == "industry: Financial - Credit Services"
+    assert result.admitted == result.mains == ("V", "COF")
+    assert result.mechanical_mains == ("V",) and result.excluded["industry"] == 0
+    v, cof = stored(conn)["V"], stored(conn)["COF"]
+    assert (v.eligible, v.exclusion_reason, v.cap_band, v.valued_by) == (
+        True,
+        None,
+        "Mid",
+        "mechanical",
+    )
+    assert (cof.eligible, cof.exclusion_reason, cof.valued_by) == (True, None, None)
     assert "manual admission: V" in caplog.messages
 
 
@@ -428,6 +497,9 @@ def test_the_admission_list_matches_the_exchange_form_exactly(
     clock: Clock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The list names V and BRK.B: ``v`` and ``V.X`` are not on it, so they are admitted as their
+    listed-only industry has it, with no method; BRK.B, given in FMP's dash form, is on it and is
+    valued by the mechanical method."""
     admitting = replace(policy, universe=replace(policy.universe, manual_admissions=("V", "BRK.B")))
     serve(
         router,
@@ -438,10 +510,11 @@ def test_the_admission_list_matches_the_exchange_form_exactly(
     )
     caplog.set_level(logging.INFO, logger="fairband.refresh")
     result = build(conn, clients, admitting, clock)
-    assert result.admitted == ("BRK.B",) and result.excluded["industry"] == 2
+    assert result.admitted == ("v", "V.X", "BRK.B") and result.mechanical_mains == ("BRK.B",)
+    assert result.excluded["industry"] == 0
     rows = stored(conn)
-    assert rows["v"].exclusion_reason == "industry: Financial - Credit Services"
-    assert rows["V.X"].exclusion_reason == "industry: Financial - Credit Services"
+    assert rows["v"].listed_only and rows["V.X"].listed_only
+    assert rows["BRK.B"].valued_by == "mechanical"
     assert [m for m in caplog.messages if "manual admission" in m] == ["manual admission: BRK.B"]
 
 
@@ -601,7 +674,7 @@ def test_the_universe_links_the_equal_class_alone(env: Env, router: Router) -> N
     serve_classes(router)
     result = build_on(env)
     assert set(result.mains) == set(ADMITTED)
-    assert sorted(result.admitted) == ["ACME", "ACME.B", "AXLE", "KRON", "MILD", "NEWT"]
+    assert sorted(result.admitted) == ["ACME", "ACME.B", "AXLE", "FIRB", "KRON", "MILD", "NEWT"]
     assert result.admitted.index("ACME") < result.admitted.index("ACME.B")
     assert result.excluded["share class"] == 5
     # The warrants and the preferred of the wider answer are neither recorded nor counted.
@@ -622,19 +695,54 @@ def test_the_universe_links_the_equal_class_alone(env: Env, router: Router) -> N
         assert main_ticker(conn, "LONE.B") == "LONE.B"  # a company of its own, not ruled
 
 
+@pytest.mark.parametrize(
+    ("bank", "valued_by"), [("ACME", None), ("ACME-B", "mechanical")], ids=["main", "linked"]
+)
+def test_a_linked_ticker_takes_its_main_ticker_s_method(
+    env: Env, router: Router, bank: str, valued_by: str | None
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2: the method is the company's, read from its
+    main ticker's listing. One of ACME's two listings, the main ticker's or the linked one's, is
+    filed under a listed-only industry: both tickers take the main ticker's answer, listed only
+    with no method where the main ticker is the bank, mechanical where the linked one is, and
+    the company is once among the main tickers."""
+    serve_classes(router)
+    default = [
+        {**row, "industry": "Banks - Regional"} if row["symbol"] == bank else row
+        for row in SCREENER
+    ]
+    wider = [
+        {**row, "industry": "Banks - Regional"} if row["symbol"] == bank else row for row in WIDER
+    ]
+    router.bodies["screener"] = answer(default)
+    router.bodies["screener-wide"] = answer([*default, *wider])
+    result = build_on(env)
+    assert ("ACME", "ACME.B") == result.admitted[:2] and result.mains.count("ACME") == 1
+    assert "ACME.B" not in result.mains
+    assert ("ACME" in result.mechanical_mains) == (valued_by == "mechanical")
+    banks = {*LISTED_ONLY, *(["ACME"] if valued_by is None else [])}  # the fixture's FIRB too
+    assert set(result.mechanical_mains) == set(ADMITTED) - banks
+    rows = rows_of(env)
+    for symbol in ("ACME", "ACME.B"):
+        assert rows[symbol].eligible and rows[symbol].valued_by == valued_by, symbol
+        assert rows[symbol].listed_only == (valued_by is None), symbol
+    assert result.excluded["industry"] == 0
+
+
 def test_the_classes_stage_asks_about_two_calls_a_candidate(env: Env, router: Router) -> None:
     """The calls of ``build_universe`` for the fixture: the two screener answers, then the
-    profile of each of the eleven tickers whose company must be known and is not on file, then
+    profile of each of the twelve tickers whose company must be known and is not on file, then
     the annual income statement of each ticker of the five companies that hold two; the profile
-    stored a moment before is reused. LONE.B's company holds one ticker: its profile alone."""
+    stored a moment before is reused. LONE.B's company and FIRB's, listed only, hold one ticker
+    each: its profile alone."""
     serve_classes(router)
     build_on(env)
     classes = {"ACME", "ACME-B", "AXLE", "AXLE-A", "KRON", "KRONZ", "MILD", "MILD-B"}
     assert router.symbol_calls == Counter(
-        {"": 2, "LONE-B": 1, **dict.fromkeys({*classes, "NEWT", "NEWT-A"}, 2)}
+        {"": 2, "LONE-B": 1, "FIRB": 1, **dict.fromkeys({*classes, "NEWT", "NEWT-A"}, 2)}
     )
     assert router.calls == Counter(
-        {"screener": 1, "screener-wide": 1, "profile": 11, "income-annual": 10}
+        {"screener": 1, "screener-wide": 1, "profile": 12, "income-annual": 10}
     )
 
 
@@ -647,7 +755,7 @@ def test_a_candidate_that_fails_is_fetched_no_further(env: Env, router: Router) 
     assert endpoints_of(env, "ACME.B") == endpoints_of(env, "ACME")  # the same 29 calls
     assert len(endpoints_of(env, "ACME.B")) == 29
     # The fetch reuses the classes stage's answers: one profile call a ticker.
-    assert router.calls["profile"] == 11
+    assert router.calls["profile"] == 12
 
 
 def test_a_change_of_ticker_keeps_the_company_s_records(env: Env, router: Router) -> None:

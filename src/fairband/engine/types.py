@@ -21,14 +21,20 @@ result carries a rate, and every reader that needs one asks it.
 ``cited`` reads the value of an input a result cites by its name and its tag: a reported figure
 by its DATA entry, a setting by its RULE entry, and a figure the owner or an agent set by its
 JUDGMENT entry, which is named by the override's tag (``route_steps.judgment_inputs``).
+
+``MECHANICAL`` is the name of the method of ``docs/method.md``, the one method that values a
+company today: a company's row of the universe names it, or names no method and is listed only
+(spec 2026-12-30 listed-only companies, 5.2).
 """
 
 import json
 from dataclasses import dataclass, fields, is_dataclass
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
+
+MECHANICAL: Final = "mechanical"
 
 # JUDGMENT, kind judgment: an input an override sets, with the override's provenance (spec
 # 2026-11-06 Tier 2, 10.4). The mechanical routes tag only DATA and RULE.

@@ -29,7 +29,7 @@ from fairband import __main__ as cli
 from fairband.config import DEFAULT_PORT, Settings
 from fairband.engine import METHOD_VERSION
 from fairband.engine.classifier import Deciles
-from fairband.engine.route import CompanyInputs
+from fairband.engine.route import NO_MOAT_CLASS, CompanyInputs
 from fairband.policy import RefreshPolicy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.refresh import clients as clients_module
@@ -58,21 +58,24 @@ RATE_LIMITED = "data fetch incomplete: rate limited"
 NO_TARGET = "no target margin: 0 mature peers"
 # The fixture universe's calibration: ACME, AXLE, KRON and MILD valued, KRON in SEK, its statements
 # reporting in it, with the flags of the synthetic company it is (spec 2026-11-10 7), and NEWT
-# refused. Every company carries a flag (the synthetic company has no leases on its balance
+# refused. FIRB, a bank, is listed only under policy v21, but until the run reads the method (spec
+# 2026-12-30 listed-only companies) it is classified as any company, Mature Growth, and refused for
+# the moat class the table does not name, with the one flag its statements give before the
+# refusal. Every company carries a flag (the synthetic company has no leases on its balance
 # sheet, among others), but only NEWT (growth word, free cash flow) is flagged by a classifier
 # check: ACME's and AXLE's margin directions read Stable, which points to no phase (method 0.9).
 # NEWT's refusal for its target margin keeps the flags of its revenue path (the annual consensus
 # has no revenue for a path year, so the path holds), of its capital build, and of the industry
 # fallback for its peers.
 CALIBRATION = {
-    "total": 5,
+    "total": 6,
     "valued": 4,
-    "refused": {NO_TARGET: 1},
+    "refused": {NO_TARGET: 1, NO_MOAT_CLASS: 1},
     "phases": {
         "Start-up": 0,
         "Young Growth": 1,
         "High Growth": 0,
-        "Mature Growth": 3,
+        "Mature Growth": 4,
         "Mature Stable": 1,
         "Decline": 0,
         "unclassified": 0,
@@ -81,7 +84,7 @@ CALIBRATION = {
     "flags": {
         "fcf-sign": 1,
         "growth-word-disagrees": 1,
-        "leases-not-on-balance-sheet": 5,
+        "leases-not-on-balance-sheet": 6,
         "line-not-presented:current_lease_liability": 5,
         "line-not-presented:goodwill": 5,
         "line-not-presented:lease_rou_asset": 5,
@@ -92,9 +95,9 @@ CALIBRATION = {
         "value-spread": 3,
     },
     "universe": {
-        "admitted": 5,
+        "admitted": 6,
         "excluded": {
-            "industry": 1,
+            "industry": 0,
             "name pattern": 0,
             "symbol pattern": 0,
             "manual exclusion": 0,
@@ -132,7 +135,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
     assert universe(env) == {
         "ACME": (refresh_id, True),
         "AXLE": (refresh_id, True),
-        "FIRB": (refresh_id, False),
+        "FIRB": (refresh_id, True),
         "KRON": (refresh_id, True),
         "MILD": (refresh_id, True),
         "NEWT": (refresh_id, True),
@@ -140,7 +143,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
     saved = deciles(env)
     assert saved is not None
     # Every admitted company ranks on growth; NEWT's negative margin keeps it off the margin slope.
-    assert (saved.refresh_id, saved.n_growth, saved.n_margin) == (refresh_id, 5, 4)
+    assert (saved.refresh_id, saved.n_growth, saved.n_margin) == (refresh_id, 6, 5)
 
     assert env.items(refresh_id) == [(symbol, "valued", None) for symbol in ADMITTED]
     snapshots = {symbol: env.snapshot(symbol) for symbol in ADMITTED}
@@ -150,6 +153,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
     assert {s: row.phase for s, row in snapshots.items()} == {
         "ACME": "Mature Growth",
         "AXLE": "Mature Growth",
+        "FIRB": "Mature Growth",
         "KRON": "Mature Growth",
         "MILD": "Mature Stable",
         "NEWT": "Young Growth",
@@ -164,6 +168,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
         assert valued.route == route and valued.refusal is None
         assert valued.value is not None and valued.value > 0
     assert snapshots["NEWT"].refusal == NO_TARGET and snapshots["NEWT"].value is None
+    assert snapshots["FIRB"].refusal == NO_MOAT_CLASS and snapshots["FIRB"].value is None
     # KRON reports in SEK (spec 2026-11-10 7.2): valued in SEK at USDSEK's close of its quote's
     # date, 2026-10-30, 10.52, its value a share in USD.
     kron = snapshots["KRON"].result
@@ -196,21 +201,21 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
         "quality",
         "done",
     ]
-    assert Progress(refresh_id, "classes", 5, 0, 0, None) in env.progress
+    assert Progress(refresh_id, "classes", 6, 0, 0, None) in env.progress
     stages = ("universe", "rates", "deciles", "done")
     assert [p for p in env.progress if p.stage in stages] == [
         Progress(refresh_id, "universe", 0, 0, 0, None),
-        Progress(refresh_id, "universe", 5, 0, 0, None),
+        Progress(refresh_id, "universe", 6, 0, 0, None),
         Progress(refresh_id, "rates", 0, 0, 1, None),  # SEK, KRON's: USD fetches nothing
         Progress(refresh_id, "rates", 1, 0, 0, None),
-        Progress(refresh_id, "deciles", 0, 0, 5, None),
-        Progress(refresh_id, "deciles", 5, 0, 0, None),
-        Progress(refresh_id, "done", 5, 0, 0, None),
+        Progress(refresh_id, "deciles", 0, 0, 6, None),
+        Progress(refresh_id, "deciles", 6, 0, 0, None),
+        Progress(refresh_id, "done", 6, 0, 0, None),
     ]
     assert env.router.calls["screener"] == 1
     assert env.router.calls["fx-history"] == 1
     assert env.router.requested["fx-history"] == {"symbol": "USDSEK", "from": "2023-11-01"}
-    # FIRB and TINY are never fetched
+    # TINY is never fetched
     assert set(env.router.symbol_calls) == {"", *ADMITTED, "USDSEK"}
 
 
@@ -283,9 +288,10 @@ def test_a_reused_response_from_before_the_six_lines_is_backfilled_before_valuin
 
 
 def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
-    """The cancel lands after two companies are fetched: no deciles and no values, since the
-    deciles need the whole universe. The rerun is a new refresh: it rebuilds the universe from the
-    screener response of the hour before, reuses the two fetched companies and fetches the rest."""
+    """The cancel lands after two companies are fetched, ACME and FIRB, the first two of the
+    screener's answer: no deciles and no values, since the deciles need the whole universe. The
+    rerun is a new refresh: it rebuilds the universe from the screener response of the hour before,
+    reuses the two fetched companies and fetches the rest."""
     env = env_fixture_universe
     cancel = threading.Event()
 
@@ -298,7 +304,8 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
     assert (row.id, row.status, row.stage, row.calibration) == (first, "cancelled", "fetch", None)
     assert env.items(first) == [
         ("ACME", "fetched", None),
-        ("AXLE", "fetched", None),
+        ("AXLE", "pending", None),
+        ("FIRB", "fetched", None),
         ("KRON", "pending", None),
         ("MILD", "pending", None),
         ("NEWT", "pending", None),
@@ -307,7 +314,7 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
     # The two screener answers, every company's profile in the classes stage, and the two
     # companies fetched.
     assert env.router.symbol_calls == Counter(
-        {"": 2, "ACME": 29, "AXLE": 29, "KRON": 1, "MILD": 1, "NEWT": 1}
+        {"": 2, "ACME": 29, "AXLE": 1, "FIRB": 29, "KRON": 1, "MILD": 1, "NEWT": 1}
     )
     assert "rates" not in {p.stage for p in env.progress}  # a cancelled fetch runs no rates
 
@@ -318,8 +325,10 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
     row = env.last()
     assert (row.id, row.status) == (second, "done") and second == first + 1
     # No screener call and no profile, each reused; KRON's pair is fetched, now that KRON is.
-    assert env.router.symbol_calls == Counter({"MILD": 28, "NEWT": 28, "KRON": 28, "USDSEK": 1})
-    assert Progress(second, "fetch", 5, 0, 0, None) in env.progress
+    assert env.router.symbol_calls == Counter(
+        {"AXLE": 28, "MILD": 28, "NEWT": 28, "KRON": 28, "USDSEK": 1}
+    )
+    assert Progress(second, "fetch", 6, 0, 0, None) in env.progress
     assert env.items(second) == [(symbol, "valued", None) for symbol in ADMITTED]
     assert {refresh for refresh, _ in universe(env).values()} == {second}
     saved = deciles(env)
@@ -327,7 +336,7 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
     assert sorted(env.snapshots()) == sorted(
         (symbol, second, env.snapshot(symbol).refusal) for symbol in ADMITTED
     )
-    assert row.calibration is not None and row.calibration["total"] == 5
+    assert row.calibration is not None and row.calibration["total"] == 6
 
 
 def test_a_scoped_refresh_fetches_again_and_a_full_one_reuses(env_fixture_universe: Env) -> None:
@@ -396,13 +405,14 @@ def test_full_refresh_rate_limited_saves_no_deciles(env_fixture_universe: Env) -
     row = env.last()
     assert (row.status, row.message, row.calibration) == (
         "failed",
-        "rate limited by FMP: stopped after 3 companies",
+        "rate limited by FMP: stopped after 4 companies",
         None,
     )
     assert deciles(env) is None
     assert env.items(refresh_id) == [
         ("ACME", "valued", None),
         ("AXLE", "valued", None),
+        ("FIRB", "valued", None),
         ("KRON", "pending", None),
         ("MILD", "failed", RATE_LIMITED),
         ("NEWT", "pending", None),
@@ -410,6 +420,7 @@ def test_full_refresh_rate_limited_saves_no_deciles(env_fixture_universe: Env) -
     assert sorted(env.snapshots()) == [
         ("ACME", refresh_id, "no universe deciles yet"),
         ("AXLE", refresh_id, "no universe deciles yet"),
+        ("FIRB", refresh_id, "no universe deciles yet"),
         ("MILD", refresh_id, RATE_LIMITED),
     ]
     # A 429 in the fetch stage asks FMP for no rate.
@@ -443,7 +454,7 @@ def test_a_single_429_does_not_end_the_run(env_fixture_universe: Env, sleeps: li
     # The quote is asked once a company, ACME's twice; every other call once.
     assert env.router.calls["quote"] == len(ADMITTED) + 1
     assert env.router.symbol_calls == Counter(
-        {"": 2, "ACME": 30, "AXLE": 29, "KRON": 29, "MILD": 29, "NEWT": 29, "USDSEK": 1}
+        {"": 2, "ACME": 30, "AXLE": 29, "FIRB": 29, "KRON": 29, "MILD": 29, "NEWT": 29, "USDSEK": 1}
     )
     assert sleeps == [env.policy.refresh.rate_limit_hold_s]  # the one hold, and no other sleep
 
@@ -475,13 +486,13 @@ def test_a_single_429_holds_every_worker_on_a_paced_run(
     # the retry slept the hold; the hold put every later call at 60 s or after, one a second.
     k = len([s for s in sleeps if s < hold]) + 1
     assert sorted(sleeps) == sorted([*range(1, k), hold, *range(hold, hold + fmp_calls - k)])
-    # The fetch stage's line: its calls, all but the six before it (the two screener answers, the
-    # first of which waited none, and the classes stage's five profiles, which waited 1 to 6 s)
-    # and the pair's, the last, after the stage; their waits (every sleep but those six's, the
+    # The fetch stage's line: its calls, all but the eight before it (the two screener answers, the
+    # first of which waited none, and the classes stage's six profiles, which waited 1 to 7 s)
+    # and the pair's, the last, after the stage; their waits (every sleep but those seven's, the
     # retry's hold and the pair's); and the one hold.
-    before = sum(range(1, 7))
+    before = sum(range(1, 8))
     waited = sum(sleeps) - before - hold - max(sleeps)
-    assert f"FMP pace: waited {waited:.1f} s over {fmp_calls - 8} calls, 1 holds" in caplog.text
+    assert f"FMP pace: waited {waited:.1f} s over {fmp_calls - 9} calls, 1 holds" in caplog.text
 
 
 def test_full_refresh_admitting_no_company_fails(env_fixture_universe: Env) -> None:
@@ -490,7 +501,8 @@ def test_full_refresh_admitting_no_company_fails(env_fixture_universe: Env) -> N
     env = env_fixture_universe
     first = env.refresh().run("full")
     env.clock.now += timedelta(hours=25)  # past the screener's reuse
-    env.router.bodies["screener"] = json.dumps([SCREENER[1], SCREENER[3]]).encode()  # FIRB, TINY
+    spac = {**SCREENER[1], "symbol": "SPAC", "industry": "Shell Companies"}
+    env.router.bodies["screener"] = json.dumps([spac, SCREENER[3]]).encode()  # a SPAC and TINY
     env.router.symbol_calls.clear()
     second = env.refresh().run("full")
     row = env.last()
@@ -544,9 +556,9 @@ def test_a_company_counts_once_among_the_deciles_and_the_calibration(
     env_without_universe: Env,
 ) -> None:
     """Spec 2026-12-02 share classes, 5.9: with ACME.B linked to ACME (``fixture_classes``), the
-    deciles rank each company once, through its main ticker, so they are those of the five
+    deciles rank each company once, through its main ticker, so they are those of the six
     companies of ``fixture_universe`` alone, whose statements are the same; and the calibration of
-    the full refresh, and of a revalue of every company, counts the five main tickers and their
+    the full refresh, and of a revalue of every company, counts the six main tickers and their
     own snapshots, ACME.B's copy left out."""
     env = env_without_universe
     serve_classes(env.router)
@@ -554,21 +566,21 @@ def test_a_company_counts_once_among_the_deciles_and_the_calibration(
     assert ("ACME.B", "valued", None) in env.items(refresh_id)
     assert env.snapshot("ACME.B").source_snapshot_id == env.snapshot("ACME").id
     saved = deciles(env)
-    assert saved is not None and (saved.n_growth, saved.n_margin) == (5, 4)
+    assert saved is not None and (saved.n_growth, saved.n_margin) == (6, 5)
     with closing(env.connect()) as conn:
         assert deciles_for_universe(conn, ADMITTED, refresh_id) == saved
-    assert Progress(refresh_id, "deciles", 5, 0, 0, None) in env.progress
+    assert Progress(refresh_id, "deciles", 6, 0, 0, None) in env.progress
     excluded = {**CALIBRATION["universe"]["excluded"], "share class": 5}
     full = env.last().calibration
     assert full is not None
-    assert (full["total"], full["phases"]) == (5, CALIBRATION["phases"])
-    assert full["valued"] + sum(full["refused"].values()) == 5
-    assert full["universe"] == {"admitted": 5, "excluded": excluded}
+    assert (full["total"], full["phases"]) == (6, CALIBRATION["phases"])
+    assert full["valued"] + sum(full["refused"].values()) == 6
+    assert full["universe"] == {"admitted": 6, "excluded": excluded}
     env.refresh().run("revalue")
     again = env.last().calibration
     assert again is not None
-    assert (again["total"], again["phases"]) == (5, CALIBRATION["phases"])
-    assert again["universe"] == {"admitted": 5, "excluded": {}}
+    assert (again["total"], again["phases"]) == (6, CALIBRATION["phases"])
+    assert again["universe"] == {"admitted": 6, "excluded": {}}
 
 
 def test_a_growth_company_is_valued_on_its_mature_peers(env_fixture_universe: Env) -> None:
@@ -663,7 +675,7 @@ def test_a_scoped_refresh_fetches_its_pair_again_and_a_revalue_fetches_none(
 def test_a_failed_pair_leaves_the_run_done(env_fixture_universe: Env) -> None:
     """USDSEK's call fails: the stage counts SEK failed and the run goes on. KRON is still
     assessed, refused for the rate it lacks with its phase and the one flag its statements give
-    before the refusal (spec 2026-11-10 7.1), and the other four are valued as before."""
+    before the refusal (spec 2026-11-10 7.1), and the other five are assessed as before."""
     env = env_fixture_universe
     env.router.fail.add("fx-history")
     refresh_id = env.refresh().run("full")
@@ -679,7 +691,8 @@ def test_a_failed_pair_leaves_the_run_done(env_fixture_universe: Env) -> None:
     )
     flags = dict(CALIBRATION["flags"])
     flags |= {code: flags[code] - 1 for code in route_flags}  # KRON's, from its route
-    expected = CALIBRATION | {"valued": 3, "refused": {NO_TARGET: 1, no_rate: 1}, "flags": flags}
+    refused = {NO_TARGET: 1, NO_MOAT_CLASS: 1, no_rate: 1}
+    expected = CALIBRATION | {"valued": 3, "refused": refused, "flags": flags}
     assert (row.status, row.message, row.calibration) == ("done", None, expected)
     assert Progress(refresh_id, "rates", 0, 1, 0, None) in env.progress
     assert env.items(refresh_id) == [(symbol, "valued", None) for symbol in ADMITTED]
@@ -697,7 +710,7 @@ def test_a_429_in_the_rates_stage_ends_the_run(env_fixture_universe: Env) -> Non
     row = env.last()
     assert (row.status, row.message, row.calibration) == (
         "failed",
-        "rate limited by FMP: stopped after 5 companies",
+        "rate limited by FMP: stopped after 6 companies",
         None,
     )
     assert deciles(env) is None
@@ -830,28 +843,29 @@ def test_cli_full_refresh_prints_calibration(
     use_cli(env, monkeypatch, tmp_path)
     assert cli.main(["refresh"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[:2] == ["universe: 0 done, 0 failed, 0 to go", "classes: 0 done, 0 failed, 5 to go"]
+    assert out[:2] == ["universe: 0 done, 0 failed, 0 to go", "classes: 0 done, 0 failed, 6 to go"]
     # The classes stage's second pass asks for no ticker: no company holds two.
-    fetch = out.index("fetch: 0 done, 0 failed, 5 to go")
+    fetch = out.index("fetch: 0 done, 0 failed, 6 to go")
     assert out[fetch - 3 : fetch] == [
-        "classes: 5 done, 0 failed, 0 to go",
+        "classes: 6 done, 0 failed, 0 to go",
         "classes: 0 done, 0 failed, 0 to go",
-        "universe: 5 done, 0 failed, 0 to go",
+        "universe: 6 done, 0 failed, 0 to go",
     ]
     rates = out.index("rates: 0 done, 0 failed, 1 to go")
     assert out[rates + 1] == "rates: 1 done, 0 failed, 0 to go"
-    assert "deciles: 5 done, 0 failed, 0 to go" in out
-    assert out[out.index("done: 5 done, 0 failed, 0 to go") :] == [
-        "done: 5 done, 0 failed, 0 to go",
+    assert "deciles: 6 done, 0 failed, 0 to go" in out
+    assert out[out.index("done: 6 done, 0 failed, 0 to go") :] == [
+        "done: 6 done, 0 failed, 0 to go",
         "refresh 1: done",
-        "5 companies · 4 valued · 1 flagged by a classifier check",
+        "6 companies · 4 valued · 1 flagged by a classifier check",
         "Start-up: 0",
         "Young Growth: 1",
         "High Growth: 0",
-        "Mature Growth: 3",
+        "Mature Growth: 4",
         "Mature Stable: 1",
         "Decline: 0",
         "unclassified: 0",
+        f"1 refused: {NO_MOAT_CLASS}",
         f"1 refused: {NO_TARGET}",
     ]
     assert env.last().calibration == CALIBRATION

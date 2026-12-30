@@ -9,6 +9,10 @@ screen; its rows, excluded ones among them, are those of the greatest ``refresh_
 The admitted companies leave out the hidden tickers (spec 2026-12-02 share classes, 5.6): a
 ticker with a row in ``tickers`` that is neither its company's main ticker nor linked has no row
 on the Screen. A ticker with no row in ``tickers`` stands alone and stays (``store.tickers``).
+
+``valued_by`` names the method that values the company, ``mechanical`` or none (spec 2026-12-30
+listed-only companies, 5.2). An admitted row that names none is listed only; an excluded row
+names none and is not. Migration 019 names ``mechanical`` on every row admitted before it.
 """
 
 import sqlite3
@@ -17,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
+from fairband.engine.types import MECHANICAL
 from fairband.store._codec import dump_decimal, dump_stamp, load_decimal, load_stamp
 from fairband.store.db import transaction
 
@@ -40,6 +45,13 @@ class CompanyRow:
     eligible: bool
     exclusion_reason: str | None
     observed_at: datetime
+    valued_by: str | None = MECHANICAL
+
+    @property
+    def listed_only(self) -> bool:
+        """Whether the company is admitted and no method values it (spec 2026-12-30 listed-only
+        companies, 3)."""
+        return self.eligible and self.valued_by is None
 
 
 def insert_companies(conn: sqlite3.Connection, rows: Sequence[CompanyRow]) -> None:
@@ -60,26 +72,32 @@ def insert_companies(conn: sqlite3.Connection, rows: Sequence[CompanyRow]) -> No
             r.eligible,
             r.exclusion_reason,
             dump_stamp(r.observed_at),
+            r.valued_by,
         )
         for r in rows
     ]
     with transaction(conn):
         conn.executemany(
             "INSERT INTO companies (symbol, refresh_id, name, exchange, sector, industry, country,"
-            " currency, is_adr, cap_band, market_cap, eligible, exclusion_reason, observed_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " currency, is_adr, cap_band, market_cap, eligible, exclusion_reason, observed_at,"
+            " valued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             stored,
         )
 
 
 def latest_companies(
-    conn: sqlite3.Connection, eligible_only: bool = True, mains_only: bool = False
+    conn: sqlite3.Connection,
+    eligible_only: bool = True,
+    mains_only: bool = False,
+    mechanical_only: bool = False,
 ) -> list[CompanyRow]:
     """The latest universe, ordered by symbol: the admitted listings of the newest refresh that
     admitted any, less the hidden tickers, or, with ``eligible_only`` false, every row of the
     newest refresh with a row. ``mains_only`` leaves out every ticker that is not its company's
     main ticker, a linked one among them, so each company counts once. A ticker with no row in
-    ``tickers`` stays in both."""
+    ``tickers`` stays in both. ``mechanical_only`` keeps the rows that name the mechanical method
+    alone, so it leaves out a listed-only row and, without ``eligible_only``, an excluded one
+    (spec 2026-12-30 listed-only companies, 5.3)."""
     if eligible_only:
         where = _ADMITTED
     else:
@@ -88,6 +106,8 @@ def latest_companies(
         where += " AND (t.symbol IS NULL OR t.main)"
     elif eligible_only:
         where += " AND (t.symbol IS NULL OR t.main OR t.linked)"
+    if mechanical_only:
+        where += f" AND c.valued_by = '{MECHANICAL}'"
     rows = conn.execute(
         f"SELECT c.* FROM companies c LEFT JOIN tickers t ON t.symbol = c.symbol WHERE {where}"
         " ORDER BY c.symbol"
@@ -136,4 +156,5 @@ def _company(row: sqlite3.Row) -> CompanyRow:
         eligible=bool(row["eligible"]),
         exclusion_reason=row["exclusion_reason"],
         observed_at=load_stamp(row["observed_at"]),
+        valued_by=row["valued_by"],
     )

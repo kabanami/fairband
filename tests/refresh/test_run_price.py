@@ -1,4 +1,4 @@
-"""The price refresh over the five companies a full refresh of ``fixture_universe`` valued, on a
+"""The price refresh over the six companies a full refresh of ``fixture_universe`` valued, on a
 migrated temporary database: the quotes, in one batch or one call a symbol, the pairs' quotes,
 then a new snapshot of each company at its new price; the rows it leaves as they were, and the
 command.
@@ -7,7 +7,8 @@ The full refresh values ACME and AXLE (Mature Growth, $31.24 a share) and MILD (
 $18.68) at $50: ACME and AXLE ``well-above`` (1.60 × the value), MILD ``well-above`` (2.68 ×). It
 values KRON, which reports in SEK, in SEK at USDSEK's 10.52 of 2026-10-30, its value a share in
 USD, so a price refresh quotes the pair (spec 2026-11-10 7.1); and it refuses NEWT (Young Growth,
-with no mature peer for a target margin).
+with no mature peer for a target margin) and FIRB, a bank listed only, for the moat class the
+table does not name, since until the run reads the method it assesses FIRB as any company.
 """
 
 import json
@@ -48,7 +49,7 @@ from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 from fairband.web.reviews_api import built_inputs
 
 PRICE_DATE = date(2026, 10, 31)  # the new quotes' timestamp, a day after the fixtures'
-NEW_PRICES = {"ACME": 20.0, "AXLE": 30.0, "KRON": 40.0, "MILD": 10.0, "NEWT": 60.0}
+NEW_PRICES = {"ACME": 20.0, "AXLE": 30.0, "FIRB": 45.0, "KRON": 40.0, "MILD": 10.0, "NEWT": 60.0}
 POLICY_CHANGED = "policy changed: run a revalue"
 SETTINGS_CHANGED = "settings changed: run a revalue"
 METHOD_CHANGED = "method changed: run a revalue"
@@ -168,14 +169,14 @@ def test_price_refresh_keeps_value_updates_designation(env_valued: Env) -> None:
         "done",
         None,
     )
-    assert row.calibration == {"total": 5, "repriced": 5, "failed": 0, "skipped": 0}
+    assert row.calibration == {"total": 6, "repriced": 6, "failed": 0, "skipped": 0}
     assert env.items(refresh_id) == [(symbol, "repriced", None) for symbol in ADMITTED]
-    # One batch call for the five, never a call per symbol, and one quote of KRON's pair, USDSEK
+    # One batch call for the six, never a call per symbol, and one quote of KRON's pair, USDSEK
     # (spec 2026-11-10 7.1); nothing else is fetched.
     assert env.router.calls == {"batch-quote": 1, "quote": 1}
-    assert env.router.requested["batch-quote"] == {"symbols": "ACME,AXLE,KRON,MILD,NEWT"}
+    assert env.router.requested["batch-quote"] == {"symbols": "ACME,AXLE,FIRB,KRON,MILD,NEWT"}
     assert quote_responses(env, stored_before) == [
-        ("batch-quote", None, '{"symbols": "ACME,AXLE,KRON,MILD,NEWT"}', 200, False)
+        ("batch-quote", None, '{"symbols": "ACME,AXLE,FIRB,KRON,MILD,NEWT"}', 200, False)
     ]
     with closing(env.connect()) as conn:  # the quote observations are stored
         assert latest_price(conn, "ACME") == (20.0, PRICE_DATE)
@@ -208,6 +209,7 @@ def test_price_refresh_keeps_value_updates_designation(env_valued: Env) -> None:
     assert {s: (r.price, r.designation) for s, r in after.items()} == {
         "ACME": (20.0, "well-below"),
         "AXLE": (30.0, "near"),
+        "FIRB": (45.0, None),
         "KRON": (40.0, "well-above"),
         "MILD": (10.0, "well-below"),
         "NEWT": (60.0, None),
@@ -232,13 +234,13 @@ def test_price_refresh_keeps_value_updates_designation(env_valued: Env) -> None:
         "done",
     ]
     assert [p for p in env.progress if p.stage in ("quotes", "fx", "done")] == [
-        Progress(refresh_id, "quotes", 0, 0, 5, None),
-        Progress(refresh_id, "quotes", 5, 0, 0, None),
+        Progress(refresh_id, "quotes", 0, 0, 6, None),
+        Progress(refresh_id, "quotes", 6, 0, 0, None),
         Progress(refresh_id, "fx", 0, 0, 1, None),
         Progress(refresh_id, "fx", 1, 0, 0, None),
-        Progress(refresh_id, "done", 5, 0, 0, None),
+        Progress(refresh_id, "done", 6, 0, 0, None),
     ]
-    assert Progress(refresh_id, "reprice", 5, 0, 0, None) in env.progress
+    assert Progress(refresh_id, "reprice", 6, 0, 0, None) in env.progress
 
 
 def test_a_reprice_logs_the_multiples_of_the_day(env_valued: Env) -> None:
@@ -342,9 +344,9 @@ def test_price_refresh_copies_refused_rows(env_valued: Env) -> None:
     row = env.last()
     assert (row.status, row.calibration) == (
         "done",
-        {"total": 6, "repriced": 5, "failed": 0, "skipped": 1},
+        {"total": 7, "repriced": 6, "failed": 0, "skipped": 1},
     )
-    assert env.router.requested["batch-quote"] == {"symbols": "ACME,AXLE,KRON,MILD,NEWT"}
+    assert env.router.requested["batch-quote"] == {"symbols": "ACME,AXLE,FIRB,KRON,MILD,NEWT"}
     assert env.items(refresh_id) == [
         *[(symbol, "repriced", None) for symbol in ADMITTED],
         ("ZERO", "skipped", "no snapshot to reprice"),
@@ -386,7 +388,7 @@ def test_price_refresh_reprices_a_decline_row(env_valued: Env) -> None:
 
     refresh_id = env.refresh().run("price")
 
-    assert env.last().calibration == {"total": 6, "repriced": 6, "failed": 0, "skipped": 0}
+    assert env.last().calibration == {"total": 7, "repriced": 7, "failed": 0, "skipped": 0}
     dcco = env.snapshot("DCCO")
     assert (dcco.refresh_id, dcco.route, dcco.price, dcco.designation) == (
         refresh_id,
@@ -427,21 +429,22 @@ def test_price_refresh_batch_fallback_per_symbol(env_valued: Env) -> None:
     assert (row.status, row.message, row.calibration) == (
         "done",
         None,
-        {"total": 5, "repriced": 4, "failed": 1, "skipped": 0},
+        {"total": 6, "repriced": 5, "failed": 1, "skipped": 0},
     )
-    assert env.router.calls == {"batch-quote": 1, "quote": 6}  # the five, then USDSEK
+    assert env.router.calls == {"batch-quote": 1, "quote": 7}  # the six, then USDSEK
     assert quote_responses(env, stored_before) == [
-        ("batch-quote", None, '{"symbols": "ACME,AXLE,KRON,MILD,NEWT"}', 402, True),
+        ("batch-quote", None, '{"symbols": "ACME,AXLE,FIRB,KRON,MILD,NEWT"}', 402, True),
         ("quote", "ACME", '{"symbol": "ACME"}', 200, False),
         ("quote", "AXLE", '{"symbol": "AXLE"}', 200, False),
+        ("quote", "FIRB", '{"symbol": "FIRB"}', 200, False),
         ("quote", "KRON", '{"symbol": "KRON"}', 200, False),
         ("quote", "MILD", '{"symbol": "MILD"}', 200, False),
         ("quote", "NEWT", '{"symbol": "NEWT"}', 402, True),
     ]
     items = env.items(refresh_id)
-    repriced = ("ACME", "AXLE", "KRON", "MILD")
-    assert items[:4] == [(symbol, "repriced", None) for symbol in repriced]
-    symbol, status, reason = items[4]
+    repriced = ("ACME", "AXLE", "FIRB", "KRON", "MILD")
+    assert items[:5] == [(symbol, "repriced", None) for symbol in repriced]
+    symbol, status, reason = items[5]
     assert (symbol, status) == ("NEWT", "failed")
     assert reason is not None and reason.startswith("quote failed: VendorError: GET ")
     assert "402" in reason and FMP_KEY not in reason
@@ -449,6 +452,7 @@ def test_price_refresh_batch_fallback_per_symbol(env_valued: Env) -> None:
     assert {s: r.price for s, r in after.items()} == {
         "ACME": 20.0,
         "AXLE": 30.0,
+        "FIRB": 45.0,
         "KRON": 40.0,
         "MILD": 10.0,
         "NEWT": 50.0,
@@ -471,11 +475,12 @@ def test_price_refresh_policy_version_mismatch_fails_symbol(env_valued: Env) -> 
 
     assert (env.last().status, env.last().calibration) == (
         "done",
-        {"total": 5, "repriced": 4, "failed": 1, "skipped": 0},
+        {"total": 6, "repriced": 5, "failed": 1, "skipped": 0},
     )
     assert env.items(refresh_id) == [
         ("ACME", "failed", POLICY_CHANGED),
         ("AXLE", "repriced", None),
+        ("FIRB", "repriced", None),
         ("KRON", "repriced", None),
         ("MILD", "repriced", None),
         ("NEWT", "repriced", None),
@@ -500,11 +505,12 @@ def test_price_refresh_method_version_mismatch_fails_symbol(env_valued: Env) -> 
 
     assert (env.last().status, env.last().calibration) == (
         "done",
-        {"total": 5, "repriced": 4, "failed": 1, "skipped": 0},
+        {"total": 6, "repriced": 5, "failed": 1, "skipped": 0},
     )
     assert env.items(refresh_id) == [
         ("ACME", "repriced", None),
         ("AXLE", "failed", METHOD_CHANGED),
+        ("FIRB", "repriced", None),
         ("KRON", "repriced", None),
         ("MILD", "repriced", None),
         ("NEWT", "repriced", None),
@@ -530,7 +536,7 @@ def test_price_refresh_refuses_another_settings_hash_and_reprices_the_empty_one(
         )
     acme = env.snapshot("ACME")
     assert acme.settings_hash == acme.result.settings_hash == "other"
-    others = ("AXLE", "KRON", "MILD", "NEWT")
+    others = ("AXLE", "FIRB", "KRON", "MILD", "NEWT")
     assert {env.snapshot(symbol).settings_hash for symbol in others} == {EMPTY_SETTINGS_HASH}
     env.router.bodies["batch-quote"] = batch(NEW_PRICES)
 
@@ -538,11 +544,12 @@ def test_price_refresh_refuses_another_settings_hash_and_reprices_the_empty_one(
 
     assert (env.last().status, env.last().calibration) == (
         "done",
-        {"total": 5, "repriced": 4, "failed": 1, "skipped": 0},
+        {"total": 6, "repriced": 5, "failed": 1, "skipped": 0},
     )
     assert env.items(refresh_id) == [
         ("ACME", "failed", SETTINGS_CHANGED),
         ("AXLE", "repriced", None),
+        ("FIRB", "repriced", None),
         ("KRON", "repriced", None),
         ("MILD", "repriced", None),
         ("NEWT", "repriced", None),
@@ -575,7 +582,7 @@ def test_a_price_refresh_after_a_changed_threshold_stores_the_levels_in_force(
 
     env.refresh().run("price")
 
-    assert env.last().calibration == {"total": 5, "repriced": 5, "failed": 0, "skipped": 0}
+    assert env.last().calibration == {"total": 6, "repriced": 6, "failed": 0, "skipped": 0}
     moved = []
     for symbol, row in snapshots_of(env).items():
         old = before[symbol]
@@ -620,6 +627,7 @@ def test_price_refresh_checks_the_policy_then_the_settings_then_the_method(
     assert env.items(refresh_id) == [
         ("ACME", "failed", POLICY_CHANGED),
         ("AXLE", "failed", SETTINGS_CHANGED),
+        ("FIRB", "repriced", None),
         ("KRON", "repriced", None),
         ("MILD", "failed", METHOD_CHANGED),
         ("NEWT", "repriced", None),
@@ -643,24 +651,28 @@ def test_price_refresh_rate_limited(env_valued: Env, monkeypatch: pytest.MonkeyP
     assert (row.status, row.stage, row.message, row.calibration) == (
         "failed",
         "reprice",
-        "rate limited by FMP: stopped after 4 companies",
+        "rate limited by FMP: stopped after 5 companies",
         None,
     )
     assert env.items(refresh_id) == [
         ("ACME", "repriced", None),
         ("AXLE", "repriced", None),
+        ("FIRB", "repriced", None),
         ("KRON", "repriced", None),
         ("MILD", "failed", "quote incomplete: rate limited"),
         ("NEWT", "pending", None),
     ]
     # MILD's three tries (the client retries a 429), then nothing: NEWT is never asked for, nor
     # is any pair (the fx stage does not run after a 429).
-    assert env.router.symbol_calls == Counter({"ACME": 1, "AXLE": 1, "KRON": 1, "MILD": 3})
+    assert env.router.symbol_calls == Counter(
+        {"ACME": 1, "AXLE": 1, "FIRB": 1, "KRON": 1, "MILD": 3}
+    )
     assert "fx" not in {p.stage for p in env.progress}
     after = snapshots_of(env)
     assert {s: r.refresh_id for s, r in after.items()} == {
         "ACME": refresh_id,
         "AXLE": refresh_id,
+        "FIRB": refresh_id,
         "KRON": refresh_id,
         "MILD": 1,
         "NEWT": 1,
@@ -696,7 +708,7 @@ def test_the_fx_stage_quotes_the_pairs_of_the_snapshots_currencies(env_valued: E
     row = env.last()
     assert (row.status, row.calibration) == (
         "done",
-        {"total": 5, "repriced": 5, "failed": 0, "skipped": 0},
+        {"total": 6, "repriced": 6, "failed": 0, "skipped": 0},
     )
     assert env.router.calls == {"batch-quote": 2}  # the companies', then the pairs'
     assert env.router.requested["batch-quote"] == {"symbols": "USDSEK,USDTWD"}
@@ -748,7 +760,7 @@ def test_a_failed_pair_quote_fails_no_company(env_valued: Env) -> None:
     assert (row.status, row.message, row.calibration) == (
         "done",
         None,
-        {"total": 5, "repriced": 5, "failed": 0, "skipped": 0},
+        {"total": 6, "repriced": 6, "failed": 0, "skipped": 0},
     )
     assert env.router.calls == {"batch-quote": 1, "quote": env.policy.refresh.attempts}
     assert fx_responses(env, stored_before) == [
@@ -783,7 +795,7 @@ def test_a_pair_quote_that_is_no_rate_reprices_at_the_stored_rate(env_valued: En
 
     refresh_id = env.refresh().run("price")
 
-    assert env.last().calibration == {"total": 5, "repriced": 5, "failed": 0, "skipped": 0}
+    assert env.last().calibration == {"total": 6, "repriced": 6, "failed": 0, "skipped": 0}
     assert ("KRON", "repriced", None) in env.items(refresh_id)
     kron = env.snapshot("KRON").result
     assert (kron.price, kron.value, kron.intermediates["fx_rate"]) == (40.0, before.value, 10.52)
@@ -935,17 +947,18 @@ def test_cli_price_refresh(
     serve_pair(env, 10.6)
     assert cli.main(["refresh", "--kind", "price"]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "quotes: 0 done, 0 failed, 5 to go",
-        "quotes: 5 done, 0 failed, 0 to go",
+        "quotes: 0 done, 0 failed, 6 to go",
+        "quotes: 6 done, 0 failed, 0 to go",
         "fx: 0 done, 0 failed, 1 to go",
         "fx: 1 done, 0 failed, 0 to go",
-        "reprice: 0 done, 0 failed, 5 to go",
-        "reprice: 1 done, 0 failed, 4 to go",
-        "reprice: 2 done, 0 failed, 3 to go",
-        "reprice: 3 done, 0 failed, 2 to go",
-        "reprice: 4 done, 0 failed, 1 to go",
-        "reprice: 5 done, 0 failed, 0 to go",
-        "done: 5 done, 0 failed, 0 to go",
-        "refresh 2: done · 5 repriced, 0 failed, 0 skipped",
+        "reprice: 0 done, 0 failed, 6 to go",
+        "reprice: 1 done, 0 failed, 5 to go",
+        "reprice: 2 done, 0 failed, 4 to go",
+        "reprice: 3 done, 0 failed, 3 to go",
+        "reprice: 4 done, 0 failed, 2 to go",
+        "reprice: 5 done, 0 failed, 1 to go",
+        "reprice: 6 done, 0 failed, 0 to go",
+        "done: 6 done, 0 failed, 0 to go",
+        "refresh 2: done · 6 repriced, 0 failed, 0 skipped",
     ]
     assert env.snapshot("ACME").price == 20.0

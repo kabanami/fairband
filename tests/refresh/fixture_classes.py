@@ -15,11 +15,11 @@ rows and eight more, each at a market cap of $3 billion and served every answer 
 - ACMEW, Acme Corp Warrants, and ACME-PA, Acme Corp Preferred A: not recorded, each meeting the
   name rule.
 
-The five admitted companies' profiles hold the CIKs 1001 to 1005, in FMP's ten-digit form, the
-price 100, the ``averageVolume`` 1,000,000 and the ``lastDividend`` 0.50, but KRON's 0 and MILD's
-2.36. A class takes its company's profile with the changes above. Every ticker's quote holds its
-profile's price. The router keys each answer by the symbol in FMP's form (``ACME-B``), as the
-request names it.
+The six admitted companies' profiles hold the CIKs 1001 to 1006, in FMP's ten-digit form (FIRB's
+1006), the price 100, the ``averageVolume`` 1,000,000 and the ``lastDividend`` 0.50, but KRON's 0
+and MILD's 2.36. A class takes its company's profile with the changes above. Every ticker's quote
+holds its profile's price. The router keys each answer by the symbol in FMP's form (``ACME-B``), as
+the request names it.
 """
 
 import json
@@ -30,7 +30,14 @@ from vendor_double import Router
 
 from fairband.vendors.fmp import to_fmp_symbol
 
-CIKS = dict(zip(ADMITTED, ("1001", "1002", "1003", "1004", "1005"), strict=True))
+CIKS = {
+    "ACME": "1001",
+    "AXLE": "1002",
+    "KRON": "1003",
+    "MILD": "1004",
+    "NEWT": "1005",
+    "FIRB": "1006",
+}
 LINKED = "ACME.B"
 SHARE_CLASS = ("AXLE.A", "KRONZ", "MILD.B", "NEWT.A", "LONE.B")
 WIDER = [
@@ -51,7 +58,7 @@ _VOLUME = 1_000_000
 
 def serve_classes(router: Router) -> None:
     """Serve the default answer and every admitted company's answers as ``serve_universe`` does,
-    the five profiles with their CIKs, and the wider answer with the eight classes' answers."""
+    the six profiles with their CIKs, and the wider answer with the eight classes' answers."""
     serve_universe(router)
     for symbol in ADMITTED:
         serve_ticker(router, symbol, symbol, _DIVIDENDS.get(symbol, _DIVIDEND), _PRICE)

@@ -1125,6 +1125,18 @@ def test_prose_sentences_are_short() -> None:
     assert long == [], "\n".join(long)
 
 
+def test_the_page_says_financial_companies_are_listed_without_a_value() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.10: the section on what Fairband does says that
+    banks, insurers, property trusts and similar financial companies are listed without a value,
+    where it said they were left out."""
+    what = _section(re.sub(r"\s+", " ", _static_file("methodology.html")), "what")
+    assert (
+        "Banks, insurers, property trusts and similar financial companies are listed without a"
+        " value, because they need methods of their own."
+    ) in what
+    assert "financial companies are left out" not in what
+
+
 def test_methodology_js_fills_the_spans() -> None:
     js = _static_file("methodology.js")
     assert "P.onShow.methodology = " in js

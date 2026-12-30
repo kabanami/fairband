@@ -8,18 +8,18 @@ it.
 The engine gives each company in the universe a value a share, or a stated reason for none. It is
 rule-based and holds no AI model. It reads vendor data stored at each refresh. The same inputs,
 versions and settings give the same result, bit for bit. This page describes method
-`fairband-mechanical/1.11` and policy `fairband-policy-v20`. (method 0, 2, 10)
+`fairband-mechanical/1.11` and policy `fairband-policy-v21`. (method 0, 2, 10)
 
 ## From data to a value
 
 1. **Universe.** A listing enters when it trades on NYSE, NASDAQ or AMEX, is not a fund, and has
-   a market value of at least $2 billion. Banks, insurers, real estate investment trusts and six other
-   financial industries stay out. Preferred shares, notes and warrants stay out too. A company
-   that lists several share classes is one company. Fairband reads it through one ticker, its
-   main ticker, and lists another class too when its yearly results and its dividend match the
-   main ticker's and its price is close to it. The company is valued once, and each class listed
-   shows that value at its own price. A company counts once in the rankings and among the peers.
-   (method 1, 3.3, 5a.4, 10)
+   a market value of at least $2 billion. Banks, insurers, real estate investment trusts and six
+   other financial industries are listed without a value. Preferred shares, notes and warrants
+   stay out too. A company that lists several share classes is one company. Fairband reads it
+   through one ticker, its main ticker, and lists another class too when its yearly results and
+   its dividend match the main ticker's and its price is close to it. The company is valued once,
+   and each class listed shows that value at its own price. A company counts once in the rankings
+   and among the peers. (method 1, 3.3, 5a.4, 10)
 2. **Phase and route.** The classifier reads three-year revenue growth, ranked against the
    universe, and the operating margin (operating income divided by revenue). It gives one of six
    phases, each with a route (its valuation method). (method 0, 3)

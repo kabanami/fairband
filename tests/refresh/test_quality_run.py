@@ -30,7 +30,7 @@ from fairband.store.quality import QualityRow, RankingRow, quality_row, ranking_
 from fairband.store.snapshots import latest_snapshots
 from fairband.store.tickers import main_ticker
 
-RATE_LIMITED = "rate limited by FMP: stopped after 3 companies"
+RATE_LIMITED = "rate limited by FMP: stopped after 4 companies"
 NO_DECILES = "no universe deciles yet"
 
 
@@ -153,7 +153,7 @@ def test_a_full_refresh_writes_each_company_s_record_and_ranks(env_fixture_unive
     assert sorted(valued) == list(ADMITTED)
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == refresh_id
-    assert (ranking.ranked, ranking.unranked) == (5, 0)
+    assert (ranking.ranked, ranking.unranked) == (len(ADMITTED), 0)
     for symbol, row in rows_of(env).items():
         assert row is not None, symbol
         assert (row.refresh_id, row.ranking_id) == (refresh_id, ranking.id), symbol
@@ -299,7 +299,7 @@ def test_revalue_company_ranks_over_a_ranking_on_file(
 def test_a_stopped_full_refresh_ranks_only_over_a_ranking_on_file(
     env_fixture_universe: Env,
 ) -> None:
-    """The 429 of MILD's quote stops the fetch after three companies, and the companies fetched
+    """The 429 of MILD's quote stops the fetch after four companies, and the companies fetched
     are valued (``test_full_refresh_rate_limited_saves_no_deciles``). With no ranking on file the
     refresh makes none; with one on file it ranks again. Each ends ``failed`` with its message, in
     the stage ``quality``."""
@@ -328,7 +328,9 @@ def test_a_stopped_full_refresh_ranks_only_over_a_ranking_on_file(
     )
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == second
-    assert ranking.ranked + ranking.unranked == 2  # ACME and AXLE, the companies valued
+    # ACME, AXLE and FIRB, the companies valued: FIRB, a bank listed only, is ranked as any
+    # company until the ranking reads the method.
+    assert ranking.ranked + ranking.unranked == 3
 
 
 @pytest.mark.parametrize("limited", [False, True], ids=["revalue", "rate-limited"])

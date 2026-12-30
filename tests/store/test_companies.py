@@ -137,6 +137,41 @@ def test_every_row_of_the_newest_refresh_keeps_a_hidden_ticker(
     assert latest_companies(conn, eligible_only=False, mains_only=True) == [alfa, bank]
 
 
+def test_latest_companies_mechanical_only(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2 and 5.3: ``mechanical_only`` leaves out an
+    admitted row that names no method, with ``mains_only`` and without; the field reads back as it
+    was written, and a row that names no method is listed only."""
+    refresh_id = new_refresh()
+    acme = _company("ACME", refresh_id)
+    bank = replace(_company("BANK", refresh_id), industry="Banks - Regional", valued_by=None)
+    insert_companies(conn, [acme, bank])
+    assert acme.valued_by == "mechanical" and not acme.listed_only
+    assert bank.listed_only
+    assert latest_companies(conn) == [acme, bank]
+    assert latest_companies(conn, mains_only=True) == [acme, bank]
+    assert latest_companies(conn, mechanical_only=True) == [acme]
+    assert latest_companies(conn, mains_only=True, mechanical_only=True) == [acme]
+    assert latest_company(conn, "BANK") == bank
+
+
+def test_an_excluded_row_is_not_listed_only(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """A company is listed only when its row is admitted and names no method (spec 2026-12-30
+    listed-only companies, 3): a row excluded by its industry names none and is not listed only,
+    nor is a row admitted under the mechanical method."""
+    refresh_id = new_refresh()
+    excluded = replace(_company("SPAC", refresh_id, eligible=False), valued_by=None)
+    insert_companies(conn, [excluded])
+    stored = latest_company(conn, "SPAC")
+    assert stored is not None and stored == excluded and stored.valued_by is None
+    assert not stored.listed_only
+    assert not _company("ACME", refresh_id).listed_only
+    assert latest_companies(conn, eligible_only=False, mechanical_only=True) == []
+
+
 def test_the_shown_tickers_are_those_of_the_latest_universe(
     conn: sqlite3.Connection, new_refresh: Callable[[], int]
 ) -> None:

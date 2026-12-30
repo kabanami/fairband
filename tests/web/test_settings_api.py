@@ -65,11 +65,11 @@ def test_get_settings_shape(client: TestClient) -> None:
     }
     assert r["description"].startswith("The yearly return you require")
     assert body["current"] == {
-        "policyVersion": "fairband-policy-v20",
+        "policyVersion": "fairband-policy-v21",
         "settingsHash": EMPTY_SETTINGS_HASH,
     }
     assert body["valuedUnder"] == {
-        "policyVersion": "fairband-policy-v20",
+        "policyVersion": "fairband-policy-v21",
         "settingsHash": EMPTY_SETTINGS_HASH,
         "fullRefreshAt": STARTED.isoformat(),
         "universeChanged": False,
@@ -392,7 +392,7 @@ def test_a_stored_row_of_a_removed_setting_is_skipped(client: TestClient, db_pat
 def test_policy_route_has_the_cited_values_and_no_table(client: TestClient) -> None:
     body = client.get("/api/policy").json()
     assert (body["version"], body["settingsHash"], body["changed"]) == (
-        "fairband-policy-v20",
+        "fairband-policy-v21",
         EMPTY_SETTINGS_HASH,
         0,
     )
