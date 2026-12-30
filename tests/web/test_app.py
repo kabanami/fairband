@@ -1160,7 +1160,7 @@ def test_a_listed_only_row_says_so(db_path: Path, policy: Policy, client: TestCl
     """Spec 2026-12-30 listed-only companies, 5.5 and 5.8: AAPL turned listed only, as a full
     refresh leaves it, its universe row naming no method and its newest snapshot the engine's
     refusal. Its row and its detail's ``company`` read ``listedOnly``. The row has no phase, no
-    value and no Quality rank, and carries the price facts the refusal holds. The other rows
+    value, no moat class and no Quality rank, and carries the price facts the refusal holds. The other rows
     read false."""
     inputs = replace(mature_growth_inputs(), symbol="AAPL", valued_by=None)
     refused = value_company(inputs, None, policy, TODAY)
@@ -1174,6 +1174,7 @@ def test_a_listed_only_row_says_so(db_path: Path, policy: Policy, client: TestCl
     assert (aapl["phase"], aapl["mechanicalPhase"]) == (None, None)
     for key in ("fairValue", "mechanical", "reviewed", "priceToValue", "designation", "quality"):
         assert aapl[key] is None, key
+    assert aapl["moat"] is None  # its class, Wide, stays on file: tests/web/test_rows.py
     assert (aapl["peReported"], aapl["peForward"]) == (None, None)
     facts = refused.intermediates["price_facts"]
     assert (aapl["high52w"], aapl["low52w"]) == (facts["high_52w"], facts["low_52w"])

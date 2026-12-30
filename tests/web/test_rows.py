@@ -967,13 +967,44 @@ def test_a_listed_only_detail_reads_no_review_no_secondary_and_no_report(
     assert aal["secondary"]["valuePerShare"] == secondary.value_per_share
 
 
+def test_a_listed_only_company_shows_no_moat_class_and_keeps_it(
+    client: TestClient, db_path: Path, policy: Policy
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: the moat class is part of a valuation, so a
+    listed-only company shows none, as a company with no row of the moat table shows none. AAPL
+    holds the file's class, Wide. Turned listed only, its row's ``moat`` is empty, and its detail's
+    ``moat``, ``moatClass`` and the edges of its class (``designationEdges``) read as for a
+    company with no row. A placeholder row shows none either. The row of the moat table is not
+    touched: made mechanical again, AAPL reads its class, its row and its edges again."""
+    with closing(connect(db_path)) as conn:
+        held = moat_row(conn, "AAPL")
+    assert held is not None and held.moat == "Wide"
+    before = client.get("/api/companies/AAPL").json()
+    assert before["moatClass"]["class"] == before["moat"] == "Wide"
+    _turned_listed_only(db_path, policy, replace(mature_growth_inputs(), symbol="AAPL"))
+    assert _rows(client)["AAPL"]["moat"] is None
+    detail = client.get("/api/companies/AAPL").json()
+    found = (detail["moat"], detail["moatClass"], detail["designationEdges"])
+    assert found == (None, None, None)
+    company = universe_row("NEWC", 1, "New Co", Decimal(3_000_000_000))
+    assert placeholder_row(company, [], "Wide", True)["moat"] is None
+    assert placeholder_row(company, [], "Wide")["moat"] == "Wide"
+    with closing(connect(db_path)) as conn:
+        assert moat_row(conn, "AAPL") == held
+    _mechanical_again(db_path, "AAPL")
+    assert _rows(client)["AAPL"]["moat"] == "Wide"
+    again = client.get("/api/companies/AAPL").json()
+    assert (again["moat"], again["moatClass"]) == ("Wide", before["moatClass"])
+    assert again["designationEdges"] == list(policy.edges_for("Wide"))
+
+
 def test_a_linked_ticker_reads_its_main_ticker_s_listed_only(
     client: TestClient, db_path: Path
 ) -> None:
     """Spec 2026-12-30 listed-only companies, 5.2 and 5.8: a linked ticker's row and detail read
     whether the company is listed only from its main ticker's row. HGCO linked to AAPL shows the
     company's report; with AAPL's row naming no method, HGCO's own still naming the mechanical
-    method, HGCO reads listed only and shows no stance and no report."""
+    method, HGCO reads listed only and shows no stance, no report and no moat class."""
     with closing(connect(db_path)) as conn:
         link(conn, "AAPL", ["HGCO"], "1001", 1)
     _report(db_path, "AAPL", "hold")
@@ -981,8 +1012,10 @@ def test_a_linked_ticker_reads_its_main_ticker_s_listed_only(
     list_only(db_path, "AAPL")
     hgco = _rows(client)["HGCO"]
     assert (hgco["listedOnly"], hgco["agentStance"], hgco["covered"]) == (True, None, None)
+    assert hgco["moat"] is None  # the company's class, Wide, stays on file
     detail = client.get("/api/companies/HGCO").json()
     assert (detail["company"]["listedOnly"], detail["report"]) == (True, None)
+    assert (detail["moat"], detail["moatClass"]) == (None, None)
     assert detail["company"]["symbol"] == "HGCO"  # the ticker's own row, the company's answer
 
 

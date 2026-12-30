@@ -50,10 +50,10 @@ value, else the snapshot's (``rows.shown_phase``), ``None`` without one. The det
 stays the snapshot's, with the classifier's phase, which the Research tab's evidence reads.
 
 For a listed-only company (``store.companies.is_listed_only``) the detail reads none of its
-review, its secondary valuation and its report, as the Screen's row reads none (spec 2026-12-30
-listed-only companies, 5.7 and 5.8): they stay on file, unread while it is listed only, and show
-again if it returns. The research read below stays open and answers its records as any
-company's.
+review, its secondary valuation, its report and its moat class, as the Screen's row reads none
+(spec 2026-12-30 listed-only companies, 5.7 and 5.8): they stay on file, unread while it is listed
+only, and show again if it returns. The research read below stays open and answers its records as
+any company's.
 
 ``GET /api/companies/{symbol}/research`` answers the company's research records (18.3,
 ``research_records``), which the drawer's Details listed until it left (the company page's design,
@@ -132,17 +132,18 @@ def agent_records(
     ``item`` (module docstring) on the company's latest ``snapshot``; ``policy`` is the effective
     one and ``tax`` the statements' table, by which the summary's references read their sources;
     ``today`` is the day the report's window is judged on and ``now`` the time the item's launch
-    is read at. For a company ``listed_only``, its review, its secondary valuation and its report
-    are not read: ``review``, ``secondary`` and ``report`` are ``None``, and ``priceNeeds`` and
-    ``phase`` the snapshot's, as for a company with none. The records stay on file, unread while
-    it is listed only (spec 2026-12-30 listed-only companies, 5.7 and 5.8)."""
+    is read at. For a company ``listed_only``, its review, its secondary valuation, its report and
+    its row of the moat table are not read: ``review``, ``secondary``, ``report`` and ``moat`` are
+    ``None``, and ``priceNeeds`` and ``phase`` the snapshot's, as for a company with none. The
+    records stay on file, unread while it is listed only (spec 2026-12-30 listed-only companies,
+    5.7 and 5.8)."""
     symbol = snapshot.symbol
     review = None if listed_only else latest_review(conn, symbol)
     secondary = None if listed_only else latest_secondary(conn, symbol)
     report = None if listed_only else latest_report(conn, symbol)
     cited = snapshot_rows(conn, rested_on(snapshot, review, secondary, report))
     item = open_item(conn, symbol)
-    table_moat = _moat(conn, symbol)
+    table_moat = None if listed_only else _moat(conn, symbol)
     counted = review  # the review the company holds, whatever snapshot its copy stands on
     # A secondary valuation made where the route refused holds (spec 2026-11-23 held reviewed
     # value, 5.9), with its state. One made on a valued snapshot, from before the secondary route

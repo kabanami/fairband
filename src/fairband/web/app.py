@@ -61,10 +61,10 @@ have a row. Each row carries its company's Quality rank, its parts and the reaso
 reason under each of its tickers (``store.quality.row_quality_by_ticker``). Each row says whether
 its company is listed only (``listedOnly``; spec 2026-12-30 listed-only companies, 5.8), by its
 main ticker's row of the universe, from one read of every ticker's main ticker
-(``store.tickers.main_tickers``); a listed-only row reads none of its agents' records, and the
-groups by phase leave it out. Each row's day's change is its company's newest stored quote's
-(``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point 4), which the app
-keeps with the latest refresh, once that refresh has ended:
+(``store.tickers.main_tickers``); a listed-only row reads none of its agents' records and no
+moat class, and the groups by phase leave it out. Each row's day's change is its company's newest
+stored quote's (``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point 4),
+which the app keeps with the latest refresh, once that refresh has ended:
 only a run stores a quote, so a read between two refreshes reads no stored answer, and while a
 refresh runs every read reads them.
 
@@ -562,7 +562,9 @@ def create_app(
         effective policy (``rows.result_json``; spec 2026-11-23 thresholds, 5.3), with its latest
         universe row, whose ``listedOnly`` says whether the company is listed only, its main
         ticker's row deciding (``rows.company_json``, ``store.companies.is_listed_only``; spec
-        2026-12-30 listed-only companies, 5.8), two of the effective
+        2026-12-30 listed-only companies, 5.8), for which the moat class's three fields below,
+        ``designationEdges``, ``moat`` and ``moatClass``, read as for a company with no row of the
+        moat table, the row staying on file; two of the effective
         policy's values: the designation edges of the company's own moat class (the result's, else
         its row's of the moat table; none without a class), by which the drawer keeps its price ÷
         value figure inside the word's band, and ``aging_fraction``, from which a validity window reads aging
@@ -626,7 +628,7 @@ def create_app(
             logo = logo_route(conn, snapshot.symbol)
             adr = adr_flag(conn, symbol, listed)
             note_count = len(notes_for(conn, snapshot.symbol))
-            held = moat_row(conn, snapshot.symbol)
+            held = None if listed_only else moat_row(conn, snapshot.symbol)
             tickers = tickers_of(conn, snapshot.symbol)
             moat_class = moat_json(held, table, tickers)
             main = main_ticker(conn, snapshot.symbol)

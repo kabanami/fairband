@@ -77,10 +77,11 @@ by, so neither is a row key. A placeholder row has all three ``None``.
 Every row, a placeholder too, has ``listedOnly`` (spec 2026-12-30 listed-only companies, 5.8),
 whether its company is listed only, read from its main ticker's row of the universe, false for a
 ticker with no row; no column draws it and nothing sorts by it, so it is no row key. A listed-only
-row reads no agent's record (``NO_AGENT_FIELDS``), so it shows no reviewed value and no stance:
-its reviews, secondary valuations and reports stay on file, unread (5.7). The groups by phase,
-the Methodology page's and the Statistics view's, leave it out; the groups by sector, industry
-and cap band count it as a row with no value.
+row reads no agent's record (``NO_AGENT_FIELDS``), so it shows no reviewed value and no stance,
+and no moat class, a part of a valuation: its reviews, secondary valuations, reports and row of
+the moat table stay on file, unread (5.7 and 5.8). The groups by phase, the Methodology page's
+and the Statistics view's, leave it out; the groups by sector, industry and cap band count it as a
+row with no value.
 """
 
 import json
@@ -575,8 +576,10 @@ def screen_row(
     ``listed_only``, whether the company is listed only, which the caller reads from its main
     ticker's row of the universe, false for a ticker with no row; where it holds, the row reads
     ``NO_AGENT_FIELDS`` whatever ``agents`` holds, so it shows no reviewed value, no stance and no
-    figure a review or a secondary valuation sets: the records stay on file, unread while the
-    company is listed only (spec 2026-12-30 listed-only companies, 5.7 and 5.8).
+    figure a review or a secondary valuation sets, and its ``moat`` is ``None`` whatever ``moat``
+    is, the class being a part of a valuation: the records and the row of the moat table stay on
+    file, unread while the company is listed only (spec 2026-12-30 listed-only companies, 5.7 and
+    5.8).
 
     Every money column is in US dollars, as the value and the price are (spec 2026-11-10 7.4):
     on a row in another currency the EPV, the cross-check's value a share and the year-10 revenue,
@@ -591,7 +594,7 @@ def screen_row(
     the last, and has no route: each is read from the intermediates, which no other route
     writes."""
     if listed_only:
-        agents = NO_AGENT_FIELDS
+        agents, moat = NO_AGENT_FIELDS, None
     result = snapshot.result
     flags = result.flags if agents["flags"] is None else agents["flags"]
     warnings = warning_words(result.flags)
@@ -739,8 +742,8 @@ def placeholder_row(
     snapshot; ``levels`` and ``held`` are no row keys, and ``flags`` and ``phase`` stand for the
     row's flags and phase, not in them), no early expiry, no phase, shown or mechanical, no
     Quality rank, its parts or its reason (``quality_fields``: a company's record is written at its
-    valuation), ``listedOnly`` as ``screen_row`` has it (spec 2026-12-30 listed-only companies,
-    5.8), and ``None`` elsewhere."""
+    valuation), ``listedOnly`` as ``screen_row`` has it, and no ``moat`` where it holds (spec
+    2026-12-30 listed-only companies, 5.8), and ``None`` elsewhere."""
     row: dict[str, Any] = dict.fromkeys(ROW_KEYS)
     aside = ("levels", "flags", "held", "phase")
     row |= {key: value for key, value in NO_AGENT_FIELDS.items() if key not in aside}
@@ -753,7 +756,7 @@ def placeholder_row(
         "industry": company.industry,
         "capBand": company.cap_band,
         "marketCap": None if market_cap is None else float(market_cap),
-        "moat": moat,
+        "moat": None if listed_only else moat,
         **quality_fields(None),
         "refusal": NOT_YET_VALUED,
         "watchlists": list(watchlists),
