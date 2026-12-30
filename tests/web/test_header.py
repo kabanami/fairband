@@ -89,6 +89,7 @@ EMPTY_FILTERS: dict[str, Any] = {
     "designation": [],
     "stance": [],
     "phase": [],
+    "quality": [],
     "cap": [],
     "sector": [],
     "industry": [],

@@ -1208,6 +1208,18 @@
     { id: 'small', word: 'Small', note: 'below $2B, down to the size floor' }
   ];
 
+  // fairband: the Quality filter's five bands, best first (B-484; the founder, 2026-12-30). A
+  // band is one segment of the Quality column's bar: its id is the count of segments a rank
+  // fills (qualitySegments), and its word the whole numbers that fill that count, so the rows a
+  // band keeps are the rows whose bar ends on that segment.
+  var QUALITY_BANDS = [
+    { id: 5, word: '81–100' },
+    { id: 4, word: '61–80' },
+    { id: 3, word: '41–60' },
+    { id: 2, word: '21–40' },
+    { id: 1, word: '0–20' }
+  ];
+
   /* The eleven GICS sectors, in GICS order. A sector is a fact about the company,
      not a judgement, so it gets no colour: eleven hues would be a categorical
      palette, and Fairband does not have one. */
@@ -1225,12 +1237,15 @@
   // "Has a review" (spec 2026-11-06 Tier 2, 18.1).
   // fairband: the industry group, the names of the level under the sector, follows the sector
   // (B-32; the founder, 2026-11-22).
-  var FILTER_GROUPS = ['designation', 'stance', 'phase', 'cap', 'sector', 'industry', 'watchlist'];
+  // fairband: the quality group, the bands' ids, follows the phase, as the Quality column follows
+  // Phase's (B-484).
+  var FILTER_GROUPS = ['designation', 'stance', 'phase', 'quality', 'cap', 'sector', 'industry',
+                       'watchlist'];
   var FILTER_FLAGS = ['reviewedOnly', 'hideExpired'];
   var FLAG_WORDS = { reviewedOnly: 'Reviewed only', hideExpired: 'Hide expired' };
   var FLAG_ROWS = { reviewedOnly: 'Has a review' };
 
-  var EMPTY_FILTERS = { designation: [], stance: [], phase: [], cap: [],
+  var EMPTY_FILTERS = { designation: [], stance: [], phase: [], quality: [], cap: [],
                         sector: [], industry: [],
                         watchlist: [], reviewedOnly: false, hideExpired: false };
 
@@ -1252,6 +1267,23 @@
     return ns.length + ' phases';
   }
 
+  // fairband: the Quality chip's word (B-484). Bands that touch read as one range of whole
+  // numbers, "Quality 61–100", and one band is such a range; two bands apart read both, best
+  // first, "Quality 81–100 + 41–60"; more read by their count.
+  function qualityWord(list) {
+    var words = QUALITY_BANDS
+      .filter(function (b) { return list.indexOf(b.id) !== -1; })
+      .map(function (b) { return b.word; });
+    var ids = list.slice().sort(function (a, b) { return b - a; });
+    var run = true;
+    for (var i = 1; i < ids.length; i++) if (ids[i] !== ids[i - 1] - 1) run = false;
+    if (run) {
+      return 'Quality ' + words[words.length - 1].split('–')[0] + '–' + words[0].split('–')[1];
+    }
+    if (words.length === 2) return 'Quality ' + words.join(' + ');
+    return words.length + ' Quality bands';
+  }
+
   /* One chip per group, so the bar says what is on without growing with it. */
   // fairband: `lists` are the watchlists, [{ id, name }], whose names the watchlist chip reads.
   function summarise(f, lists) {
@@ -1270,6 +1302,8 @@
         .filter(function (k) { return f.stance.indexOf(k) !== -1; }).join(' + ') });
     }
     if (listOf(f, 'phase').length) out.push({ key: 'phase', word: phaseWord(f.phase) });
+    // fairband: the Quality chip follows the phase's (B-484).
+    if (listOf(f, 'quality').length) out.push({ key: 'quality', word: qualityWord(f.quality) });
     if (listOf(f, 'cap').length) {
       out.push({ key: 'cap', word: f.cap.length > 2
         ? f.cap.length + ' cap sizes'
@@ -2063,7 +2097,8 @@
         // with the rest (spec 2026-11-04 9.4), the stance group too (spec 2026-11-06 Tier 2,
         // 18.1).
         // fairband: the industry group clears with the rest (B-32).
-        p.onFiltersChange({ designation: [], stance: [], phase: [], cap: [],
+        // fairband: the quality group clears with the rest (B-484).
+        p.onFiltersChange({ designation: [], stance: [], phase: [], quality: [], cap: [],
                             sector: [], industry: [],
                             watchlist: [], reviewedOnly: false, hideExpired: false });
       }
@@ -2160,6 +2195,17 @@
                     return checkRow('p' + n, listOf(filters, 'phase').indexOf(n) !== -1,
                       function () { toggleIn('phase', n); },
                       h(PhaseBadge, { phase: n, size: 'sm' }));
+                  })),
+                h('hr'),
+                // fairband: QUALITY, after PHASE as the Quality column follows Phase's: a checkbox
+                // for each of the bar's five segments, as a band of whole numbers, best first. A
+                // row with no rank matches none (B-484; the founder, 2026-12-30).
+                h('div', { className: 'fb-menu__sec' },
+                  h('span', { className: 'fb-menu__h label' }, 'QUALITY'),
+                  QUALITY_BANDS.map(function (b) {
+                    return checkRow('q' + b.id, listOf(filters, 'quality').indexOf(b.id) !== -1,
+                      function () { toggleIn('quality', b.id); },
+                      h('span', null, b.word));
                   })),
                 h('hr'),
                 h('div', { className: 'fb-menu__sec' },
@@ -3183,6 +3229,8 @@
     qualityTipPlace: qualityTipPlace,
     QualityTip: QualityTip,
     QualityBar: QualityBar,
+    // fairband: the Quality filter's bands (B-484).
+    QUALITY_BANDS: QUALITY_BANDS,
     CAPS: CAPS,
     SECTORS: SECTORS,
     EMPTY_FILTERS: EMPTY_FILTERS,

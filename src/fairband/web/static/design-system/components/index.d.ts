@@ -684,6 +684,11 @@ export interface ScreenRow {
 
 /** The four buckets above the universe's size floor. */
 export type CapSize = 'mega' | 'large' | 'mid' | 'small';
+/**
+ * fairband: a band of the Quality filter, the count of segments a rank fills in the Quality
+ * column's bar (`qualitySegments`): 5 is the ranks 81 to 100 and 1 the ranks 0 to 20 (B-484).
+ */
+export type QualityBand = 1 | 2 | 3 | 4 | 5;
 
 /**
  * What the Filters menu holds. Empty arrays and false flags mean no narrowing;
@@ -699,6 +704,8 @@ export interface ScreenFilters {
    */
   stance: AgentStance[];
   phase: Phase[];
+  /** fairband: the Quality bands; a row with no rank matches none (B-484). */
+  quality: QualityBand[];
   cap: CapSize[];
   /** Sector names, as they appear in SECTORS. */
   sector: string[];
@@ -1130,6 +1137,11 @@ export interface QualityBarProps {
 export declare function QualityBar(props: QualityBarProps): unknown;
 /** The four cap buckets, each with its word and the range it covers. */
 export declare const CAPS: { id: CapSize; word: string; note: string }[];
+/**
+ * fairband: the Quality filter's five bands, best first, each its id and the whole numbers it
+ * holds, `81–100` (B-484).
+ */
+export declare const QUALITY_BANDS: { id: QualityBand; word: string }[];
 /** The eleven GICS sectors, in GICS order. */
 export declare const SECTORS: string[];
 /** A ScreenFilters with nothing narrowed. Use it as the initial state. */

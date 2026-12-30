@@ -13,6 +13,7 @@ EMPTY: dict[str, Any] = {
     "designation": [],
     "stance": [],
     "phase": [],
+    "quality": [],
     "cap": [],
     "sector": [],
     "industry": [],

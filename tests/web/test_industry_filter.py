@@ -140,7 +140,10 @@ def test_the_menu_has_an_industry_section_after_the_sector_s() -> None:
     the table, or one line that asks for a sector while it hands none. A table handed no
     ``industries`` draws no section. Clear takes the group with the others."""
     bundle = BUNDLE.read_text(encoding="utf-8")
-    groups = "['designation', 'stance', 'phase', 'cap', 'sector', 'industry', 'watchlist']"
+    groups = (
+        "['designation', 'stance', 'phase', 'quality', 'cap', 'sector', 'industry',\n"
+        "                       'watchlist']"
+    )
     assert f"var FILTER_GROUPS = {groups};" in bundle
     menu = bundle[bundle.index("'SECTOR'),") : bundle.index("'WATCHLISTS'),")]
     for line in (

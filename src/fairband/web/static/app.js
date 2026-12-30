@@ -1069,7 +1069,10 @@
      stance, the agent's word (18.1). The row's phase is already the menu's number (the server
      maps the engine's phase name through PHASE_NUMBER), and its cap band is the menu's id once
      lower-cased (Mega is mega); small never matches, the universe's floor being $2 bn. A row on
-     any chosen watchlist matches (spec 2026-11-04 9.4). No filter reads the row's flags: the
+     any chosen watchlist matches (spec 2026-11-04 9.4). A Quality band is the count of segments
+     the row's bar fills (the bundle's qualitySegments), by the whole number the page shows of the
+     rank: 80.5 reads 81 and is in the band 81 to 100; a row with no rank fills none and matches
+     no band (B-484). No filter reads the row's flags: the
      Clean filter has gone with the Flags and the Warnings columns (spec 2026-11-19 7.5). */
   function narrow(rows, query, filters) {
     var needle = (query || '').trim().toLowerCase();
@@ -1079,6 +1082,7 @@
         within(filters.designation, r.designation) &&
         within(filters.stance, r.agentStance) &&
         within(filters.phase, r.phase) &&
+        within(filters.quality, F.qualitySegments(r.quality)) &&
         within(filters.cap, (r.capBand || '').toLowerCase()) &&
         within(filters.sector, r.sector) &&
         within(filters.industry, r.industry) &&
