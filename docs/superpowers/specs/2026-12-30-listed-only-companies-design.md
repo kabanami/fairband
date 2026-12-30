@@ -476,8 +476,9 @@ FMP key by a link its script removed at the end. The logs mask the key.
 
 Run 2 ran on run 1's store. Run 3 ran on a second copy of run 1's store, so it went through
 migration 019 and the first full refresh after it, as the live store will. The three runs made
-68,316 calls. No assembly of a listed-only company raised in run 2 or run 3. The commits after
-`0b8cc8b` change `docs/backlog.md` and this section alone.
+68,316 calls. No assembly of a listed-only company raised in run 2 or run 3. After `0b8cc8b` the
+branch changes documents and, in `58da5b9`, what the page reads for a listed-only company (6,
+below). That commit adds one constant to the refresh's module and changes no refresh.
 
 In run 3 the vendor calls (the universe, the share classes, the fetch and the rates) ended 4 min
 12 s after the refresh's start. The value stage wrote its snapshots from 7 min 5 s to 15 min 27 s.
@@ -563,8 +564,21 @@ file, on run 3's store:
   mechanical company the engine refuses, is unchanged too.
 - The browser's console holds no error but that 503.
 
-**5. The checks.** The full check of `CLAUDE.md` passes on `2747e07`: 8,367 tests pass and 8 are
-skipped.
+**5. The checks.** The full check of `CLAUDE.md` passes on `2747e07`, the code of run 3 and the
+pages above: 8,367 tests pass and 8 are skipped. It passes on `58da5b9`, the branch's last change
+of code: 8,373 pass and 8 are skipped.
+
+**6. The whole-branch review's correction: passes.** The review found that a listed-only company
+showed an older snapshot a method had made, from a full refresh's universe stage to its value
+stage, and for as long as a stopped refresh left it. On the store as the live one stands, 94 of
+the 372 companies hold such a snapshot from early November: 78 with a value (COF at $744.22
+among them), 15 a refusal with a phase and 1 a refusal with none. Since `58da5b9` such a company
+shows no Quality rank and no snapshot but the listed-only refusal or a failure the refresh wrote;
+any other reads as none (5.8; `web/listed_only.py`, `as_shown`). The check on real data: a copy
+of run 3's store with the 372 companies' snapshots of that run removed, so COF's newest snapshot
+is the old value. On the worktree's server at `6ffb10d`, all 372 rows read "not yet valued", none
+carries a value, a phase or a Quality field, COF's detail answers "no snapshot for COF", and
+AAPL's value is unchanged.
 
 **Open after the readout.** The Overview of a listed-only company draws the "Mechanical" chip
 above "no method for this industry", and its Quality block reads "No rank yet.", as for any
