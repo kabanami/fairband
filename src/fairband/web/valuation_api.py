@@ -22,21 +22,25 @@ ticker's price (ruling R10).
 Neither the read nor the trial writes, and neither checks a principal: the page's read and trial
 are anyone's, and no MCP tool calls the trial. The trial and Save carry ``X-Fairband-Request: 1``
 as every write does (``app``). Each reads in one transaction, so the calculation and the answer
-see one store.
+see one store. For a listed-only company the read and the trial answer 409, "<symbol> is listed
+only: Fairband has no method for its industry" (``listed_only.require_method``), once the company
+is known and before the calculation, whose own checks would answer "set its phase first" (spec
+2026-12-30 listed-only companies, 5.6); Save answers it too, at step 1 (5.7).
 
 Save runs the design's seven steps in one transaction that takes the write lock at once, so a
 refusal or a failure at any step, after the moat step too, leaves every table and the ledger as
 they were:
 
-1. The 403; the body's 400, "one value for each input"; the company's latest snapshot, 404
-   without one, and 409, "the data moved since the tab calculated" (``DATA_MOVED``), where it is
-   not the body's ``snapshot``, a refresh having run between the trial and Save, or where the
-   company's applied overrides are not the body's ``overrides`` (``valuation.stood_on``), an
-   agent's write or drop or a Save from another tab having landed between them with no new
-   snapshot (the final review's I-1): Save would enter a figure the tab did not show, and a
-   reset, which names a tag, could drop an override the owner never saw. Then the calculation's
-   409s (``require_current``, ``built_inputs``), and with a changed class, 409 while a refresh
-   runs, the moat write's own sentence (``moat_api.REFRESH_RUNNING``).
+1. The 403; the body's 400, "one value for each input"; the listed-only company's 409; the
+   company's latest snapshot, 404 without one, and 409, "the data moved since the tab
+   calculated" (``DATA_MOVED``), where it is not the body's ``snapshot``, a refresh having run
+   between the trial and Save, or where the company's applied overrides are not the body's
+   ``overrides`` (``valuation.stood_on``), an agent's write or drop or a Save from another tab
+   having landed between them with no new snapshot (the final review's I-1): Save would enter a
+   figure the tab did not show, and a reset, which names a tag, could drop an override the owner
+   never saw. Then the calculation's 409s (``require_current``, ``built_inputs``), and with a
+   changed class, 409 while a refresh runs, the moat write's own sentence
+   (``moat_api.REFRESH_RUNNING``).
 2. The calculation with the changes (``valuation.calculate``). Any set it refuses, or leaves out
    as one the route in force does not read, fails the call: 400 with ``{detail, refused}``, the
    detail the first refusal's sentence and ``refused`` each ``{tag, name, sentence}`` in the
@@ -121,6 +125,7 @@ from fairband.store.snapshots import SnapshotRow, latest_snapshot
 from fairband.vendors import page_fmp
 from fairband.web.agents_api import WriterOf, company_of, gist
 from fairband.web.company_api import _payload, _quote
+from fairband.web.listed_only import require_method
 from fairband.web.moat_api import REFRESH_RUNNING, write_class
 from fairband.web.reports_api import checked_symbol
 from fairband.web.reviews_api import (
@@ -222,6 +227,7 @@ def add_valuation_routes(
         now = clock()
         with closing(conn_factory()) as conn, transaction(conn):
             company = company_of(conn, page)
+            require_method(conn, company)
             found = calculate(conn, company, changes, effective(conn, policy), tax, now)
             return shown(conn, page, found, now)
 
@@ -248,6 +254,7 @@ def add_valuation_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             company = company_of(conn, page)
+            require_method(conn, company)
             snapshot = snapshot_of(conn, company)
             if snapshot.id != body.snapshot:
                 raise HTTPException(409, DATA_MOVED)

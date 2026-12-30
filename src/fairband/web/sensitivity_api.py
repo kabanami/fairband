@@ -5,7 +5,9 @@ from an agent and answers 201 with the stored reading: the route's value a share
 company's latest snapshot under its applied overrides, with the two inputs set to each pair of
 the values given (``engine.sensitivity``). The owner's post answers 403, "a sensitivity reading
 is an agent's write". The refusals, in this order: an axis with no value or more than five, 400
-"an axis holds one to five values"; the same input on both axes, 400 "the two tags differ"; no
+"an axis holds one to five values"; the same input on both axes, 400 "the two tags differ"; a
+listed-only company, 409 "<symbol> is listed only: Fairband has no method for its industry"
+(``listed_only.require_method``; spec 2026-12-30 listed-only companies, 5.6 and 5.7); no
 snapshot, 404; ``require_current``'s 409s ("settings changed: run a revalue" and its two
 siblings); then each value as an override of it would be refused by the input's own rules
 (``overrides.check_input``: a locked input, a tag that is not an input, a route that does not
@@ -65,6 +67,7 @@ from fairband.store.sensitivities import insert_sensitivity, sensitivity_row
 from fairband.store.snapshots import SnapshotRow, snapshot_row
 from fairband.store.tickers import main_ticker
 from fairband.web.agents_api import WriterOf, company_of, record_json
+from fairband.web.listed_only import require_method
 from fairband.web.reviews_api import (
     agents_only,
     built_inputs,
@@ -109,6 +112,7 @@ def add_sensitivity_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             symbol = company_of(conn, symbol)
+            require_method(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             current = effective(conn, policy)
             require_current(current, snapshot)

@@ -696,16 +696,22 @@ def test_the_universe_links_the_equal_class_alone(env: Env, router: Router) -> N
 
 
 @pytest.mark.parametrize(
-    ("bank", "valued_by"), [("ACME", None), ("ACME-B", "mechanical")], ids=["main", "linked"]
+    ("bank", "admitted", "valued_by"),
+    [("ACME", (), None), ("ACME-B", (), "mechanical"), ("ACME", ("ACME.B",), None)],
+    ids=["main", "linked", "admitted linked"],
 )
 def test_a_linked_ticker_takes_its_main_ticker_s_method(
-    env: Env, router: Router, bank: str, valued_by: str | None
+    env: Env, router: Router, bank: str, admitted: tuple[str, ...], valued_by: str | None
 ) -> None:
     """Spec 2026-12-30 listed-only companies, 5.2: the method is the company's, read from its
     main ticker's listing. One of ACME's two listings, the main ticker's or the linked one's, is
     filed under a listed-only industry: both tickers take the main ticker's answer, listed only
     with no method where the main ticker is the bank, mechanical where the linked one is, and
-    the company is once among the main tickers."""
+    the company is once among the main tickers. The manual admission list does not change it: a
+    linked ticker on it, ACME.B, is listed only where its main ticker is."""
+    universe = env.policy.universe
+    admitting = replace(universe, manual_admissions=(*universe.manual_admissions, *admitted))
+    env.policy = replace(env.policy, universe=admitting)
     serve_classes(router)
     default = [
         {**row, "industry": "Banks - Regional"} if row["symbol"] == bank else row

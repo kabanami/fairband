@@ -22,7 +22,9 @@ the mechanical value of each valued company as its reviewed value, the review a 
 valued company needs (the founder's ruling of 2026-12-04; ``method.md`` 14.6); a test module that
 submits reports asks for it, and ``record_review`` makes one on a snapshot a test writes.
 ``owners_override`` stores an owner's applied override as the owner's Save stores one (spec
-2026-12-05 valuation tab, 5.2 and 5.4), without the route's rules or recompute.
+2026-12-05 valuation tab, 5.2 and 5.4), without the route's rules or recompute. ``list_only``
+makes a company listed only, its universe rows naming no method (spec 2026-12-30 listed-only
+companies, 5.2).
 
 ``stored_inputs`` stores the universe deciles under the full refresh and has the override routes
 build each company's inputs as the database valued them (``reviews_api.build_inputs``), since the
@@ -61,7 +63,7 @@ from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.policy.tax import TaxTable
 from fairband.store.companies import insert_companies
-from fairband.store.db import connect, migrate
+from fairband.store.db import connect, migrate, transaction
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import load_moat_file, set_moat, set_snapshot
 from fairband.store.overrides import insert_override
@@ -287,6 +289,15 @@ def owners_override(db_path: Path, symbol: str, tag: OverrideTag, value: float |
             "applied",
             "",
         )
+
+
+def list_only(db_path: Path, *symbols: str) -> None:
+    """Every universe row of ``symbols`` names no method, as a full refresh writes the rows of a
+    listed-only company's tickers (spec 2026-12-30 listed-only companies, 5.2): an admitted one is
+    listed only."""
+    marks = ", ".join("?" for _ in symbols)
+    with closing(connect(db_path)) as conn, transaction(conn):
+        conn.execute(f"UPDATE companies SET valued_by = NULL WHERE symbol IN ({marks})", symbols)
 
 
 @pytest.fixture

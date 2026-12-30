@@ -31,6 +31,7 @@ from support.reports import body, published, snapshot_id
 from support.share_classes import CIK, CLOSES_B, PRICE_B, add_linked_ticker
 from support.vendor import Vendor
 from support.web import CREATED, HEADER, NOW
+from support.web_app import list_only
 
 from fairband.engine.classifier import Deciles
 from fairband.engine.review import Review
@@ -409,6 +410,25 @@ def test_a_request_from_the_linked_ticker_posts_the_company_s_item(
     entry = _newest_entry(client)
     assert (entry["symbol"], entry["snapshotId"]) == ("AAPL", main_id)
     assert client.get("/api/companies/AAPL.B").json()["item"]["id"] == item["id"]
+
+
+def test_a_write_through_a_linked_ticker_of_a_listed_only_company_is_refused(
+    client: TestClient, db_path: Path, built: list[str]
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2 and 5.7: AAPL's company listed only, the rows of
+    both its tickers naming no method, an override and a work item written under AAPL.B are
+    refused as the company's, in the sentence that names its main ticker, and nothing is written
+    and no inputs are built."""
+    list_only(db_path, "AAPL", "AAPL.B")
+    refused = (409, {"detail": "AAPL is listed only: Fairband has no method for its industry"})
+    made = client.post("/api/companies/AAPL.B/overrides", json=OVERRIDE, headers=AGENT)
+    assert (made.status_code, made.json()) == refused
+    posted = {"symbol": "AAPL.B", "mode": "full report"}
+    item = client.post("/api/inbox", json=posted, headers=HEADER)
+    assert (item.status_code, item.json()) == refused
+    assert client.get("/api/companies/AAPL.B/overrides").json() == {"overrides": []}
+    assert client.get("/api/ledger").json() == {"entries": []}
+    assert built == []
 
 
 def test_a_ticker_s_own_closes_answer_for_the_ticker_named(

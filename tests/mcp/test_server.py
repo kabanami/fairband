@@ -28,6 +28,7 @@ from support.share_classes import CLOSES_B, add_linked_ticker
 from support.slides import deck
 from support.web import CREATED, HEADER, HOST, NOW
 from support.web import TODAY as WEB_TODAY
+from support.web_app import list_only
 
 from fairband.engine.route import value_company
 from fairband.engine.types import ValuationResult
@@ -1038,6 +1039,19 @@ def test_a_refusal_is_the_api_s_sentence(api: FairbandClient) -> None:
     assert _call(server, "review_again", {"symbol": "AAL"}) == {
         "refused": "no review for AAL",
         "status": 404,
+    }
+
+
+def test_a_listed_only_refusal_reaches_the_agent(api: FairbandClient, db_path: Path) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.7: AAPL listed only, an override of its belief that
+    the route would otherwise take is refused over MCP as from the page, the API's sentence and
+    its 409."""
+    list_only(db_path, "AAPL")
+    belief = WRITES["override_add"] | {"tag": "growth.belief", "new": 0.08}
+    _, refused = _session(build_server(api), ("identify", AGENT), ("override_add", belief))
+    assert refused == {
+        "refused": "AAPL is listed only: Fairband has no method for its industry",
+        "status": 409,
     }
 
 

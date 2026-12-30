@@ -187,6 +187,14 @@ drop reads the main ticker of the override's company the same way, whichever of 
 override was written under, and a guidance item may cite a record written under any of them
 (``store.tickers.same_company``).
 
+For a listed-only company an override's write and its drop, Review again and a secondary valuation
+are refused 409, "<symbol> is listed only: Fairband has no method for its industry"
+(``listed_only.require_method``; spec 2026-12-30 listed-only companies, 5.7), once the main ticker
+is known and before the snapshot is read: before the snapshot's 404 and ``require_current``'s
+409s, and so before the secondary valuation's "set the moat class first: moat_set"; a drop after
+its own 404, 409 and 403. So the recompute never runs for the company, and the review it holds
+stays on file. A derivation is taken.
+
 ``sensitivity_api`` shares ``require_current``, ``agents_only``, ``snapshot_of``, ``built_inputs``
 (the store-moved 409), ``judged_route`` (the route the rules judge a tag on) and ``counted``.
 """
@@ -293,6 +301,7 @@ from fairband.store.secondary import (
 from fairband.store.snapshots import SnapshotRow, latest_snapshot
 from fairband.store.tickers import main_ticker, same_company
 from fairband.web.agents_api import WriterOf, company_of, gist, record_json
+from fairband.web.listed_only import require_method
 from fairband.web.rows import held_block
 from fairband.web.settings_api import effective
 
@@ -503,6 +512,7 @@ def add_review_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             symbol = company_of(conn, symbol)
+            require_method(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             current = effective(conn, policy)
             require_current(current, snapshot)
@@ -562,6 +572,7 @@ def add_review_routes(
             if found.tag in OWNERS_ALONE:  # an agent's drop: the two rates are the owner's alone
                 raise HTTPException(403, OWNERS_ALONE[found.tag])
             company = main_ticker(conn, found.symbol)
+            require_method(conn, company)
             snapshot = snapshot_of(conn, company)
             current = effective(conn, policy)
             require_current(current, snapshot)
@@ -588,6 +599,7 @@ def add_review_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             symbol = company_of(conn, symbol)
+            require_method(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             holds = held_row(conn, symbol) is not None
             current = effective(conn, policy)
@@ -655,6 +667,7 @@ def add_review_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             symbol = company_of(conn, symbol)
+            require_method(conn, symbol)
             snapshot = snapshot_of(conn, symbol)
             current = effective(conn, policy)
             require_current(current, snapshot)
@@ -957,7 +970,9 @@ def recompute_review(
     with ``tax`` on ``clock``'s day. Every route that writes a review over the overrides calls
     it: an override's write and drop, Review again and the Valuation tab's Save
     (``valuation_api``). The moat class's write alone writes its review otherwise, through its
-    revalue's follow (``refresh.reviews.follow_snapshot``)."""
+    revalue's follow (``refresh.reviews.follow_snapshot``). Each of them refuses a listed-only
+    company before it (``listed_only.require_method``), so it never clears or writes the review of
+    one (spec 2026-12-30 listed-only companies, 5.7)."""
     main = main_ticker(conn, symbol)
     if main != symbol:
         symbol, snapshot = main, snapshot_of(conn, main)

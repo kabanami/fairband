@@ -7,13 +7,15 @@ every write (``identity``): the owner without the agent's headers, else the agen
 In this order, each refusing with nothing stored: the body's types, a class outside the three
 among them, 400 "class: ..."; an agent's write with a blank reason, 400 "a moat verdict needs a
 reason", then with no evidence item, 400 "a moat verdict needs evidence"; a symbol that is not
-one, 400; a company with no snapshot, 404 "no snapshot for <symbol>"; while a refresh runs, 409 "a
-refresh is running: set the class when it ends"; then an agent's evidence items of kind
-``guidance`` as an override's (``reviews_api.require_guidance``): 400 "a guidance item cites its
-record as guidance:<id>" for a ref of another form, 404 "no guidance record <id> for <symbol>"
-for a record that is not the company's, 409 for one a later call's record superseded. The owner's
-write needs neither a reason nor evidence: a blank reason is stored as none, so neither the ledger
-nor the snapshot's note carries ": ", and evidence is kept for an agent alone (spec 8.3).
+one, 400; a listed-only company, 409 "<symbol> is listed only: Fairband has no method for its
+industry" (``listed_only.require_method``; spec 2026-12-30 listed-only companies, 5.7); a company
+with no snapshot, 404 "no snapshot for <symbol>"; while a refresh runs, 409 "a refresh is running:
+set the class when it ends"; then an agent's evidence items of kind ``guidance`` as an override's
+(``reviews_api.require_guidance``): 400 "a guidance item cites its record as guidance:<id>" for a
+ref of another form, 404 "no guidance record <id> for <symbol>" for a record that is not the
+company's, 409 for one a later call's record superseded. The owner's write needs neither a reason
+nor evidence: a blank reason is stored as none, so neither the ledger nor the snapshot's note
+carries ": ", and evidence is kept for an agent alone (spec 8.3).
 
 Then, in one transaction that takes the write lock at once, so the check that no refresh runs and
 the revalue's own record stand under it: the company's row of the moat table becomes the writer's
@@ -31,10 +33,11 @@ is this write, from the row to the snapshot it cites; the Valuation tab's Save m
 moat write through it too, in its own transaction, with no made review (``valuation_api``).
 
 ``DELETE`` on the same path is the owner's alone, 403 "returning to Fairband's class is the
-owner's" for an agent; 404 "the moat table holds no class for <symbol>" where the table holds no
-entry for any of the company's tickers; the snapshot's 404 and the refresh's 409 as above. It
-writes the table's entry in place of the row (``file_moat``), the ledger row "moat Wide → Narrow:
-Fairband's class", and values the company again the same way; a file row cites no snapshot.
+owner's" for an agent; the listed-only company's 409 as above; 404 "the moat table holds no class
+for <symbol>" where the table holds no entry for any of the company's tickers; the snapshot's 404
+and the refresh's 409 as above. It writes the table's entry in place of the row (``file_moat``),
+the ledger row "moat Wide → Narrow: Fairband's class", and values the company again the same way;
+a file row cites no snapshot.
 
 Each answers 200 with ``{moatClass, snapshot}``: the row as ``moat_json`` gives it and the new
 snapshot's ``{id, value, refusal}``.
@@ -71,6 +74,7 @@ from fairband.store.refreshes import current_refresh
 from fairband.store.snapshots import SnapshotRow, snapshot_row
 from fairband.store.tickers import main_ticker, tickers_of
 from fairband.web.agents_api import WriterOf, gist
+from fairband.web.listed_only import require_method
 from fairband.web.reviews_api import Evidence, require_guidance, snapshot_of
 from fairband.web.settings_api import effective
 
@@ -145,6 +149,7 @@ def add_moat_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             company = main_ticker(conn, named)
+            require_method(conn, company)
             latest = _writable(conn, company)
             if agent:
                 require_guidance(conn, company, body.evidence or [])
@@ -174,6 +179,7 @@ def add_moat_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             company = main_ticker(conn, named)
+            require_method(conn, company)
             if not any(s in moat.entries for s in tickers_of(conn, company)):
                 raise HTTPException(404, f"the moat table holds no class for {company}")
             latest = _writable(conn, company)
@@ -212,7 +218,9 @@ def write_class(
     write lock and has checked that no refresh runs. ``put_moat`` calls it with ``made``, so the
     revalue's review is a made one; the Valuation tab's Save without (``valuation_api``), so the
     revalue's review of a company that holds one is a reading, and the Save's own recompute then
-    writes the one made review."""
+    writes the one made review. Both refuse a listed-only company before it
+    (``listed_only.require_method``), as the owner's return does before its revalue, so no revalue
+    of one runs here (spec 2026-12-30 listed-only companies, 5.7)."""
     row = set_moat(conn, company, moat_class, writer, reason, evidence, at)
     why = None if reason is None else gist(reason)
     summary = _summary(row.previous, row.moat, why)

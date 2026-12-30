@@ -7,7 +7,10 @@ the pass-through (spec 2026-12-19 slides segments, 8 and 9).
 document of ``reports.slides`` (version ``fairband-slides/1``), ``cites`` a list of ``{cite, ref,
 period?}`` (``reports_api.Cite``), none when left out. The answers, in order: the body's 400,
 naming the field, for a body whose ``cites`` is not such a list, since the body is read first; 404
-"no report <id>"; 400 with the check's one sentence for a document whose form it does not read
+"no report <id>"; 409 "<symbol> is listed only: Fairband has no method for its industry" for a
+report of a listed-only company, named by its main ticker (``listed_only.require_method``; spec
+2026-12-30 listed-only companies, 5.7), asked of the report the write reads before the filings
+are fetched; 400 with the check's one sentence for a document whose form it does not read
 (``reports.slides.Refused``: not an object, another version or a key the fields do not name); 422
 ``{findings: [{where, what, detail}]}`` for every failure of form (``read_fields``); once the form
 passes, 400 with the check's one sentence for a document with cites on a report whose snapshot is
@@ -78,6 +81,7 @@ from fairband.store.snapshots import latest_snapshot, snapshot_row
 from fairband.store.tickers import main_ticker
 from fairband.vendors.http import VendorError
 from fairband.web.agents_api import WriterOf
+from fairband.web.listed_only import require_method
 from fairband.web.reports_api import Cite
 from fairband.web.settings_api import effective
 from fairband.web.slides_page import (
@@ -132,7 +136,10 @@ def add_slides_routes(
         cites = [c.model_dump(exclude_none=True) for c in body.cites]
         at = clock()
         with closing(conn_factory()) as conn:  # no transaction: the fetch is a vendor call
-            filed = _filed(conn, passthrough, report_id, body.fields)
+            found = report_row(conn, report_id)
+            if found is not None:  # else the transaction's 404, or a report stored since
+                require_method(conn, main_ticker(conn, found.symbol))
+            filed = _filed(conn, passthrough, found, body.fields)
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             report = _report(conn, report_id)
             with _refusals():
@@ -209,14 +216,14 @@ class _Filed:
 
 
 def _filed(
-    conn: sqlite3.Connection, passthrough: Passthrough | None, report_id: int, posted: Any
+    conn: sqlite3.Connection, passthrough: Passthrough | None, report: ReportRow | None, posted: Any
 ) -> _Filed | None:
-    """The quarters of the posted deck's quarter by segment and their filings, each fetched
-    through ``passthrough`` outside any transaction; ``None`` where the write takes the path of a
-    document with no ``segments``: no report, a document the check refuses or whose form fails,
-    which the transaction answers as for any document, or no ``segments``. The first failure of a
-    fetch ends it, its finding in fixed words; a filing FMP holds none of is left out."""
-    report = report_row(conn, report_id)
+    """The quarters of the posted deck's quarter by segment of ``report``, the report as the write
+    read it before its transaction, and their filings, each fetched through ``passthrough`` outside
+    any transaction; ``None`` where the write takes the path of a document with no ``segments``: no
+    report, a document the check refuses or whose form fails, which the transaction answers as for
+    any document, or no ``segments``. The first failure of a fetch ends it, its finding in fixed
+    words; a filing FMP holds none of is left out."""
     if report is None:
         return None
     try:

@@ -54,11 +54,13 @@ sections in the page's order, ``{sections: [{id, title}]}``.
 judgments: [{judgment, decision, overrideId?}], killCriteria?: [{text}], newsItems?: [{date,
 headline, source, text, killCriterionId?}], workItemId?}``, a part a plain string or ``{cite,
 ref, period?}``, from any writer. A judgment is a record and takes no other key: one with a
-``bull`` or a ``bear`` is refused 400 by the body's validation, naming the field. On the
-company's latest snapshot (404 "no snapshot for <symbol>" without one): a valued snapshot the
-company has no review on is refused 409, "review the value first: review_again", since an agent
-that changes no input enters the mechanical value as the reviewed value (the founder's ruling of
-2026-12-04; ``method.md`` 14.6); then the structural checks
+``bull`` or a ``bear`` is refused 400 by the body's validation, naming the field. A listed-only
+company's is refused 409, "<symbol> is listed only: Fairband has no method for its industry"
+(``listed_only.require_method``; spec 2026-12-30 listed-only companies, 5.7), before anything
+else is read. On the company's latest snapshot (404 "no snapshot for <symbol>" without one): a
+valued snapshot the company has no review on is refused 409, "review the value first:
+review_again", since an agent that changes no input enters the mechanical value as the reviewed
+value (the founder's ruling of 2026-12-04; ``method.md`` 14.6); then the structural checks
 (``check.structure_refusal``), each a 400 with its sentence, the required judgments by the route
 of the company's current review when it rests on that snapshot, else the snapshot's (its phase's
 for a refused row); the moat verdict, the company's row of the moat table an agent's whose
@@ -182,6 +184,7 @@ from fairband.store.settings import read_overlay
 from fairband.store.snapshots import latest_snapshot
 from fairband.store.tickers import main_ticker, same_company
 from fairband.web.agents_api import KillCriterionText, NewsItemPost, WriterOf, gist, record_json
+from fairband.web.listed_only import require_method
 from fairband.web.methodology_text import section_index, section_text
 from fairband.web.policy_rows import deciles_json, policy_json
 from fairband.web.settings_api import effective
@@ -387,6 +390,7 @@ def add_report_routes(
         at = clock()
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             symbol = main_ticker(conn, named)
+            require_method(conn, symbol)
             latest = latest_snapshot(conn, symbol)
             if latest is None:
                 raise HTTPException(404, f"no snapshot for {symbol}")

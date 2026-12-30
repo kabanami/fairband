@@ -20,7 +20,9 @@ date orders the records of one metric, period and basis (``store.guidance``): a 
 on or after the current one's supersedes it, whose ``supersededBy`` then names it, and a record of
 an earlier call is stored already superseded. The write is a ``guidance`` ledger row resting on
 the company's latest snapshot (none without one), its summary "<metric> <period>: <the text's
-first line>".
+first line>". For a listed-only company the post is refused 409, "<symbol> is listed only:
+Fairband has no method for its industry" (``listed_only.require_method``), after the owner's 403
+and before the store's checks of the values (spec 2026-12-30 listed-only companies, 5.7).
 
 ``GET`` on the same path lists the company's records newest first, each as the post answers it,
 under ``guidance``. A record's keys are camelCase; its ``currency`` is the one its money is in, the
@@ -60,6 +62,7 @@ from fairband.store.guidance import (
 from fairband.store.ledger import record
 from fairband.store.snapshots import latest_snapshot
 from fairband.web.agents_api import WriterOf, company_of, gist, money_json
+from fairband.web.listed_only import require_method
 from fairband.web.reviews_api import agents_only
 from fairband.web.settings_api import effective
 
@@ -108,6 +111,7 @@ def add_guidance_routes(
         with closing(conn_factory()) as conn, transaction(conn, immediate=True):
             try:
                 symbol = company_of(conn, symbol)
+                require_method(conn, symbol)
                 resolver = Resolver(conn, symbol, effective(conn, policy), tax)
                 base = _base_actual(resolver, body.metric, body.period)
                 # the base year's currency matters only to a gaap record that names its own and

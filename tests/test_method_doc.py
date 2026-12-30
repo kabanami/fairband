@@ -52,6 +52,7 @@ from fairband.reports.slides import (
     Thesis,
 )
 from fairband.store.guidance import METRICS
+from fairband.web.listed_only import LISTED_ONLY
 from fairband.web.reviews_api import DEPENDS_ON_A_FIGURE, FIXED_NUMBERS, NEEDS_A_FIGURE, REDERIVE
 from fairband.web.slides_api import (
     BUSY_AGAIN,
@@ -4368,3 +4369,37 @@ def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:
         " company's, whose refresh writes no review and leaves the override on file, unread"
         " (section 10)."
     ) in held
+
+
+def test_the_method_closes_research_for_a_listed_only_company() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.2 and 5.7: section 1 says no research record is
+    written for a listed-only company, gives the 409 and the server's own sentence, names the
+    writes refused and the three that stay open, and says an excluded row is not refused; its
+    manual admission list names the linked ticker of a listed-only company as the exception, and
+    its link values came with policy v20."""
+    one = " ".join(_section(1).split())
+    sentence = LISTED_ONLY.format(symbol="<SYMBOL>")
+    for words in (
+        (
+            "No research record is written for a listed-only company (spec 2026-12-30 listed-only"
+            " companies, 5.7)."
+        ),
+        f"refused with HTTP 409 and one sentence, `{sentence}`",
+        "before any write or vendor call",
+        "a secondary valuation, before its check of the moat row",
+        "The Valuation tab's read and trial are refused the same way",
+        (
+            "Three writes stay open: the owner's notes, the watchlists and the portfolio's"
+            " transactions."
+        ),
+        (
+            "An excluded row and a ticker with no row are not listed only, and a write for either"
+            " is taken."
+        ),
+        (
+            "and so does a symbol on the manual admission list whatever its industry, unless it is"
+            " a linked ticker of a listed-only company."
+        ),
+        "Policy v20 added the four values, none a setting.",
+    ):
+        assert words in one, words

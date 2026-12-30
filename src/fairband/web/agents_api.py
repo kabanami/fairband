@@ -38,7 +38,11 @@ one), which the row names, whichever of its tickers the record was written under
 item's write, the item. A write answers with the record as it now is (a create with 201), its keys
 camelCase. The refusals follow ``watchlists_api``: a bad value is a 400, a missing record a 404,
 and a second open item for a company, a state the item cannot move from or a kill criterion moved
-to the state it is in a 409, each with the sentence the writer can act on.
+to the state it is in a 409, each with the sentence the writer can act on. A work item, a finding,
+a kill criterion, its move and a news item for a listed-only company are a 409 too, "<symbol> is
+listed only: Fairband has no method for its industry" (``listed_only.require_method``), asked once
+the company's main ticker is known, a move's from its criterion's ticker; a note is taken (spec
+2026-12-30 listed-only companies, 5.7).
 """
 
 import sqlite3
@@ -103,6 +107,7 @@ from fairband.store.snapshots import latest_snapshot
 from fairband.store.tickers import main_ticker, same_company
 from fairband.web.identity import writer_of
 from fairband.web.launch_api import launch_json
+from fairband.web.listed_only import require_method
 
 _GIST = 80  # the longest summary taken from a record's text
 
@@ -288,6 +293,7 @@ def add_agent_routes(
             transaction(conn, immediate=True),
         ):
             symbol = company_of(conn, body.symbol)
+            require_method(conn, symbol)
             snapshot = latest_snapshot(conn, symbol)
             snapshot_id = None if snapshot is None else snapshot.id
             item_id = post_item(conn, symbol, body.mode, body.note, snapshot_id, origin, writer, at)
@@ -379,9 +385,11 @@ def add_agent_routes(
             _refusals("finding"),
             transaction(conn, immediate=True),
         ):
+            company = company_of(conn, symbol)
+            require_method(conn, company)
             finding_id = add_finding(
                 conn,
-                company_of(conn, symbol),
+                company,
                 body.as_of,
                 body.text,
                 source,
@@ -416,9 +424,11 @@ def add_agent_routes(
             _refusals("kill criterion"),
             transaction(conn, immediate=True),
         ):
+            company = company_of(conn, symbol)
+            require_method(conn, company)
             criterion_id = add_kill_criterion(
                 conn,
-                company_of(conn, symbol),
+                company,
                 body.text,
                 writer,
                 at,
@@ -442,6 +452,9 @@ def add_agent_routes(
             _refusals("kill criterion"),
             transaction(conn, immediate=True),
         ):
+            found = kill_criterion_row(conn, criterion_id)
+            if found is not None:  # else the move's 404
+                require_method(conn, main_ticker(conn, found.symbol))
             criterion = set_kill_criterion(conn, criterion_id, body.state, body.reason, at)
             summary = f"{criterion.state}: {gist(body.reason)}"
             _record_criterion(conn, writer, at, criterion, summary)
@@ -463,6 +476,7 @@ def add_agent_routes(
             transaction(conn, immediate=True),
         ):
             company = company_of(conn, symbol)
+            require_method(conn, company)
             with _refusals("kill criterion", company):
                 item_id = add_news_item(
                     conn,
