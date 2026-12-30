@@ -31,7 +31,7 @@ from fairband.engine import METHOD_VERSION
 from fairband.policy.moat import load_moat_table
 from fairband.refresh import fetch as fetch_module
 from fairband.refresh import run as run_module
-from fairband.refresh.run import Progress, Refresh
+from fairband.refresh.run import FAILED_HEADS, Progress, Refresh
 from fairband.store.multiples import MultiplesRow, multiples_log_for
 from fairband.store.refreshes import RefreshRunning, current_refresh
 from fairband.store.vendor import record_response
@@ -214,6 +214,7 @@ def test_failing_company_gets_refusal_row(
         None,
     )
     assert (bolt.price, bolt.price_date) == (None, None)  # the store holds no quote for BOLT
+    assert BOLT_FAILED.startswith(FAILED_HEADS)  # a listed-only company shows it (web.listed_only)
     assert env.snapshot("ACME").refusal == "no universe deciles yet"
     assert f"BOLT: {BOLT_FAILED}" in caplog.text
     assert Progress(refresh_id, "fetch", 1, 1, 0, None) in env.progress
@@ -288,6 +289,7 @@ def test_exception_in_a_symbol_gives_it_a_refusal_row(
     assert env.items(refresh_id) == [("ACME", "valued", None), ("BOLT", "failed", reason)]
     bolt = env.snapshot("BOLT")
     assert (bolt.refusal, bolt.price) == (reason, price)
+    assert reason.startswith(FAILED_HEADS)  # a listed-only company shows it (web.listed_only)
     assert f"BOLT: {reason}" in caplog.text and FMP_KEY not in caplog.text
 
 
@@ -311,6 +313,7 @@ def test_rate_limit_stops_the_fetch_and_values_what_was_fetched(env: Env) -> Non
         ("BOLT", refresh_id, RATE_LIMITED),
         ("ACME", refresh_id, "no universe deciles yet"),
     ]
+    assert RATE_LIMITED.startswith(FAILED_HEADS)  # a listed-only company shows it (web.listed_only)
     assert env.router.symbol_calls == Counter({"ACME": 29, "BOLT": 3})  # three tries, then stop
 
 

@@ -999,18 +999,22 @@ def test_a_listed_only_company_shows_no_moat_class_and_keeps_it(
 
 
 def test_a_linked_ticker_reads_its_main_ticker_s_listed_only(
-    client: TestClient, db_path: Path
+    client: TestClient, db_path: Path, policy: Policy
 ) -> None:
     """Spec 2026-12-30 listed-only companies, 5.2 and 5.8: a linked ticker's row and detail read
     whether the company is listed only from its main ticker's row. HGCO linked to AAPL shows the
-    company's report; with AAPL's row naming no method, HGCO's own still naming the mechanical
-    method, HGCO reads listed only and shows no stance, no report and no moat class."""
+    company's report; once a full refresh leaves AAPL listed only, AAPL's row naming no method and
+    the newest snapshot of each ticker the refusal "no method for this industry", HGCO's own row
+    still naming the mechanical method, HGCO reads listed only and shows no stance, no report and
+    no moat class."""
     with closing(connect(db_path)) as conn:
         link(conn, "AAPL", ["HGCO"], "1001", 1)
     _report(db_path, "AAPL", "hold")
     assert _rows(client)["HGCO"]["agentStance"] == "hold"  # the company's, under each ticker
-    list_only(db_path, "AAPL")
+    _turned_listed_only(db_path, policy, replace(mature_growth_inputs(), symbol="AAPL"))
+    _snapshot(db_path, replace(_newest(db_path, "AAPL").result, symbol="HGCO"))  # its copy
     hgco = _rows(client)["HGCO"]
+    assert hgco["refusal"] == NO_METHOD
     assert (hgco["listedOnly"], hgco["agentStance"], hgco["covered"]) == (True, None, None)
     assert hgco["moat"] is None  # the company's class, Wide, stays on file
     detail = client.get("/api/companies/HGCO").json()

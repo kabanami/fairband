@@ -4233,6 +4233,10 @@ def test_the_method_states_the_listed_only_rule() -> None:
         "`excluded_industries` keeps Shell Companies alone",
         "`listed_only_industries`",
         "Migration 019 adds `companies.valued_by`",
+        (
+            "and forgets each main ticker whose newest full refresh started before migration 014"
+            " was applied, where a full refresh has started since"
+        ),
         "The method is unchanged at 1.11: no value moves.",
     ):
         assert words in row, words
@@ -4241,13 +4245,14 @@ def test_the_method_states_the_listed_only_rule() -> None:
 def test_the_method_says_migration_019_forgets_014_s_guessed_main_tickers() -> None:
     """Spec 2026-12-30 listed-only companies: section 1's paragraph on the main ticker, after the
     sentences on the main ticker on file, says that migration 019 forgets a main ticker whose
-    newest full refresh started before migration 014, which the next full refresh then rules as
-    one not on file."""
+    newest full refresh started before migration 014, where a full refresh has started since,
+    which the next full refresh then rules as one not on file."""
     one = " ".join(_section(1).split())
     on_file = "was first read, and that no full refresh has admitted, is not on file."
     forgets = (
         "Migration 019 forgets a main ticker whose newest full refresh started before migration"
-        " 014 was applied, a guess of that migration's fill that no full refresh under the share"
+        " 014 was applied, where a full refresh has started since, a guess of that migration's"
+        " fill that no full refresh under the share"
         " classes has ruled, so it is not on file and the next full refresh rules the company's"
         " main ticker by the default answer and the volume (spec 2026-12-30 listed-only"
         " companies)."
@@ -4348,6 +4353,23 @@ def test_the_method_states_the_no_method_refusal() -> None:
         assert words in part, words
     assert "counts among the refusals" not in part
     assert "reads each held review again (14.6), but a listed-only company's" in ten
+
+
+def test_the_method_says_a_listed_only_company_shows_no_snapshot_a_method_made() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.8: section 10, after the sentence on the
+    snapshot the screen reads, says that a listed-only company shows no Quality rank, and its
+    latest snapshot only where a refresh writes it for such a company, and that any other reads
+    as none on the row, in the detail and in the counts (``web.listed_only.as_shown``)."""
+    ten = " ".join(_section(10).split())
+    assert (
+        "The screen reads the latest snapshot of each ticker. A listed-only company shows no"
+        " Quality rank, and its latest snapshot only where that snapshot is one a refresh writes"
+        f' for such a company, the refusal "{NO_METHOD}" or a failure of the refresh (section 9;'
+        " spec 2026-12-30 listed-only companies, 5.5 and 5.8): any other, one a method made"
+        " while the company was valued, which a full refresh stopped between its universe and its"
+        " value stage leaves newest, reads as none on the Screen's row, in the detail and in the"
+        " counts, as for an admitted company with no snapshot."
+    ) in ten
 
 
 def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:

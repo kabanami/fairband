@@ -43,15 +43,17 @@ that host takes no key, so the read needs no pass-through, and an app given no f
 stored files alone. FastAPI's own documentation routes are off; they would load their scripts
 from a CDN.
 
-The screen's rows are the latest universe's admitted companies, each with its latest snapshot,
-or a placeholder row "not yet valued" before its first; a company the latest universe does not
-admit has no row. The latest universe is the newest that admitted a company
+The screen's rows are the latest universe's admitted companies, each with its latest snapshot, or a
+placeholder row "not yet valued" before its first; a company the latest universe does not admit has
+no row. A listed-only company's snapshot and Quality rank are read through ``listed_only.as_shown``
+(spec 2026-12-30 listed-only companies, 5.8): a snapshot a method made gives its placeholder row
+too, and it has no rank. The latest universe is the newest that admitted a company
 (``latest_companies``), so a refresh whose screener admitted nobody leaves the screen as it was.
 Before any universe exists, every company with a snapshot has its row, but for a ticker that is
 neither its company's main ticker nor linked (spec 2026-12-02 share classes, 5.6). The Statistics
 view's read and the groups group the same rows, but a linked ticker's: each company counts once,
-through its main ticker's row (5.9), while the Screen shows a row a ticker. Each row carries the
-ids of the watchlists the company is on, and the agents' fields (``rows.agent_fields``) from the
+through its main ticker's row (5.9), while the Screen shows a row a ticker. Each row carries the ids
+of the watchlists the company is on, and the agents' fields (``rows.agent_fields``) from the
 companies' current reviews, newest secondary valuations and latest published reports and the
 snapshots those rest on, with the moat table's classes (``store.moat.moat_classes``), which every
 row shows as its moat class and the levels of a record with no class of its own are read on: five
@@ -59,14 +61,14 @@ reads at most for all the rows, whatever their number, the fields computed for t
 have a row. Each row carries its company's Quality rank, its parts and the reason it has none
 (``rows.screen_row``; spec 2026-12-27 quality rank, 10), from one read of every company's rank and
 reason under each of its tickers (``store.quality.row_quality_by_ticker``). Each row says whether
-its company is listed only (``listedOnly``; spec 2026-12-30 listed-only companies, 5.8), by its
-main ticker's row of the universe, from one read of every ticker's main ticker
-(``store.tickers.main_tickers``); a listed-only row reads none of its agents' records and no
-moat class, and the groups by phase leave it out. Each row's day's change is its company's newest
-stored quote's (``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point 4),
-which the app keeps with the latest refresh, once that refresh has ended:
-only a run stores a quote, so a read between two refreshes reads no stored answer, and while a
-refresh runs every read reads them.
+its company is listed only (``listedOnly``; spec 2026-12-30 listed-only companies, 5.8), by its main
+ticker's row of the universe, from one read of every ticker's main ticker
+(``store.tickers.main_tickers``); a listed-only row reads none of its agents' records, no moat class
+and no Quality rank, and the groups by phase leave it out. Each row's day's change is its company's
+newest stored quote's (``day_change.record_quotes``; spec 2026-11-27 automatic refresh, 4.6 point
+4), which the app keeps with the latest refresh, once that refresh has ended: only a run stores a
+quote, so a read between two refreshes reads no stored answer, and while a refresh runs every read
+reads them.
 
 A read of the Screen, the Statistics view or the groups that carries ``live=1`` answers each row
 the ``LivePrices`` holds a quote for at that quote (``rows.live_row``; 4.2): the price, the day's
@@ -168,7 +170,12 @@ from fairband.store.companies import (
 )
 from fairband.store.launches import fail_opening
 from fairband.store.moat import moat_classes, moat_row
-from fairband.store.quality import quality_row, ranking_in_force, row_quality_by_ticker
+from fairband.store.quality import (
+    RowQuality,
+    quality_row,
+    ranking_in_force,
+    row_quality_by_ticker,
+)
 from fairband.store.refreshes import (
     RefreshRow,
     RefreshRunning,
@@ -200,6 +207,7 @@ from fairband.web.guidance_api import add_guidance_routes
 from fairband.web.history_api import add_history_routes
 from fairband.web.inbox_messages import add_message_routes
 from fairband.web.launch_api import add_launch_routes, add_launch_settings_routes
+from fairband.web.listed_only import as_shown
 from fairband.web.logo_api import add_logo_routes, logo_route
 from fairband.web.moat_api import add_moat_routes, moat_json
 from fairband.web.multiples_api import add_multiples_routes
@@ -411,12 +419,13 @@ def create_app(
         today: date, held: Held = NOTHING
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], RefreshRow | None, Policy]:
         """A row per admitted company of the latest universe (see the module docstring), in
-        symbol order, its freshness and its report's window judged on ``today``, its day's change
-        its newest stored quote's (``stored_quotes``), and each row whose company ``held`` holds a
-        live quote for at that quote (``rows.live_row``); the rows of main tickers among them,
-        each company once, which the groups and the statistics count (spec 2026-12-02 share
-        classes, 5.9); the latest refresh's record; and the effective policy the rows were read
-        under."""
+        symbol order, a listed-only company's snapshot and Quality rank read through
+        ``listed_only.as_shown``, its freshness and its report's window judged on ``today``, its
+        day's change its newest stored quote's (``stored_quotes``), and each row whose company
+        ``held`` holds a live quote for at that quote (``rows.live_row``); the rows of main
+        tickers among them, each company once, which the groups and the statistics count (spec
+        2026-12-02 share classes, 5.9); the latest refresh's record; and the effective policy the
+        rows were read under."""
         with closing(conn_factory()) as conn:
             read_under = current(conn)
             admitted = latest_companies(conn)
@@ -468,7 +477,9 @@ def create_app(
             if rows_of.get(main_of.get(c.symbol, c.symbol), c).listed_only
         }
 
-        def valued(snapshot: SnapshotRow, company: CompanyRow | None) -> dict[str, Any]:
+        def valued(
+            snapshot: SnapshotRow, company: CompanyRow | None, quality: RowQuality | None
+        ) -> dict[str, Any]:
             watchlists = lists.get(snapshot.symbol, [])
             fields = agents.get(snapshot.symbol, NO_AGENT_FIELDS)
             return screen_row(
@@ -482,22 +493,25 @@ def create_app(
                 policy=read_under,
                 moat=classes.get(snapshot.symbol),
                 quote=quotes.get(snapshot.symbol),
-                quality=qualities.get(snapshot.symbol),
+                quality=quality,
                 listed_only=snapshot.symbol in listed_only,
             )
 
         def row(company: CompanyRow) -> dict[str, Any]:
-            snapshot = snapshots.get(company.symbol)
+            symbol = company.symbol
+            snapshot, quality = as_shown(
+                symbol in listed_only, snapshots.get(symbol), qualities.get(symbol)
+            )
             if snapshot is None:
-                watchlists = lists.get(company.symbol, [])
-                moat = classes.get(company.symbol)
-                return placeholder_row(company, watchlists, moat, company.symbol in listed_only)
-            return valued(snapshot, company)
+                watchlists = lists.get(symbol, [])
+                moat = classes.get(symbol)
+                return placeholder_row(company, watchlists, moat, symbol in listed_only)
+            return valued(snapshot, company, quality)
 
         if listed:
             rows = [row(company) for company in admitted]
         else:
-            rows = [valued(snapshots[symbol], None) for symbol in shown]
+            rows = [valued(snapshots[symbol], None, qualities.get(symbol)) for symbol in shown]
         day = held.day
         if day is not None:
             rows = [
@@ -613,13 +627,19 @@ def create_app(
         company's row of the Quality rank, read under its main ticker, with the ranking in force
         (``web.quality.quality_json``), ``None`` where the company has no row. Every figure and
         record above is the ticker named's own snapshot's, its price a linked ticker's own; the
-        records and the Quality rank are the company's."""
+        records and the Quality rank are the company's. A listed-only company's snapshot and row
+        of the Quality rank are read through ``listed_only.as_shown`` (spec 2026-12-30
+        listed-only companies, 5.8): its ``quality`` is ``None``, and a snapshot a method made is
+        none, so the read is the 404 of a company with no snapshot."""
         now = clock()
         today = now.date()
         with closing(conn_factory()) as conn:
-            snapshot = latest_snapshot(conn, symbol)
             listed = latest_company(conn, symbol)
             listed_only = is_listed_only(conn, symbol)
+            main = main_ticker(conn, symbol)
+            snapshot, ranked = as_shown(
+                listed_only, latest_snapshot(conn, symbol), quality_row(conn, main)
+            )
             read_under = current(conn)
             if snapshot is None:
                 raise HTTPException(404, f"no snapshot for {symbol}")
@@ -631,8 +651,7 @@ def create_app(
             held = None if listed_only else moat_row(conn, snapshot.symbol)
             tickers = tickers_of(conn, snapshot.symbol)
             moat_class = moat_json(held, table, tickers)
-            main = main_ticker(conn, snapshot.symbol)
-            quality = quality_json(quality_row(conn, main), ranking_in_force(conn))
+            quality = quality_json(ranked, ranking_in_force(conn))
             shown = shown_tickers(conn, tickers)
             others = [t for t in tickers if t != snapshot.symbol and t in shown]
         # the edges of the company's own class: the result's, else its row's of the moat table

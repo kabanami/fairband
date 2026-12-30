@@ -259,6 +259,11 @@ NO_COMPANY_ADMITTED = "universe admitted no company"
 NO_COMPANY_RANKED = "deciles rank no company"
 _FMP = "FMP"  # the provider a 429 names: every call a refresh makes is FMP's
 _RATE_LIMITED = "data fetch incomplete: rate limited"
+# The refusals the refresh writes for a company it failed (``_fail``), by the text they start
+# with: a fetch that failed (the fetch's error, or what the fetch raised), one a 429 stopped
+# (``_RATE_LIMITED``) and a valuation that raised. A listed-only company shows them as any company
+# does (``web.listed_only.as_shown``), and the page's ``controls.js`` names the same three.
+FAILED_HEADS = ("data fetch failed", "data fetch incomplete", "valuation failed")
 # A linked ticker's item where a 429 stopped the fetch before its main ticker (spec 2026-12-02
 # share classes, 5.6).
 MAIN_NOT_FETCHED = "main ticker {main} not fetched"

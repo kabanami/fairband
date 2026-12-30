@@ -35,6 +35,7 @@ from support.engine_companies import (
 )
 from support.live_prices import Clock, Stub, Values, live_prices
 from support.page import NODE, node
+from support.quality import a_rank, seed
 from support.web import (
     CALIBRATION,
     CREATED,
@@ -61,6 +62,7 @@ from fairband.engine.types import Designation, Flag, ValuationResult, result_to_
 from fairband.policy import Policy
 from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
+from fairband.refresh.run import FAILED_HEADS
 from fairband.reports.charts import (
     BAND_TITLE,
     GRID_TITLE,
@@ -1160,14 +1162,19 @@ def test_company_detail(client: TestClient, results: dict[str, ValuationResult])
 def test_a_listed_only_row_says_so(db_path: Path, policy: Policy, client: TestClient) -> None:
     """Spec 2026-12-30 listed-only companies, 5.5 and 5.8: AAPL turned listed only, as a full
     refresh leaves it, its universe row naming no method and its newest snapshot the engine's
-    refusal. Its row and its detail's ``company`` read ``listedOnly``. The row has no phase, no
-    value, no moat class and no Quality rank, and carries the price facts the refusal holds. The other rows
+    refusal, while its row of the Quality rank from its valued time stays on file, as it does
+    until the ranking deletes it. Its row and its detail's ``company`` read ``listedOnly``. The
+    row has no phase, no value, no moat class and no Quality rank, and carries the price facts
+    the refusal holds; the detail has no ``quality`` (``listed_only.as_shown``). The other rows
     read false."""
     inputs = replace(mature_growth_inputs(), symbol="AAPL", valued_by=None)
     refused = value_company(inputs, None, policy, TODAY)
     assert refused.refusal == NO_METHOD
     with closing(connect(db_path)) as conn:
+        seed(conn, 1, {"AAPL": a_rank(73.4)})
         insert_snapshot(conn, refused, 1, clock=lambda: NOW)
+    [ranked] = [row for row in _screen(client)["rows"] if row["ticker"] == "AAPL"]
+    assert ranked["quality"] == 73.4  # read while it is mechanical
     list_only(db_path, "AAPL")
     rows = {row["ticker"]: row for row in _screen(client)["rows"]}
     aapl = rows["AAPL"]
@@ -1182,7 +1189,8 @@ def test_a_listed_only_row_says_so(db_path: Path, policy: Policy, client: TestCl
     assert aapl["fromHigh52w"] == 150.0 / facts["high_52w"] - 1
     assert (aapl["price"], aapl["change1y"]) == (150.0, facts["change_1y"])
     assert (rows["AAL"]["listedOnly"], rows["HGCO"]["listedOnly"]) == (False, False)
-    assert client.get("/api/companies/AAPL").json()["company"]["listedOnly"] is True
+    detail = client.get("/api/companies/AAPL").json()
+    assert (detail["company"]["listedOnly"], detail["quality"]) == (True, None)
     assert client.get("/api/companies/AAL").json()["company"]["listedOnly"] is False
 
 
@@ -1728,10 +1736,8 @@ def test_controls_js_one_line_status_and_details_menu() -> None:
     assert "var line = [last.kind + ' ' + last.status + (when ? ' ' : ''), when];" in script
     # a full refresh's or a revalue's failed companies are its refusals of the three reasons the
     # refresh writes; a price refresh's calibration counts them
-    assert (
-        "var FAILED_REASONS = ['data fetch failed', 'data fetch incomplete', 'valuation failed'];"
-        in (script)
-    )
+    heads = ", ".join(f"'{head}'" for head in FAILED_HEADS)  # refresh/run.py's, the same three
+    assert f"var FAILED_REASONS = [{heads}];" in script
     assert "if (c.failed != null) return c.failed;" in script
 
 

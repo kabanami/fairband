@@ -7,24 +7,28 @@ stay open, and so does a derivation, arithmetic on stored figures. A row exclude
 universe names no method either, and is not listed only: it refuses nothing (5.2)."""
 
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from support.engine_companies import mature_growth_inputs
 from support.reports import body
 from support.slides import deck
-from support.web import CREATED, HEADER
+from support.web import CREATED, HEADER, TODAY
 from support.web_app import list_only
 
 from fairband.engine.overrides import TAGS, current_reading, unit_in
+from fairband.engine.route import value_company
 from fairband.engine.types import money_of
+from fairband.policy import Policy
 from fairband.store.db import connect, transaction
 from fairband.store.ledger import Writer
 from fairband.store.overrides import insert_override
 from fairband.store.reports import insert_report
 from fairband.store.research import add_kill_criterion
-from fairband.store.snapshots import latest_snapshot
+from fairband.store.snapshots import insert_snapshot, latest_snapshot
 from fairband.web.identity import ACTOR_HEADER, CLIENT_HEADER, PRINCIPAL_HEADER
 
 AGENT = HEADER | {
@@ -210,9 +214,14 @@ def test_a_research_write_is_refused(
 
 
 @pytest.mark.usefixtures("listed_only")
-def test_the_open_writes_are_taken(client: TestClient) -> None:
+def test_the_open_writes_are_taken(client: TestClient, db_path: Path, policy: Policy) -> None:
     """The owner's note, a watchlist entry and a portfolio buy of the listed-only AAPL are taken
-    as any company's (spec 5.7)."""
+    as any company's (spec 5.7), once the value stage has written its refusal: a buy needs a Screen
+    row with a price (spec 2026-12-09 portfolio, 8.6), and the row of a listed-only company whose
+    newest snapshot a method made reads as one with no snapshot (5.8; ``listed_only.as_shown``)."""
+    inputs = replace(mature_growth_inputs(), symbol="AAPL", valued_by=None)
+    with closing(connect(db_path)) as conn:
+        insert_snapshot(conn, value_company(inputs, None, policy, TODAY), 1, clock=lambda: CREATED)
     note = client.post("/api/companies/AAPL/notes", json={"text": "a bank now"}, headers=HEADER)
     assert note.status_code == 201, note.text
     made = client.post("/api/watchlists", json={"name": "Banks"}, headers=HEADER)
