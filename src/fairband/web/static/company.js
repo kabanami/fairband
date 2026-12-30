@@ -77,7 +77,9 @@
      company than the one it shows, on any tab, before that read lands, and as another view opens
      (controls.js, onLeave.company), so a tab drops what it holds of the company left: the
      Valuation tab its unsaved changes and what it has out (the Valuation tab's design, 6.6).
-     Another tab of the company, a new read of it and the page opened again on it run none. */
+     Another tab of the company, a new read of it and the page opened again on it run none; they
+     run too where a listed-only company's detail lands on a tab it has not, as its Overview opens
+     in that tab's place (load). */
   var leaving = [];
 
   /* The key a tab's answer is held under, of `at`, { tab, id }: the tab, and for a report the
@@ -119,10 +121,12 @@
      coming back keep the reader's place. The Investor relations tab's word is the page's own: the
      tab's read takes no query, and a change of the word alone reads nothing (redrawn). A
      listed-only company has no Research and no Valuation tab (METHOD_TABS; spec 2026-12-30
-     listed-only companies, 5.8): asked for either, the page reads no tab. The detail lands, and
-     FairbandPage.show opens the Overview in the tab's place, which then reads that tab alone, or
-     shows it at once where it is held; a detail that lands after the reader left the view opens
-     nothing, and the page held is read again as the reader comes back. With
+     listed-only companies, 5.8): asked for either, the page reads no tab. The detail lands, the
+     tabs' hooks of leaving run (left), so the Valuation tab drops a draft and a trial that is due
+     where a run's end made the company it showed listed only, and FairbandPage.show opens the
+     Overview in the tab's place, which then reads that tab alone, or shows it at once where it is
+     held; a detail that lands after the reader left the view opens nothing, and the page held is
+     read again as the reader comes back. With
      `mark` true, a run's end that covered the company (controls.js), where the page holds the
      same company's detail, a detail that lands at another price has the head mark its price
      (marked; spec 2026-11-23 refresh experience, 4.2). The loader is handed on as a callback
@@ -192,8 +196,12 @@
         state.failed = found.failed;
         state.error = null;
         state.loading = false;
-        if (found.closed && !mount.hidden) P.show('company', want.symbol);
-        else shown();
+        if (found.closed && !mount.hidden) {
+          left();
+          P.show('company', want.symbol);
+        } else {
+          shown();
+        }
         if (want.tab === 'overview' && found.answer) newer(want.symbol, found.answer);
       })
       .catch(function (err) {

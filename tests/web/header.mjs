@@ -120,9 +120,9 @@
 // automatic refresh, 4.6 point 12), the words of the
 // count of what a run changed (the region's span keyed `changes`, null for none) and whether that
 // span takes the tint's class, fb-changed (null for no span), whether Details ▾ stands beside
-// them and whether its menu is open, the open menu's sections, each [its head, its rows], a row
-// the words of each of its parts (`detailsMenu`, null where it is closed), whether the run's bar
-// is drawn, and the notice;
+// them and whether its menu is open, the open menu's sections, each [its head, its rows], and the
+// rules between them, each 'rule', in their order, a row the words of each of its parts
+// (`detailsMenu`, null where it is closed), whether the run's bar is drawn, and the notice;
 // then the FIND and the filters of the table the screen's root last drew and its rows a run's end
 // or a price update marked, each [ticker, priceMove], its rows in their order, each [ticker,
 // price], the tickers of its rows that carry livePrice, in their order, the rows whose Price and
@@ -455,18 +455,22 @@ function names() {
 
 const hasClass = (e, name) => String(e.props.className || '').split(' ').includes(name);
 
-// The open Details menu among the elements the bar drew, `bar`: its sections, each [its head, its
-// rows], a row the words of each of its parts, a word and its count, or its one line; null where
-// the menu is closed.
+// The open Details menu among the elements the bar drew, `bar`: its sections and the rules
+// between them, in their order, a section [its head, null for none, its rows], a row the words of
+// each of its parts, a word and its count, or its one line, and a rule 'rule'; null where the
+// menu is closed.
 function detailsMenu(bar) {
-  if (!bar.some((e) => hasClass(e, 'fb-menu--filters'))) return null;
-  return bar.filter((e) => hasClass(e, 'fb-menu__sec')).map((section) => {
-    const found = [...elements(section)];
-    const [head] = found.filter((e) => hasClass(e, 'fb-menu__h'));
-    const rows = found.filter((e) => hasClass(e, 'app-details__row'))
-      .map((row) => row.props.children.map(textOf));
-    return [textOf(head), rows];
-  });
+  const menu = bar.find((e) => hasClass(e, 'fb-menu--filters'));
+  if (!menu) return null;
+  return [...elements(menu)].filter((e) => e.type === 'hr' || hasClass(e, 'fb-menu__sec'))
+    .map((part) => {
+      if (part.type === 'hr') return 'rule';
+      const found = [...elements(part)];
+      const [head] = found.filter((e) => hasClass(e, 'fb-menu__h'));
+      const rows = found.filter((e) => hasClass(e, 'app-details__row'))
+        .map((row) => row.props.children.map(textOf));
+      return [head ? textOf(head) : null, rows];
+    });
 }
 
 // What the refresh layer's root last drew, else null before it draws.

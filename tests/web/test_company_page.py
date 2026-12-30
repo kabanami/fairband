@@ -675,8 +675,8 @@ def test_the_reads_and_their_failures() -> None:
         "return read(company + '/page/' + want.tab + query)",
         "return { detail: detail, answer: null, failed: failure(err, want.tab === 'research') };",
         ".then(function (found) {\n        if (request !== latest) return;",
-        "state.loading = false;\n        if (found.closed && !mount.hidden) P.show('company', want.symbol);\n"
-        "        else shown();",
+        "state.loading = false;\n        if (found.closed && !mount.hidden) {\n          left();\n"
+        "          P.show('company', want.symbol);\n        } else {\n          shown();\n        }",
         ".catch(function (err) {\n        if (request !== latest) return;",
         "state.error = failure(err, true);",
     )

@@ -715,11 +715,12 @@
 
   /* Details ▾ beside the line of a full refresh or a revalue: in the bundle's sectioned menu (the
      Filters menu's markup), the companies a classifier check flagged; the phases in phase order,
-     unclassified last, those with none left out, then Listed only, the companies the run listed
-     with no method, which the calibration counts apart and the CLI prints after the phases (spec
-     2026-12-30 listed-only companies, 5.5), where there are any (a run stored before them counts
-     none); the refusals grouped by the text before their first colon, the most frequent first. A
-     press outside it or Escape closes it (spec 6.3). */
+     unclassified last, those with none left out; then, where there are any (a run stored before
+     them counts none), Listed only, the companies the run listed with no method, which the
+     calibration counts apart, not among the phases, and the CLI prints after them (spec
+     2026-12-30 listed-only companies, 5.5): a section of its own with no head, between two rules;
+     the refusals grouped by the text before their first colon, the most frequent first. A press
+     outside it or Escape closes it (spec 6.3). */
   function detailsMenu(c) {
     var phaseRows = Object.keys(c.phases || {})
       .filter(function (p) { return c.phases[p] > 0; })
@@ -727,9 +728,8 @@
       .map(function (p) {
         return detailsRow(p, p === UNCLASSIFIED ? 'Unclassified' : phaseName(p), c.phases[p]);
       });
-    if (c.listed_only > 0) {
-      phaseRows.push(detailsRow('listed only', 'Listed only', c.listed_only));
-    }
+    var listed = c.listed_only > 0
+      ? menuSection(null, detailsRow('listed only', 'Listed only', c.listed_only)) : null;
     var reasons = {};
     Object.keys(c.refused || {}).forEach(function (reason) {
       var head = reason.split(':')[0];
@@ -749,6 +749,7 @@
           h('hr'),
           menuSection('PHASES', phaseRows.length ? phaseRows : none()),
           h('hr'),
+          listed, listed ? h('hr') : null,
           menuSection('REFUSED', refused.length ? refused.map(function (reason) {
             return detailsRow(reason, reason, reasons[reason]);
           }) : none()))) : null);
@@ -756,9 +757,10 @@
 
   function none() { return h('div', { className: 'body app-details__row app-muted' }, 'none'); }
 
+  /* A section of the menu: its head, then its rows; with no head (null), its rows alone. */
   function menuSection(head, rows) {
     return h('div', { className: 'fb-menu__sec' },
-      h('span', { className: 'fb-menu__h label' }, head), rows);
+      head ? h('span', { className: 'fb-menu__h label' }, head) : null, rows);
   }
 
   /* A word and its count, the count in mono. */

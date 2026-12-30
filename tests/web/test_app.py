@@ -1737,18 +1737,24 @@ def test_controls_js_one_line_status_and_details_menu() -> None:
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 @pytest.mark.parametrize(
-    ("counted", "row"),
-    [({"listed_only": 318}, [["Listed only", "318"]]), ({"listed_only": 0}, []), ({}, [])],
+    ("counted", "section"),
+    [
+        ({"listed_only": 318}, [[None, [["Listed only", "318"]]], "rule"]),
+        ({"listed_only": 0}, []),
+        ({}, []),
+    ],
     ids=["counted", "none", "stored-before"],
 )
 def test_the_details_menu_counts_the_listed_only_companies(
-    counted: dict[str, int], row: list[list[str]]
+    counted: dict[str, int], section: list[Any]
 ) -> None:
     """Spec 2026-12-30 listed-only companies, 5.5: the calibration counts the listed-only
-    companies apart, and the run's summary gives the count in one line. In Details ▾ it is a row
-    in the form of the menu's others, Listed only and the count, after the phases, as the CLI
-    prints it after them; no row where the run listed none, nor for a run stored before them,
-    whose calibration holds no count. The menu runs in node (``tests/web/header.mjs``)."""
+    companies apart, not among the phases, and the run's summary gives the count in one line. In
+    Details ▾ it is a section of its own with no head, between two rules after PHASES, which ends
+    with Unclassified, and before REFUSED: one row in the form of the menu's others, Listed only
+    and the count, where the CLI prints it, after the phases. No such section and no rule more
+    where the run listed none, nor for a run stored before them, whose calibration holds no
+    count. The menu runs in node (``tests/web/header.mjs``)."""
     last = LAST["last"] | {"calibration": LAST["last"]["calibration"] | counted}
     body = LAST | {"last": last, "shown": last}
     _, opened = _trace(
@@ -1756,10 +1762,10 @@ def test_the_details_menu_counts_the_listed_only_companies(
     )
     assert opened["detailsMenu"] == [
         ["FLAGGED", [["625 flagged by a classifier check"]]],
-        [
-            "PHASES",
-            [["Mature growth", "787"], ["Mature stable", "478"], ["Unclassified", "14"], *row],
-        ],
+        "rule",
+        ["PHASES", [["Mature growth", "787"], ["Mature stable", "478"], ["Unclassified", "14"]]],
+        "rule",
+        *section,
         ["REFUSED", [["no positive trailing earnings", "27"], ["data fetch failed", "1"]]],
     ]
 

@@ -312,6 +312,28 @@ def test_a_company_that_turns_listed_only_leaves_its_research_tab_at_a_run_s_end
     assert overview["page"] == OPENED and overview["inFlight"] == []
 
 
+def test_a_company_that_turns_listed_only_drops_what_its_valuation_tab_holds() -> None:
+    """The page shows a company's Valuation tab, where a draft or a trial that is due may stand,
+    and a run's end that made the company listed only reads the page again: as the detail lands,
+    the tabs' hooks of leaving run once, before the Overview opens in the tab's place, so the
+    Valuation tab drops its unsaved changes and what it has out (the Valuation tab's design, 6.6).
+    The Overview's landing runs none."""
+    trace = _drive(
+        [
+            _show("LFOX", "valuation"),
+            _answer(LFOX, _detail(182.4)),
+            _answer(VALUATION, _tab("valuation 1")),
+            {"do": "again", "mark": True},
+            _answer(LFOX, answers.listed_only_detail()),
+            _answer(OVERVIEW, _tab("overview 1")),
+        ]
+    )
+    assert [step["left"] for step in trace] == [0, 0, 0, 0, 1, 1]
+    *_, turned, overview = trace
+    assert turned["fetched"] == _get(OVERVIEW) and turned["hash"] == "#company/LFOX"
+    assert overview["page"] == OPENED and overview["inFlight"] == []
+
+
 def test_a_listed_only_detail_that_lands_after_the_reader_left_opens_no_view() -> None:
     """The reader opened a listed-only company on its Valuation tab and left the view before the
     detail landed (the browser's Back, to the screen): the landing opens no view and reads no
