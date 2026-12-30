@@ -82,6 +82,13 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   company's main ticker; a scoped refresh names the tickers it fetched again
   (``copies.company_symbols``), so it values the company in the hidden ticker's place, on the
   facts the store holds where it did not list the main ticker.
+  A listed-only company (spec 2026-12-30 listed-only companies, 5.5), whose inputs name no method,
+  is refused "no method for this industry" by the engine first of all and written as any
+  snapshot is, its copies with it, but with no record of the Quality rank read or written and no
+  follow: no review rests on its snapshot, and its overrides and its held review stay on file,
+  unread. Where its valuation raises, it is written the same refusal bare, at the price the store
+  holds, with its copies, and is ``valued`` all the same: the warning names the company and the
+  fault.
 - ``quality`` (spec 2026-12-27 quality rank, 9): after a value stage that a cancel did not stop,
   on the run's own connection, ``quality.rank_universe`` ranks the latest universe's companies
   that the mechanical method values, on their records and the policy's required return, in one
@@ -93,7 +100,8 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   reports its start alone.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7),
   which counts the main tickers and their own snapshots, a linked ticker's copy left out, so each
-  company once (spec 2026-12-02 share classes, 5.9).
+  company once (spec 2026-12-02 share classes, 5.9), and a listed-only company's refusal under
+  ``listed_only`` alone (spec 2026-12-30 listed-only companies, 5.9).
 
 Every kind but a revalue fetches, so without an FMP client (the server's worker without a key)
 ``run`` refuses it with a ``ValueError`` naming the keys file, before the record exists.
@@ -121,7 +129,9 @@ back whole, the record with it.
 A symbol's failure never stops the run: an exception from its fetch, assembly or valuation gives it
 a refusal snapshot ("data fetch failed: <class>: <message>" or "valuation failed: <class>:
 <message>", the keys scrubbed), marks it ``failed`` and is logged as a warning; it writes no
-record of the Quality rank, so the company's row on file stays. A company that holds a review has
+record of the Quality rank, so the company's row on file stays. The valuation of a listed-only
+company that raises is the one exception: its row reads its method (above). A listed-only
+company whose fetch fails reads the failure, as any company does. A company that holds a review has
 it carried onto the refusal snapshot, its state as it was; one with an applied override and no
 held review gets that refusal as its review (``reviews.review_refusal``). A main ticker's refusal
 is copied to each linked ticker that holds a stored quote price, its review with it, and each
@@ -187,7 +197,7 @@ from typing import Any, Literal
 from fairband.config import MissingKey
 from fairband.engine import METHOD_VERSION
 from fairband.engine.classifier import Deciles
-from fairband.engine.route import refusal_result, value_company
+from fairband.engine.route import NO_METHOD, refusal_result, value_company
 from fairband.engine.types import PHASE_NUMBER
 from fairband.policy import Policy
 from fairband.policy.moat import MoatTable, load_moat_table
@@ -209,7 +219,7 @@ from fairband.refresh.universe import (
     record_universe,
     unplaced,
 )
-from fairband.store.companies import latest_companies
+from fairband.store.companies import latest_companies, latest_company
 from fairband.store.db import transaction
 from fairband.store.moat import load_moat_file
 from fairband.store.multiples import log_snapshot
@@ -703,7 +713,9 @@ class Refresh:
     ) -> int | None:
         """The ``moat`` stage, then value the companies of ``symbols`` one at a time, each through
         its main ticker (module docstring); the number of ``symbols`` valued, a linked ticker
-        counted as its main ticker is, or ``None`` when a cancel stopped the stage."""
+        counted as its main ticker is, or ``None`` when a cancel stopped the stage. A listed-only
+        company whose valuation raises is written its refusal all the same (``_list_only``) and
+        counts as valued."""
         self._stage(conn, refresh_id, "moat", 0)
         load_moat_file(conn, self._moat, self._clock())
         self._stage(conn, refresh_id, "value", len(symbols))
@@ -722,8 +734,13 @@ class Refresh:
                     conn, refresh_id, main, self._policy, self._tax, deciles, today, self._clock
                 )
             except Exception as exc:  # noqa: BLE001 - a symbol's failure is its own
-                self._fail(conn, refresh_id, main, f"valuation failed: {self.describe(exc)}")
-                failed += len(tickers)
+                company = latest_company(conn, main)
+                if company is not None and company.listed_only:
+                    self._list_only(conn, refresh_id, main, self.describe(exc))
+                    valued += len(tickers)
+                else:
+                    self._fail(conn, refresh_id, main, f"valuation failed: {self.describe(exc)}")
+                    failed += len(tickers)
             else:
                 valued += len(tickers)
             left = len(symbols) - valued - failed
@@ -773,6 +790,27 @@ class Refresh:
             review_refusal(conn, result, snapshot_id, self._policy, refresh_id, self._clock)
             for ticker in (symbol, *linked_tickers(conn, symbol)):
                 upsert_item(conn, refresh_id, ticker, "failed", reason, self._clock())
+
+    def _list_only(self, conn: sqlite3.Connection, refresh_id: int, main: str, reason: str) -> None:
+        """Give ``main``, the main ticker of a listed-only company whose valuation raised
+        ``reason``, the bare refusal ``NO_METHOD`` with the price the store holds, in one
+        transaction with its copies, which log no multiples, as a failure's do not, and mark it
+        ``valued``, each linked ticker as ``_mark_copies`` does (spec 2026-12-30 listed-only
+        companies, 5.5): the row reads its method, never "valuation failed", and a warning names
+        the fault. As in ``_value_symbol``, no record and no review is written."""
+        logger.warning("%s: listed only, assembly failed: %s", main, reason)
+        today = self._clock().date()
+        with transaction(conn, immediate=True):
+            price, price_date = latest_price(conn, main)
+            result = refusal_result(
+                main, NO_METHOD, self._policy, today, price=price, price_date=price_date
+            )
+            snapshot_id = insert_snapshot(conn, result, refresh_id, clock=self._clock)
+            copies = copy_snapshot(
+                conn, result, snapshot_id, refresh_id, self._policy, today, self._clock, log=False
+            )
+            upsert_item(conn, refresh_id, main, "valued", None, self._clock())
+            _mark_copies(conn, refresh_id, main, copies, self._clock)
 
     def _stage(self, conn: sqlite3.Connection, refresh_id: int, stage: str, total: int) -> None:
         set_stage(conn, refresh_id, stage)
@@ -855,18 +893,34 @@ def _value_symbol(
     ticker's copy (``copies.copy_snapshot``), follow it (a reading and the held review carried;
     with ``made`` a made review, ``reviews.follow_snapshot``), each review copied to the linked
     tickers, and mark the symbol ``valued``, and each linked ticker as ``_mark_copies`` does; the
-    snapshot's id. A refusal writes the record too; what raises writes nothing."""
+    snapshot's id. A refusal writes the record too; what raises writes nothing. A listed-only
+    company, whose inputs name no method, has its refusal ``NO_METHOD`` written as any snapshot
+    is, but no record read or written and no follow, so its held review and its overrides stay on
+    file, unread, and no review rests on the snapshot (spec 2026-12-30 listed-only companies,
+    5.5)."""
     inputs = build_inputs(conn, symbol, policy, tax, today, deciles)
-    record = company_record(conn, symbol, inputs)
+    listed_only = inputs.valued_by is None
+    record = None if listed_only else company_record(conn, symbol, inputs)
     result = value_company(inputs, deciles, policy, today)
     with transaction(conn, immediate=True):
         snapshot_id = insert_snapshot(conn, result, refresh_id, clock=clock)
-        save_record(conn, symbol, record, refresh_id, clock())
+        if record is not None:
+            save_record(conn, symbol, record, refresh_id, clock())
         log_snapshot(conn, result, snapshot_id, refresh_id, clock())
         copies = copy_snapshot(conn, result, snapshot_id, refresh_id, policy, today, clock)
-        follow_snapshot(
-            conn, inputs, result, snapshot_id, deciles, policy, today, refresh_id, clock, made=made
-        )
+        if not listed_only:
+            follow_snapshot(
+                conn,
+                inputs,
+                result,
+                snapshot_id,
+                deciles,
+                policy,
+                today,
+                refresh_id,
+                clock,
+                made=made,
+            )
         upsert_item(conn, refresh_id, symbol, "valued", None, clock())
         _mark_copies(conn, refresh_id, symbol, copies, clock)
     return snapshot_id
@@ -922,8 +976,14 @@ def calibration(
     none), the companies flagged by a classifier check (``design.md`` 5.8: a non-empty
     ``phase.checks``), each flag code's count over every flag, and how many companies the
     universe admitted and the listings it left out by reason (``excluded``; none for a revalue).
-    Numbers only: the record stores it as JSON."""
-    snapshots = [snapshot for snapshot in snapshots if snapshot.source_snapshot_id is None]
+    A listed-only company's snapshot, refused ``NO_METHOD``, counts under ``listed_only`` and in
+    no other count: the companies are the admitted less those, and ``universe.admitted`` holds
+    them all (spec 2026-12-30 listed-only companies, 5.9). A listed-only company whose fetch
+    failed reads the failure, and counts among the refusals as any company does. Numbers only:
+    the record stores it as JSON."""
+    own = [snapshot for snapshot in snapshots if snapshot.source_snapshot_id is None]
+    snapshots = [snapshot for snapshot in own if snapshot.refusal != NO_METHOD]
+    listed_only = len(own) - len(snapshots)
     phases = dict.fromkeys([*PHASE_NUMBER, UNCLASSIFIED], 0)
     refused: Counter[str] = Counter()
     flags: Counter[str] = Counter()
@@ -933,11 +993,12 @@ def calibration(
             refused[snapshot.refusal] += 1
         flags.update(snapshot.flags)
     return {
-        "total": len(admitted),
+        "total": len(admitted) - listed_only,
         "valued": sum(1 for snapshot in snapshots if snapshot.value is not None),
         "refused": dict(refused),
         "phases": phases,
         "flagged": sum(1 for snapshot in snapshots if snapshot.result.phase.checks),
         "flags": dict(flags),
+        "listed_only": listed_only,
         "universe": {"admitted": len(admitted), "excluded": dict(excluded)},
     }

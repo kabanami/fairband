@@ -1,12 +1,13 @@
-"""The revalue over the five companies a full refresh of ``fixture_universe`` valued, on a
+"""The revalue over the six companies a full refresh of ``fixture_universe`` valued, on a
 migrated temporary database: a new snapshot of each company from the facts the store holds, with
 no vendor call and no FMP client, and the command; a revalue that names companies, the revalue of
 one company inside its caller's transaction, and the moat table each refresh that values loads
 first (spec 2026-11-19 8.4, 8.6).
 
-The full refresh values ACME, AXLE, MILD and KRON (in SEK, at the rate on file) and refuses NEWT
-(Young Growth, with no mature peer for a target margin); the revalue, on the same facts, rates and
-deciles, gives the same calibration.
+The full refresh values ACME, AXLE, MILD and KRON (in SEK, at the rate on file), refuses NEWT
+(Young Growth, with no mature peer for a target margin) and refuses FIRB, a bank listed only, "no
+method for this industry"; the revalue, on the same facts, rates and deciles, gives the same
+calibration.
 """
 
 import sqlite3
@@ -22,7 +23,7 @@ from typing import Any
 
 import pytest
 from fixture_classes import answer
-from fixture_universe import ADMITTED, B, company, listing
+from fixture_universe import ADMITTED, LISTED_ONLY, MECHANICAL_MAINS, B, company, listing
 from refresh_env import MOAT_CLASSES, Env
 from support.moat import moat_table
 from synthetic import SIX_LINES
@@ -30,6 +31,7 @@ from synthetic import SIX_LINES
 from fairband import __main__ as cli
 from fairband.engine import METHOD_VERSION
 from fairband.engine.overrides import current_reading
+from fairband.engine.route import NO_METHOD, NO_MOAT_CLASS
 from fairband.policy import Moat
 from fairband.policy.moat import MoatTable
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
@@ -41,6 +43,7 @@ from fairband.store.db import connect, migrate, transaction
 from fairband.store.ledger import Writer
 from fairband.store.moat import moat_row
 from fairband.store.overrides import insert_override
+from fairband.store.quality import quality_row
 from fairband.store.refreshes import RefreshRunning, create_refresh
 from fairband.store.reports import insert_report, latest_report
 from fairband.store.reviews import held_row, latest_review
@@ -52,9 +55,6 @@ from fairband.vendors.fmp import to_fmp_symbol
 
 NO_TARGET = "no target margin: 0 mature peers"
 NO_STATEMENTS = "no financial statements"
-# FIRB, a bank, is listed only, but until the run reads the method it is assessed as any company
-# and refused for the moat class the table does not name (``fixture_universe``).
-NO_MOAT = "no moat class"
 AGENT = Writer("agent", "claude-opus-5-5", "claude-code/2.1")
 EVIDENCE = [{"kind": "transcript", "ref": "Q3 call", "note": ""}]
 
@@ -120,15 +120,18 @@ def test_revalue_writes_new_snapshots_without_a_vendor_call(env_valued: Env) -> 
         assert after[symbol].refresh_id == refresh_id and after[symbol].id > before[symbol].id
         assert after[symbol].method_version == METHOD_VERSION
         assert after[symbol].policy_version == env.policy.version
-        # The latest stored deciles, the full refresh's: a revalue computes none.
-        assert after[symbol].deciles_refresh_id == before[symbol].deciles_refresh_id == 1
+        # The latest stored deciles, the full refresh's: a revalue computes none. FIRB, listed
+        # only, is refused before they are asked for, so its snapshots cite none.
+        cited = None if symbol in LISTED_ONLY else 1
+        assert after[symbol].deciles_refresh_id == before[symbol].deciles_refresh_id == cited
         assert (after[symbol].value, after[symbol].phase) == (
             before[symbol].value,
             before[symbol].phase,
         )
-    assert row.calibration is not None and row.calibration["total"] == len(ADMITTED)
+    assert row.calibration is not None and row.calibration["total"] == len(MECHANICAL_MAINS)
     assert row.calibration["valued"] == 4
-    assert row.calibration["refused"] == {NO_TARGET: 1, NO_MOAT: 1}
+    assert row.calibration["refused"] == {NO_TARGET: 1}
+    assert row.calibration["listed_only"] == len(LISTED_ONLY)
     assert row.calibration["universe"] == {"admitted": len(ADMITTED), "excluded": {}}
     # No universe, fetch, rates or deciles stage: the backfill, the moat table, then the value
     # stage, its start and each company.
@@ -189,9 +192,33 @@ def test_revalue_refuses_a_company_without_facts(env_valued: Env) -> None:
     assert env.snapshot("NOFACTS").refresh_id == refresh_id
     assert env.snapshot("NOFACTS").value is None and env.snapshot("NOFACTS").refusal
     assert env.snapshot("ACME").refresh_id == refresh_id and env.snapshot("ACME").value is not None
-    assert row.calibration is not None and row.calibration["total"] == len(ADMITTED) + 1
-    assert row.calibration["refused"] == {NO_TARGET: 1, NO_MOAT: 1, NO_STATEMENTS: 1}
+    assert row.calibration is not None and row.calibration["total"] == len(MECHANICAL_MAINS) + 1
+    assert row.calibration["refused"] == {NO_TARGET: 1, NO_STATEMENTS: 1}
     assert env.router.calls == Counter()
+
+
+def test_a_revalue_refuses_a_listed_only_company_again(env_valued: Env) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5: a revalue of every company, and one that names
+    FIRB, refuse it as the full refresh did, "no method for this industry" with no phase, its item
+    ``valued``, on the facts the store holds with no vendor call; it holds no row of the Quality
+    rank, and the calibration counts it apart."""
+    env = env_valued
+    full = env.snapshot("FIRB")
+    assert (full.refusal, full.phase) == (NO_METHOD, None)
+    every = env.refresh().run("revalue")
+    calibration = env.last().calibration
+    assert calibration is not None and calibration["listed_only"] == 1
+    assert NO_METHOD not in calibration["refused"]
+    assert env.snapshot("FIRB").refresh_id == every
+    named = env.refresh().run("revalue", ["FIRB"])
+    assert env.router.calls == Counter()
+    for refresh_id in (every, named):
+        assert ("FIRB", "valued", None) in env.items(refresh_id)
+    firb = env.snapshot("FIRB")
+    assert (firb.refresh_id, firb.refusal, firb.phase, firb.value) == (named, NO_METHOD, None, None)
+    assert (firb.price, firb.price_date) == (full.price, full.price_date)
+    with closing(env.connect()) as conn:
+        assert quality_row(conn, "FIRB") is None
 
 
 def test_revalue_without_a_universe_values_every_snapshot(env_without_universe: Env) -> None:
@@ -461,15 +488,15 @@ def test_cli_revalue_prints_calibration(
         "quality: 0 done, 0 failed, 0 to go",
         "done: 6 done, 0 failed, 0 to go",
         "refresh 2: done",
-        "6 companies · 4 valued · 1 flagged by a classifier check",
+        "5 companies · 4 valued · 1 flagged by a classifier check",
         "Start-up: 0",
         "Young Growth: 1",
         "High Growth: 0",
-        "Mature Growth: 4",
+        "Mature Growth: 3",
         "Mature Stable: 1",
         "Decline: 0",
         "unclassified: 0",
-        f"1 refused: {NO_MOAT}",
+        "listed only: 1",
         f"1 refused: {NO_TARGET}",
     ]
     assert env.last().kind == "revalue"
@@ -680,7 +707,7 @@ def test_the_migration_keeps_the_records_of_a_company_whose_ticker_changed(
     serve_as(env, "NEWA", "ACME")
     serve_as(env, "PAIR.C", "MILD")
     env.refresh().run("full")
-    assert env.snapshot("NEWA").refusal == env.snapshot("PAIR.C").refusal == "no moat class"
+    assert env.snapshot("NEWA").refusal == env.snapshot("PAIR.C").refusal == NO_MOAT_CLASS
     assert env.snapshot("PAIR").value is not None
 
     path = tmp_path / "at-013" / "fairband.db"

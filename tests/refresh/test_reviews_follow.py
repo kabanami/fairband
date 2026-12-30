@@ -18,7 +18,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from fixture_universe import serve_universe
+from fixture_universe import SCREENER, serve_universe
 from refresh_env import Env
 from support.engine_companies import (
     as_live,
@@ -47,18 +47,21 @@ from fairband.engine import METHOD_VERSION
 from fairband.engine.levels import levels_for
 from fairband.engine.overrides import TAGS, Lifetime, OverrideTag, current_reading, owner_lifetime
 from fairband.engine.rates import RATES_PAIR
-from fairband.engine.route import CompanyInputs, reprice, value_company
+from fairband.engine.route import NO_METHOD, CompanyInputs, reprice, value_company
 from fairband.engine.types import TaggedInput, ValuationResult
 from fairband.policy import Policy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.refresh import held, reviews
 from fairband.refresh.reviews import follow_snapshot
+from fairband.store.companies import latest_company
 from fairband.store.guidance import insert_guidance
 from fairband.store.ledger import SYSTEM, Writer, entries
 from fairband.store.overrides import drop_override, insert_override, override_row
+from fairband.store.quality import quality_row
 from fairband.store.refreshes import create_refresh
 from fairband.store.reviews import (
     ReviewRow,
+    held_row,
     latest_review,
     review_log,
     review_row,
@@ -1649,6 +1652,54 @@ def test_a_failed_company_with_no_held_review_gets_the_refusal_as_its_review(
         (price, None, None, 20.0),
         (scoped, None, None, failed.price),
     ]
+
+
+def test_a_company_that_turns_listed_only_shows_no_review(env_valued: Env) -> None:
+    """Review focus 1 (spec 2026-12-30 listed-only companies, 5.5 and 5.7): ACME holds a review
+    over an applied override, a period-tied correction of its belief, which a follow on a row with
+    no belief would drop as a changed input. FMP then files ACME as a regional bank. The full
+    refresh that admits it listed only, and a revalue after it, refuse it and follow neither
+    snapshot: no review is written on either or carried onto it, the override stays applied, the
+    review stays on file and held, the system drops nothing, and the ranking deletes ACME's row."""
+    env = env_valued
+    belief = current_reading(env.snapshot("ACME").result, "growth.belief")
+    assert isinstance(belief, float)
+    override = _override(env, "ACME", "growth.belief", 0.08, "period-tied", belief)
+    env.refresh().run("revalue", ["ACME"])  # the review follows: a made one, which ACME holds
+    reviewed = env.snapshot("ACME")
+    with closing(env.connect()) as conn:
+        held = held_row(conn, "ACME")
+        before = reviews_for(conn, "ACME")
+    assert held is not None and [r.snapshot_id for r in before] == [reviewed.id]
+
+    env.clock.now += timedelta(hours=25)  # past the screener's reuse
+    bank = {"sector": "Financial Services", "industry": "Banks - Regional"}
+    screener = [row | bank if row["symbol"] == "ACME" else row for row in SCREENER]
+    env.router.bodies["screener"] = json.dumps(screener).encode()
+    full = env.refresh().run("full")
+    turned = env.snapshot("ACME")
+    revalue = env.refresh().run("revalue")
+    again = env.snapshot("ACME")
+    for snapshot, refresh_id in ((turned, full), (again, revalue)):
+        assert (snapshot.refresh_id, snapshot.refusal, snapshot.phase) == (
+            refresh_id,
+            NO_METHOD,
+            None,
+        )
+    with closing(env.connect()) as conn:
+        listed = latest_company(conn, "ACME")
+        after = reviews_for(conn, "ACME")
+        kept = override_row(conn, override)
+        still = held_row(conn, "ACME")
+        made = review_row(conn, held.review_id)
+        drops = [e for e in entries(conn, "ACME") if e.principal == SYSTEM.principal]
+        row = quality_row(conn, "ACME")
+    assert listed is not None and listed.listed_only
+    assert after == before  # no review on either new snapshot, written or carried
+    assert kept is not None and kept.state == "applied"
+    assert still == held and made is not None and made.snapshot_id == reviewed.id
+    assert drops == []
+    assert row is None
 
 
 def test_a_review_on_an_earlier_snapshot_is_carried_onto_the_repriced_one(

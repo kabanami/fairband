@@ -546,11 +546,16 @@ def _ratio_figure(ratio: float, edges: Sequence[float]) -> str:
 
 def _calibration_lines(calibration: dict[str, Any]) -> list[str]:
     """``1,812 companies · 1,540 valued · 204 flagged by a classifier check``, a line per phase in
-    life-cycle order, then each refusal reason with its count, the most frequent first."""
+    life-cycle order, ``listed only: 318`` where the run refused listed-only companies (spec
+    2026-12-30 listed-only companies, 5.9; a calibration stored before them holds no count, read
+    as none), then each refusal reason with its count, the most frequent first."""
     phases, refused = calibration["phases"], calibration["refused"]
     total, valued, flagged = calibration["total"], calibration["valued"], calibration["flagged"]
+    listed_only = calibration.get("listed_only", 0)
     lines = [f"{total:,} companies · {valued:,} valued · {flagged:,} flagged by a classifier check"]
     lines += [f"{phase}: {phases.get(phase, 0):,}" for phase in (*PHASE_NUMBER, UNCLASSIFIED)]
+    if listed_only:
+        lines.append(f"listed only: {listed_only:,}")
     by_count = sorted(refused.items(), key=lambda item: (-item[1], item[0]))
     lines += [f"{count:,} refused: {reason}" for reason, count in by_count]
     return lines

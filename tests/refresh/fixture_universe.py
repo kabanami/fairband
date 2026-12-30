@@ -18,10 +18,10 @@ rank:
 
 Listed only, admitted with no method named (``LISTED_ONLY``): FIRB, a regional bank, under policy
 v21 (spec 2026-12-30 listed-only companies, 5.2). It is served ACME's synthetic company, as AXLE
-is, so its statements would rank. The deciles and the Quality rank leave it out (spec 5.3); until
-the engine refuses it, the value stage values it as any company: Mature Growth, refused "no moat
-class", since the moat table names no class for it. ``MECHANICAL_MAINS`` holds the other five,
-each its own main ticker.
+is, so its statements would rank. The deciles and the Quality rank leave it out (spec 5.3), and
+the engine refuses it first of all, "no method for this industry", with no phase, no record of
+the Quality rank and no review; the calibration counts it apart, under ``listed_only`` (spec 5.5,
+5.6 and 5.9). ``MECHANICAL_MAINS`` holds the other five, each its own main ticker.
 
 Not admitted: TINY, below the $2 bn floor (skipped). The quote, profile, closes, annual consensus,
 peers and splits are ACME's fixtures with the symbol changed.

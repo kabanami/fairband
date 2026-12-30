@@ -1,10 +1,13 @@
 """Route dispatch: one ``CompanyInputs`` record in, one ``ValuationResult`` out (spec 6.6).
 
-``value_company`` refuses before any arithmetic, in this order: no universe deciles yet (whatever
-else assembly found, which the next run with deciles judges); under a company's own rates, a
-terminal growth in force not below the hurdle rate in force (``rates.RATES_PAIR``, below); the
-refusal assembly set, which holds, in order, no financial statements, a missing statutory tax
-rate, the currency's refusals and the listed-share basis's (spec 2026-11-10 7.5); an
+``value_company`` refuses before any arithmetic, in this order: inputs that name no method, a
+listed-only company's (``NO_METHOD``, spec 2026-12-30 listed-only companies, 5.6), first of all and
+under any override, a ``phase`` override among them, with no phase and with the price facts and
+the currency's intermediates every refusal before the classifier carries; no universe deciles yet
+(whatever else assembly found, which the next run with deciles judges); under a company's own
+rates, a terminal growth in force not below the hurdle rate in force (``rates.RATES_PAIR``,
+below); the refusal assembly set, which holds, in order, no financial statements, a missing
+statutory tax rate, the currency's refusals and the listed-share basis's (spec 2026-11-10 7.5); an
 unclassified company (the classifier's reason); no positive price; no positive diluted share
 count. The ADR flag refuses nothing.
 The last guard is the moat class (spec 2026-11-19 8.5): a company with no row in the moat table
@@ -243,6 +246,7 @@ from fairband.engine.route_steps import (
     rule,
 )
 from fairband.engine.types import (
+    MECHANICAL,
     Flag,
     Phase,
     PhaseEvidence,
@@ -258,6 +262,10 @@ from fairband.policy import Moat, Policy, in_currency
 # the universe after the file was cut. The owner's class, an agent's or the file's next version
 # lifts it.
 NO_MOAT_CLASS = "no moat class"
+# The refusal of a company whose inputs name no method, a listed-only company (spec 2026-12-30
+# listed-only companies, 5.6): the first of all, which no override lifts. The row's industry
+# stands beside it on every page, so the words do not repeat it.
+NO_METHOD = "no method for this industry"
 _LONG_RUNWAY = "long-runway-high-growth"
 _VALUE_SPREAD = "value-spread"
 _BELOW_NET_CASH = "below-net-cash"
@@ -288,6 +296,10 @@ class CompanyInputs:
     for it (spec 2026-11-19 8.5), and ``moat_judged`` whether the row is the owner's or an agent's
     rather than the file's; ``provenance`` and ``notes`` hold the row's citation and note under
     ``moat_class``.
+    ``valued_by`` names the method that values the company, as assembly read it from the company's
+    row of the universe (spec 2026-12-30 listed-only companies, 5.6): ``mechanical``
+    (``types.MECHANICAL``), the method of this engine, or ``None`` for a listed-only company,
+    which ``value_company`` refuses ``NO_METHOD`` first of all.
 
     A company in another currency (spec 2026-11-10 section 7): ``currency`` is the reporting
     currency, every money figure but ``price`` and ``market_cap`` (the quote's, in USD) and the
@@ -341,6 +353,7 @@ class CompanyInputs:
     currency_refused: bool = False
     stock_pay: StockPayHistory | None = None
     moat_judged: bool = False
+    valued_by: str | None = MECHANICAL
 
 
 def value_company(
@@ -355,6 +368,8 @@ def value_company(
     assert policy.required_return > policy.terminal_growth, "policy: r must exceed g_t"
     assert min(policy.runway_years.values()) >= 1, "policy: a runway is a year or more"
     judged: Overrides = {} if overrides is None else overrides
+    if inputs.valued_by is None:
+        return _refuse(inputs, policy, today, Refused(NO_METHOD), None, None, judged)
     if deciles is None:
         found = Refused("no universe deciles yet")
         return _refuse(inputs, policy, today, found, None, None, judged)

@@ -48,7 +48,7 @@ from fairband.engine.balance import BalanceYear, NewestSheet, SheetFigures
 from fairband.engine.classifier import Deciles, FiscalYear
 from fairband.engine.roic import CapitalYear
 from fairband.engine.route import CompanyInputs, value_company
-from fairband.engine.types import Provenance
+from fairband.engine.types import MECHANICAL, Provenance
 from fairband.policy import Policy, load_policy
 from fairband.policy.inflation import load_inflation_table
 from fairband.policy.tax import LATEST_YEAR_METHOD, TaxTable, load_tax_table
@@ -64,6 +64,7 @@ from fairband.refresh.inputs_statements import (
 )
 from fairband.refresh.peers import peer_figures
 from fairband.refresh.rates import FX_QUOTE, fetch_rates
+from fairband.store.companies import insert_companies, latest_company
 from fairband.store.ledger import OWNER, Writer
 from fairband.store.moat import load_moat_file, set_moat
 from fairband.store.observations import insert_observations
@@ -1102,6 +1103,54 @@ def test_assembly_reads_the_table_s_row(conn_with_company: sqlite3.Connection) -
     missing = with_table_moat(conn, mature_growth_inputs())  # MGCO: no row
     assert (missing.moat_class, missing.moat_judged) == (None, False)
     assert "moat_class" not in missing.provenance and "moat_class" not in missing.notes
+
+
+def _relisted(conn: sqlite3.Connection, **fields: Any) -> None:
+    """ACME's row of a new universe: its row of the latest one, with ``fields`` changed."""
+    row = latest_company(conn, "ACME")
+    assert row is not None
+    refresh_id = add_company(conn, symbols=())
+    insert_companies(conn, [replace(row, refresh_id=refresh_id, **fields)])
+
+
+def test_a_listed_only_company_s_inputs_name_no_method(
+    conn_with_company: sqlite3.Connection,
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.6: assembly reads the method from the company's
+    row of the latest universe. ACME's admitted row names ``mechanical``, and so do its inputs;
+    once a universe admits it with no method named, listed only, its inputs name none, every
+    other input as it was."""
+    conn = conn_with_company
+    mechanical = build(conn)
+    assert mechanical.valued_by == MECHANICAL
+    _relisted(conn, sector="Financial Services", industry="Banks - Regional", valued_by=None)
+    listed = latest_company(conn, "ACME")
+    assert listed is not None and listed.listed_only
+    inputs = build(conn)
+    assert inputs.valued_by is None
+    assert replace(inputs, valued_by=MECHANICAL) == mechanical
+
+
+def test_an_excluded_row_and_a_ticker_with_no_row_are_mechanical(store: Store) -> None:
+    """A ticker with no row of the universe is mechanical, as before policy v21; so is one whose
+    latest row is excluded, which names no method and is not listed only, as JPM's row of a store
+    migrated to 019 reads before its first full refresh (spec 2026-12-30 listed-only companies,
+    5.2 and 5.6)."""
+    conn = store(company=False, **bodies())
+    assert latest_company(conn, "ACME") is None
+    assert build(conn).valued_by == MECHANICAL
+    add_company(conn)
+    _relisted(
+        conn,
+        industry="Banks - Diversified",
+        eligible=False,
+        exclusion_reason="industry: Banks - Diversified",
+        cap_band=None,
+        valued_by=None,
+    )
+    excluded = latest_company(conn, "ACME")
+    assert excluded is not None and not excluded.eligible and not excluded.listed_only
+    assert build(conn).valued_by == MECHANICAL
 
 
 def test_consensus_and_market_values(conn_with_company: sqlite3.Connection) -> None:

@@ -22,6 +22,7 @@ from fairband.engine.overrides import (
 from fairband.engine.quality import QUALITY_VERSION, REASONS
 from fairband.engine.rates import RATES_PAIR
 from fairband.engine.review import REVIEW_METHOD
+from fairband.engine.route import NO_METHOD
 from fairband.engine.route_mature_growth import RevenueSource
 from fairband.engine.secondary import SECONDARY_METHOD
 from fairband.policy import load_policy
@@ -3938,7 +3939,9 @@ def test_the_method_states_version_2_s_windows_and_their_limits() -> None:
 
 def test_the_method_states_when_a_quality_ranking_is_made() -> None:
     """17.5 names the tables and the guard, and says that a revalue of every company makes no
-    ranking before any universe, where ``rank_universe`` has no company to rank; section 11's row
+    ranking before any universe, nor where the universe holds no company the mechanical method
+    values (spec 2026-12-30 listed-only companies, 5.3), where ``rank_universe`` has no company to
+    rank; section 11's row
     of the rank's version says the stage ranks the universe's companies under that rule (Task 8's
     review)."""
     section = _section(17)
@@ -3949,8 +3952,9 @@ def test_the_method_states_when_a_quality_ranking_is_made() -> None:
         "only where a ranking of the current version is on file",
         (
             "A full refresh that ends `done` and a revalue of every company always make a ranking"
-            " where the latest universe holds a company. Before any universe there is no company"
-            " to rank, so a revalue of every company makes none there."
+            " where the latest universe holds a company the mechanical method values. Before any"
+            " universe there is no company to rank, so a revalue of every company makes none"
+            " there, nor where the universe holds listed-only companies alone."
         ),
     ):
         assert words in section, words
@@ -4270,3 +4274,45 @@ def test_the_method_names_the_mechanical_population() -> None:
         "A full refresh that ends `done` and a revalue of every company rank every company of the"
         " latest universe that the mechanical method values."
     ) in ten
+
+
+def test_the_method_states_the_no_method_refusal() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.6: section 9's first row is the refusal of
+    a company whose row names no method, the engine's first of all; 5.1 puts it before every
+    guard, under any override; section 3 says the classifier does not run for it; 17.5 says it
+    writes no record; and section 10 says every refresh that values refuses it the same way, with
+    no record of the Quality rank and no review, and that the calibration counts it apart."""
+    reasons = [x for x in _section(9).splitlines() if x.startswith("| ")][1:]
+    assert reasons[0] == (
+        f"| {NO_METHOD} | the engine, first of all, for a company whose row names no method"
+        " (section 1) |"
+    )
+    assert reasons[1] == "| no universe deciles yet | 3.3 |"
+    text = " ".join(METHOD.read_text(encoding="utf-8").split())
+    guards = text[text.index("### 5.1") : text.index("Before any route")]
+    assert (
+        f'First of all, a listed-only company, whose row names no method (section 1), is refused "'
+        f'{NO_METHOD}", before the deciles are asked for and whatever its data'
+    ) in guards
+    assert "no override changes it, a `phase` override among them" in guards
+    three = " ".join(_section(3).split())
+    assert (
+        "The classifier does not run for a listed-only company (section 1): the engine refuses it"
+        f' first of all, "{NO_METHOD}" (5.1, section 9), so it has no phase, and it is not'
+        " unclassified"
+    ) in three
+    record = text[text.index("- **The record.**") : text.index("- **The ranking.**")]
+    assert "A listed-only company gets none, and the ranking deletes the row it held" in record
+    ten = " ".join(_section(10).split())
+    part = ten[ten.index("**A listed-only company**") :]
+    for words in (
+        "(spec 2026-12-30 listed-only companies, 5.5 and 5.6)",
+        f'Every refresh that values (full, scoped, revalue) refuses it the same way, "{NO_METHOD}"',
+        "writes it no record of the Quality rank (17.5) and follows its snapshot with no review",
+        "the price the store holds",
+        "a warning names the company and the fault",
+        "A listed-only company whose fetch fails reads the failure, as any company does",
+        "counts it apart, under `listed_only`",
+    ):
+        assert words in part, words
+    assert "reads each held review again (14.6), but a listed-only company's" in ten

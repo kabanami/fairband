@@ -102,7 +102,9 @@ entry or starts with an entry and a space. The bare ``Banks``, ``Insurance`` and
 then also cover a string the list does not name, in any dash style: ``Banks—Regional``,
 ``Insurance Brokers``, ``REIT - Data Center``; ``Banking Software`` is not listed only
 (``banking`` is not ``banks``). The first full refresh confirms the live vocabulary: its
-calibration counts the exclusions by reason, so a leak shows.
+calibration counts the listed-only companies apart (``listed_only``, ``refresh.run.calibration``),
+so a bank or a REIT whose string neither list matches, admitted and valued as any company, shows
+as that count falling short of the listings of those industries.
 """
 
 import json

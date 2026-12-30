@@ -34,7 +34,13 @@ from fairband.engine.roic import (
     terminal_return,
     terminal_roic,
 )
-from fairband.engine.route import CompanyInputs, refusal_result, reprice, value_company
+from fairband.engine.route import (
+    NO_METHOD,
+    CompanyInputs,
+    refusal_result,
+    reprice,
+    value_company,
+)
 from fairband.engine.route_mature_growth import growth_at_price
 from fairband.engine.route_steps import (
     Context,
@@ -1697,6 +1703,48 @@ def test_refuses_without_deciles(mg_inputs: CompanyInputs, policy: Policy) -> No
     assert r.phase.phase is None and r.refusal == "no universe deciles yet"
     assert r.phase.reason == "no universe deciles yet" and r.deciles_refresh_id is None
     assert_refused(r, "no universe deciles yet")
+
+
+def test_no_method_refuses_first_of_all(mg_inputs: CompanyInputs, policy: Policy) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.6: inputs that name no method are refused before
+    the deciles are asked for, so the refusal is the same with no deciles on file."""
+    assert mg_inputs.valued_by == "mechanical"  # the default, every company's before v21
+    result = value_company(replace(mg_inputs, valued_by=None), None, policy, TODAY)
+    assert result.refusal == NO_METHOD == "no method for this industry"
+    assert result.value is None and result.phase.phase is None
+    assert result.phase.reason == NO_METHOD and result.deciles_refresh_id is None
+    assert_refused(result, NO_METHOD)
+
+
+def test_no_method_outranks_an_assembly_refusal_and_any_override(
+    mg_inputs: CompanyInputs, deciles: Deciles, policy: Policy
+) -> None:
+    """With the deciles given, a refusal of assembly's own and an agent's ``phase`` override, the
+    reason is still the method's: no override changes it, and the row has no phase."""
+    inputs = replace(mg_inputs, valued_by=None, refusal="no statutory tax rate for unknown 2015")
+    overrides = judged(("phase", "Mature Stable"), ("growth.belief", 0.08))
+    result = value_company(inputs, deciles, policy, TODAY, overrides)
+    assert_refused(result, NO_METHOD)
+    assert result.phase.phase is None and result.deciles_refresh_id is None
+    assert result.price == 150.0
+
+
+def test_a_no_method_refusal_carries_the_price_facts_and_the_currency(
+    mg_inputs: CompanyInputs, policy: Policy
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5: the refusal carries what a row refused before
+    the classifier carries, the price, the price facts and the reporting currency at its rate, so
+    a foreign filer's figures are not read as dollars; it carries no multiples, which only a route
+    computes."""
+    sek = replace(engine_companies.in_sek(mg_inputs), valued_by=None)
+    result = value_company(sek, None, policy, TODAY)
+    assert_refused(result, NO_METHOD)
+    im = result.intermediates
+    assert im["currency"] == "SEK" and im["fx_rate"] == sek.fx_rate
+    assert im["price_facts"] == asdict(price_facts(sek.closes, TODAY))
+    assert im["price_facts"]["high_52w"] == pytest.approx(150.0)
+    assert "multiples" not in im
+    assert result.price == 150.0 and result.price_date == sek.price_date
 
 
 def test_assembly_refusal_comes_first_with_the_phase(

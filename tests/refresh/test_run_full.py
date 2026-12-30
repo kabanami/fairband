@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from fixture_classes import serve_classes
+from fixture_classes import LINKED, WIDER, answer, serve_classes
 from fixture_universe import (
     ADMITTED,
     LISTED_ONLY,
@@ -38,7 +38,7 @@ from fairband import __main__ as cli
 from fairband.config import DEFAULT_PORT, Settings
 from fairband.engine import METHOD_VERSION
 from fairband.engine.classifier import Deciles
-from fairband.engine.route import NO_MOAT_CLASS, CompanyInputs
+from fairband.engine.route import NO_METHOD, CompanyInputs
 from fairband.policy import RefreshPolicy
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.refresh import clients as clients_module
@@ -48,7 +48,7 @@ from fairband.refresh.deciles import deciles_for_universe
 from fairband.refresh.fetch import fetch_company
 from fairband.refresh.run import Progress, Refresh
 from fairband.refresh.worker import RefreshWorker
-from fairband.store.companies import latest_companies
+from fairband.store.companies import latest_companies, latest_company
 from fairband.store.facts import FactRow, facts_for
 from fairband.store.multiples import MultiplesRow, multiples_log_for
 from fairband.store.policy import record_policy
@@ -67,24 +67,24 @@ RATE_LIMITED = "data fetch incomplete: rate limited"
 NO_TARGET = "no target margin: 0 mature peers"
 # The fixture universe's calibration: ACME, AXLE, KRON and MILD valued, KRON in SEK, its statements
 # reporting in it, with the flags of the synthetic company it is (spec 2026-11-10 7), and NEWT
-# refused. FIRB, a bank, is listed only under policy v21: the deciles leave it out, but until the
-# engine refuses it (spec 2026-12-30 listed-only companies) it is classified as any company, Mature
-# Growth, and refused for the moat class the table does not name, with the one flag its statements
-# give before the refusal. Every company carries a flag (the synthetic company has no leases on its
-# balance sheet, among others), but only NEWT (growth word, free cash flow) is flagged by a
+# refused. FIRB, a bank, is listed only under policy v21: the engine refuses it "no method for this
+# industry", and the calibration counts it apart, under ``listed_only`` alone (spec 2026-12-30
+# listed-only companies, 5.5), so every other count is the one of the five companies the
+# mechanical method values. Every company carries a flag (the synthetic company has no leases on
+# its balance sheet, among others), but only NEWT (growth word, free cash flow) is flagged by a
 # classifier check: ACME's and AXLE's margin directions read Stable, which points to no phase
 # (method 0.9). NEWT's refusal for its target margin keeps the flags of its revenue path (the annual
 # consensus has no revenue for a path year, so the path holds), of its capital build, and of the
 # industry fallback for its peers.
 CALIBRATION = {
-    "total": 6,
+    "total": 5,
     "valued": 4,
-    "refused": {NO_TARGET: 1, NO_MOAT_CLASS: 1},
+    "refused": {NO_TARGET: 1},
     "phases": {
         "Start-up": 0,
         "Young Growth": 1,
         "High Growth": 0,
-        "Mature Growth": 4,
+        "Mature Growth": 3,
         "Mature Stable": 1,
         "Decline": 0,
         "unclassified": 0,
@@ -93,7 +93,7 @@ CALIBRATION = {
     "flags": {
         "fcf-sign": 1,
         "growth-word-disagrees": 1,
-        "leases-not-on-balance-sheet": 6,
+        "leases-not-on-balance-sheet": 5,
         "line-not-presented:current_lease_liability": 5,
         "line-not-presented:goodwill": 5,
         "line-not-presented:lease_rou_asset": 5,
@@ -103,6 +103,7 @@ CALIBRATION = {
         "sbc-basis-unknown": 3,
         "value-spread": 3,
     },
+    "listed_only": 1,
     "universe": {
         "admitted": 6,
         "excluded": {
@@ -157,13 +158,14 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
 
     assert env.items(refresh_id) == [(symbol, "valued", None) for symbol in ADMITTED]
     snapshots = {symbol: env.snapshot(symbol) for symbol in ADMITTED}
-    assert {
-        s: (row.refresh_id, row.deciles_refresh_id) for s, row in snapshots.items()
-    } == dict.fromkeys(ADMITTED, (refresh_id, refresh_id))
+    # FIRB is refused before the deciles are asked for, so its snapshot cites none.
+    assert {s: (row.refresh_id, row.deciles_refresh_id) for s, row in snapshots.items()} == {
+        s: (refresh_id, None if s in LISTED_ONLY else refresh_id) for s in ADMITTED
+    }
     assert {s: row.phase for s, row in snapshots.items()} == {
         "ACME": "Mature Growth",
         "AXLE": "Mature Growth",
-        "FIRB": "Mature Growth",
+        "FIRB": None,
         "KRON": "Mature Growth",
         "MILD": "Mature Stable",
         "NEWT": "Young Growth",
@@ -178,7 +180,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
         assert valued.route == route and valued.refusal is None
         assert valued.value is not None and valued.value > 0
     assert snapshots["NEWT"].refusal == NO_TARGET and snapshots["NEWT"].value is None
-    assert snapshots["FIRB"].refusal == NO_MOAT_CLASS and snapshots["FIRB"].value is None
+    assert snapshots["FIRB"].refusal == NO_METHOD and snapshots["FIRB"].value is None
     # KRON reports in SEK (spec 2026-11-10 7.2): valued in SEK at USDSEK's close of its quote's
     # date, 2026-10-30, 10.52, its value a share in USD.
     kron = snapshots["KRON"].result
@@ -196,6 +198,7 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
     assert calibration == CALIBRATION
     assert sum(calibration["phases"].values()) == calibration["total"]
     assert calibration["valued"] + sum(calibration["refused"].values()) == calibration["total"]
+    assert calibration["total"] + calibration["listed_only"] == calibration["universe"]["admitted"]
 
     # The classes stage reads each company's profile, which the fetch then reuses (spec
     # 2026-12-02 share classes, 5.5).
@@ -346,7 +349,7 @@ def test_rerun_after_cancel_continues(env_fixture_universe: Env) -> None:
     assert sorted(env.snapshots()) == sorted(
         (symbol, second, env.snapshot(symbol).refusal) for symbol in ADMITTED
     )
-    assert row.calibration is not None and row.calibration["total"] == 6
+    assert row.calibration is not None and row.calibration["total"] == 5
 
 
 def test_a_scoped_refresh_fetches_again_and_a_full_one_reuses(env_fixture_universe: Env) -> None:
@@ -427,10 +430,11 @@ def test_full_refresh_rate_limited_saves_no_deciles(env_fixture_universe: Env) -
         ("MILD", "failed", RATE_LIMITED),
         ("NEWT", "pending", None),
     ]
+    # FIRB, listed only, is refused for its method first of all, deciles or none
     assert sorted(env.snapshots()) == [
         ("ACME", refresh_id, "no universe deciles yet"),
         ("AXLE", refresh_id, "no universe deciles yet"),
-        ("FIRB", refresh_id, "no universe deciles yet"),
+        ("FIRB", refresh_id, NO_METHOD),
         ("MILD", refresh_id, RATE_LIMITED),
     ]
     # A 429 in the fetch stage asks FMP for no rate.
@@ -601,6 +605,164 @@ def test_the_deciles_leave_out_a_listed_only_company(env_fixture_universe: Env) 
     assert replace(without, refresh_id=first) == saved
 
 
+# --- a listed-only company (spec 2026-12-30 listed-only companies, 5.5 and 5.6) ---------------
+
+
+def test_a_listed_only_company_is_refused_by_design(
+    env_fixture_universe: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FIRB, a regional bank, is listed only: the engine refuses it "no method for this industry"
+    with no phase, as a row refused before the classifier, its price and price facts kept and no
+    multiples, and its item reads ``valued``. The value stage reads and writes it no record of the
+    Quality rank and follows its snapshot with no review. The calibration counts it under
+    ``listed_only`` and in no other count. A scoped refresh refuses it the same way."""
+    env = env_fixture_universe
+    recorded: list[str] = []
+    followed: list[str] = []
+    save_record, follow_snapshot = run_module.save_record, run_module.follow_snapshot
+
+    def record(conn: sqlite3.Connection, symbol: str, *args: Any) -> None:
+        recorded.append(symbol)
+        save_record(conn, symbol, *args)
+
+    def follow(conn: sqlite3.Connection, inputs: CompanyInputs, *args: Any, **kw: Any) -> Any:
+        followed.append(inputs.symbol)
+        return follow_snapshot(conn, inputs, *args, **kw)
+
+    monkeypatch.setattr(run_module, "save_record", record)
+    monkeypatch.setattr(run_module, "follow_snapshot", follow)
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    firb = env.snapshot("FIRB")
+    assert (firb.refresh_id, firb.refusal, firb.phase, firb.route, firb.value) == (
+        refresh_id,
+        NO_METHOD,
+        None,
+        None,
+        None,
+    )
+    assert ("FIRB", "valued", None) in env.items(refresh_id)
+    assert (firb.price, firb.price_date) == (50.0, date(2026, 10, 30))
+    im = firb.result.intermediates
+    assert im["price_facts"] is not None and "multiples" not in im
+    assert sorted(recorded) == sorted(followed) == list(MECHANICAL_MAINS)
+    with closing(env.connect()) as conn:
+        rows = [str(r[0]) for r in conn.execute("SELECT symbol FROM quality ORDER BY symbol")]
+    assert rows == list(MECHANICAL_MAINS)
+    calibration = env.last().calibration
+    assert calibration is not None and calibration["listed_only"] == len(LISTED_ONLY) == 1
+    assert sum(calibration["phases"].values()) == calibration["total"] == len(MECHANICAL_MAINS)
+    assert calibration["valued"] + sum(calibration["refused"].values()) == calibration["total"]
+    assert NO_METHOD not in calibration["refused"]
+
+    scoped = env.run(["FIRB"])
+    again = env.snapshot("FIRB")
+    assert (again.refresh_id, again.refusal, again.phase) == (scoped, NO_METHOD, None)
+    assert env.items(scoped) == [("FIRB", "valued", None)]
+    assert "FIRB" not in recorded and "FIRB" not in followed
+
+
+def test_a_listed_only_company_whose_assembly_raises_reads_no_method(
+    env_fixture_universe: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Assembly raises on FIRB's data: the value stage writes the bare refusal "no method for this
+    industry" at the price the store holds, never "valuation failed", and the item reads
+    ``valued``. One warning names the company and the fault, and every other company is valued
+    and counted as before."""
+    env = env_fixture_universe
+    build = run_module.build_inputs
+
+    def broken(conn: sqlite3.Connection, symbol: str, *args: Any, **kw: Any) -> CompanyInputs:
+        if symbol == "FIRB":
+            raise ValueError("a bank's statements do not add up")
+        return build(conn, symbol, *args, **kw)
+
+    monkeypatch.setattr(run_module, "build_inputs", broken)
+    with caplog.at_level(logging.WARNING, logger="fairband.refresh"):
+        refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    firb = env.snapshot("FIRB")
+    assert (firb.refresh_id, firb.refusal, firb.phase, firb.value) == (
+        refresh_id,
+        NO_METHOD,
+        None,
+        None,
+    )
+    assert (firb.price, firb.price_date) == (50.0, date(2026, 10, 30))
+    assert env.items(refresh_id) == [(symbol, "valued", None) for symbol in ADMITTED]
+    assert Progress(refresh_id, "done", 6, 0, 0, None) in env.progress
+    warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert [w for w in warned if "FIRB" in w] == [
+        "FIRB: listed only, assembly failed: ValueError: a bank's statements do not add up"
+    ]
+    assert env.last().calibration == CALIBRATION
+
+
+def test_a_listed_only_company_whose_fetch_failed_reads_the_failure(
+    env_fixture_universe: Env,
+) -> None:
+    """Review focus 2: FIRB's annual income statement fails at every try. Its row reads the fetch's
+    failure, as any company's, its item reads ``failed``, and the calibration counts it among the
+    refusals and the companies, with no phase, and not under ``listed_only``."""
+    env = env_fixture_universe
+    env.router.fail_once[("income-annual", "FIRB")] = 99
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    reason = "data fetch failed: income-annual"
+    assert ("FIRB", "failed", reason) in env.items(refresh_id)
+    firb = env.snapshot("FIRB")
+    assert (firb.refresh_id, firb.refusal, firb.value) == (refresh_id, reason, None)
+    calibration = env.last().calibration
+    assert calibration is not None and calibration["listed_only"] == 0
+    assert calibration["refused"] == {NO_TARGET: 1, reason: 1}
+    assert calibration["total"] == len(ADMITTED)
+    assert calibration["phases"] == CALIBRATION["phases"] | {"unclassified": 1}
+    assert sum(calibration["phases"].values()) == calibration["total"]
+    assert calibration["valued"] + sum(calibration["refused"].values()) == calibration["total"]
+
+
+@pytest.mark.parametrize("raises", [False, True], ids=["assembled", "assembly-raises"])
+def test_a_linked_ticker_of_a_listed_only_company_gets_its_copy(
+    env_without_universe: Env, monkeypatch: pytest.MonkeyPatch, raises: bool
+) -> None:
+    """Review focus 4: ACME, which ACME.B is linked to (``fixture_classes``), is filed as a regional
+    bank. Both tickers are listed only, the company is refused once, through ACME, and ACME.B holds
+    a copy of the refusal at its own quote, its item ``valued``: also where ACME's assembly raises,
+    whose copy logs no multiples, as a failure's refusal logs none. The calibration counts the
+    company once."""
+    env = env_without_universe
+    serve_classes(env.router)
+    bank = {"sector": "Financial Services", "industry": "Banks - Regional"}
+    default = [row | bank if row["symbol"] == "ACME" else row for row in SCREENER]
+    env.router.bodies["screener"] = answer(default)
+    env.router.bodies["screener-wide"] = answer([*default, *WIDER])
+    build = run_module.build_inputs
+
+    def broken(conn: sqlite3.Connection, symbol: str, *args: Any, **kw: Any) -> CompanyInputs:
+        if symbol == "ACME":
+            raise ValueError("a bank's statements do not add up")
+        return build(conn, symbol, *args, **kw)
+
+    if raises:
+        monkeypatch.setattr(run_module, "build_inputs", broken)
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    with closing(env.connect()) as conn:
+        rows = {symbol: latest_company(conn, symbol) for symbol in ("ACME", LINKED)}
+        logged = multiples_log_for(conn, LINKED)
+    assert all(row is not None and row.listed_only for row in rows.values())
+    acme, copy = env.snapshot("ACME"), env.snapshot(LINKED)
+    assert (acme.refusal, copy.refusal, copy.phase) == (NO_METHOD, NO_METHOD, None)
+    assert (copy.refresh_id, copy.source_snapshot_id) == (refresh_id, acme.id)
+    assert (acme.price, copy.price) == (100.0, 90.0)
+    items = env.items(refresh_id)
+    assert ("ACME", "valued", None) in items and (LINKED, "valued", None) in items
+    assert (logged == []) == raises
+    calibration = env.last().calibration
+    assert calibration is not None and calibration["listed_only"] == 2  # ACME and FIRB
+    assert calibration["total"] == len(MECHANICAL_MAINS) - 1
+
+
 def test_a_company_counts_once_among_the_deciles_and_the_calibration(
     env_without_universe: Env,
 ) -> None:
@@ -608,7 +770,8 @@ def test_a_company_counts_once_among_the_deciles_and_the_calibration(
     deciles rank each company once, through its main ticker, so they are those of the five
     companies of ``fixture_universe`` the mechanical method values alone, whose statements are the
     same; and the calibration of the full refresh, and of a revalue of every company, counts the
-    six main tickers and their own snapshots, ACME.B's copy left out."""
+    six main tickers and their own snapshots, ACME.B's copy left out, the five the mechanical
+    method values in its total and FIRB, listed only, apart."""
     env = env_without_universe
     serve_classes(env.router)
     refresh_id = env.refresh().run("full")
@@ -622,13 +785,13 @@ def test_a_company_counts_once_among_the_deciles_and_the_calibration(
     excluded = {**CALIBRATION["universe"]["excluded"], "share class": 5}
     full = env.last().calibration
     assert full is not None
-    assert (full["total"], full["phases"]) == (6, CALIBRATION["phases"])
-    assert full["valued"] + sum(full["refused"].values()) == 6
+    assert (full["total"], full["phases"], full["listed_only"]) == (5, CALIBRATION["phases"], 1)
+    assert full["valued"] + sum(full["refused"].values()) == 5
     assert full["universe"] == {"admitted": 6, "excluded": excluded}
     env.refresh().run("revalue")
     again = env.last().calibration
     assert again is not None
-    assert (again["total"], again["phases"]) == (6, CALIBRATION["phases"])
+    assert (again["total"], again["phases"], again["listed_only"]) == (5, CALIBRATION["phases"], 1)
     assert again["universe"] == {"admitted": 6, "excluded": {}}
 
 
@@ -724,7 +887,8 @@ def test_a_scoped_refresh_fetches_its_pair_again_and_a_revalue_fetches_none(
 def test_a_failed_pair_leaves_the_run_done(env_fixture_universe: Env) -> None:
     """USDSEK's call fails: the stage counts SEK failed and the run goes on. KRON is still
     assessed, refused for the rate it lacks with its phase and the one flag its statements give
-    before the refusal (spec 2026-11-10 7.1), and the other five are assessed as before."""
+    before the refusal (spec 2026-11-10 7.1), and the other five are assessed as before: FIRB,
+    listed only, is refused for its method first of all, its rate on file or not."""
     env = env_fixture_universe
     env.router.fail.add("fx-history")
     refresh_id = env.refresh().run("full")
@@ -740,7 +904,7 @@ def test_a_failed_pair_leaves_the_run_done(env_fixture_universe: Env) -> None:
     )
     flags = dict(CALIBRATION["flags"])
     flags |= {code: flags[code] - 1 for code in route_flags}  # KRON's, from its route
-    refused = {NO_TARGET: 1, NO_MOAT_CLASS: 1, no_rate: 1}
+    refused = {NO_TARGET: 1, no_rate: 1}
     expected = CALIBRATION | {"valued": 3, "refused": refused, "flags": flags}
     assert (row.status, row.message, row.calibration) == ("done", None, expected)
     assert Progress(refresh_id, "rates", 0, 1, 0, None) in env.progress
@@ -765,7 +929,8 @@ def test_a_429_in_the_rates_stage_ends_the_run(env_fixture_universe: Env) -> Non
     assert deciles(env) is None
     assert env.items(refresh_id) == [(symbol, "valued", None) for symbol in ADMITTED]
     assert sorted(env.snapshots()) == [
-        (symbol, refresh_id, "no universe deciles yet") for symbol in ADMITTED
+        (symbol, refresh_id, NO_METHOD if symbol in LISTED_ONLY else "no universe deciles yet")
+        for symbol in ADMITTED
     ]
     assert list(dict.fromkeys(p.stage for p in env.progress)) == [
         "universe",
@@ -906,18 +1071,32 @@ def test_cli_full_refresh_prints_calibration(
     assert out[out.index("done: 6 done, 0 failed, 0 to go") :] == [
         "done: 6 done, 0 failed, 0 to go",
         "refresh 1: done",
-        "6 companies · 4 valued · 1 flagged by a classifier check",
+        "5 companies · 4 valued · 1 flagged by a classifier check",
         "Start-up: 0",
         "Young Growth: 1",
         "High Growth: 0",
-        "Mature Growth: 4",
+        "Mature Growth: 3",
         "Mature Stable: 1",
         "Decline: 0",
         "unclassified: 0",
-        f"1 refused: {NO_MOAT_CLASS}",
+        "listed only: 1",
         f"1 refused: {NO_TARGET}",
     ]
     assert env.last().calibration == CALIBRATION
+
+
+@pytest.mark.parametrize("listed", [0, None], ids=["none", "stored-before"])
+def test_the_calibration_lines_name_no_listed_only_company_where_there_is_none(
+    listed: int | None,
+) -> None:
+    """The line ``listed only: <n>`` stands where n is above zero; a calibration stored before
+    the count, which has no key for it, reads as none."""
+    calibration = {k: v for k, v in CALIBRATION.items() if k != "listed_only"}
+    if listed is not None:
+        calibration["listed_only"] = listed
+    lines = cli._calibration_lines(calibration)
+    assert not [line for line in lines if line.startswith("listed only")]
+    assert lines[-1] == f"1 refused: {NO_TARGET}"
 
 
 @pytest.mark.parametrize("gurufocus_key", [None, "fakegfhalf:fakegfhalf2"], ids=["without", "with"])

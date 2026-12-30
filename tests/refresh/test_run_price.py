@@ -7,8 +7,8 @@ The full refresh values ACME and AXLE (Mature Growth, $31.24 a share) and MILD (
 $18.68) at $50: ACME and AXLE ``well-above`` (1.60 × the value), MILD ``well-above`` (2.68 ×). It
 values KRON, which reports in SEK, in SEK at USDSEK's 10.52 of 2026-10-30, its value a share in
 USD, so a price refresh quotes the pair (spec 2026-11-10 7.1); and it refuses NEWT (Young Growth,
-with no mature peer for a target margin) and FIRB, a bank listed only, for the moat class the
-table does not name, since until the run reads the method it assesses FIRB as any company.
+with no mature peer for a target margin) and FIRB, a bank listed only, "no method for this
+industry" (spec 2026-12-30 listed-only companies, 5.6).
 """
 
 import json

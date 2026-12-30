@@ -79,7 +79,12 @@ trailing figures and the share count) is ``inputs_statements``; its docstring st
   which it reads an ADR's counts and trailing EPS on the quote's share basis first, with the
   ``basis-scaled`` note, or refuses the row when the diluted count differs from the quote's and
   no whole number explains it; ``None`` where the counts agree and on a row without the flag. It
-  is an estimate under ``counts-ratio``, cited to the quote. No vendor's ratio is read.
+  is an estimate under ``counts-ratio``, cited to the quote. No vendor's ratio is read;
+- the method that values the company (spec 2026-12-30 listed-only companies, 5.6): none where the
+  latest row of the universe that lists the symbol is admitted and names none, a listed-only
+  company's (``CompanyRow.listed_only``), which the engine refuses first of all; else
+  ``mechanical``, for an excluded row and, as before, for a symbol no universe lists. Every other
+  input of a listed-only company is read as any company's is.
 
 ``provenance`` holds an entry under each key the route cites (``route`` module docstring) whose
 input the store supplied; an input it did not supply has none and cites "unknown". The source names
@@ -100,7 +105,7 @@ from fairband.engine.anchor import SAME_PERIOD_DAYS, AnnualEstimate, QuarterEsti
 from fairband.engine.balance import NewestSheet, SheetFigures
 from fairband.engine.classifier import Deciles
 from fairband.engine.route import CompanyInputs
-from fairband.engine.types import Provenance
+from fairband.engine.types import MECHANICAL, Provenance
 from fairband.policy import Policy
 from fairband.policy.inflation import InflationTable, load_inflation_table
 from fairband.policy.tax import TaxTable
@@ -270,6 +275,7 @@ def build_inputs(
         fx_stale=money.rate is not None and money.rate.stale,
         currency_refused=money.refused(stated),
         stock_pay=stated.stock_pay,
+        valued_by=None if company is not None and company.listed_only else MECHANICAL,
     )
     return with_table_moat(conn, found)
 
