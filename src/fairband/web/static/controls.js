@@ -702,7 +702,9 @@
 
   /* The companies a run failed. A price refresh's calibration counts them; a full refresh's or a
      revalue's does not, so they are its refusals of the three reasons the refresh itself writes
-     (refresh/run.py): a fetch that failed, one a rate limit stopped, a valuation that raised. */
+     (refresh/run.py): a fetch that failed, one a rate limit stopped, a valuation that raised. A
+     listed-only company's failed fetch is not among them: that calibration counts the company
+     under listed_only alone (spec 2026-12-30 listed-only companies, 5.5). */
   function failedOf(c) {
     if (c.failed != null) return c.failed;
     return Object.keys(c.refused || {}).reduce(function (n, reason) {

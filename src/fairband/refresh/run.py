@@ -100,8 +100,9 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   reports its start alone.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7),
   which counts the main tickers and their own snapshots, a linked ticker's copy left out, so each
-  company once (spec 2026-12-02 share classes, 5.9), and a listed-only company's refusal under
-  ``listed_only`` alone (spec 2026-12-30 listed-only companies, 5.9).
+  company once (spec 2026-12-02 share classes, 5.9), and a listed-only company, told by its
+  universe row whatever its snapshot's refusal reads, under ``listed_only`` alone (spec
+  2026-12-30 listed-only companies, 5.5).
 
 Every kind but a revalue fetches, so without an FMP client (the server's worker without a key)
 ``run`` refuses it with a ``ValueError`` naming the keys file, before the record exists.
@@ -188,7 +189,7 @@ import queue
 import sqlite3
 import threading
 from collections import Counter, deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -425,7 +426,10 @@ class Refresh:
         self._quality_stage(conn, refresh_id, always=True)
         self._done(conn, refresh_id, valued, fetched.failed + len(listed) - valued)
         snapshots = refresh_snapshots(conn, refresh_id)
-        return "done", None, calibration(universe.mains, universe.excluded, snapshots)
+        # the listed-only companies, by their universe rows (spec 2026-12-30 listed-only
+        # companies, 5.5): the main tickers the mechanical method does not value
+        listed_only = set(universe.mains) - set(universe.mechanical_mains)
+        return "done", None, calibration(universe.mains, universe.excluded, snapshots, listed_only)
 
     def _price(self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int) -> _Finish:
         """The stages of a price refresh (``run_price``)."""
@@ -496,7 +500,11 @@ class Refresh:
             return "done", None, None
         mains = [symbol for symbol in symbols if main_ticker(conn, symbol) == symbol]
         snapshots = refresh_snapshots(conn, refresh_id)
-        return "done", None, calibration(mains, {}, snapshots)
+        # the listed-only companies, by the latest universe's rows (spec 2026-12-30 listed-only
+        # companies, 5.5)
+        universe = latest_companies(conn, mains_only=True)
+        listed_only = {row.symbol for row in universe if row.listed_only}
+        return "done", None, calibration(mains, {}, snapshots, listed_only)
 
     def _fetch_pending(
         self,
@@ -971,7 +979,10 @@ def _revalue_symbols(conn: sqlite3.Connection) -> tuple[str, ...]:
 
 
 def calibration(
-    admitted: Sequence[str], excluded: Mapping[str, int], snapshots: Sequence[SnapshotRow]
+    admitted: Sequence[str],
+    excluded: Mapping[str, int],
+    snapshots: Sequence[SnapshotRow],
+    listed: Collection[str],
 ) -> dict[str, Any]:
     """A full refresh's or a revalue's counts (goal 7) over the snapshots it wrote of its own, one
     per company of ``admitted``, the main tickers: a linked ticker's copy (``source_snapshot_id``)
@@ -980,14 +991,14 @@ def calibration(
     none), the companies flagged by a classifier check (``design.md`` 5.8: a non-empty
     ``phase.checks``), each flag code's count over every flag, and how many companies the
     universe admitted and the listings it left out by reason (``excluded``; none for a revalue).
-    A listed-only company's snapshot, refused ``NO_METHOD``, counts under ``listed_only`` and in
-    no other count: the companies are the admitted less those, and ``universe.admitted`` holds
-    them all (spec 2026-12-30 listed-only companies, 5.9). A listed-only company whose fetch
-    failed reads the failure, and counts among the refusals as any company does. Numbers only:
-    the record stores it as JSON."""
+    ``listed`` holds the main tickers of the listed-only companies, told by their universe rows
+    and not by their snapshots' refusals (spec 2026-12-30 listed-only companies, 5.5): each of
+    ``admitted`` counts under ``listed_only``, and its snapshot in no other count, whatever its
+    refusal reads, a failed fetch's among them; the companies are the admitted less those, and
+    ``universe.admitted`` holds them all. Numbers only: the record stores it as JSON."""
     own = [snapshot for snapshot in snapshots if snapshot.source_snapshot_id is None]
-    snapshots = [snapshot for snapshot in own if snapshot.refusal != NO_METHOD]
-    listed_only = len(own) - len(snapshots)
+    snapshots = [snapshot for snapshot in own if snapshot.symbol not in listed]
+    listed_only = sum(1 for symbol in admitted if symbol in listed)
     phases = dict.fromkeys([*PHASE_NUMBER, UNCLASSIFIED], 0)
     refused: Counter[str] = Counter()
     flags: Counter[str] = Counter()

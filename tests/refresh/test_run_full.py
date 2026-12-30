@@ -701,24 +701,55 @@ def test_a_listed_only_company_whose_assembly_raises_reads_no_method(
 def test_a_listed_only_company_whose_fetch_failed_reads_the_failure(
     env_fixture_universe: Env,
 ) -> None:
-    """Review focus 2: FIRB's annual income statement fails at every try. Its row reads the fetch's
-    failure, as any company's, its item reads ``failed``, and the calibration counts it among the
-    refusals and the companies, with no phase, and not under ``listed_only``."""
+    """FIRB's annual income statement fails at every try. Its row reads the fetch's failure, as
+    any company's, its item reads ``failed``, and the refresh's count of failed items counts it.
+    The calibration tells it by its universe row, not by its refusal (spec 2026-12-30 listed-only
+    companies, 5.5, which reverses the plan's review focus 2): it counts under ``listed_only`` and
+    in no other count, so the calibration is the fixture universe's."""
     env = env_fixture_universe
     env.router.fail_once[("income-annual", "FIRB")] = 99
     refresh_id = env.refresh().run("full")
     assert env.last().status == "done"
     reason = "data fetch failed: income-annual"
     assert ("FIRB", "failed", reason) in env.items(refresh_id)
+    assert Progress(refresh_id, "done", 5, 1, 0, None) in env.progress
     firb = env.snapshot("FIRB")
     assert (firb.refresh_id, firb.refusal, firb.value) == (refresh_id, reason, None)
-    calibration = env.last().calibration
-    assert calibration is not None and calibration["listed_only"] == 0
-    assert calibration["refused"] == {NO_TARGET: 1, reason: 1}
-    assert calibration["total"] == len(ADMITTED)
-    assert calibration["phases"] == CALIBRATION["phases"] | {"unclassified": 1}
-    assert sum(calibration["phases"].values()) == calibration["total"]
-    assert calibration["valued"] + sum(calibration["refused"].values()) == calibration["total"]
+    assert env.last().calibration == CALIBRATION
+
+
+def test_the_calibration_counts_a_listed_only_company_by_its_universe_row(
+    env_fixture_universe: Env,
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5: the universe lists ACME, valued, NEWT, refused
+    for its target margin, FIRB, a bank refused "no method for this industry", and LOAN, a second
+    bank, whose annual income statement fails at every try, so its snapshot reads the fetch's
+    failure. The calibration tells the two banks by their universe rows: the companies are ACME
+    and NEWT, one valued, the refusals NEWT's alone, the phases theirs, no listed-only company
+    unclassified, and the two banks count under ``listed_only`` alone. A revalue of every company
+    counts them the same way, through the latest universe, with no listing left out."""
+    env = env_fixture_universe
+    for endpoint, body in company("LOAN").items():
+        env.router.symbol_bodies[(endpoint, "LOAN")] = body
+    env.router.fail_once[("income-annual", "LOAN")] = 99
+    bank = listing("LOAN", 8 * B, sector="Financial Services", industry="Banks - Regional")
+    kept = [row for row in SCREENER if row["symbol"] in ("ACME", "NEWT", "FIRB", "TINY")]
+    env.router.bodies["screener"] = json.dumps([*kept, bank]).encode()
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    assert ("LOAN", "failed", "data fetch failed: income-annual") in env.items(refresh_id)
+    phases = dict.fromkeys(CALIBRATION["phases"], 0) | {"Mature Growth": 1, "Young Growth": 1}
+    counts = {"total": 2, "valued": 1, "refused": {NO_TARGET: 1}, "phases": phases}
+    full = env.last().calibration
+    assert full is not None
+    assert {key: full[key] for key in counts} == counts and full["listed_only"] == 2
+    assert full["universe"]["admitted"] == 4
+
+    env.refresh().run("revalue")
+    again = env.last().calibration
+    assert again is not None and env.last().kind == "revalue"
+    assert {key: again[key] for key in counts} == counts and again["listed_only"] == 2
+    assert again["universe"] == {"admitted": 4, "excluded": {}}
 
 
 @pytest.mark.parametrize("raises", [False, True], ids=["assembled", "assembly-raises"])

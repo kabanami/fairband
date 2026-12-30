@@ -4333,10 +4333,20 @@ def test_the_method_states_the_no_method_refusal() -> None:
         "It writes it no record of the Quality rank (17.5).",
         "the price the store holds",
         "a warning names the company and the fault",
-        "A listed-only company whose fetch fails reads the failure, as any company does",
-        "counts it apart, under `listed_only`",
+        (
+            "A listed-only company whose fetch fails reads the failure, as any company does"
+            " (section 9), its item `failed` among the refresh's failed items."
+        ),
+        (
+            "The calibration that a full refresh or a revalue of every company saves counts it"
+            " apart, under `listed_only`, by the same universe row, whatever its snapshot's"
+            " refusal reads, a failed fetch's among them: the companies, those valued, the"
+            " refusals, the phases, the flagged count and the flags leave it out, and the"
+            " universe's admitted companies hold it."
+        ),
     ):
         assert words in part, words
+    assert "counts among the refusals" not in part
     assert "reads each held review again (14.6), but a listed-only company's" in ten
 
 
@@ -4364,7 +4374,6 @@ def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:
             "The universe row decides it, the latest row of the main ticker, and not the"
             " snapshot's refusal"
         ),
-        "its item `failed`, and counts among the refusals",
     ):
         assert words in part, words
     assert (
