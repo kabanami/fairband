@@ -4233,8 +4233,9 @@ def test_the_method_names_the_mechanical_population() -> None:
     """Spec 2026-12-30 listed-only companies, 5.3: the four readers of the population take the
     companies the mechanical method values alone. 3.3 ranks no listed-only company in the
     deciles; 5a.4 takes none as a peer, from FMP's list or in the industry fallback; 4.9a's rule
-    reads none and drafts it no class; and 17 ranks none, its row deleted by the ranking, as
-    section 10's paragraph on the ranking says too."""
+    reads none, drafts it no class and leaves it out of the size its file's ``[meta]`` names; and
+    17 ranks none, its row deleted by the ranking, as section 10's paragraph on the ranking says
+    too."""
     text = " ".join(METHOD.read_text(encoding="utf-8").split())
     mechanical = "the companies the mechanical method values alone, the rows that name `mechanical`"
     readers = {
@@ -4258,6 +4259,12 @@ def test_the_method_names_the_mechanical_population() -> None:
         assert mechanical in part, heading
         assert "(spec 2026-12-30 listed-only companies, 5.3)" in part, heading
         assert words in part, heading
+    rule = text[text.index("### 4.9a") : text.index("### 4.10")]
+    assert (
+        "the size of the universe the file's `[meta]` names leaves it out: the size counts the"
+        " companies the draft is made from"
+    ) in rule
+    assert "still counts it" not in rule
     ten = " ".join(_section(10).split())
     assert (
         "A full refresh that ends `done` and a revalue of every company rank every company of the"

@@ -26,8 +26,9 @@ the rule (``fairband.policy.moat_rule``):
   gives differently today, the rule's class of the entry's company, and each entry whose company
   the universe no longer holds, for the maintainer; it changes no entry.
 
-A version's ``[meta]`` is dated today and names the universe's full refresh and its size. The
-database must be at the schema the package's assembly reads.
+A version's ``[meta]`` is dated today and names the universe's full refresh and its size, the
+companies the mechanical method values (``universe_words``). The database must be at the schema
+the package's assembly reads.
 """
 
 import argparse
@@ -164,8 +165,10 @@ def _gross_margins(conn: sqlite3.Connection, symbol: str) -> tuple[float, ...]:
 
 def universe_words(conn: sqlite3.Connection) -> str:
     """``[meta]``'s universe: "the universe of the full refresh of <its start date>, <n>
-    companies", each company counted once, through its main ticker."""
-    companies = latest_companies(conn, mains_only=True)
+    companies", n counting the companies the mechanical method values, the population the draft
+    is made from, each once, through its main ticker (spec 2026-12-30 listed-only companies,
+    5.3)."""
+    companies = latest_companies(conn, mains_only=True, mechanical_only=True)
     if not companies:
         raise SystemExit("the database holds no universe")
     row = conn.execute(

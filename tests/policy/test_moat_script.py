@@ -419,6 +419,26 @@ def test_read_facts_leaves_out_a_listed_only_company(tmp_path: Path) -> None:
         assert [f.symbol for f in script.read_facts(conn)] == ["BARE", "HIGH"]
 
 
+def test_the_universe_words_count_the_mechanical_companies_alone(tmp_path: Path) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: ``[meta]`` names the population the draft is
+    made from, so BANK, a regional bank the universe admits with no method named, is not counted;
+    a universe of listed-only companies alone holds no universe to draft from."""
+    path = tmp_path / "fairband.db"
+    _database(path)
+    with closing(connect(path)) as conn:
+        bank = _company("BANK", 1, "Banks - Regional", "Financial Services")
+        insert_companies(conn, [replace(bank, valued_by=None)])
+    with closing(script.connect_read_only(path)) as conn:
+        words = script.universe_words(conn)
+    assert words == "the universe of the full refresh of 2026-11-18, 2 companies"
+    with closing(connect(path)) as conn:
+        conn.execute("UPDATE companies SET valued_by = NULL")
+        conn.commit()
+    no_universe = pytest.raises(SystemExit, match="the database holds no universe")
+    with closing(script.connect_read_only(path)) as conn, no_universe:
+        script.universe_words(conn)
+
+
 def test_a_company_the_file_names_under_another_ticker_is_in_the_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
