@@ -103,10 +103,13 @@ review, would anchor them on that day's closes, and no override moves them), and
 review written at a refresh writes no ledger row: the review log records it, with its kind.
 
 A price refresh computes no reading: its reprice stage carries the held review onto the
-repriced snapshot (``held.carry_held``), and the facts of its state stay as they are.
+repriced snapshot (``held.carry_held``), and the facts of its state stay as they are; onto a
+listed-only company's it carries none (spec 2026-12-30 listed-only companies, 5.5 and 5.7).
 
 ``review_refusal`` runs for the refusal snapshot of a company the refresh could not value (a
-failed fetch or valuation). A held review is carried onto it, and its state stays as it was: a
+failed fetch or valuation), but a listed-only company's (``store.companies.is_listed_only``),
+whose refusal gets no review and whose held review and overrides stay on file, unread (spec
+2026-12-30 listed-only companies, 5.5 and 5.7). A held review is carried onto it, and its state stays as it was: a
 failed refresh is no reading and no reason. A company with an applied override and no held
 review gets the refusal as its review, with no mechanical value and an empty bridge.
 

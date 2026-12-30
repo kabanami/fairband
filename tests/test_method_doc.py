@@ -4322,7 +4322,8 @@ def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:
     """Spec 2026-12-30 listed-only companies, 5.5 and 5.7: section 10 says that no review rests on
     a listed-only company's snapshot by any path of any refresh, the price refresh and a failed
     fetch among them, that what it held stays on file, and that the universe row decides it; the
-    price refresh's bullet and 14.6's carries name the exception."""
+    price refresh's bullet, 14.6's carries, its reading again and its one way a refresh's review
+    becomes the held one name the exception."""
     ten = " ".join(_section(10).split())
     part = ten[ten.index("**A listed-only company**") :]
     for words in (
@@ -4356,4 +4357,14 @@ def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:
     assert (
         "A company the refresh cannot value has its held review carried onto its refusal snapshot,"
         " but a listed-only company (section 10):"
+    ) in held
+    assert (
+        "A full or scoped refresh and a revalue also read the review again (spec 5.4), but a"
+        " listed-only company's (section 10): after the drop tests below"
+    ) in held
+    assert (
+        "Only a state no write of the API makes, an applied override with no held review, lets a"
+        " refresh's review become the held one, so no override is hidden, but a listed-only"
+        " company's, whose refresh writes no review and leaves the override on file, unread"
+        " (section 10)."
     ) in held

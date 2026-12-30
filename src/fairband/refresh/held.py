@@ -5,7 +5,9 @@ A company holds the review it last made (``store.reviews``). A refresh never cha
 carries it: ``carry_held`` writes the held review on the refresh's new snapshot as a ``held``
 copy, so every reader finds it on the latest snapshot. A price refresh, a full or scoped refresh
 and a revalue carry alike, and so does the refusal snapshot of a company whose fetch or
-valuation failed.
+valuation failed, but for a listed-only company (``store.companies.is_listed_only``): no refresh
+carries a review onto its snapshot, and the held review stays on file, unread (spec 2026-12-30
+listed-only companies, 5.5 and 5.7).
 
 What a copy keeps: the value in the company's currency, the bridge with the mechanical value of
 the day the review was made, the overrides inside, the flags and the validity window. What moves,
