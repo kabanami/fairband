@@ -63,6 +63,7 @@ from fairband.store.reviews import (
     ReviewRow,
     held_row,
     latest_review,
+    latest_review_on,
     review_log,
     review_row,
     reviews_for,
@@ -1672,10 +1673,7 @@ def test_a_company_that_turns_listed_only_shows_no_review(env_valued: Env) -> No
         before = reviews_for(conn, "ACME")
     assert held is not None and [r.snapshot_id for r in before] == [reviewed.id]
 
-    env.clock.now += timedelta(hours=25)  # past the screener's reuse
-    bank = {"sector": "Financial Services", "industry": "Banks - Regional"}
-    screener = [row | bank if row["symbol"] == "ACME" else row for row in SCREENER]
-    env.router.bodies["screener"] = json.dumps(screener).encode()
+    _filed_as_a_bank(env)
     full = env.refresh().run("full")
     turned = env.snapshot("ACME")
     revalue = env.refresh().run("revalue")
@@ -1700,6 +1698,81 @@ def test_a_company_that_turns_listed_only_shows_no_review(env_valued: Env) -> No
     assert still == held and made is not None and made.snapshot_id == reviewed.id
     assert drops == []
     assert row is None
+
+
+def _filed_as_a_bank(env: Env) -> None:
+    """Past the screener's reuse, FMP files ACME as a regional bank: the next full refresh admits
+    it listed only."""
+    env.clock.now += timedelta(hours=25)
+    bank = {"sector": "Financial Services", "industry": "Banks - Regional"}
+    screener = [row | bank if row["symbol"] == "ACME" else row for row in SCREENER]
+    env.router.bodies["screener"] = json.dumps(screener).encode()
+
+
+def test_a_price_refresh_carries_no_review_onto_a_listed_only_snapshot(env_valued: Env) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.7: ACME and AXLE hold a review, and ACME
+    has turned listed only. A price refresh reprices ACME's refusal at the new quote, its item
+    ``repriced``, and carries no review onto it: the held row and the review rows stay on file
+    and none rests on the new snapshot. AXLE's held review is carried as before."""
+    env = env_valued
+    for symbol in ("ACME", "AXLE"):
+        _override(env, symbol, "growth.belief", 0.08)
+    env.refresh().run("revalue", ["ACME", "AXLE"])
+    with closing(env.connect()) as conn:
+        held = held_row(conn, "ACME")
+        before = reviews_for(conn, "ACME")
+    assert held is not None
+    _filed_as_a_bank(env)
+    env.refresh().run("full")
+    assert env.snapshot("ACME").refusal == NO_METHOD
+    env.router.bodies["batch-quote"] = _quotes({"ACME": 20.0, "AXLE": 30.0, "MILD": 10.0})
+    refresh_id = env.refresh().run("price")
+    acme, axle = env.snapshot("ACME"), env.snapshot("AXLE")
+    assert (acme.refresh_id, acme.price, acme.refusal) == (refresh_id, 20.0, NO_METHOD)
+    assert ("ACME", "repriced", None) in env.items(refresh_id)
+    with closing(env.connect()) as conn:
+        assert reviews_for(conn, "ACME") == before
+        assert latest_review_on(conn, acme.id) is None
+        assert held_row(conn, "ACME") == held
+        assert review_row(conn, held.review_id) is not None
+        carried = latest_review_on(conn, axle.id)
+    assert axle.refresh_id == refresh_id
+    assert carried is not None and carried.kind == "held"
+
+
+@pytest.mark.parametrize("holds", [True, False], ids=["held-review", "override-alone"])
+def test_a_listed_only_company_whose_fetch_failed_gets_no_review(
+    env_valued: Env, holds: bool
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.7, and review focus 2: ACME holds an
+    applied override, and a review where ``holds``. FMP files it as a regional bank, and the full
+    refresh that admits it listed only fails its annual income statement. Its row reads the
+    fetch's failure and its item ``failed``, as any company's, but no review rests on the
+    failure's snapshot: the held review is not carried onto it, and the refusal is not written as
+    its review. The held row, the override and the reviews stay on file."""
+    env = env_valued
+    override = _override(env, "ACME", "growth.belief", 0.08)
+    if holds:
+        env.refresh().run("revalue", ["ACME"])
+    with closing(env.connect()) as conn:
+        held = held_row(conn, "ACME")
+        before = reviews_for(conn, "ACME")
+    assert (held is not None) == holds
+    _filed_as_a_bank(env)
+    env.router.fail_once[("income-annual", "ACME")] = 99
+    refresh_id = env.refresh().run("full")
+    reason = "data fetch failed: income-annual"
+    snapshot = env.snapshot("ACME")
+    assert (snapshot.refresh_id, snapshot.refusal) == (refresh_id, reason)
+    assert ("ACME", "failed", reason) in env.items(refresh_id)
+    with closing(env.connect()) as conn:
+        listed = latest_company(conn, "ACME")
+        assert listed is not None and listed.listed_only
+        assert reviews_for(conn, "ACME") == before
+        assert latest_review_on(conn, snapshot.id) is None
+        assert held_row(conn, "ACME") == held
+        kept = override_row(conn, override)
+    assert kept is not None and kept.state == "applied"
 
 
 def test_a_review_on_an_earlier_snapshot_is_carried_onto_the_repriced_one(

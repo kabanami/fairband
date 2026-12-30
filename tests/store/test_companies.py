@@ -6,9 +6,11 @@ from decimal import Decimal
 
 import pytest
 
+from fairband.engine.types import MECHANICAL
 from fairband.store.companies import (
     CompanyRow,
     insert_companies,
+    is_listed_only,
     latest_companies,
     latest_company,
     shown_tickers,
@@ -170,6 +172,30 @@ def test_an_excluded_row_is_not_listed_only(
     assert not stored.listed_only
     assert not _company("ACME", refresh_id).listed_only
     assert latest_companies(conn, eligible_only=False, mechanical_only=True) == []
+
+
+def test_a_company_is_listed_only_by_its_main_ticker_s_latest_row(
+    conn: sqlite3.Connection, new_refresh: Callable[[], int]
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.7: ``is_listed_only`` reads the latest
+    universe row of the ticker's main ticker, so a linked ticker answers as its company does, and
+    a later universe that names the method again ends it. An excluded row and a ticker with no row
+    are not listed only."""
+    first = new_refresh()
+    bank = replace(_company("BANK", first), industry="Banks - Regional", valued_by=None)
+    linked = replace(_company("BANK.B", first), valued_by=MECHANICAL)  # its own row says nothing
+    spac = replace(_company("SPAC", first, eligible=False), valued_by=None)
+    insert_companies(conn, [bank, linked, spac, _company("ACME", first)])
+    company_id = place(conn, "BANK", "1001").company_id
+    place(conn, "BANK.B", "1001")
+    rule_classes(conn, {company_id: ("BANK", ["BANK.B"])}, first)
+    assert is_listed_only(conn, "BANK") and is_listed_only(conn, "BANK.B")
+    assert not is_listed_only(conn, "SPAC")
+    assert not is_listed_only(conn, "ACME") and not is_listed_only(conn, "NONE")
+
+    second = new_refresh()  # FMP files the bank under a mechanical industry again
+    insert_companies(conn, [replace(bank, refresh_id=second, valued_by=MECHANICAL)])
+    assert not is_listed_only(conn, "BANK") and not is_listed_only(conn, "BANK.B")
 
 
 def test_the_shown_tickers_are_those_of_the_latest_universe(

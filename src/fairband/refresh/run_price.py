@@ -51,10 +51,12 @@ snapshot is ``skipped`` at once ("no snapshot to reprice") and never quoted. The
   day's row replaced by a later reprice of the same day (spec 2026-11-06 Tier 2, 13.7), and
   ``held.carry_held`` carries the review the company holds onto the new snapshot, at the same
   quote (spec 2026-11-23 held reviewed value, 5.2); a copy whose figures cannot be rebuilt takes
-  the plain move, and the snapshot stands. Each ticker of a company is repriced at its own quote
-  (spec 2026-12-02 share classes, 5.6): a linked ticker's copy stays a copy, its new record naming
-  the same source (``source_snapshot_id``), and the held review is carried onto it with no log
-  row: the main ticker writes the company's rows.
+  the plain move, and the snapshot stands. A listed-only company's snapshot, main or linked
+  (``store.companies.is_listed_only``), is repriced with no carry: no review rests on it, and the
+  held review stays on file, unread (spec 2026-12-30 listed-only companies, 5.5 and 5.7). Each
+  ticker of a company is repriced at its own quote (spec 2026-12-02 share classes, 5.6): a linked
+  ticker's copy stays a copy, its new record naming the same source (``source_snapshot_id``), and
+  the held review is carried onto it with no log row: the main ticker writes the company's rows.
 - ``done``: the totals, and the calibration ``{"total", "repriced", "failed", "skipped"}`` saved
   with the record.
 
@@ -84,7 +86,7 @@ from fairband.policy import Policy
 from fairband.refresh.fetch import unusable
 from fairband.refresh.held import carry_held
 from fairband.refresh.rates import FX_QUOTE, foreign_currencies, pair_of
-from fairband.store.companies import latest_companies
+from fairband.store.companies import is_listed_only, latest_companies
 from fairband.store.db import transaction
 from fairband.store.multiples import log_snapshot
 from fairband.store.observations import ObservationRow, insert_observations
@@ -375,9 +377,15 @@ class PriceRefresh:
                             clock=self._clock,
                         )
                         log_snapshot(self._conn, new, snapshot_id, self._id, self._clock())
-                        carry_held(
-                            self._conn, symbol, snapshot_id, self._policy, self._id, self._clock
-                        )
+                        if not is_listed_only(self._conn, symbol):
+                            carry_held(
+                                self._conn,
+                                symbol,
+                                snapshot_id,
+                                self._policy,
+                                self._id,
+                                self._clock,
+                            )
                         upsert_item(self._conn, self._id, symbol, "repriced", None, self._clock())
                 except Exception as exc:  # noqa: BLE001 - a symbol's failure is its own
                     reason = f"reprice failed: {self._describe(exc)}"

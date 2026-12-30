@@ -1050,6 +1050,22 @@ def test_the_page_says_a_company_may_have_its_own_rates() -> None:
     assert items.index(rates) == [i.split(":")[0] for i in items].index("No ranking yet") + 1
 
 
+def test_the_refusals_list_names_a_company_with_no_method_first() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.6: the engine refuses a listed-only company first
+    of all, so the page's list of the reasons, in the engine's order, names it first, before the
+    deciles' guard, in sentences of 25 words or fewer."""
+    value = _section(" ".join(_static_file("methodology.html").split()), "value")
+    refusals = value[value.index(">Refusals</h3>") :]
+    items = re.findall(r"<li>(.*?)</li>", refusals[: refusals.index("</ul>")])
+    first = (
+        "No method for this industry: a bank, an insurer, a property trust or a similar financial"
+        " company. Fairband lists it without a value."
+    )
+    assert items[0] == first
+    assert items[1].startswith("No ranking yet:")
+    assert all(len(sentence.split()) <= 25 for sentence in first.split(". "))
+
+
 def test_the_page_says_an_agent_keeps_to_the_owner_s_rates_and_when_one_drops() -> None:
     """Spec 2026-12-05 valuation tab, 5.5 and 5.9: an agent may replace or drop the owner's change
     to an input and no rate of the company's own, which drops when a change of the settings leaves

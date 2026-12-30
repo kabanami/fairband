@@ -4308,7 +4308,7 @@ def test_the_method_states_the_no_method_refusal() -> None:
     for words in (
         "(spec 2026-12-30 listed-only companies, 5.5 and 5.6)",
         f'Every refresh that values (full, scoped, revalue) refuses it the same way, "{NO_METHOD}"',
-        "writes it no record of the Quality rank (17.5) and follows its snapshot with no review",
+        "It writes it no record of the Quality rank (17.5).",
         "the price the store holds",
         "a warning names the company and the fault",
         "A listed-only company whose fetch fails reads the failure, as any company does",
@@ -4316,3 +4316,44 @@ def test_the_method_states_the_no_method_refusal() -> None:
     ):
         assert words in part, words
     assert "reads each held review again (14.6), but a listed-only company's" in ten
+
+
+def test_the_method_says_no_review_rests_on_a_listed_only_snapshot() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5 and 5.7: section 10 says that no review rests on
+    a listed-only company's snapshot by any path of any refresh, the price refresh and a failed
+    fetch among them, that what it held stays on file, and that the universe row decides it; the
+    price refresh's bullet and 14.6's carries name the exception."""
+    ten = " ".join(_section(10).split())
+    part = ten[ten.index("**A listed-only company**") :]
+    for words in (
+        "No review rests on a snapshot of a listed-only company, by any path of any refresh",
+        "a refresh that values follows its snapshot with no review",
+        "a price refresh carries the held review onto none of its repriced snapshots",
+        (
+            "the refusal of a failed fetch neither carries the held review nor is written as its"
+            " review, on the main ticker or a linked one"
+        ),
+        (
+            "Nothing is dropped: its overrides and its held review stay on file, unread, and show"
+            " again if it returns"
+        ),
+        (
+            "The universe row decides it, the latest row of the main ticker, and not the"
+            " snapshot's refusal"
+        ),
+        "its item `failed`, and counts among the refusals",
+    ):
+        assert words in part, words
+    assert (
+        "The review the company holds is carried onto the repriced snapshot (14.6), but a"
+        " listed-only company's (below);"
+    ) in ten
+    held = " ".join(_section(14).split())
+    assert (
+        "At every refresh that writes a snapshot, but a listed-only company's (section 10), the"
+        " held review is carried onto each new snapshot as a `held` copy"
+    ) in held
+    assert (
+        "A company the refresh cannot value has its held review carried onto its refusal snapshot,"
+        " but a listed-only company (section 10):"
+    ) in held

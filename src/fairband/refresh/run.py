@@ -133,11 +133,12 @@ record of the Quality rank, so the company's row on file stays. The valuation of
 company that raises is the one exception: its row reads its method (above). A listed-only
 company whose fetch fails reads the failure, as any company does. A company that holds a review has
 it carried onto the refusal snapshot, its state as it was; one with an applied override and no
-held review gets that refusal as its review (``reviews.review_refusal``). A main ticker's refusal
-is copied to each linked ticker that holds a stored quote price, its review with it, and each
-linked ticker is marked ``failed`` with the same reason; a linked ticker's own failure writes no
-snapshot and marks its item alone. A failure logs nothing: its price is a stored quote or a quote
-the run fetched, and a day without a valued snapshot has no multiples to log.
+held review gets that refusal as its review (``reviews.review_refusal``); a listed-only company
+gets neither (``store.companies.is_listed_only``), so no review rests on any snapshot of it. A
+main ticker's refusal is copied to each linked ticker that holds a stored quote price, its review
+with it, and each linked ticker is marked ``failed`` with the same reason; a linked ticker's own
+failure writes no snapshot and marks its item alone. A failure logs nothing: its price is a stored
+quote or a quote the run fetched, and a day without a valued snapshot has no multiples to log.
 
 The run stops early on two events. A cancel is read before each symbol starts, in both stages; the
 symbols in flight finish and the run ends ``cancelled``, with no further stage: a fetched symbol
@@ -219,7 +220,7 @@ from fairband.refresh.universe import (
     record_universe,
     unplaced,
 )
-from fairband.store.companies import latest_companies, latest_company
+from fairband.store.companies import is_listed_only, latest_companies
 from fairband.store.db import transaction
 from fairband.store.moat import load_moat_file
 from fairband.store.multiples import log_snapshot
@@ -734,8 +735,7 @@ class Refresh:
                     conn, refresh_id, main, self._policy, self._tax, deciles, today, self._clock
                 )
             except Exception as exc:  # noqa: BLE001 - a symbol's failure is its own
-                company = latest_company(conn, main)
-                if company is not None and company.listed_only:
+                if is_listed_only(conn, main):
                     self._list_only(conn, refresh_id, main, self.describe(exc))
                     valued += len(tickers)
                 else:
@@ -772,7 +772,10 @@ class Refresh:
         mark it failed. A main ticker's refusal, or one of a ticker with no row, is copied to each
         linked ticker that holds a stored quote price, its review with it, and each linked ticker
         is marked failed with the same reason; a linked or hidden ticker gets no snapshot, and its
-        item alone is marked."""
+        item alone is marked. A listed-only company's refusal (``is_listed_only``) gets no review:
+        the held review is not carried onto it, the refusal is not written as its review, and no
+        copy of either is written on a linked ticker, so what the company held stays on file,
+        unread (spec 2026-12-30 listed-only companies, 5.5 and 5.7)."""
         logger.warning("%s: %s", symbol, reason)
         today = self._clock().date()
         with transaction(conn, immediate=True):
@@ -787,7 +790,8 @@ class Refresh:
             copy_snapshot(
                 conn, result, snapshot_id, refresh_id, self._policy, today, self._clock, log=False
             )
-            review_refusal(conn, result, snapshot_id, self._policy, refresh_id, self._clock)
+            if not is_listed_only(conn, symbol):
+                review_refusal(conn, result, snapshot_id, self._policy, refresh_id, self._clock)
             for ticker in (symbol, *linked_tickers(conn, symbol)):
                 upsert_item(conn, refresh_id, ticker, "failed", reason, self._clock())
 

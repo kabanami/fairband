@@ -13,6 +13,9 @@ on the Screen. A ticker with no row in ``tickers`` stands alone and stays (``sto
 ``valued_by`` names the method that values the company, ``mechanical`` or none (spec 2026-12-30
 listed-only companies, 5.2). An admitted row that names none is listed only; an excluded row
 names none and is not. Migration 019 names ``mechanical`` on every row admitted before it.
+``is_listed_only`` answers it for a company, by its main ticker's latest row: the one test the
+value stage, a failed fetch and the price refresh read (spec 2026-12-30 listed-only companies,
+5.5 and 5.7).
 """
 
 import sqlite3
@@ -24,6 +27,7 @@ from decimal import Decimal
 from fairband.engine.types import MECHANICAL
 from fairband.store._codec import dump_decimal, dump_stamp, load_decimal, load_stamp
 from fairband.store.db import transaction
+from fairband.store.tickers import main_ticker
 
 # The latest universe's admitted rows: the eligible ones of the newest refresh that admitted any.
 _ADMITTED = "c.eligible AND c.refresh_id = (SELECT MAX(refresh_id) FROM companies WHERE eligible)"
@@ -138,6 +142,15 @@ def latest_company(conn: sqlite3.Connection, symbol: str) -> CompanyRow | None:
         "SELECT * FROM companies WHERE symbol = ? ORDER BY refresh_id DESC LIMIT 1", (symbol,)
     ).fetchone()
     return None if row is None else _company(row)
+
+
+def is_listed_only(conn: sqlite3.Connection, symbol: str) -> bool:
+    """Whether the ticker's company is listed only (spec 2026-12-30 listed-only companies, 5.5 and
+    5.7): the latest universe row of its main ticker (``tickers.main_ticker``) is admitted and
+    names no method. The universe row decides, not a snapshot's refusal, so a listed-only company
+    whose fetch failed is one too. A ticker with no row of the universe is not."""
+    row = latest_company(conn, main_ticker(conn, symbol))
+    return row is not None and row.listed_only
 
 
 def _company(row: sqlite3.Row) -> CompanyRow:
