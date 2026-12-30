@@ -40,12 +40,13 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   refresh reuses within it. A currency whose call fails or gives no close is counted failed and
   the run goes on: its companies are still valued, on the rates on file. The stage runs only when
   the fetch stage ran to its end, and reports after each currency.
-- ``deciles`` (full only): ``deciles_for_universe`` over every main ticker admitted
-  (``UniverseResult.mains``), so each company once, a linked ticker left out (spec 2026-12-02
-  share classes, 5.9), from the statements the store holds, saved under the refresh (spec 6.6);
-  the stage counts the main tickers. When they rank no company on growth, the run
-  ends ``failed``, "deciles rank no company", and saves none: empty deciles would put every later
-  company in decile 1, and the last good universe's stay the ones a scoped refresh uses.
+- ``deciles`` (full only): ``deciles_for_universe`` over the main tickers of the companies the
+  mechanical method values (``UniverseResult.mechanical_mains``), so each company once, a linked
+  ticker left out (spec 2026-12-02 share classes, 5.9) and a listed-only company too (spec
+  2026-12-30 listed-only companies, 5.3), from the statements the store holds, saved under the
+  refresh (spec 6.6); the stage counts those main tickers. When they rank no company on growth,
+  the run ends ``failed``, "deciles rank no company", and saves none: empty deciles would put every
+  later company in decile 1, and the last good universe's stay the ones a scoped refresh uses.
 - ``backfill``: ``backfill_statement_facts`` on the run's own connection writes the facts of the
   statement lines the normalizer gained after their responses were stored, from the stored
   payloads (spec 2026-11-03 section 11): a full refresh's fetch reuses a response observed
@@ -82,12 +83,14 @@ classes, 5.6). Both then list each symbol ``pending`` and run:
   (``copies.company_symbols``), so it values the company in the hidden ticker's place, on the
   facts the store holds where it did not list the main ticker.
 - ``quality`` (spec 2026-12-27 quality rank, 9): after a value stage that a cancel did not stop,
-  on the run's own connection, ``quality.rank_universe`` ranks the latest universe's companies on
-  their records and the policy's required return, in one transaction, and deletes the row of a
-  company the universe no longer holds. A full refresh and a revalue of every company always rank;
-  a scoped refresh, a revalue that names companies and a refresh a 429 stopped rank only where a
-  ranking of the current version is on file, so a ranking never rests on a few companies. Every
-  refresh that values enters the stage, also where it ranks nothing; it reports its start alone.
+  on the run's own connection, ``quality.rank_universe`` ranks the latest universe's companies
+  that the mechanical method values, on their records and the policy's required return, in one
+  transaction, and deletes the row of any other company: one the universe no longer holds, or a
+  listed-only one (spec 2026-12-30 listed-only companies, 5.3). A full refresh and a revalue of
+  every company always rank; a scoped refresh, a revalue that names companies and a refresh a 429
+  stopped rank only where a ranking of the current version is on file, so a ranking never rests on
+  a few companies. Every refresh that values enters the stage, also where it ranks nothing; it
+  reports its start alone.
 - ``done``: the run's totals. A full refresh saves its ``calibration`` with the record (goal 7),
   which counts the main tickers and their own snapshots, a linked ticker's copy left out, so each
   company once (spec 2026-12-02 share classes, 5.9).
@@ -394,13 +397,15 @@ class Refresh:
         stopped = self._stopped(conn, refresh_id, fetched)
         if stopped is not None:
             return stopped
-        mains = universe.mains  # each company once (spec 2026-12-02 share classes, 5.9)
-        self._stage(conn, refresh_id, "deciles", len(mains))
-        deciles = deciles_for_universe(conn, mains, refresh_id)
+        # each company the mechanical method values, once (spec 2026-12-02 share classes, 5.9;
+        # spec 2026-12-30 listed-only companies, 5.3)
+        ranked = universe.mechanical_mains
+        self._stage(conn, refresh_id, "deciles", len(ranked))
+        deciles = deciles_for_universe(conn, ranked, refresh_id)
         if deciles.n_growth == 0:
             return "failed", NO_COMPANY_RANKED, None
         save_deciles(conn, refresh_id, deciles, self._clock())
-        self._report(refresh_id, "deciles", len(mains), 0)
+        self._report(refresh_id, "deciles", len(ranked), 0)
         self._backfill(conn, refresh_id)
         listed = self._skip_hidden(conn, refresh_id, fetched.symbols)
         valued = self._value_stage(conn, refresh_id, listed)
@@ -409,7 +414,7 @@ class Refresh:
         self._quality_stage(conn, refresh_id, always=True)
         self._done(conn, refresh_id, valued, fetched.failed + len(listed) - valued)
         snapshots = refresh_snapshots(conn, refresh_id)
-        return "done", None, calibration(mains, universe.excluded, snapshots)
+        return "done", None, calibration(universe.mains, universe.excluded, snapshots)
 
     def _price(self, conn: sqlite3.Connection, fmp: Fmp, refresh_id: int) -> _Finish:
         """The stages of a price refresh (``run_price``)."""

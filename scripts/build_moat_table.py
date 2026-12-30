@@ -9,8 +9,8 @@
 Each command opens the database read-only (``mode=ro``), makes no vendor call, values nothing and
 writes only its ``--out`` file, which it loads back through ``load_moat_table`` before it reports,
 so a file the engine would refuse fails here. It reads what the run of 2026-11-19 read
-(``read_facts``) and drafts every company of the universe by the rule
-(``fairband.policy.moat_rule``):
+(``read_facts``) and drafts every company of the universe that the mechanical method values by
+the rule (``fairband.policy.moat_rule``):
 
 - ``first``: the first version, ``fairband-moat-v1``. Each company takes the rule's class, judged
   ``--judged``, and the log of the decision document's 6.7 (``--log``) is applied: its 74
@@ -79,8 +79,10 @@ def read_facts(conn: sqlite3.Connection) -> list[MoatFacts]:
     the fiscal revenues assembly reads at the latest snapshots' newest data date; and the gross
     margins of its income statements (``_gross_margins``). A company assembly fails on has no
     return year and no revenue, and a line on stderr names it. A company is read once, through its
-    main ticker (spec 2026-12-02 share classes, 5.9)."""
-    companies = latest_companies(conn, mains_only=True)
+    main ticker (spec 2026-12-02 share classes, 5.9), and only where the mechanical method values
+    it: a listed-only company is not read, so it is drafted no class and counts in no group (spec
+    2026-12-30 listed-only companies, 5.3)."""
+    companies = latest_companies(conn, mains_only=True, mechanical_only=True)
     today = _newest_data_date(conn, [c.symbol for c in companies])
     policy, tax, deciles = effective_policy(conn), load_tax_table(), latest_deciles(conn)
 

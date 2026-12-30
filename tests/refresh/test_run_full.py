@@ -20,7 +20,16 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from fixture_classes import serve_classes
-from fixture_universe import ADMITTED, SCREENER
+from fixture_universe import (
+    ADMITTED,
+    LISTED_ONLY,
+    MECHANICAL_MAINS,
+    SCREENER,
+    B,
+    company,
+    listing,
+    reshaped,
+)
 from refresh_env import MOAT_CLASSES, Env, use_cli
 from synthetic import SIX_LINES
 from vendor_double import FIXTURES, FMP_KEY
@@ -58,15 +67,15 @@ RATE_LIMITED = "data fetch incomplete: rate limited"
 NO_TARGET = "no target margin: 0 mature peers"
 # The fixture universe's calibration: ACME, AXLE, KRON and MILD valued, KRON in SEK, its statements
 # reporting in it, with the flags of the synthetic company it is (spec 2026-11-10 7), and NEWT
-# refused. FIRB, a bank, is listed only under policy v21, but until the run reads the method (spec
-# 2026-12-30 listed-only companies) it is classified as any company, Mature Growth, and refused for
-# the moat class the table does not name, with the one flag its statements give before the
-# refusal. Every company carries a flag (the synthetic company has no leases on its balance
-# sheet, among others), but only NEWT (growth word, free cash flow) is flagged by a classifier
-# check: ACME's and AXLE's margin directions read Stable, which points to no phase (method 0.9).
-# NEWT's refusal for its target margin keeps the flags of its revenue path (the annual consensus
-# has no revenue for a path year, so the path holds), of its capital build, and of the industry
-# fallback for its peers.
+# refused. FIRB, a bank, is listed only under policy v21: the deciles leave it out, but until the
+# engine refuses it (spec 2026-12-30 listed-only companies) it is classified as any company, Mature
+# Growth, and refused for the moat class the table does not name, with the one flag its statements
+# give before the refusal. Every company carries a flag (the synthetic company has no leases on its
+# balance sheet, among others), but only NEWT (growth word, free cash flow) is flagged by a
+# classifier check: ACME's and AXLE's margin directions read Stable, which points to no phase
+# (method 0.9). NEWT's refusal for its target margin keeps the flags of its revenue path (the annual
+# consensus has no revenue for a path year, so the path holds), of its capital build, and of the
+# industry fallback for its peers.
 CALIBRATION = {
     "total": 6,
     "valued": 4,
@@ -142,8 +151,9 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
     }
     saved = deciles(env)
     assert saved is not None
-    # Every admitted company ranks on growth; NEWT's negative margin keeps it off the margin slope.
-    assert (saved.refresh_id, saved.n_growth, saved.n_margin) == (refresh_id, 6, 5)
+    # Every company the mechanical method values ranks on growth (FIRB, listed only, is left out);
+    # NEWT's negative margin keeps it off the margin slope.
+    assert (saved.refresh_id, saved.n_growth, saved.n_margin) == (refresh_id, 5, 4)
 
     assert env.items(refresh_id) == [(symbol, "valued", None) for symbol in ADMITTED]
     snapshots = {symbol: env.snapshot(symbol) for symbol in ADMITTED}
@@ -208,8 +218,8 @@ def test_full_refresh_builds_universe_deciles_and_values(env_fixture_universe: E
         Progress(refresh_id, "universe", 6, 0, 0, None),
         Progress(refresh_id, "rates", 0, 0, 1, None),  # SEK, KRON's: USD fetches nothing
         Progress(refresh_id, "rates", 1, 0, 0, None),
-        Progress(refresh_id, "deciles", 0, 0, 6, None),
-        Progress(refresh_id, "deciles", 6, 0, 0, None),
+        Progress(refresh_id, "deciles", 0, 0, 5, None),  # the mechanical main tickers
+        Progress(refresh_id, "deciles", 5, 0, 0, None),
         Progress(refresh_id, "done", 6, 0, 0, None),
     ]
     assert env.router.calls["screener"] == 1
@@ -548,28 +558,67 @@ def test_deciles_leave_out_symbols_without_statements(env_fixture_universe: Env)
     saved = deciles(env)
     assert saved is not None and saved.refresh_id == refresh_id
     with closing(env.connect()) as conn:
-        assert deciles_for_universe(conn, [*ADMITTED, "NONE"], refresh_id) == saved
+        assert deciles_for_universe(conn, [*MECHANICAL_MAINS, "NONE"], refresh_id) == saved
         assert deciles_for_universe(conn, ["NONE"], 99) == Deciles((), (), 0, 0, 99)
+
+
+def test_the_deciles_leave_out_a_listed_only_company(env_fixture_universe: Env) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: one more regional bank, LOAN, joins FIRB. LOAN
+    is the synthetic company with its revenue up $200 m a year, faster than any company's of the
+    fixture universe. Both are admitted listed only, and the statements of both would rank. The
+    deciles of the full refresh are those of a full refresh whose screener lists neither bank, and
+    the stage counts the five main tickers the mechanical method values."""
+    env = env_fixture_universe
+    loan = company("LOAN")
+    income = reshaped(json.loads(loan["income-annual"]), 200, 20)
+    loan["income-annual"] = json.dumps(income).encode()
+    for endpoint, body in loan.items():
+        env.router.symbol_bodies[(endpoint, "LOAN")] = body
+    bank = listing("LOAN", 8 * B, sector="Financial Services", industry="Banks - Regional")
+    env.router.bodies["screener"] = json.dumps([*SCREENER, bank]).encode()
+    first = env.refresh().run("full")
+    assert env.last().status == "done"
+    with closing(env.connect()) as conn:
+        listed = [row.symbol for row in latest_companies(conn) if row.listed_only]
+        every = deciles_for_universe(conn, [*MECHANICAL_MAINS, *listed], first)
+    assert listed == ["FIRB", "LOAN"]
+    assert [p for p in env.progress if p.stage == "deciles"] == [
+        Progress(first, "deciles", 0, 0, 5, None),
+        Progress(first, "deciles", 5, 0, 0, None),
+    ]
+    saved = deciles(env)
+    assert saved is not None and (saved.n_growth, saved.n_margin) == (5, 4)
+    # Ranked with the banks, the deciles would count seven companies and move their edges.
+    assert (every.n_growth, every.n_margin) == (7, 6) and every.growth_edges != saved.growth_edges
+
+    env.clock.now += timedelta(hours=25)  # past the screener's reuse
+    mechanical = [row for row in SCREENER if row["symbol"] not in LISTED_ONLY]
+    env.router.bodies["screener"] = json.dumps(mechanical).encode()
+    second = env.refresh().run("full")
+    assert env.last().status == "done" and "FIRB" not in universe(env)
+    without = deciles(env)
+    assert without is not None and without.refresh_id == second
+    assert replace(without, refresh_id=first) == saved
 
 
 def test_a_company_counts_once_among_the_deciles_and_the_calibration(
     env_without_universe: Env,
 ) -> None:
     """Spec 2026-12-02 share classes, 5.9: with ACME.B linked to ACME (``fixture_classes``), the
-    deciles rank each company once, through its main ticker, so they are those of the six
-    companies of ``fixture_universe`` alone, whose statements are the same; and the calibration of
-    the full refresh, and of a revalue of every company, counts the six main tickers and their
-    own snapshots, ACME.B's copy left out."""
+    deciles rank each company once, through its main ticker, so they are those of the five
+    companies of ``fixture_universe`` the mechanical method values alone, whose statements are the
+    same; and the calibration of the full refresh, and of a revalue of every company, counts the
+    six main tickers and their own snapshots, ACME.B's copy left out."""
     env = env_without_universe
     serve_classes(env.router)
     refresh_id = env.refresh().run("full")
     assert ("ACME.B", "valued", None) in env.items(refresh_id)
     assert env.snapshot("ACME.B").source_snapshot_id == env.snapshot("ACME").id
     saved = deciles(env)
-    assert saved is not None and (saved.n_growth, saved.n_margin) == (6, 5)
+    assert saved is not None and (saved.n_growth, saved.n_margin) == (5, 4)
     with closing(env.connect()) as conn:
-        assert deciles_for_universe(conn, ADMITTED, refresh_id) == saved
-    assert Progress(refresh_id, "deciles", 6, 0, 0, None) in env.progress
+        assert deciles_for_universe(conn, MECHANICAL_MAINS, refresh_id) == saved
+    assert Progress(refresh_id, "deciles", 5, 0, 0, None) in env.progress
     excluded = {**CALIBRATION["universe"]["excluded"], "share class": 5}
     full = env.last().calibration
     assert full is not None
@@ -853,7 +902,7 @@ def test_cli_full_refresh_prints_calibration(
     ]
     rates = out.index("rates: 0 done, 0 failed, 1 to go")
     assert out[rates + 1] == "rates: 1 done, 0 failed, 0 to go"
-    assert "deciles: 6 done, 0 failed, 0 to go" in out
+    assert "deciles: 5 done, 0 failed, 0 to go" in out
     assert out[out.index("done: 6 done, 0 failed, 0 to go") :] == [
         "done: 6 done, 0 failed, 0 to go",
         "refresh 1: done",

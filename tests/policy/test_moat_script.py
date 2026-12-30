@@ -403,6 +403,22 @@ def test_a_linked_ticker_is_no_company_of_its_own(tmp_path: Path) -> None:
         assert script.universe_words(conn).endswith(", 2 companies")
 
 
+def test_read_facts_leaves_out_a_listed_only_company(tmp_path: Path) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: BANK, a regional bank the universe admits with
+    no method named, holds HIGH's statements, so the rule would read its return years and count it
+    in a group. The script reads the companies the mechanical method values alone: BANK is not
+    read, so it is drafted no class."""
+    path = tmp_path / "fairband.db"
+    _database(path)
+    with closing(connect(path)) as conn:
+        bank = _company("BANK", 1, "Banks - Regional", "Financial Services")
+        insert_companies(conn, [replace(bank, valued_by=None)])
+        statements = {"income-annual": _income("BANK", 500), "balance-annual": _balance("BANK")}
+        store_payloads(conn, "BANK", statements, _STARTED)
+    with closing(script.connect_read_only(path)) as conn:
+        assert [f.symbol for f in script.read_facts(conn)] == ["BARE", "HIGH"]
+
+
 def test_a_company_the_file_names_under_another_ticker_is_in_the_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

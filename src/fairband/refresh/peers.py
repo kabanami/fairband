@@ -6,22 +6,23 @@ main ticker (``main_ticker``; spec 2026-12-02 share classes, 5.9): a ticker of t
 is dropped, and two tickers of one peer are one peer, at the first one's place. As growth routes
 spec 5.5 words it, the peers kept are those in the latest universe that the classifier puts in
 Mature Growth or Mature Stable: a peer counts when the latest universe lists it, the main tickers
-of the admitted companies of the newest refresh that admitted any (``latest_companies`` with
-``mains_only``, read once per call), and its stored fiscal years classify as one of the two on the
-given deciles (on the spot, so the order of companies within a refresh does not matter). A peer
-the latest universe does not list (never listed, not admitted, or admitted only by an older
-universe, its newest row eligible but stale), without statements, unclassified or in another phase
-is dropped. Without deciles the company has none.
+of the admitted companies of the newest refresh that admitted any whose row names the mechanical
+method (``latest_companies`` with ``mains_only`` and ``mechanical_only``, read once per call),
+and its stored fiscal years classify as one of the two on the given deciles (on the spot, so the
+order of companies within a refresh does not matter). A peer the latest universe does not list
+(never listed, not admitted, admitted only by an older universe, its newest row eligible but
+stale, or listed only: spec 2026-12-30 listed-only companies, 5.3), without statements,
+unclassified or in another phase is dropped. Without deciles the company has none.
 
 The industry fallback (growth routes spec 5.5): when FMP's kept peers leave fewer than
 ``peer_min`` that count for the target margin (``margin_peers``), the peers are instead the
-largest ``industry_peer_max`` companies of the latest universe, the main tickers', whose row
-carries the company's own industry, the company itself excluded, that classify on the spot as
-Mature Growth or Mature Stable; the largest by market cap first, a company without one last, ties
-in symbol order. FMP's kept peers are dropped, not merged. The industry is the company's latest
-universe row's (``latest_company``); without that row or an industry on it there is no fallback.
-Without a stored payload FMP's list is empty and the fallback applies. ``Peers.source`` names the
-list taken and FMP's count.
+largest ``industry_peer_max`` companies of the latest universe, the same main tickers', so no
+listed-only company, whose row carries the company's own industry, the company itself excluded,
+that classify on the spot as Mature Growth or Mature Stable; the largest by market cap first, a
+company without one last, ties in symbol order. FMP's kept peers are dropped, not merged. The
+industry is the company's latest universe row's (``latest_company``); without that row or an
+industry on it there is no fallback. Without a stored payload FMP's list is empty and the
+fallback applies. ``Peers.source`` names the list taken and FMP's count.
 
 Each peer's figures, FMP's or the industry's, come from its stored statements:
 
@@ -80,7 +81,7 @@ def peer_figures(
     then the industry's."""
     if deciles is None:
         return Peers((), None)
-    universe = latest_companies(conn, mains_only=True)
+    universe = latest_companies(conn, mains_only=True, mechanical_only=True)
     by_symbol = {company.symbol: company for company in universe}
     own_main = main_ticker(conn, symbol)
     kept = []

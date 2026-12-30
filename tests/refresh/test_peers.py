@@ -7,7 +7,8 @@ two June fiscal years at a positive margin, so Mature Growth on the test deciles
 
 The industry fallback's tests add AXLE, COGS and GEAR, the synthetic company again, Mature Growth
 with ten years of margin each, and list universes of their own (``universe``), every listing in
-``add_company``'s industry unless a test names another.
+``add_company``'s industry unless a test names another, and valued by the mechanical method
+unless a test names it listed only (spec 2026-12-30 listed-only companies, 5.3).
 """
 
 import json
@@ -21,18 +22,18 @@ from typing import Any
 
 import pytest
 from fixture_classes import serve_classes
-from fixture_universe import company
+from fixture_universe import company, reshaped
 from refresh_env import Env
 from synthetic import YEARS, M, add_company, balance_annual, balance_as_reported, income_annual
 from vendor_double import FIXTURES, Clients, Clock, Router
 
-from fairband.engine.classifier import Deciles
+from fairband.engine.classifier import Deciles, classify
 from fairband.engine.revenue_growth import Peers, PeerSource
 from fairband.engine.roic import aggregate_roic
 from fairband.policy import Policy
 from fairband.policy.tax import TaxTable, load_tax_table
 from fairband.refresh.fetch import fetch_company
-from fairband.refresh.inputs_statements import statements_for, stored_payload
+from fairband.refresh.inputs_statements import series_for, statements_for, stored_payload
 from fairband.refresh.peers import peer_figures
 from fairband.store.companies import insert_companies, latest_company
 from fairband.store.refreshes import latest_deciles
@@ -40,6 +41,7 @@ from fairband.store.refreshes import latest_deciles
 TODAY = date(2026, 11, 1)
 DECILES = Deciles((-0.1, -0.05, 0.0, 0.03, 0.06, 0.09, 0.12, 0.18, 0.3), (0.0,) * 9, 1, 1, 1)
 INDUSTRY = "Specialty Industrial Machinery"  # every listing's in ``add_company``
+CREDIT = "Financial - Credit Services"  # on the policy's ``listed_only_industries``
 
 type Row = dict[str, Any]
 
@@ -91,7 +93,7 @@ def universe(
 ) -> None:
     """A new universe admitting each symbol of ``caps`` at its market cap in $ m (``None``
     unknown), in ``INDUSTRY``, its row ``add_company``'s with the ``changes`` named for it (another
-    industry, not admitted)."""
+    industry, not admitted, no method named)."""
     refresh_id = add_company(conn, symbols=())
     template = latest_company(conn, "ACME")
     assert template is not None
@@ -112,6 +114,14 @@ def universe(
 
 def symbols(peers: Peers) -> list[str]:
     return [p.symbol for p in peers.figures]
+
+
+def steady(symbol: str) -> dict[str, bytes]:
+    """The synthetic company's answers for ``symbol`` with MILD's revenue of ``fixture_universe``,
+    up $30 m a year at a 20% margin: Mature Stable on the test deciles."""
+    answers = company(symbol)
+    income = reshaped(json.loads(answers["income-annual"]), 30, 20)
+    return answers | {"income-annual": json.dumps(income).encode()}
 
 
 def bolt(name: str) -> list[Row]:
@@ -157,6 +167,27 @@ def test_peers_keep_only_mature_universe_companies(
     assert peer.sales_to_capital == pytest.approx(income[-1]["revenue"] / ((opening + closing) / 2))
     assert peer.roic is None  # one ROIC year, fewer than the five an aggregate needs
     assert peer.market_cap == 4_000 * M  # the universe row's, not the quote's $10 bn
+
+
+def test_a_listed_only_company_is_no_fmp_peer(
+    conn_with_peers: sqlite3.Connection, policy: Policy, tax: TaxTable
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: a newer universe admits FIRB, on ACME's stored
+    peers, as a regional bank. Valued by the mechanical method, FIRB is a peer beside BOLT, since
+    it is the synthetic company and Mature Growth; listed only, with no method named, it is
+    dropped, as a company the universe does not list is."""
+    conn = conn_with_peers
+    enough = replace(policy, peer_margin_min_years=2, peer_min=1)
+    caps = {"ACME": 5_000, "BOLT": 4_000, "FIRB": 20_000}
+    bank = {"industry": "Banks - Regional"}
+    universe(conn, caps, FIRB=bank)
+    valued = peer_figures(conn, "ACME", DECILES, enough, tax, TODAY)
+    assert symbols(valued) == ["BOLT", "FIRB"] and valued.source == PeerSource("fmp", None, 2)
+    universe(conn, caps, FIRB=bank | {"valued_by": None})
+    firb = latest_company(conn, "FIRB")
+    assert firb is not None and firb.listed_only
+    listed = peer_figures(conn, "ACME", DECILES, enough, tax, TODAY)
+    assert symbols(listed) == ["BOLT"] and listed.source == PeerSource("fmp", None, 1)
 
 
 def test_no_peers_without_deciles(
@@ -339,6 +370,36 @@ def test_the_industry_takes_only_mature_companies_the_latest_universe_admits(
     peers = peer_figures(conn, "ACME", DECILES, policy, tax, TODAY)
     assert peers.source == PeerSource("industry", INDUSTRY, 0)
     assert symbols(peers) == ["AXLE"]
+
+
+def test_the_industry_fallback_does_not_read_a_listed_only_company(
+    conn_with_industry: sqlite3.Connection,
+    clients: Clients,
+    router: Router,
+    clock: Clock,
+    policy: Policy,
+    tax: TaxTable,
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: ACME, AXLE and LEND list in
+    ``Financial - Credit Services``, ACME and AXLE valued by the mechanical method, as V, MA and
+    GPN are by the manual admission list. LEND, a lender, is the largest and classifies Mature
+    Stable, so valued by the mechanical method it is the first peer the fallback takes; listed
+    only, the fallback does not read it. FMP's list leaves none (BOLT is not listed)."""
+    conn = conn_with_industry
+    for endpoint, body in steady("LEND").items():
+        router.symbol_bodies[(endpoint, "LEND")] = body
+    fetch_company(conn, clients.fmp, "LEND", policy, clock(), clients.secrets)
+    assert classify(series_for(conn, "LEND"), DECILES).phase == "Mature Stable"
+    caps = {"ACME": 5_000, "AXLE": 3_000, "LEND": 20_000}
+    credit = {"industry": CREDIT}
+    universe(conn, caps, ACME=credit, AXLE=credit, LEND=credit)
+    valued = peer_figures(conn, "ACME", DECILES, policy, tax, TODAY)
+    assert valued.source == PeerSource("industry", CREDIT, 0)
+    assert symbols(valued) == ["LEND", "AXLE"]
+    universe(conn, caps, ACME=credit, AXLE=credit, LEND=credit | {"valued_by": None})
+    listed = peer_figures(conn, "ACME", DECILES, policy, tax, TODAY)
+    assert listed.source == PeerSource("industry", CREDIT, 0)
+    assert symbols(listed) == ["AXLE"]
 
 
 def test_the_industry_takes_the_largest_by_market_cap(

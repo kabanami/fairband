@@ -5,19 +5,22 @@ refresh that ends ``done`` and a revalue of every company always rank; a scoped 
 of named companies (``revalue_company`` among them) and a full refresh a 429 stopped rank only
 over a ranking of the current version on file; a refresh a cancel stopped ranks nothing.
 
-The fixture universe's full refresh values ACME, AXLE, KRON and MILD and refuses NEWT
-(``fixture_universe``); a ranking on file is ``support.quality.seed``'s where no test needs a full
+The fixture universe's full refresh values ACME, AXLE, KRON and MILD and refuses NEWT, the
+companies the ranking ranks; it refuses FIRB too, listed only, which the ranking leaves out
+(``fixture_universe``). A ranking on file is ``support.quality.seed``'s where no test needs a full
 refresh to make one.
 """
 
+import json
 import threading
 from contextlib import closing
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from fixture_classes import serve_classes
-from fixture_universe import ADMITTED
+from fixture_universe import ADMITTED, LISTED_ONLY, MECHANICAL_MAINS, SCREENER
 from refresh_env import Env
 from support.quality import a_rank, seed
 
@@ -25,6 +28,7 @@ from fairband.engine.quality import REASONS, QualityYear
 from fairband.refresh import run as run_module
 from fairband.refresh.quality import quality_years
 from fairband.refresh.run import Progress, revalue_company
+from fairband.store.companies import latest_company
 from fairband.store.db import transaction
 from fairband.store.quality import QualityRow, RankingRow, quality_row, ranking_in_force
 from fairband.store.snapshots import latest_snapshots
@@ -153,8 +157,8 @@ def test_a_full_refresh_writes_each_company_s_record_and_ranks(env_fixture_unive
     assert sorted(valued) == list(ADMITTED)
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == refresh_id
-    assert (ranking.ranked, ranking.unranked) == (len(ADMITTED), 0)
-    for symbol, row in rows_of(env).items():
+    assert (ranking.ranked, ranking.unranked) == (len(MECHANICAL_MAINS), 0)
+    for symbol, row in rows_of(env, MECHANICAL_MAINS).items():
         assert row is not None, symbol
         assert (row.refresh_id, row.ranking_id) == (refresh_id, ranking.id), symbol
         assert (row.rank is None) != (row.reason is None), symbol
@@ -185,7 +189,7 @@ def test_a_revalue_of_every_company_ranks_and_moves_no_value(env_valued: Env) ->
     assert {s: row.value for s, row in after.items()} == {s: row.value for s, row in before.items()}
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == refresh_id
-    assert ranking.ranked + ranking.unranked == len(ADMITTED)
+    assert ranking.ranked + ranking.unranked == len(MECHANICAL_MAINS)
     assert stages(env, refresh_id)[-3:] == ["value", "quality", "done"]
 
 
@@ -232,13 +236,13 @@ def test_a_scoped_refresh_ranks_again_over_a_ranking_on_file(env_valued: Env) ->
     assert env.last().status == "done"
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == refresh_id
-    assert ranking.ranked + ranking.unranked == len(ADMITTED)
+    assert ranking.ranked + ranking.unranked == len(MECHANICAL_MAINS)
     rows = rows_of(env)
     assert {s: row.ranking_id for s, row in rows.items() if row is not None} == dict.fromkeys(
-        ADMITTED, ranking.id
+        MECHANICAL_MAINS, ranking.id
     )
     assert {s: row.refresh_id for s, row in rows.items() if row is not None} == {
-        s: refresh_id if s == "ACME" else 1 for s in ADMITTED
+        s: refresh_id if s == "ACME" else 1 for s in MECHANICAL_MAINS
     }
 
 
@@ -328,9 +332,8 @@ def test_a_stopped_full_refresh_ranks_only_over_a_ranking_on_file(
     )
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == second
-    # ACME, AXLE and FIRB, the companies valued: FIRB, a bank listed only, is ranked as any
-    # company until the ranking reads the method.
-    assert ranking.ranked + ranking.unranked == 3
+    # ACME and AXLE: of the three companies valued, FIRB, a bank listed only, is left out.
+    assert ranking.ranked + ranking.unranked == 2
 
 
 @pytest.mark.parametrize("limited", [False, True], ids=["revalue", "rate-limited"])
@@ -405,10 +408,59 @@ def test_a_company_that_left_the_universe_leaves_the_table(env_valued: Env) -> N
     assert env.last().status == "done"
     ranking = in_force(env)
     assert ranking is not None and ranking.refresh_id == refresh_id
-    assert ranking.ranked + ranking.unranked == len(ADMITTED) - 1
+    assert ranking.ranked + ranking.unranked == len(MECHANICAL_MAINS) - 1
     rows = rows_of(env)
     assert rows["MILD"] is None
-    assert all(rows[s] is not None for s in ADMITTED if s != "MILD")
+    assert all(rows[s] is not None for s in MECHANICAL_MAINS if s != "MILD")
+
+
+def test_the_ranking_leaves_out_a_listed_only_company(env_fixture_universe: Env) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: FIRB, a regional bank listed only, holds ACME's
+    statements, so its record would rank. The full refresh's ranking leaves it out: it is not in
+    the ranking's universe and holds no row, and the five mechanical companies' ranks are those of
+    the full refresh whose screener does not list it."""
+    env = env_fixture_universe
+    env.refresh().run("full")
+    assert env.last().status == "done"
+    ranking = in_force(env)
+    assert ranking is not None and ranking.ranked + ranking.unranked == len(MECHANICAL_MAINS)
+    rows = rows_of(env)
+    assert rows["FIRB"] is None
+    ranks = {symbol: row.rank for symbol, row in rows.items() if row is not None}
+    assert list(ranks) == list(MECHANICAL_MAINS) and None not in ranks.values()
+
+    env.clock.now += timedelta(hours=25)  # past the screener's reuse
+    mechanical = [row for row in SCREENER if row["symbol"] not in LISTED_ONLY]
+    env.router.bodies["screener"] = json.dumps(mechanical).encode()
+    env.refresh().run("full")
+    assert env.last().status == "done"
+    without = rows_of(env, MECHANICAL_MAINS)
+    assert {symbol: row.rank for symbol, row in without.items() if row is not None} == ranks
+
+
+def test_the_ranking_deletes_the_row_of_a_company_that_turned_listed_only(
+    env_valued: Env,
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: MILD holds a row from the full refresh that
+    valued it. FMP then files it as a life insurer, so the next full refresh admits it listed
+    only, and that refresh's ranking deletes MILD's row as it ranks the other four."""
+    env = env_valued
+    assert rows_of(env, ("MILD",))["MILD"] is not None
+    env.clock.now += timedelta(hours=24)  # past the screener's reuse
+    insurer = {"industry": "Insurance - Life", "sector": "Financial Services"}
+    screener = [row | insurer if row["symbol"] == "MILD" else row for row in SCREENER]
+    env.router.bodies["screener"] = json.dumps(screener).encode()
+    refresh_id = env.refresh().run("full")
+    assert env.last().status == "done"
+    with closing(env.connect()) as conn:
+        mild = latest_company(conn, "MILD")
+    assert mild is not None and mild.listed_only
+    ranking = in_force(env)
+    assert ranking is not None and ranking.refresh_id == refresh_id
+    assert ranking.ranked + ranking.unranked == len(MECHANICAL_MAINS) - 1
+    rows = rows_of(env)
+    assert rows["MILD"] is None
+    assert all(rows[s] is not None for s in MECHANICAL_MAINS if s != "MILD")
 
 
 def test_a_linked_ticker_s_valuation_writes_one_row(env_without_universe: Env) -> None:
@@ -424,6 +476,6 @@ def test_a_linked_ticker_s_valuation_writes_one_row(env_without_universe: Env) -
         revalue_company(conn, "ACME.B", env.policy, env.tax, env.moat, env.clock)
         again = [r[0] for r in conn.execute("SELECT symbol FROM quality ORDER BY symbol")]
         acme = quality_row(conn, "ACME")
-    assert symbols == again == list(ADMITTED)
-    assert ranking is not None and ranking.ranked + ranking.unranked == len(ADMITTED)
+    assert symbols == again == list(MECHANICAL_MAINS)
+    assert ranking is not None and ranking.ranked + ranking.unranked == len(MECHANICAL_MAINS)
     assert acme is not None and acme.refresh_id == env.last().id

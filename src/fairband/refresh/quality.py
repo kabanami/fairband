@@ -15,15 +15,17 @@ step built, its kept years those of the ten-year ROIC (``method.md`` 4.5, also w
 fewer than five), of which the record keeps the last five, and its inflation differential, and
 from its annual lines.
 
-``rank_universe`` ranks the records of the latest universe's companies, each once, through its
-main ticker (``latest_companies``), on the policy's required return, each company's group its
-universe row's industry and sector, and saves the ranking with those main tickers as the universe:
-every record it reads is ranked or given a reason, and the row of a company the universe no longer
-holds is deleted (``store.quality.save_ranking``). The guard (spec 9): without ``always`` it ranks
-only where a ranking of ``QUALITY_VERSION`` is on file, so a ranking never rests on the few
-companies of a scoped refresh, as the deciles' rule has it (``method.md`` 3.3). Before any
-universe it ranks nothing. The reads and the write are one transaction, the caller's when there is
-one.
+``rank_universe`` ranks the records of the latest universe's companies that the mechanical method
+values, each once, through its main ticker (``latest_companies`` with ``mains_only`` and
+``mechanical_only``), on the policy's required return, each company's group its universe row's
+industry and sector, and saves the ranking with those main tickers as the universe: every record
+it reads is ranked or given a reason, and the row of any other company, one the universe no
+longer holds or a listed-only one, is deleted (``store.quality.save_ranking``). So a listed-only
+company is in no ranking, and a row it holds from a time it was valued goes (spec 2026-12-30
+listed-only companies, 5.3). The guard (spec 9): without ``always`` it ranks only where a ranking
+of ``QUALITY_VERSION`` is on file, so a ranking never rests on the few companies of a scoped
+refresh, as the deciles' rule has it (``method.md`` 3.3). Before any universe it ranks nothing.
+The reads and the write are one transaction, the caller's when there is one.
 """
 
 import math
@@ -95,14 +97,14 @@ def company_record(conn: sqlite3.Connection, symbol: str, inputs: CompanyInputs)
 def rank_universe(
     conn: sqlite3.Connection, policy: Policy, refresh_id: int, at: datetime, *, always: bool
 ) -> int | None:
-    """Rank the latest universe's companies and save the ranking, made by the refresh
-    ``refresh_id`` at ``at`` (module docstring); its id. ``None``, with nothing written, where
-    ``always`` is false and no ranking is on file, or where the latest universe holds no
-    company."""
+    """Rank the latest universe's companies that the mechanical method values and save the
+    ranking, made by the refresh ``refresh_id`` at ``at`` (module docstring); its id. ``None``,
+    with nothing written, where ``always`` is false and no ranking is on file, or where the latest
+    universe holds no such company."""
     with transaction(conn, immediate=True):
         if not always and ranking_in_force(conn) is None:
             return None
-        companies = latest_companies(conn, mains_only=True)
+        companies = latest_companies(conn, mains_only=True, mechanical_only=True)
         if not companies:
             return None
         universe = [company.symbol for company in companies]

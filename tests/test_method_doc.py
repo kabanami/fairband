@@ -4227,3 +4227,39 @@ def test_the_method_states_the_listed_only_rule() -> None:
         "The method is unchanged at 1.11: no value moves.",
     ):
         assert words in row, words
+
+
+def test_the_method_names_the_mechanical_population() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: the four readers of the population take the
+    companies the mechanical method values alone. 3.3 ranks no listed-only company in the
+    deciles; 5a.4 takes none as a peer, from FMP's list or in the industry fallback; 4.9a's rule
+    reads none and drafts it no class; and 17 ranks none, its row deleted by the ranking, as
+    section 10's paragraph on the ranking says too."""
+    text = " ".join(METHOD.read_text(encoding="utf-8").split())
+    mechanical = "the companies the mechanical method values alone, the rows that name `mechanical`"
+    readers = {
+        ("### 3.3", "### 3.4"): (
+            "A listed-only company is not ranked, so it moves no other company's decile"
+        ),
+        ("### 5a.4", "### 5a.5"): (
+            "A listed-only company is no peer: it is dropped from the candidates as a company the"
+            " universe does not list, and the industry fallback does not read it"
+        ),
+        ("### 4.9a", "### 4.10"): (
+            "A listed-only company is not read, so it is drafted no class and counts in no group"
+        ),
+        ("### 17.5", "### 17.6"): (
+            "A listed-only company has no rank: the ranking deletes the row it holds, as it"
+            " deletes the row of a company that left the universe"
+        ),
+    }
+    for (heading, end), words in readers.items():
+        part = text[text.index(heading) : text.index(end)]
+        assert mechanical in part, heading
+        assert "(spec 2026-12-30 listed-only companies, 5.3)" in part, heading
+        assert words in part, heading
+    ten = " ".join(_section(10).split())
+    assert (
+        "A full refresh that ends `done` and a revalue of every company rank every company of the"
+        " latest universe that the mechanical method values."
+    ) in ten

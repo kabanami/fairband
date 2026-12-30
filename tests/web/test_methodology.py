@@ -1224,3 +1224,13 @@ def test_the_quality_section_states_version_2_s_periods() -> None:
     ):
         assert words in parts, words
     assert "five to nine years" not in section
+
+
+def test_the_page_ranks_growth_against_the_companies_it_values() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.3: the deciles leave out the companies listed
+    without a value, and the section on the classifier says so."""
+    classifier = _section(re.sub(r"\s+", " ", _static_file("methodology.html")), "classifier")
+    assert (
+        "Fairband ranks every company's growth against the universe (all the companies the screen"
+        " covers, except those listed without a value)."
+    ) in classifier
