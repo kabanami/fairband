@@ -1679,6 +1679,118 @@ def test_migration_019_names_the_method_on_every_admitted_row(
     assert [tuple(r) for r in rows] == [("ACME", "mechanical"), ("FIRB", None)]
 
 
+# A store at 018 whose 014 was applied at ``_APPLIED_014``: 001 to 013 before it, 015 to 018 after
+# every refresh, each time as the code writes it (spec 2026-12-30 listed-only companies).
+_MIGRATED_013 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
+_BEFORE_014 = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
+_APPLIED_014 = datetime(2026, 12, 3, 8, 0, 0, 250000, tzinfo=UTC)
+_AFTER_014 = datetime(2026, 12, 5, 9, 30, tzinfo=UTC)
+_MIGRATED_018 = datetime(2026, 12, 27, 9, 0, tzinfo=UTC)
+
+
+def _refresh_at(conn: sqlite3.Connection, kind: str, at: datetime) -> int:
+    cursor = conn.execute(
+        "INSERT INTO refreshes (kind, status, started_at, policy_version, method_version,"
+        " settings_hash) VALUES (?, 'done', ?, 'p', 'm', 'h')",
+        (kind, dump_stamp(at)),
+    )
+    return int(cursor.lastrowid or 0)
+
+
+def _at_018_around_014(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection, after: list[str]
+) -> list[int]:
+    """Migrate ``conn`` to 018 with a full refresh started before 014 was applied, then one
+    refresh of each kind of ``after`` started after it; the refreshes' ids in that order."""
+    folder = _migrations_dir(tmp_path, {})
+    for filename in _ALL[1:13]:
+        (folder / filename).write_bytes(_packaged(filename))
+    with monkeypatch.context() as patched:
+        patched.setattr(db, "_MIGRATIONS", folder)
+        assert migrate(conn, clock=lambda: _MIGRATED_013) == _ALL[:13]
+        ids = [_refresh_at(conn, "full", _BEFORE_014)]
+        conn.commit()
+        (folder / _ALL[13]).write_bytes(_packaged(_ALL[13]))
+        assert migrate(conn, clock=lambda: _APPLIED_014) == [_ALL[13]]
+        ids += [
+            _refresh_at(conn, kind, _AFTER_014 + timedelta(hours=n)) for n, kind in enumerate(after)
+        ]
+        conn.commit()
+        for filename in _ALL[14:18]:
+            (folder / filename).write_bytes(_packaged(filename))
+        assert migrate(conn, clock=lambda: _MIGRATED_018) == _ALL[14:18]
+    return ids
+
+
+def _place_tickers(conn: sqlite3.Connection, rows: list[tuple[object, ...]]) -> None:
+    """Rows of ``tickers``, each (symbol, company id, main, first refresh, last refresh), with no
+    CIK and no link, each company id made first."""
+    with conn:
+        conn.executemany(
+            "INSERT OR IGNORE INTO company_ids (id) VALUES (?)", [(row[1],) for row in rows]
+        )
+        conn.executemany(
+            "INSERT INTO tickers (symbol, company_id, main, first_refresh_id, last_refresh_id)"
+            " VALUES (?, ?, ?, ?, ?)",
+            rows,
+        )
+
+
+def test_migration_019_forgets_a_main_ticker_014_guessed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection
+) -> None:
+    """Spec 2026-12-30 listed-only companies: a main ticker whose newest full refresh started
+    before migration 014 was applied is 014's guess, which no full refresh under the share
+    classes ruled. A full refresh R1 ran before 014, one R2 after it, and 015 to 018 came after
+    both. XN, company X's main ticker dated R1, loses its date and stays main, its first refresh
+    kept, so it is no longer on file; XC, X's other ticker dated R1, Y, the main ticker R2 ruled,
+    and Z, a new company's main ticker with no date, are as they were."""
+    first, second = _at_018_around_014(tmp_path, monkeypatch, conn, ["full"])
+    _place_tickers(
+        conn,
+        [
+            ("XN", 1, 1, first, first),
+            ("XC", 1, 0, first, first),
+            ("Y", 2, 1, first, second),
+            ("Z", 3, 1, None, None),
+        ],
+    )
+    before = {symbol: dict(row) for symbol, row in _tickers(conn).items()}
+    assert mains_on_file(conn) == {"XN", "Y"}
+
+    assert migrate(conn) == ["019_valued_by.sql"]
+
+    rows = {symbol: dict(row) for symbol, row in _tickers(conn).items()}
+    assert rows["XN"] == before["XN"] | {"last_refresh_id": None}
+    assert (rows["XN"]["main"], rows["XN"]["first_refresh_id"]) == (1, first)
+    assert {s: rows[s] for s in ("XC", "Y", "Z")} == {s: before[s] for s in ("XC", "Y", "Z")}
+    assert mains_on_file(conn) == {"Y"}
+
+
+@pytest.mark.parametrize("after", [[], ["scoped"]], ids=["no refresh", "a scoped refresh"])
+def test_migration_019_forgets_no_main_ticker_where_no_full_refresh_followed_014(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conn: sqlite3.Connection, after: list[str]
+) -> None:
+    """The same store where no full refresh started after 014 was applied, a scoped one alone at
+    most: the threshold is no refresh's, and no row changes."""
+    first, *_ = _at_018_around_014(tmp_path, monkeypatch, conn, after)
+    _place_tickers(
+        conn,
+        [
+            ("XN", 1, 1, first, first),
+            ("XC", 1, 0, first, first),
+            ("Y", 2, 1, first, first),
+            ("Z", 3, 1, None, None),
+        ],
+    )
+    before = {symbol: dict(row) for symbol, row in _tickers(conn).items()}
+
+    assert migrate(conn) == ["019_valued_by.sql"]
+
+    assert {symbol: dict(row) for symbol, row in _tickers(conn).items()} == before
+    assert mains_on_file(conn) == {"XN", "Y"}
+
+
 def test_foreign_keys_enforced(conn: sqlite3.Connection) -> None:
     migrate(conn)
     with pytest.raises(sqlite3.IntegrityError), conn:

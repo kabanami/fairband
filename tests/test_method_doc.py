@@ -4238,6 +4238,23 @@ def test_the_method_states_the_listed_only_rule() -> None:
         assert words in row, words
 
 
+def test_the_method_says_migration_019_forgets_014_s_guessed_main_tickers() -> None:
+    """Spec 2026-12-30 listed-only companies: section 1's paragraph on the main ticker, after the
+    sentences on the main ticker on file, says that migration 019 forgets a main ticker whose
+    newest full refresh started before migration 014, which the next full refresh then rules as
+    one not on file."""
+    one = " ".join(_section(1).split())
+    on_file = "was first read, and that no full refresh has admitted, is not on file."
+    forgets = (
+        "Migration 019 forgets a main ticker whose newest full refresh started before migration"
+        " 014 was applied, a guess of that migration's fill that no full refresh under the share"
+        " classes has ruled, so it is not on file and the next full refresh rules the company's"
+        " main ticker by the default answer and the volume (spec 2026-12-30 listed-only"
+        " companies)."
+    )
+    assert f"{on_file} {forgets}" in one
+
+
 def test_the_method_names_the_mechanical_population() -> None:
     """Spec 2026-12-30 listed-only companies, 5.3: the four readers of the population take the
     companies the mechanical method values alone. 3.3 ranks no listed-only company in the

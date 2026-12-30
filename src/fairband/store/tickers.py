@@ -166,9 +166,13 @@ def main_tickers_of_ciks(conn: sqlite3.Connection) -> dict[str, str]:
 
 def mains_on_file(conn: sqlite3.Connection) -> set[str]:
     """The main tickers on file (spec 2026-12-02 share classes, 5.4): each company's main ticker
-    that a full refresh admitted, so one with a ``last_refresh_id``, which ``rule_classes`` and
-    migration 014's fill give. A company that left the universe keeps its own. A ticker placed as
-    the main ticker of a new company is not one until a full refresh rules it."""
+    that a full refresh admitted, so one with a ``last_refresh_id``, which ``rule_classes`` gives.
+    A company that left the universe keeps its own. A ticker placed as the main ticker of a new
+    company is not one until a full refresh rules it. Migration 014's fill dated the main ticker
+    it chose for each company on file, a guess where no universe then admitted the company; where
+    a full refresh started after 014 was applied, migration 019 takes the date away from each
+    main ticker whose newest full refresh started before it, so that ticker, which no full refresh
+    under the share classes ruled, is not one either (spec 2026-12-30 listed-only companies)."""
     rows = conn.execute("SELECT symbol FROM tickers WHERE main AND last_refresh_id IS NOT NULL")
     return {str(row["symbol"]) for row in rows}
 

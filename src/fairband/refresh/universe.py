@@ -67,7 +67,8 @@ takes the write lock before it reads, it groups the named tickers by company, an
    ``Listing.mains_on_file``: its main ticker before the refresh placed any ticker, if a full
    refresh admitted it (``store.tickers.mains_on_file``), the one that is still main where a merge
    left two. A ticker placed as the main ticker of a company of its own, which no refresh
-   admitted, is not on file;
+   admitted, is not on file, nor is one that migration 019 forgot, migration 014's guess that no
+   full refresh under the share classes ruled;
 3. each other is a candidate: one that passes ``classes.links`` against the main ticker, on the
    newest usable ``profile`` and ``income-annual`` answers of the two observed less than
    ``reuse_hours`` before ``Listing.now``, is admitted, linked; one that fails is recorded, not
