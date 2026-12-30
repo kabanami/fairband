@@ -645,7 +645,8 @@ def test_the_page_s_head_and_the_drawer_s() -> None:
         for name in ("app-moat", "app-drawer__moat", "app-moat-open", "fb-chip"):
             assert classed(drawer, name) == [], (row, name)
         assert [e for e in elements(top) if "principal" in e["props"]] == [], row
-    assert "P.moatStamp(d), P.moatChip(d), P.moatControl(d, load))," in _function(
-        _static_file("company.js"), "head"
-    )
+    assert (
+        "listed ? null : P.moatStamp(d), listed ? null : P.moatChip(d),\n"
+        "            listed ? null : P.moatControl(d, load)),"
+    ) in _function(_static_file("company.js"), "head")
     assert classed(node("companyPage.head", [answers.unset_detail(), None], COMPANY), "app-moat")

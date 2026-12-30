@@ -472,6 +472,45 @@ def test_a_refused_row_draws_its_refusal() -> None:
     ]
 
 
+def test_a_listed_only_company_draws_no_request_research() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: the drawer of a listed-only company is a
+    refused row's, less Request research. The refusal's sentence stands where a refused row's
+    does, the brief, the line on what the figures are in, the chart and the figures are drawn,
+    and the buttons hold Company page alone, an item open or none: no button, no menu and no
+    line of a request. A refused company that is not listed only, and a ticker with no universe
+    row, keep Request research."""
+    item = {"id": 12, "state": "pending", "mode": "full report", "claimedBy": None, "launch": None}
+    for detail in (answers.listed_only_detail(), answers.listed_only_detail() | {"item": item}):
+        tree = _drawn(detail, answers.OVERVIEW)
+        assert _names(tree) == [
+            "app-drawer__head",
+            "app-drawer__sector",
+            "app-drawer__brief",
+            "app-drawer__band",
+            "app-drawer__currency",
+            "app-drawer__chart",
+            "app-drawer__facts",
+            "app-drawer__actions",
+        ]
+        refusal = _one(_one(tree, "app-drawer__band"), "app-refusal")
+        assert (refusal["props"]["className"], text(refusal)) == (
+            "body app-refusal",
+            "no method for this industry",
+        )
+        assert text(_one(tree, "app-drawer__brief")) == answers.DETAIL["brief"]
+        assert _one(tree, "app-drawer__currency")["props"]["children"] == [CURRENCY]
+        assert len(classed(tree, "app-drawer__chart")) == 1
+        assert list(_facts(tree)) == ["Valuation", "Trading"]
+        actions = _one(tree, "app-drawer__actions")
+        assert [text(button) for button in _buttons(tree)] == ["Company page"]
+        assert _kids(actions) == _buttons(tree)
+        said = json.dumps(actions, ensure_ascii=False)
+        assert "Request research" not in said and "Requested" not in said
+    for kept in (answers.refused_detail(), answers.detail(company=None)):
+        names = [text(button) for button in _buttons(_drawn(kept))]
+        assert names == ["Company page", "Request research"]
+
+
 @pytest.mark.parametrize(
     ("changes", "value", "band"),
     [

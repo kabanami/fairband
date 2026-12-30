@@ -240,6 +240,107 @@ def test_research_is_a_tab_that_reads_the_report_its_address_names() -> None:
     assert again["page"] == shown_page | {"drawn": _drawn("research", "the latest report", 182.4)}
 
 
+JPM = "/api/companies/JPM"
+
+
+def _listed_only(price: float) -> dict[str, Any]:
+    """JPM's detail as the server answers it for a listed-only company (spec 2026-12-30
+    listed-only companies, 5.8), at ``price``."""
+    found = answers.listed_only_detail()
+    found["result"] |= {"symbol": "JPM", "price": price}
+    found["company"] |= {"symbol": "JPM"}
+    return found
+
+
+@pytest.mark.parametrize(
+    "hidden", ["#company/JPM/valuation", "#company/JPM/research", "#company/JPM/research/12"]
+)
+def test_a_listed_only_company_s_valuation_hash_opens_the_overview(hidden: str) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: the Research and Valuation tabs do not show
+    for a listed-only company, and a link to either opens the Overview. Opened on such an
+    address, the page reads the detail, and once it lands reads the Overview in the tab's place,
+    the detail kept, the hash put right to #company/JPM; the Valuation tab and the Research tab
+    are never asked for. On the company's page, the address moved to either draws the Overview
+    held at once, with no read. The loading bar hides as the Overview lands, the Screen's rows
+    and the lists, which it counts as the page loads, landed first."""
+    trace = _drive(
+        [
+            {"do": "rows", "rows": []},
+            {"do": "lists", "lists": []},
+            {"do": "hash", "hash": hidden},
+            _answer(JPM, _listed_only(310.5)),
+            _answer(JPM + "/page/overview", _tab("overview 1", "JPM")),
+            {"do": "hash", "hash": hidden},
+        ]
+    )
+    *_, hashed, detail, landed, again = trace
+    assert hashed["fetched"] == _get(JPM)
+    assert detail["fetched"] == _get(JPM + "/page/overview")
+    assert detail["hash"] == "#company/JPM"
+    assert detail["page"]["faded"] is True and detail["page"]["tab"] == "Overview"
+    opened = OPENED | {
+        "ticker": "JPM",
+        "price": "$310.50",
+        "drawn": _drawn("overview", "overview 1", 310.5),
+    }
+    assert landed["page"] == opened
+    assert landed["inFlight"] == [] and landed["loading"] is False
+    assert landed["hash"] == "#company/JPM"
+    assert again["fetched"] == [] and again["inFlight"] == [] and again["loading"] is False
+    assert again["page"] == opened and again["hash"] == "#company/JPM"
+    asked = [url for step in trace for _, url in step["fetched"]]
+    assert [url for url in asked if "/page/research" in url or "/page/valuation" in url] == []
+
+
+def test_a_company_that_turns_listed_only_leaves_its_research_tab_at_a_run_s_end() -> None:
+    """A run's end reads the page again while it shows a company's Research tab, and the run made
+    the company listed only: the detail lands, the tab is not read again, and the Overview opens
+    in its place at #company/LFOX."""
+    trace = _drive(
+        [
+            _show("LFOX", "research"),
+            _answer(LFOX, _detail(182.4)),
+            _answer(RESEARCH, _tab("the latest report")),
+            {"do": "again", "mark": True},
+            _answer(LFOX, answers.listed_only_detail()),
+            _answer(OVERVIEW, _tab("overview 1")),
+        ]
+    )
+    *_, again, turned, overview = trace
+    assert again["fetched"] == _get(LFOX)
+    assert turned["fetched"] == _get(OVERVIEW) and turned["hash"] == "#company/LFOX"
+    assert overview["page"] == OPENED and overview["inFlight"] == []
+
+
+def test_a_listed_only_detail_that_lands_after_the_reader_left_opens_no_view() -> None:
+    """The reader opened a listed-only company on its Valuation tab and left the view before the
+    detail landed (the browser's Back, to the screen): the landing opens no view and reads no
+    tab, so the reader stays where they went. Back on that address, the page reads the detail
+    again, as for any company it shows again, and opens the Overview in the tab's place."""
+    trace = _drive(
+        [
+            _show("JPM", "valuation"),
+            LEFT,
+            _answer(JPM, _listed_only(310.5)),
+            {"do": "hash", "hash": "#company/JPM/valuation"},
+            _answer(JPM, _listed_only(310.5)),
+            _answer(JPM + "/page/overview", _tab("overview 1", "JPM")),
+        ]
+    )
+    _, left, landed, back, detail, overview = trace
+    assert left["shows"] is False and left["hash"] == ""
+    assert landed["shows"] is False and landed["hash"] == ""
+    assert landed["fetched"] == [] and landed["inFlight"] == []
+    assert back["shows"] is True and back["fetched"] == _get(JPM)
+    assert detail["fetched"] == _get(JPM + "/page/overview")
+    assert detail["hash"] == "#company/JPM"
+    assert overview["page"] == OPENED | {
+        "ticker": "JPM",
+        "price": "$310.50",
+        "drawn": _drawn("overview", "overview 1", 310.5),
+    }
+
+
 def test_an_id_that_is_not_a_whole_number_names_no_report() -> None:
     """#company/LFOX/research/x keeps no id: the hash is written back without it and the tab
     reads the latest report."""

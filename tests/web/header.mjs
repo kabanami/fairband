@@ -1,6 +1,7 @@
 // The header and the status line under it driven in node (the company page's design, the decision
-// log of 2026-11-17), for tests/web/test_header.py, tests/web/test_messages.py and
-// tests/web/test_inbox_messages_page.py: the bundle, app.js, finder.js, messages.js and
+// log of 2026-11-17), for tests/web/test_header.py, tests/web/test_messages.py,
+// tests/web/test_inbox_messages_page.py and the Details menu's test in tests/web/test_app.py:
+// the bundle, app.js, finder.js, messages.js and
 // controls.js are loaded in the page's order, then the scripts named after them, as index.html
 // loads them (prices.js, the live prices', which asks /api/prices as it loads; portfolio.js, the
 // Portfolio view's; inbox_messages.js and inbox.js, the Inbox view's), with a stub React, a stub
@@ -119,7 +120,9 @@
 // automatic refresh, 4.6 point 12), the words of the
 // count of what a run changed (the region's span keyed `changes`, null for none) and whether that
 // span takes the tint's class, fb-changed (null for no span), whether Details ▾ stands beside
-// them and whether its menu is open, whether the run's bar is drawn, and the notice;
+// them and whether its menu is open, the open menu's sections, each [its head, its rows], a row
+// the words of each of its parts (`detailsMenu`, null where it is closed), whether the run's bar
+// is drawn, and the notice;
 // then the FIND and the filters of the table the screen's root last drew and its rows a run's end
 // or a price update marked, each [ticker, priceMove], its rows in their order, each [ticker,
 // price], the tickers of its rows that carry livePrice, in their order, the rows whose Price and
@@ -452,6 +455,20 @@ function names() {
 
 const hasClass = (e, name) => String(e.props.className || '').split(' ').includes(name);
 
+// The open Details menu among the elements the bar drew, `bar`: its sections, each [its head, its
+// rows], a row the words of each of its parts, a word and its count, or its one line; null where
+// the menu is closed.
+function detailsMenu(bar) {
+  if (!bar.some((e) => hasClass(e, 'fb-menu--filters'))) return null;
+  return bar.filter((e) => hasClass(e, 'fb-menu__sec')).map((section) => {
+    const found = [...elements(section)];
+    const [head] = found.filter((e) => hasClass(e, 'fb-menu__h'));
+    const rows = found.filter((e) => hasClass(e, 'app-details__row'))
+      .map((row) => row.props.children.map(textOf));
+    return [textOf(head), rows];
+  });
+}
+
 // What the refresh layer's root last drew, else null before it draws.
 function layer() {
   const root = rootOn('layer');
@@ -729,6 +746,7 @@ for (const step of steps) {
       : null,
     details: bar.some((e) => e.type === window.Fairband.Button && textOf(e) === 'Details ▾'),
     menu: bar.some((e) => String(e.props.className || '').split(' ').includes('fb-menu--filters')),
+    detailsMenu: detailsMenu(bar),
     run: bar.some((e) => e.type === window.Fairband.RunProgress),
     notice: notice ? textOf(notice) : null,
     find: drawn ? drawn.props.query : null,

@@ -16,14 +16,16 @@ $196.50 against a price of $182.40, a wide moat, the moat table's file row, no q
 so no mark, two notes, no review, so the phase shown is the snapshot's, no report, no open item
 and no other ticker.
 
-The builders give the variants: a refused row, a reviewed row with a published report, a company
-with no row in the moat table, the four answers of a company with nothing stored but its profile,
-and the overview of one with nothing stored at all. Each returns a new copy."""
+The builders give the variants: a refused row, a listed-only company, a reviewed row with a
+published report, a company with no row in the moat table, the four answers of a company with
+nothing stored but its profile, and the overview of one with nothing stored at all. Each returns a
+new copy."""
 
 import copy
 from datetime import date
 from typing import Any
 
+from fairband.engine.route import NO_METHOD
 from fairband.policy.settings import EMPTY_SETTINGS_HASH
 from fairband.refresh.fetch import NEWS_STORIES, STATEMENT_YEARS
 from fairband.refresh.inputs_statements import YEAR_END_DRIFT
@@ -344,6 +346,21 @@ def refused_detail() -> dict[str, Any]:
     }
     del found["result"]["intermediates"]["moat"]
     return found
+
+
+def listed_only_detail() -> dict[str, Any]:
+    """LFOX listed only (spec 2026-12-30 listed-only companies, 5.8), as the detail serves such a
+    company: its universe row names no method, its snapshot is the refusal ``NO_METHOD`` with no
+    phase, and it shows no phase, no moat class and no designation's edges."""
+    found = refused_detail()
+    found["company"]["listedOnly"] = True
+    found["result"]["refusal"] = NO_METHOD
+    found["result"]["phase"] = dict.fromkeys(found["result"]["phase"]) | {
+        "reason": NO_METHOD,
+        "years_used": 0,
+        "checks": [],
+    }
+    return found | {"phase": None, "moat": None, "moatClass": None, "designationEdges": None}
 
 
 def reviewed_detail() -> dict[str, Any]:

@@ -713,12 +713,21 @@
 
   /* Details ▾ beside the line of a full refresh or a revalue: in the bundle's sectioned menu (the
      Filters menu's markup), the companies a classifier check flagged; the phases in phase order,
-     unclassified last, those with none left out; the refusals grouped by the text before their
-     first colon, the most frequent first. A press outside it or Escape closes it (spec 6.3). */
+     unclassified last, those with none left out, then Listed only, the companies the run listed
+     with no method, which the calibration counts apart and the CLI prints after the phases (spec
+     2026-12-30 listed-only companies, 5.5), where there are any (a run stored before them counts
+     none); the refusals grouped by the text before their first colon, the most frequent first. A
+     press outside it or Escape closes it (spec 6.3). */
   function detailsMenu(c) {
-    var phases = Object.keys(c.phases || {})
+    var phaseRows = Object.keys(c.phases || {})
       .filter(function (p) { return c.phases[p] > 0; })
-      .sort(function (a, b) { return phaseOrder(a) - phaseOrder(b); });
+      .sort(function (a, b) { return phaseOrder(a) - phaseOrder(b); })
+      .map(function (p) {
+        return detailsRow(p, p === UNCLASSIFIED ? 'Unclassified' : phaseName(p), c.phases[p]);
+      });
+    if (c.listed_only > 0) {
+      phaseRows.push(detailsRow('listed only', 'Listed only', c.listed_only));
+    }
     var reasons = {};
     Object.keys(c.refused || {}).forEach(function (reason) {
       var head = reason.split(':')[0];
@@ -736,9 +745,7 @@
           menuSection('FLAGGED', h('div', { className: 'body app-details__row' },
             count(c.flagged) + ' flagged by a classifier check')),
           h('hr'),
-          menuSection('PHASES', phases.length ? phases.map(function (p) {
-            return detailsRow(p, p === UNCLASSIFIED ? 'Unclassified' : phaseName(p), c.phases[p]);
-          }) : none()),
+          menuSection('PHASES', phaseRows.length ? phaseRows : none()),
           h('hr'),
           menuSection('REFUSED', refused.length ? refused.map(function (reason) {
             return detailsRow(reason, reason, reasons[reason]);

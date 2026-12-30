@@ -16,7 +16,10 @@
    change and the time the prices were read (4.6 point 13), then Notes, the watchlists control
    and Request research.
    Under it the tabs' row: Overview, Financials, Estimates, Investor relations, Research and
-   Valuation, the data date of the open tab at the row's right end.
+   Valuation, the data date of the open tab at the row's right end. A listed-only company, which
+   Fairband has no method for (spec 2026-12-30 listed-only companies, 5.8), has no moat stamp,
+   chip or control and no Request research in its head, and no Research and no Valuation tab: an
+   address of either opens its Overview.
    Under the row the open tab's blocks, which the later scripts hang on companyPage.draw by tab;
    nothing is drawn there while a tab's function is missing. The head reads the company's
    detail, as the drawer does; each tab its own read of the store, which carries the head's
@@ -37,6 +40,9 @@
   var TABS = [['overview', 'Overview'], ['financials', 'Financials'], ['estimates', 'Estimates'],
     ['investor-relations', 'Investor relations'], ['research', 'Research'],
     ['valuation', 'Valuation']];
+  /* The two tabs that read what Fairband's method made of the company, which a listed-only
+     company has none of (spec 2026-12-30 listed-only companies, 5.8). */
+  var METHOD_TABS = ['research', 'valuation'];
   /* The tab whose id is a word the page draws and never reads: the Investor relations tab's call
      or view (the Investor relations tab's design, 7.1). */
   var WORDED = 'investor-relations';
@@ -111,7 +117,12 @@
      an id, read or held (the Research tab's design, 7.3), since its section list stays in view
      while the report scrolls; the same report read again, another tab, and the same report on
      coming back keep the reader's place. The Investor relations tab's word is the page's own: the
-     tab's read takes no query, and a change of the word alone reads nothing (redrawn). With
+     tab's read takes no query, and a change of the word alone reads nothing (redrawn). A
+     listed-only company has no Research and no Valuation tab (METHOD_TABS; spec 2026-12-30
+     listed-only companies, 5.8): asked for either, the page reads no tab. The detail lands, and
+     FairbandPage.show opens the Overview in the tab's place, which then reads that tab alone, or
+     shows it at once where it is held; a detail that lands after the reader left the view opens
+     nothing, and the page held is read again as the reader comes back. With
      `mark` true, a run's end that covered the company (controls.js), where the page holds the
      same company's detail, a detail that lands at another price has the head mark its price
      (marked; spec 2026-11-23 refresh experience, 4.2). The loader is handed on as a callback
@@ -151,6 +162,9 @@
     render();
     P.reading((whole ? read(company) : Promise.resolve(state.detail))
       .then(function (detail) {
+        if (P.listedOnly(detail) && METHOD_TABS.indexOf(want.tab) !== -1) {
+          return { detail: detail, answer: null, failed: null, closed: true };
+        }
         /* a report's id alone travels, ?report=<id>; the Investor relations tab's word never */
         var query = key === want.tab ? '' : '?report=' + want.id;
         return read(company + '/page/' + want.tab + query)
@@ -178,7 +192,8 @@
         state.failed = found.failed;
         state.error = null;
         state.loading = false;
-        shown();
+        if (found.closed && !mount.hidden) P.show('company', want.symbol);
+        else shown();
         if (want.tab === 'overview' && found.answer) newer(want.symbol, found.answer);
       })
       .catch(function (err) {
@@ -324,7 +339,8 @@
     var answer = state.answers[keyOf(state)] || null;
     return h('div', { className: className },
       head(d, answer && answer.quote),
-      tabs(state.symbol, state.reading ? state.reading.tab : state.tab, answer && asOf(answer)),
+      tabs(state.symbol, state.reading ? state.reading.tab : state.tab, answer && asOf(answer),
+        P.listedOnly(d)),
       tabBody(answer, d));
   }
 
@@ -374,10 +390,13 @@
      gives, disabled without one; and Request research, the drawer's: its menu, its line and the
      following of its launch, with the request the page keeps for its company (shown), or, where
      it keeps none for it, as in the tests, which draw a head with no read, a new one it keeps
-     nowhere. */
+     nowhere. A listed-only company's head draws no moat stamp, chip or control and no Request
+     research, whatever its detail holds (FairbandPage.listedOnly; spec 2026-12-30 listed-only
+     companies, 5.8). */
   function head(d, quote) {
     var r = d.result;
     var c = d.company || {};
+    var listed = P.listedOnly(d);
     var phase = P.PHASE_NUMBER[d.phase];
     var line = [c.exchange, c.sector, c.industry].filter(Boolean).join(' · ');
     var row = watchRow(r.symbol, P.rows(), P.watchlists());
@@ -395,7 +414,8 @@
             c.name ? h('h1', { className: 'title app-company__name' }, c.name) : null,
             h('span', { className: 'ticker' }, r.symbol),
             phase ? h(F.PhaseBadge, { phase: phase, size: 'sm' }) : null,
-            P.moatStamp(d), P.moatChip(d), P.moatControl(d, load)),
+            listed ? null : P.moatStamp(d), listed ? null : P.moatChip(d),
+            listed ? null : P.moatControl(d, load)),
           line ? h('p', { className: 'caption app-company__sub' }, line) : null,
           alsoListed(d.otherTickers))),
       h('div', { className: 'app-company__side' },
@@ -418,7 +438,7 @@
             disabled: !row,
             onClick: function (event) { P.watch(row, event.currentTarget); }
           }, 'Watchlists ▾'),
-          P.requestResearch(ask, d.item, render, load, d.launchReady))));
+          listed ? null : P.requestResearch(ask, d.item, render, load, d.launchReady))));
   }
 
   /* The line under the head's caption that names the company's other tickers that have a row on
@@ -491,11 +511,14 @@
      Research and Valuation, the open one selected, each opening through FairbandPage.show, which
      replaces the hash, Investor relations on its Earnings calls view and Research on the
      company's latest report; and at the row's right end the data date of the open tab (asOf),
-     none without one. */
-  function tabs(symbol, tab, dataDate) {
+     none without one. With `listedOnly` true, a listed-only company's row, no Research and no
+     Valuation (METHOD_TABS; spec 2026-12-30 listed-only companies, 5.8). */
+  function tabs(symbol, tab, dataDate, listedOnly) {
     return h('nav', { className: 'app-company__tabs' },
       h('div', { className: 'app-company__tablist', role: 'tablist' },
-        TABS.map(function (t) {
+        TABS.filter(function (t) {
+          return !listedOnly || METHOD_TABS.indexOf(t[0]) === -1;
+        }).map(function (t) {
           return h('button', {
             key: t[0], type: 'button', role: 'tab', className: 'control app-company__tab',
             'aria-selected': t[0] === tab ? 'true' : 'false',

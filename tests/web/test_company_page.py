@@ -268,6 +268,44 @@ def test_the_head_s_controls() -> None:
     _drawn_in_order(tree, quote, notes, watch, request)
 
 
+def test_a_listed_only_head_draws_no_class_and_no_request() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: the head of a listed-only company keeps the
+    logo, the name, the ticker, the caption line, the price, Notes and the watchlists control. It
+    draws no phase badge, no moat stamp, no chip of a class, no control of the class and no
+    Request research, by the company's flag alone: also where the detail carried an agent's class
+    and an open item. A refused company that is not listed only, and a ticker with no universe
+    row, keep the stamp, the control and Request research."""
+    item = {"id": 5, "state": "pending", "mode": "full report", "claimedBy": None, "launch": None}
+    held = answers.listed_only_detail() | {"moat": "Narrow", "moatClass": answers.MOAT_AGENT}
+    for detail in (answers.listed_only_detail(), held | {"item": item}):
+        tree = _head(detail)
+        [name] = classed(tree, "app-company__name")
+        assert text(name) == "Lanternfield Optics Ltd"
+        [ticker] = classed(tree, "ticker")
+        assert text(ticker) == "LFOX"
+        [line] = classed(tree, "app-company__sub")
+        assert text(line) == "NYSE · Technology · Semiconductors"
+        assert len(classed(tree, "app-company__logo")) == 1
+        [price] = classed(tree, "figure-lg")
+        assert text(price) == "$182.40"
+        assert _badges(tree) == []
+        assert classed(tree, "app-moat") == [] and classed(tree, "app-moat-open") == []
+        assert [e for e in elements(tree) if "principal" in e["props"]] == []
+        [actions] = classed(tree, "app-company__actions")
+        assert [kid for kid in actions["props"]["children"] if kid is not None] == [
+            _button(actions, "Notes 2"),
+            _button(actions, "Watchlists ▾"),
+        ]
+        said = json.dumps(tree, ensure_ascii=False)
+        for gone in ("MOAT", "Set ▾", "Change ▾", "Request research", "Requested"):
+            assert gone not in said, gone
+    for kept in (answers.refused_detail(), answers.detail(company=None)):
+        tree = _head(kept)
+        assert len(classed(tree, "app-moat")) == 1 and len(classed(tree, "app-moat-open")) == 1
+        [actions] = classed(tree, "app-company__actions")
+        assert "Request research" in json.dumps(actions, ensure_ascii=False)
+
+
 def test_the_watchlists_button_opens_the_screen_s_popup_under_itself() -> None:
     """The popup the screen's mark opens, for this company, under the button: ``watch`` takes
     the element to open it under, else the mark a click landed on. The button hands it the row
@@ -373,6 +411,33 @@ def test_the_tabs_and_the_data_date() -> None:
         t["props"].get("aria-selected") for t in classed(valuation, "app-company__tab")
     ]
     assert selected_tabs == ["false"] * 5 + ["true"]
+
+
+def test_a_listed_only_company_has_four_tabs() -> None:
+    """Spec 2026-12-30 listed-only companies, 5.8: with its fourth argument true, a listed-only
+    company's, the row draws Overview, Financials, Estimates and Investor relations, each as for
+    any company, and no Research or Valuation tab; while the page reads one of those two, which
+    it then turns to the Overview (company.js, load), none is selected. False or none, the six."""
+    four = ["Overview", "Financials", "Estimates", "Investor relations"]
+    tree = _page("tabs", "JPM", "estimates", "2026-11-14", True)
+    tabs = classed(tree, "app-company__tab")
+    assert [text(t) for t in tabs] == four
+    assert [t["props"]["aria-selected"] for t in tabs] == ["false", "false", "true", "false"]
+    assert [t["props"]["key"] for t in tabs] == [
+        "overview",
+        "financials",
+        "estimates",
+        "investor-relations",
+    ]
+    _texts_in_order(tree, *four, "data 14 Nov 2026")
+    for hidden in ("research", "valuation"):
+        drawn = classed(_page("tabs", "JPM", hidden, None, True), "app-company__tab")
+        assert [text(t) for t in drawn] == four
+        assert [t["props"]["aria-selected"] for t in drawn] == ["false"] * 4
+    six = [*four, "Research", "Valuation"]
+    for listed_only in ([False], []):
+        drawn = classed(_page("tabs", "JPM", "overview", None, *listed_only), "app-company__tab")
+        assert [text(t) for t in drawn] == six
 
 
 def test_the_tabs_row_wraps_where_the_window_cannot_hold_it() -> None:
@@ -584,7 +649,8 @@ def test_the_tabs_draw_from_the_functions_later_scripts_hang_on_draw() -> None:
         "return dated ? dated(answer, state.id) : answer.dataDate;",
     )
     assert (
-        "tabs(state.symbol, state.reading ? state.reading.tab : state.tab, answer && asOf(answer)),"
+        "tabs(state.symbol, state.reading ? state.reading.tab : state.tab, answer && asOf(answer),\n"
+        "        P.listedOnly(d)),"
     ) in _function(script, "page")
     assert "dataDate: {}" in script
 
@@ -609,7 +675,8 @@ def test_the_reads_and_their_failures() -> None:
         "return read(company + '/page/' + want.tab + query)",
         "return { detail: detail, answer: null, failed: failure(err, want.tab === 'research') };",
         ".then(function (found) {\n        if (request !== latest) return;",
-        "state.loading = false;\n        shown();",
+        "state.loading = false;\n        if (found.closed && !mount.hidden) P.show('company', want.symbol);\n"
+        "        else shown();",
         ".catch(function (err) {\n        if (request !== latest) return;",
         "state.error = failure(err, true);",
     )

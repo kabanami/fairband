@@ -50,6 +50,7 @@ from support.web import (
     _static_file,
 )
 from support.web_app import list_only
+from test_header import CURRENT, LAST, _trace
 
 from fairband import __main__ as cli
 from fairband.config import DEFAULT_PORT
@@ -1732,6 +1733,35 @@ def test_controls_js_one_line_status_and_details_menu() -> None:
         in (script)
     )
     assert "if (c.failed != null) return c.failed;" in script
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+@pytest.mark.parametrize(
+    ("counted", "row"),
+    [({"listed_only": 318}, [["Listed only", "318"]]), ({"listed_only": 0}, []), ({}, [])],
+    ids=["counted", "none", "stored-before"],
+)
+def test_the_details_menu_counts_the_listed_only_companies(
+    counted: dict[str, int], row: list[list[str]]
+) -> None:
+    """Spec 2026-12-30 listed-only companies, 5.5: the calibration counts the listed-only
+    companies apart, and the run's summary gives the count in one line. In Details ▾ it is a row
+    in the form of the menu's others, Listed only and the count, after the phases, as the CLI
+    prints it after them; no row where the run listed none, nor for a run stored before them,
+    whose calibration holds no count. The menu runs in node (``tests/web/header.mjs``)."""
+    last = LAST["last"] | {"calibration": LAST["last"]["calibration"] | counted}
+    body = LAST | {"last": last, "shown": last}
+    _, opened = _trace(
+        [{"do": "answer", "url": CURRENT, "status": 200, "body": body}, {"do": "details"}]
+    )
+    assert opened["detailsMenu"] == [
+        ["FLAGGED", [["625 flagged by a classifier check"]]],
+        [
+            "PHASES",
+            [["Mature growth", "787"], ["Mature stable", "478"], ["Unclassified", "14"], *row],
+        ],
+        ["REFUSED", [["no positive trailing earnings", "27"], ["data fetch failed", "1"]]],
+    ]
 
 
 def test_page_hands_the_design_system_local_time() -> None:

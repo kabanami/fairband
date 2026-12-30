@@ -484,7 +484,10 @@
      of a launch the page stops as it starts to read another company (stopLaunch) and starts as its
      read lands (followItem), opens the watchlists popup under its head's button (watch) on the
      company's row or, the lists loaded, on the company alone (rows, watchlists), and says when it
-     turns to another company (notesShown), so a note drafted on another goes; its Fairband value
+     turns to another company (notesShown), so a note drafted on another goes; for a listed-only
+     company (listedOnly, as the drawer reads it; spec 2026-12-30 listed-only companies, 5.8) the
+     head draws no moat stamp, chip or control and no Request research, and the tabs' row no
+     Research and no Valuation; its Fairband value
      block (company_overview.js, 8.2) draws the meter, the four levels under it in the screen's
      words (levelRows), the basis chip of the band they draw (bandBasis) and the local day of its
      report (localIso); its Research tab (company_research.js, the Research tab's design) numbers a
@@ -534,8 +537,8 @@
     footnotes: footnotes, asking: asking, requestResearch: requestResearch,
     launchLine: launchLine, launchWords: launchWords, lineItem: lineItem,
     openLaunch: openLaunch, stopLaunch: stopLaunch, followItem: followItem,
-    currencyLine: currencyLine, logo: logo, logoGround: logoGround, moatStamp: moatStamp,
-    moatChip: moatChip, moatControl: moatControl, moatBox: moatBox,
+    currencyLine: currencyLine, logo: logo, logoGround: logoGround, listedOnly: listedOnly,
+    moatStamp: moatStamp, moatChip: moatChip, moatControl: moatControl, moatBox: moatBox,
     notesControl: notesControl, notesBox: notesBox, notesShown: notesShown,
     drawer: drawer, sections: sections
   };
@@ -1661,9 +1664,11 @@
      company's opens at 1Y; the figures (facts); then Company page, a link to the company page,
      and Request research with its menu, the server's refusal under it and the open item's line,
      which the drawer stands at its bottom edge (drawer) and which fade, as the body does,
-     while the drawer is `loading` another company. The rest of what a company has is on its
-     page. `answer` is null where the second read failed (readDrawer): the drawer then draws no
-     chart and no trading rows.
+     while the drawer is `loading` another company. A listed-only company's drawer is a refused
+     row's less Request research, Company page alone in its row (listedOnly; spec 2026-12-30
+     listed-only companies, 5.8). The rest of what a company has is on its page. `answer` is
+     null where the second read failed (readDrawer): the drawer then draws no chart and no
+     trading rows.
      The band and its meter stand at the same place whatever the company (the founder,
      2026-11-24). So every part over the band is drawn for every company, empty where the company
      has none, and the page's style gives each one height: the name and the caption one line, a
@@ -1709,7 +1714,8 @@
       },
         h(F.Button, { variant: 'primary', href: '#company/' + encodeURIComponent(r.symbol) },
           'Company page'),
-        requestResearch(ask, body.item, render, reread(r.symbol), body.launchReady))
+        listedOnly(body) ? null
+          : requestResearch(ask, body.item, render, reread(r.symbol), body.launchReady))
     ];
   }
 
@@ -3110,6 +3116,15 @@
   function sectorLine(company) {
     return [company && company.sector, company && company.industry]
       .filter(function (part) { return !!part; }).join(' · ');
+  }
+
+  /* Whether the company of the detail `d` is listed only, a company Fairband has no method for
+     (spec 2026-12-30 listed-only companies, 5.8): its universe row's flag, which the server reads
+     from the main ticker's row; false for a ticker with no universe row. The drawer (sections) and
+     the company page's head draw no Request research for it, the head no moat class, and the page
+     no Research and no Valuation tab (company.js). */
+  function listedOnly(d) {
+    return !!(d.company && d.company.listedOnly);
   }
 
   /* -------------------------------------------------------- a table of figures by year */
