@@ -604,6 +604,7 @@ Quality rows were equal. Then, on the founder's word:
 
 **Open after the readout.** The Overview of a listed-only company draws the "Mechanical" chip
 above "no method for this industry", and its Quality block reads "No rank yet.", as for any
-refused company (B-492, for the founder's look). The drawer's P/E reads a dash while the Key
-statistics show the vendor's (B-485). The status line's count of failed companies leaves out a
-listed-only company's failed fetch; the run bar's count of failed items holds it.
+refused company. The founder looked at the live pages on 2026-12-31 and keeps both as built
+(B-492, closed). The drawer's P/E reads a dash while the Key statistics show the vendor's
+(B-485). The status line's count of failed companies leaves out a listed-only company's failed
+fetch; the run bar's count of failed items holds it.
