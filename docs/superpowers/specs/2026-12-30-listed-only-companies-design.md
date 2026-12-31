@@ -1,7 +1,8 @@
 # Listed-only companies: design
 
 Status: written 2026-12-30 and approved by the founder that day ("yes proceed"), after a builder
-check whose corrections are in (section 8). Not built yet. The founder decided the scope ("just
+check whose corrections are in (section 8). Built on 2026-12-30, and merged and live since
+2026-12-31 (section 9, part 7). The founder decided the scope ("just
 have the listing and the company overview data"), that REITs enter the same way, that these rows
 carry no Request research, that the pages show the vendor's figures as they come, and that no
 filter or button hides the rows (2026-12-30: "We already can filter by industry"). He also said
@@ -579,6 +580,27 @@ of run 3's store with the 372 companies' snapshots of that run removed, so COF's
 is the old value. On the worktree's server at `6ffb10d`, all 372 rows read "not yet valued", none
 carries a value, a phase or a Quality field, COF's detail answers "no snapshot for COF", and
 AAPL's value is unchanged.
+
+**7. Live, 2026-12-31.** The CI passed on `97a2e05` on Ubuntu and on Windows. Before the live
+steps, a rehearsal on a copy of the live store ran the old code's revalue and then the new
+code's, which applies migration 019 first: 1,590 snapshots were equal on 18 fields and 1,571
+Quality rows were equal. Then, on the founder's word:
+
+- `main` moved to `97a2e05` and the server restarted. Migration 019 ran at the start, and 1,605
+  main tickers stayed on file.
+- A revalue of every company (run 376, 10 minutes) left the Screen's 1,580 rows with every value,
+  level, phase, moat class and Quality rank they had.
+- A full refresh (run 377, 11 min 13 s) made 11,002 vendor calls with no rate-limit answer,
+  since the answers of the night's scheduled refresh were still fresh. The universe holds 1,580
+  mechanical rows and 371 listed-only companies: 282 in Financial Services and 89 in Real
+  Estate. All 371 read "no method for this industry", and none carries a value or a phase. Five
+  mechanical companies failed their fetch, the same five as in the run before.
+- The 1,580 rows of before are equal after it on 25 fields, the value, the levels, the phase,
+  the Quality rank, the price and the two P/E among them.
+- On the live pages the status line reads "1,322 of 1,561 valued · 5 failed", Details reads
+  "Listed only 371", the Methodology page counts 1,561 companies, and KKR, Apollo, Brookfield
+  and Affiliated Managers Group show under their common share. The browser's console holds no
+  error.
 
 **Open after the readout.** The Overview of a listed-only company draws the "Mechanical" chip
 above "no method for this industry", and its Quality block reads "No rank yet.", as for any
